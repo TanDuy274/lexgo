@@ -1,0 +1,327 @@
+name: toeic-ai-platform
+
+services:
+  # ================= Service Discovery + Load Balancer =================
+
+  traefik:
+    image: traefik:v3.1
+    container_name: toeic_traefik
+    restart: unless-stopped
+    command:
+      - "--providers.docker=true"                # tự phát hiện container qua Docker socket
+      - "--providers.docker.exposedbydefault=false"  # chỉ route service có gắn label rõ ràng
+      - "--entrypoints.web.address=:80"          # entrypoint NỘI BỘ — BE gọi BE (qua port 8000)
+      - "--entrypoints.public.address=:8081"     # entrypoint CÔNG KHAI — FE/client gọi vào api-gateway (qua port 80 host)
+      - "--api.dashboard=true"
+      - "--api.insecure=true"                     # chỉ bật cho dev, KHÔNG dùng khi deploy thật
+    ports:
+      - "8000:80"       # cổng nội bộ để api-gateway gọi vào các service qua Traefik
+      - "80:8081"        # cổng public: FE gọi vào đây, Traefik route + load-balance tới api-gateway
+      - "8080:8080"     # Traefik Dashboard: http://localhost:8080 — xem trực quan discovery + LB
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+  # ================= Hạ tầng dùng chung =================
+
+  postgres:
+    image: pgvector/pgvector:pg16   # Postgres 16 kèm sẵn extension pgvector
+    container_name: toeic_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-toeic}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-toeic_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-toeic_db}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-toeic}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: toeic_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: toeic_rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-toeic}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-toeic_pass}
+    ports:
+      - "5672:5672"     # AMQP
+      - "15672:15672"   # UI quản trị: http://localhost:15672
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    container_name: toeic_minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-toeic}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-toeic_pass}
+    ports:
+      - "9000:9000"     # S3 API
+      - "9001:9001"     # Console: http://localhost:9001
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ================= API Gateway =================
+
+  api-gateway:
+    build:
+      context: ./apps/api-gateway
+      dockerfile: Dockerfile
+    container_name: toeic_api_gateway
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: 3000
+      # Gọi qua Traefik thay vì DNS trực tiếp — nếu service nào scale > 1 instance,
+      # Traefik tự load-balance mà api-gateway không cần biết có bao nhiêu instance đang chạy.
+      USER_SVC_URL: http://traefik/user-svc
+      CONTENT_SVC_URL: http://traefik/content-svc
+      PRACTICE_SVC_URL: http://traefik/practice-svc
+      ANALYTICS_SVC_URL: http://traefik/analytics-svc
+      AI_SVC_URL: http://traefik/ai-svc
+    # Không map port cố định "3000:3000" nữa — nếu scale nhiều instance, các container
+    # không thể cùng bind 1 port trên host. Traffic từ ngoài vào qua Traefik (port 80),
+    # Traefik tự route + load-balance tới (các) instance api-gateway đang chạy.
+    volumes:
+      - ./apps/api-gateway:/app
+      - /app/node_modules
+    depends_on:
+      - traefik
+      - user-svc
+      - content-svc
+      - practice-svc
+      - analytics-svc
+      - ai-svc
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.api-gateway.rule=PathPrefix(`/api`)"
+      - "traefik.http.routers.api-gateway.entrypoints=public"
+      - "traefik.http.middlewares.api-gateway-strip.stripprefix.prefixes=/api"
+      - "traefik.http.routers.api-gateway.middlewares=api-gateway-strip"
+      - "traefik.http.services.api-gateway.loadbalancer.server.port=3000"
+
+  # ================= Web Frontend =================
+
+  web-client:
+    build:
+      context: ./apps/web-client
+      dockerfile: Dockerfile
+    container_name: toeic_web_client
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: /api    # gọi qua Traefik public entrypoint (cùng origin), không gọi thẳng api-gateway
+    volumes:
+      - ./apps/web-client:/app
+      - /app/node_modules
+      - /app/.next
+    depends_on:
+      - api-gateway
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.web-client.rule=PathPrefix(`/`)"
+      - "traefik.http.routers.web-client.entrypoints=public"
+      - "traefik.http.routers.web-client.priority=1"   # priority THẤP NHẤT — chỉ khớp khi /api và /admin không khớp
+      - "traefik.http.services.web-client.loadbalancer.server.port=3000"
+
+  web-admin:
+    build:
+      context: ./apps/web-admin
+      dockerfile: Dockerfile
+    container_name: toeic_web_admin
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: /api
+    volumes:
+      - ./apps/web-admin:/app
+      - /app/node_modules
+      - /app/.next
+    depends_on:
+      - api-gateway
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.web-admin.rule=PathPrefix(`/admin`)"
+      - "traefik.http.routers.web-admin.entrypoints=public"
+      - "traefik.http.services.web-admin.loadbalancer.server.port=3000"
+
+  # ================= Core services (NestJS) =================
+
+  user-svc:
+    build:
+      context: ./apps/user-svc
+      dockerfile: Dockerfile
+    container_name: toeic_user_svc
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: 3001
+      DATABASE_URL: postgresql://${POSTGRES_USER:-toeic}:${POSTGRES_PASSWORD:-toeic_pass}@postgres:5432/${POSTGRES_DB:-toeic_db}?schema=user_svc  # ⚠️ TypeORM KHÔNG tự đọc ?schema= — phải khai báo "schema: 'user_svc'" trong DataSourceOptions, xem README
+      REDIS_URL: redis://redis:6379    # cache refresh token / session
+    # ports:
+    #   - "3001:3001"   # CHỈ bật tạm khi cần debug 1 instance trực tiếp — để scale
+    #                     # nhiều instance qua Traefik, phải comment dòng này lại.
+    volumes:
+      - ./apps/user-svc:/app
+      - /app/node_modules
+    depends_on:
+      postgres:
+        condition: service_healthy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.user-svc.rule=PathPrefix(`/user-svc`)"
+      - "traefik.http.routers.user-svc.entrypoints=web"
+      - "traefik.http.middlewares.user-svc-strip.stripprefix.prefixes=/user-svc"
+      - "traefik.http.routers.user-svc.middlewares=user-svc-strip"
+      - "traefik.http.services.user-svc.loadbalancer.server.port=3001"
+
+  content-svc:
+    build:
+      context: ./apps/content-svc
+      dockerfile: Dockerfile
+    container_name: toeic_content_svc
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: 3002
+      DATABASE_URL: postgresql://${POSTGRES_USER:-toeic}:${POSTGRES_PASSWORD:-toeic_pass}@postgres:5432/${POSTGRES_DB:-toeic_db}?schema=content_svc  # ⚠️ tương tự — khai báo schema trong DataSourceOptions
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-toeic}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-toeic_pass}
+      REDIS_URL: redis://redis:6379    # cache câu hỏi/đề thi hay truy vấn
+    # ports:
+    #   - "3002:3002"   # CHỈ bật tạm khi cần debug 1 instance trực tiếp
+    volumes:
+      - ./apps/content-svc:/app
+      - /app/node_modules
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.content-svc.rule=PathPrefix(`/content-svc`)"
+      - "traefik.http.routers.content-svc.entrypoints=web"
+      - "traefik.http.middlewares.content-svc-strip.stripprefix.prefixes=/content-svc"
+      - "traefik.http.routers.content-svc.middlewares=content-svc-strip"
+      - "traefik.http.services.content-svc.loadbalancer.server.port=3002"
+
+  practice-svc:
+    build:
+      context: ./apps/practice-svc
+      dockerfile: Dockerfile
+    container_name: toeic_practice_svc
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: 3003
+      DATABASE_URL: postgresql://${POSTGRES_USER:-toeic}:${POSTGRES_PASSWORD:-toeic_pass}@postgres:5432/${POSTGRES_DB:-toeic_db}?schema=practice_svc  # ⚠️ tương tự — khai báo schema trong DataSourceOptions
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-toeic}:${RABBITMQ_PASS:-toeic_pass}@rabbitmq:5672
+      CONTENT_SVC_URL: http://content-svc:3002
+    # ports:
+    #   - "3003:3003"   # CHỈ bật tạm khi cần debug 1 instance trực tiếp
+    volumes:
+      - ./apps/practice-svc:/app
+      - /app/node_modules
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.practice-svc.rule=PathPrefix(`/practice-svc`)"
+      - "traefik.http.routers.practice-svc.entrypoints=web"
+      - "traefik.http.middlewares.practice-svc-strip.stripprefix.prefixes=/practice-svc"
+      - "traefik.http.routers.practice-svc.middlewares=practice-svc-strip"
+      - "traefik.http.services.practice-svc.loadbalancer.server.port=3003"
+
+  # ================= AI / Analytics services (FastAPI) =================
+
+  analytics-svc:
+    build:
+      context: ./apps/analytics-svc
+      dockerfile: Dockerfile
+    container_name: toeic_analytics_svc
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-toeic}:${POSTGRES_PASSWORD:-toeic_pass}@postgres:5432/${POSTGRES_DB:-toeic_db}?schema=analytics_svc  # ⚠️ SQLAlchemy cũng KHÔNG tự đọc ?schema= — dùng schema_translate_map hoặc set search_path khi tạo engine
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-toeic}:${RABBITMQ_PASS:-toeic_pass}@rabbitmq:5672
+    # ports:
+    #   - "8001:8000"   # CHỈ bật tạm khi cần debug 1 instance trực tiếp
+    volumes:
+      - ./apps/analytics-svc:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.analytics-svc.rule=PathPrefix(`/analytics-svc`)"
+      - "traefik.http.routers.analytics-svc.entrypoints=web"
+      - "traefik.http.middlewares.analytics-svc-strip.stripprefix.prefixes=/analytics-svc"
+      - "traefik.http.routers.analytics-svc.middlewares=analytics-svc-strip"
+      - "traefik.http.services.analytics-svc.loadbalancer.server.port=8000"
+
+  ai-svc:
+    build:
+      context: ./apps/ai-svc
+      dockerfile: Dockerfile
+    container_name: toeic_ai_svc
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-toeic}:${POSTGRES_PASSWORD:-toeic_pass}@postgres:5432/${POSTGRES_DB:-toeic_db}?schema=ai_svc  # ⚠️ tương tự — dùng schema_translate_map hoặc set search_path khi tạo engine
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-toeic}:${RABBITMQ_PASS:-toeic_pass}@rabbitmq:5672
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-openai}
+    # ports:
+    #   - "8002:8000"   # CHỈ bật tạm khi cần debug 1 instance trực tiếp
+    volumes:
+      - ./apps/ai-svc:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.ai-svc.rule=PathPrefix(`/ai-svc`)"
+      - "traefik.http.routers.ai-svc.entrypoints=web"
+      - "traefik.http.middlewares.ai-svc-strip.stripprefix.prefixes=/ai-svc"
+      - "traefik.http.routers.ai-svc.middlewares=ai-svc-strip"
+      - "traefik.http.services.ai-svc.loadbalancer.server.port=8000"
+
+volumes:
+  postgres_data:
+  redis_data:
+  rabbitmq_data:
+  minio_data:

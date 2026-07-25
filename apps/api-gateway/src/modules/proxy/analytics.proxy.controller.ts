@@ -1,12 +1,31 @@
-import { Controller, All, Req, Res } from '@nestjs/common';
-import type { Request, Response } from 'express';
+import { Controller, All, Req, Res, HttpException } from '@nestjs/common';
+import { HttpService } from '@nestjs/axios';
+import { Request, Response } from 'express';
+import { firstValueFrom } from 'rxjs';
 
-// TODO: forward request nguyên trạng sang analytics-svc (dùng httpService của @nestjs/axios,
-// hoặc http-proxy-middleware) — đây chỉ là khung, chưa implement logic forward thật.
-@Controller('analytics')
-export class UanalyticsProxyController {
+@Controller('analytics-svc')
+export class AnalyticsProxyController {
+  constructor(private readonly httpService: HttpService) {}
+
   @All('*')
   async forward(@Req() req: Request, @Res() res: Response) {
-    res.status(501).json({ message: 'UanalyticsProxyController chưa implement forward logic' });
+    const targetUrl = `${process.env.ANALYTICS_SVC_URL}${req.url}`;
+    try {
+      const response = await firstValueFrom(
+        this.httpService.request({
+          method: req.method,
+          url: targetUrl,
+          headers: { ...req.headers, host: undefined },
+          data: Object.keys(req.body || {}).length > 0 ? req.body : undefined,
+        })
+      );
+      res.status(response.status).send(response.data);
+    } catch (error: any) {
+      if (error.response) {
+        res.status(error.response.status).send(error.response.data);
+      } else {
+        throw new HttpException(error.message, 500);
+      }
+    }
   }
 }

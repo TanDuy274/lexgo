@@ -76,3 +76,75 @@ npm run migration:generate -- -n update_xxx
 
 **Lưu ý quan trọng về file `data-source.ts`**: 
 File `data-source.ts` ở thư mục gốc của mỗi service được dùng cho CLI của TypeORM. Hãy đảm bảo thuộc tính `schema: '...'` trong file này được cấu hình đúng với tên service (VD: `schema: 'practice_svc'`) để tránh việc bảng `migrations` bị tạo nhầm sang schema của service khác.
+
+## Cấu trúc dữ liệu Mock Test (Data Seeding)
+
+Để tự động chèn dữ liệu đề thi vào Database và upload hình ảnh/âm thanh lên MinIO, project cung cấp sẵn script Seeder trong thư mục `apps/content-svc`. Đầu tiên, bạn cần chuẩn bị thư mục `data/` (đã được bỏ qua bằng `.gitignore`) nằm ở thư mục gốc của dự án với cấu trúc:
+
+```text
+data/
+  ├── final_test_1.json      # File JSON chứa cấu trúc đề thi
+  ├── final_test_2.json      # (Tùy chọn) Đề thi thứ 2
+  └── media/
+      ├── test_1/            # Thư mục chứa toàn bộ mp3, webp, jpg của test 1
+      │   ├── 1.mp3
+      │   └── 98-100.webp
+      └── test_2/            # Media của test 2
+```
+
+### Cách viết cấu trúc file JSON (`final_test_1.json`)
+File JSON cần tuân thủ cấu trúc phân cấp: `Test -> Parts -> Passages (nếu có) -> Questions -> Choices`.
+
+```json
+{
+  "examCode": "TOEIC_LR",
+  "testTitle": "Tên Đề Thi",
+  "testType": "full_test",
+  "parts": [
+    {
+      "partCode": "part_1",
+      "questions": [
+        {
+          "questionNo": 1,
+          "content": "Nội dung câu hỏi...",
+          "audioUrl": "downloads/media/1.mp3",  // Lưu ý: Script sẽ tự tách lấy đúng tên file (1.mp3) để tìm trong thư mục media của bạn.
+          "imageUrl": "downloads/media/1.webp",
+          "explanation": "Giải thích đáp án...",
+          "choices": [
+            { "label": "A", "content": "Nội dung A", "isCorrect": true },
+            { "label": "B", "content": "Nội dung B", "isCorrect": false }
+          ]
+        }
+      ]
+    },
+    {
+      "partCode": "part_3",
+      "passages": [
+        {
+          "title": "Nội dung cuộc hội thoại...",
+          "audioUrl": "downloads/media/31-33.mp3",
+          "questions": [
+             // Khai báo câu hỏi thuộc đoạn văn ở đây, cấu trúc giống part 1
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+### Chạy Script Seeder
+Để đẩy dữ liệu vào Database Postgres và MinIO, hãy làm theo các bước sau trong terminal:
+
+```bash
+cd apps/content-svc
+
+# 1. (Tùy chọn) Xoá sạch toàn bộ dữ liệu đề thi cũ trong Database và bucket MinIO nếu muốn làm lại từ đầu
+npm run seed:clean
+
+# 2. Chạy seed mặc định (Script tự động đọc `data/final_test_1.json` và thư mục media `data/media/test_1`)
+npm run seed:mock-test
+
+# 3. (Tùy chọn) Chạy seed cho một bộ đề khác bằng cách truyền tham số đường dẫn (tính từ thư mục content-svc)
+npm run seed:mock-test -- ../../data/final_test_2.json ../../data/media/test_2
+```

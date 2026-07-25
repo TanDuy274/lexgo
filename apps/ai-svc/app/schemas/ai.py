@@ -1,0 +1,46 @@
+import uuid
+from datetime import datetime
+from typing import Optional
+
+from pydantic import BaseModel, ConfigDict
+
+
+class ExplainRequest(BaseModel):
+    attempt_answer_id: uuid.UUID
+    user_id: uuid.UUID
+    question_content: str
+    user_answer: str
+    correct_answer: str
+
+
+class ExplainResponse(BaseModel):
+    ai_explanation: str
+    error_type: Optional[str] = None
+    model_used: str
+
+
+class RoadmapOut(BaseModel):
+    id: uuid.UUID
+    exam_id: Optional[str] = None
+    goal_score: Optional[str] = None
+    generated_plan: dict
+    status: str
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class RoadmapGenerateRequest(BaseModel):
+    user_id: uuid.UUID
+    exam_id: str
+    goal_score: str
+
+
+class RecommendationOut(BaseModel):
+    id: uuid.UUID
+    recommended_test_id: Optional[uuid.UUID] = None
+    reason: Optional[str] = None
+    was_accepted: Optional[bool] = None
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)

@@ -13,11 +13,11 @@ export class AttemptAnswerGrading {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @ManyToOne(() => AttemptAnswer)
+  @ManyToOne(() => AttemptAnswer, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'attempt_answer_id' })
   attemptAnswer!: AttemptAnswer;
 
-  @Column({ name: 'grader_type', length: 20 })
+  @Column({ name: 'grader_type', type: 'enum', enum: ['ai', 'human'] })
   graderType!: string;
 
   @Column({ name: 'grader_id', type: 'uuid', nullable: true })

@@ -29,6 +29,10 @@ export class Attempt {
   @Column({ name: 'submitted_at', type: 'timestamp', nullable: true })
   submittedAt!: Date;
 
-  @Column({ length: 20, default: 'in_progress' })
+  @Column({
+    type: 'enum',
+    enum: ['in_progress', 'submitted', 'abandoned'],
+    default: 'in_progress',
+  })
   status!: string;
 }

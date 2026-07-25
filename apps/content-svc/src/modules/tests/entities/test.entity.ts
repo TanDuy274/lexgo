@@ -33,7 +33,11 @@ export class Test {
   @Column({ name: 'is_ai_generated', default: false })
   isAiGenerated!: boolean;
 
-  @Column({ length: 20, default: 'draft' })
+  @Column({
+    type: 'enum',
+    enum: ['draft', 'published', 'archived'],
+    default: 'draft',
+  })
   status!: string;
 
   @Column({ name: 'created_by', type: 'uuid', nullable: true })

@@ -4,10 +4,12 @@ import {
   Column,
   ManyToOne,
   JoinColumn,
+  Unique,
 } from 'typeorm';
 import { Exam } from './exam.entity';
 
 @Entity('parts', { schema: 'content_svc' })
+@Unique(['exam', 'code'])
 export class Part {
   @PrimaryGeneratedColumn()
   id!: number;

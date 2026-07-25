@@ -4,10 +4,12 @@ import {
   Column,
   ManyToOne,
   JoinColumn,
+  Unique,
 } from 'typeorm';
 import { Vocabulary } from './vocabulary.entity';
 
 @Entity('user_vocabulary_progress', { schema: 'content_svc' })
+@Unique(['userId', 'vocabulary'])
 export class UserVocabularyProgress {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -19,7 +21,12 @@ export class UserVocabularyProgress {
   @JoinColumn({ name: 'vocabulary_id' })
   vocabulary!: Vocabulary;
 
-  @Column({ name: 'mastery_level', length: 20, default: 'new' })
+  @Column({
+    name: 'mastery_level',
+    type: 'enum',
+    enum: ['new', 'learning', 'reviewing', 'mastered'],
+    default: 'new',
+  })
   masteryLevel!: string;
 
   @Column({ name: 'correct_count', default: 0 })

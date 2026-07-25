@@ -25,7 +25,12 @@ export class GrammarTopic {
   @JoinColumn({ name: 'parent_id' })
   parent!: GrammarTopic;
 
-  @Column({ name: 'review_status', length: 20, default: 'approved' })
+  @Column({
+    name: 'review_status',
+    type: 'enum',
+    enum: ['pending', 'approved', 'rejected'],
+    default: 'approved',
+  })
   reviewStatus!: string;
 
   @CreateDateColumn({ name: 'created_at' })

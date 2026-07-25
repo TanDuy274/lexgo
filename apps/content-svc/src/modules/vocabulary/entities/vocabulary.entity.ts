@@ -1,54 +1,69 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, DeleteDateColumn, ManyToOne, JoinColumn } from 'typeorm';
-import { VocabTopic } from '../taxonomy/entities/vocab-topic.entity';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  DeleteDateColumn,
+  ManyToOne,
+  JoinColumn,
+} from 'typeorm';
+import { VocabTopic } from '../../taxonomy/entities/vocab-topic.entity';
 
 @Entity('vocabulary', { schema: 'content_svc' })
 export class Vocabulary {
   @PrimaryGeneratedColumn('uuid')
-  id: string;
+  id!: string;
 
   @Column({ length: 100 })
-  word: string;
+  word!: string;
 
   @Column({ length: 10, default: 'en' })
-  language: string;
+  language!: string;
 
   @Column({ name: 'part_of_speech', length: 20, nullable: true })
-  partOfSpeech: string;
+  partOfSpeech!: string;
 
   @Column({ length: 100, nullable: true })
-  pronunciation: string;
+  pronunciation!: string;
 
   @Column({ name: 'audio_url', type: 'text', nullable: true })
-  audioUrl: string;
+  audioUrl!: string;
 
   @Column({ name: 'meaning_vi', type: 'text', nullable: true })
-  meaningVi: string;
+  meaningVi!: string;
 
   @Column({ name: 'meaning_en', type: 'text', nullable: true })
-  meaningEn: string;
+  meaningEn!: string;
 
   @Column({ name: 'example_sentence', type: 'text', nullable: true })
-  exampleSentence: string;
+  exampleSentence!: string;
 
   @ManyToOne(() => VocabTopic)
   @JoinColumn({ name: 'topic_id' })
-  topic: VocabTopic;
+  topic!: VocabTopic;
 
   @Column({ length: 20, nullable: true })
-  difficulty: string;
+  difficulty!: string;
 
   @Column({ name: 'is_ai_generated', default: false })
-  isAiGenerated: boolean;
+  isAiGenerated!: boolean;
 
-  @Column({ name: 'review_status', length: 20, default: 'approved' })
-  reviewStatus: string;
+  @Column({
+    name: 'review_status',
+    type: 'enum',
+    enum: ['pending', 'approved', 'rejected'],
+    default: 'approved',
+  })
+  reviewStatus!: string;
 
-  @Column({ type: 'varchar', nullable: true })
-  embedding: any;
+  // @Column({ type: 'varchar', nullable: true })
+  // embedding: any;
+  @Column({ type: 'vector' as any, length: 1536, nullable: true })
+  embedding!: string; // lưu dạng chuỗi "[0.1,0.2,...]", parse/serialize thủ công khi đọc/ghi
 
   @CreateDateColumn({ name: 'created_at' })
-  createdAt: Date;
+  createdAt!: Date;
 
   @DeleteDateColumn({ name: 'deleted_at' })
-  deletedAt: Date;
-}\n
+  deletedAt!: Date;
+}

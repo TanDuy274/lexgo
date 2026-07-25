@@ -19,7 +19,12 @@ export class VocabTopic {
   @Column({ length: 10, default: 'en' })
   language!: string;
 
-  @Column({ name: 'review_status', length: 20, default: 'approved' })
+  @Column({
+    name: 'review_status',
+    type: 'enum',
+    enum: ['pending', 'approved', 'rejected'],
+    default: 'approved',
+  })
   reviewStatus!: string;
 
   @CreateDateColumn({ name: 'created_at' })

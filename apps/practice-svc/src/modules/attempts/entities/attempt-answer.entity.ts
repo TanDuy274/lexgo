@@ -13,7 +13,7 @@ export class AttemptAnswer {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @ManyToOne(() => Attempt)
+  @ManyToOne(() => Attempt, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'attempt_id' })
   attempt!: Attempt;
 

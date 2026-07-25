@@ -27,7 +27,11 @@ export class User {
   @Column({ name: 'avatar_url', type: 'text', nullable: true })
   avatarUrl!: string;
 
-  @Column({ default: 'active' })
+  @Column({
+    type: 'enum',
+    enum: ['active', 'banned', 'pending_verify'],
+    default: 'active',
+  })
   status!: string;
 
   @CreateDateColumn({ name: 'created_at' })

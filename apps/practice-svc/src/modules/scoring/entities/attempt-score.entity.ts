@@ -4,15 +4,17 @@ import {
   Column,
   ManyToOne,
   JoinColumn,
+  Unique,
 } from 'typeorm';
 import { Attempt } from '../../attempts/entities/attempt.entity';
 
 @Entity('attempt_scores', { schema: 'practice_svc' })
+@Unique(['attempt', 'skill'])
 export class AttemptScore {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @ManyToOne(() => Attempt)
+  @ManyToOne(() => Attempt, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'attempt_id' })
   attempt!: Attempt;
 

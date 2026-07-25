@@ -5,15 +5,17 @@ import {
   CreateDateColumn,
   ManyToOne,
   JoinColumn,
+  Unique,
 } from 'typeorm';
 import { Question } from './question.entity';
 
 @Entity('question_revisions', { schema: 'content_svc' })
+@Unique(['question', 'versionNo'])
 export class QuestionRevision {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @ManyToOne(() => Question)
+  @ManyToOne(() => Question, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'question_id' })
   question!: Question;
 

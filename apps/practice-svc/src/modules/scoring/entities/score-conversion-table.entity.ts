@@ -1,6 +1,7 @@
-import { Entity, PrimaryGeneratedColumn, Column } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, Check } from 'typeorm';
 
 @Entity('score_conversion_tables', { schema: 'practice_svc' })
+@Check(`"raw_score_min" <= "raw_score_max"`)
 export class ScoreConversionTable {
   @PrimaryGeneratedColumn()
   id!: number;

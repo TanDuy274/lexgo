@@ -52,15 +52,22 @@ export class Question {
   @Column({ name: 'is_ai_generated', default: false })
   isAiGenerated!: boolean;
 
-  @Column({ name: 'review_status', length: 20, default: 'pending' })
+  @Column({
+    name: 'review_status',
+    type: 'enum',
+    enum: ['pending', 'approved', 'rejected'],
+    default: 'pending',
+  })
   reviewStatus!: string;
 
   // Cross-schema reference to User
   @Column({ name: 'reviewed_by', type: 'uuid', nullable: true })
   reviewedBy!: string;
 
-  @Column({ type: 'varchar', nullable: true }) // Using varchar temporarily for vector without full setup
-  embedding: any; // TypeORM pgvector integration needs specific setup, so treating as any/string here
+  // @Column({ type: 'varchar', nullable: true }) // Using varchar temporarily for vector without full setup
+  // embedding: any; // TypeORM pgvector integration needs specific setup, so treating as any/string here
+  @Column({ type: 'vector' as any, length: 1536, nullable: true })
+  embedding!: string; // lưu dạng chuỗi "[0.1,0.2,...]", parse/serialize thủ công khi đọc/ghi
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;

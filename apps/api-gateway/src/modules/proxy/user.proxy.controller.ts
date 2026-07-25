@@ -1,6 +1,6 @@
 import { Controller, All, Req, Res, HttpException } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
-import { Request, Response } from 'express';
+import type { Request, Response } from 'express';
 import { firstValueFrom } from 'rxjs';
 
 @Controller('user-svc')
@@ -17,7 +17,7 @@ export class UserProxyController {
           url: targetUrl,
           headers: { ...req.headers, host: undefined }, // Xóa host header để tránh lỗi
           data: Object.keys(req.body || {}).length > 0 ? req.body : undefined,
-        })
+        }),
       );
       res.status(response.status).send(response.data);
     } catch (error: any) {

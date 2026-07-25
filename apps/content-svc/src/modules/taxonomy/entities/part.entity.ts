@@ -1,0 +1,27 @@
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  ManyToOne,
+  JoinColumn,
+} from 'typeorm';
+import { Exam } from './exam.entity';
+
+@Entity('parts', { schema: 'content_svc' })
+export class Part {
+  @PrimaryGeneratedColumn()
+  id: number;
+
+  @ManyToOne(() => Exam)
+  @JoinColumn({ name: 'exam_id' })
+  exam: Exam;
+
+  @Column({ length: 20 })
+  code: string;
+
+  @Column({ length: 100 })
+  name: string;
+
+  @Column({ length: 20 })
+  skill: string;
+}

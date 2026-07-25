@@ -1,0 +1,35 @@
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  ManyToOne,
+  JoinColumn,
+} from 'typeorm';
+import { Part } from '../../taxonomy/entities/part.entity';
+import { PassageType } from '../../taxonomy/entities/passage-type.entity';
+
+@Entity('passages', { schema: 'content_svc' })
+export class Passage {
+  @PrimaryGeneratedColumn('uuid')
+  id!: string;
+
+  @ManyToOne(() => Part)
+  @JoinColumn({ name: 'part_id' })
+  part!: Part;
+
+  @ManyToOne(() => PassageType)
+  @JoinColumn({ name: 'type_id' })
+  type!: PassageType;
+
+  @Column({ type: 'text', nullable: true })
+  content!: string;
+
+  @Column({ name: 'audio_url', type: 'text', nullable: true })
+  audioUrl!: string;
+
+  @Column({ type: 'text', nullable: true })
+  transcript!: string;
+
+  @Column({ name: 'image_url', type: 'text', nullable: true })
+  imageUrl!: string;
+}

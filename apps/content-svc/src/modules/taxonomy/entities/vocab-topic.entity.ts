@@ -8,20 +8,20 @@ import {
 @Entity('vocab_topics', { schema: 'content_svc' })
 export class VocabTopic {
   @PrimaryGeneratedColumn()
-  id: number;
+  id!: number;
 
   @Column({ unique: true, length: 50 })
-  code: string;
+  code!: string;
 
   @Column({ length: 100 })
-  name: string;
+  name!: string;
 
   @Column({ length: 10, default: 'en' })
-  language: string;
+  language!: string;
 
   @Column({ name: 'review_status', length: 20, default: 'approved' })
-  reviewStatus: string;
+  reviewStatus!: string;
 
   @CreateDateColumn({ name: 'created_at' })
-  createdAt: Date;
+  createdAt!: Date;
 }

@@ -3,17 +3,17 @@ import { Entity, PrimaryGeneratedColumn, Column } from 'typeorm';
 @Entity('exams', { schema: 'content_svc' })
 export class Exam {
   @PrimaryGeneratedColumn()
-  id: number;
+  id!: number;
 
   @Column({ unique: true, length: 20 })
-  code: string;
+  code!: string;
 
   @Column({ length: 100 })
-  name: string;
+  name!: string;
 
   @Column({ length: 10 })
-  language: string;
+  language!: string;
 
   @Column({ name: 'scoring_scale', length: 50, nullable: true })
-  scoringScale: string;
+  scoringScale!: string;
 }

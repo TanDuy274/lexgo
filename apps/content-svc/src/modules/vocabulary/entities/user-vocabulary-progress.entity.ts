@@ -1,30 +1,36 @@
-import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  ManyToOne,
+  JoinColumn,
+} from 'typeorm';
 import { Vocabulary } from './vocabulary.entity';
 
 @Entity('user_vocabulary_progress', { schema: 'content_svc' })
 export class UserVocabularyProgress {
   @PrimaryGeneratedColumn('uuid')
-  id: string;
+  id!: string;
 
   @Column({ name: 'user_id', type: 'uuid' })
-  userId: string;
+  userId!: string;
 
   @ManyToOne(() => Vocabulary)
   @JoinColumn({ name: 'vocabulary_id' })
-  vocabulary: Vocabulary;
+  vocabulary!: Vocabulary;
 
   @Column({ name: 'mastery_level', length: 20, default: 'new' })
-  masteryLevel: string;
+  masteryLevel!: string;
 
   @Column({ name: 'correct_count', default: 0 })
-  correctCount: number;
+  correctCount!: number;
 
   @Column({ name: 'wrong_count', default: 0 })
-  wrongCount: number;
+  wrongCount!: number;
 
   @Column({ name: 'next_review_at', type: 'timestamp', nullable: true })
-  nextReviewAt: Date;
+  nextReviewAt!: Date;
 
   @Column({ name: 'last_reviewed_at', type: 'timestamp', nullable: true })
-  lastReviewedAt: Date;
-}\n
+  lastReviewedAt!: Date;
+}

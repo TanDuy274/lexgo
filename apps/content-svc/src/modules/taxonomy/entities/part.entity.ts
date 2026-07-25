@@ -10,18 +10,18 @@ import { Exam } from './exam.entity';
 @Entity('parts', { schema: 'content_svc' })
 export class Part {
   @PrimaryGeneratedColumn()
-  id: number;
+  id!: number;
 
   @ManyToOne(() => Exam)
   @JoinColumn({ name: 'exam_id' })
-  exam: Exam;
+  exam!: Exam;
 
   @Column({ length: 20 })
-  code: string;
+  code!: string;
 
   @Column({ length: 100 })
-  name: string;
+  name!: string;
 
   @Column({ length: 20 })
-  skill: string;
+  skill!: string;
 }

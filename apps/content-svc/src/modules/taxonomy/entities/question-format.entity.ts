@@ -10,18 +10,18 @@ import { Part } from './part.entity';
 @Entity('question_formats', { schema: 'content_svc' })
 export class QuestionFormat {
   @PrimaryGeneratedColumn()
-  id: number;
+  id!: number;
 
   @ManyToOne(() => Part)
   @JoinColumn({ name: 'part_id' })
-  part: Part;
+  part!: Part;
 
   @Column({ unique: true, length: 50 })
-  code: string;
+  code!: string;
 
   @Column({ length: 150 })
-  name: string;
+  name!: string;
 
   @Column({ type: 'text', nullable: true })
-  description: string;
+  description!: string;
 }

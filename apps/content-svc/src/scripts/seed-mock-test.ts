@@ -1,0 +1,320 @@
+import { DataSource } from 'typeorm';
+import { Client } from 'minio';
+import * as fs from 'fs';
+import * as path from 'path';
+import AppDataSource from '../../data-source';
+import { Exam } from '../modules/taxonomy/entities/exam.entity';
+import { Part } from '../modules/taxonomy/entities/part.entity';
+import { QuestionType } from '../modules/taxonomy/entities/question-type.entity';
+import { PassageType } from '../modules/taxonomy/entities/passage-type.entity';
+import { Test } from '../modules/tests/entities/test.entity';
+import { Passage } from '../modules/questions/entities/passage.entity';
+import { Question } from '../modules/questions/entities/question.entity';
+import { Choice } from '../modules/questions/entities/choice.entity';
+
+// -------------------------------------------------------------
+// CONFIGURATION
+// -------------------------------------------------------------
+const args = process.argv.slice(2);
+
+// Truyền đường dẫn qua command line: npm run seed:mock-test <đường_dẫn_json> <đường_dẫn_thư_mục_media>
+const JSON_DATA_PATH = args[0]
+  ? path.resolve(process.cwd(), args[0])
+  : path.resolve(__dirname, '../../../../data/final_test_1.json');
+
+const DOWNLOAD_BASE_DIR = args[1]
+  ? path.resolve(process.cwd(), args[1])
+  : path.resolve(__dirname, '../../../../data/media/test_1');
+// Vì trong JSON, audioUrl = "downloads/media/1.mp3", ta cần basePath để trỏ tới thư mục scripts/scraper/downloads/media
+
+const MINIO_ENDPOINT = process.env.MINIO_ENDPOINT || 'localhost';
+const MINIO_PORT = parseInt(process.env.MINIO_PORT || '9000');
+const MINIO_ACCESS_KEY = process.env.MINIO_ACCESS_KEY || 'toeic';
+const MINIO_SECRET_KEY = process.env.MINIO_SECRET_KEY || 'toeic_pass';
+const BUCKET_NAME = 'toeic-media';
+// -------------------------------------------------------------
+
+const minioClient = new Client({
+  endPoint: MINIO_ENDPOINT,
+  port: MINIO_PORT,
+  useSSL: false,
+  accessKey: MINIO_ACCESS_KEY,
+  secretKey: MINIO_SECRET_KEY,
+});
+
+async function uploadToMinio(localPath: string): Promise<string | null> {
+  if (!localPath) return null;
+
+  // Trong JSON, localPath có dạng "downloads/media/1.mp3". Ta chỉ lấy tên file.
+  const filename = path.basename(localPath);
+  const absolutePath = path.join(DOWNLOAD_BASE_DIR, filename);
+
+  if (!fs.existsSync(absolutePath)) {
+    console.warn(`[CẢNH BÁO] Không tìm thấy file local: ${absolutePath}`);
+    return null;
+  }
+
+  // Tên file trên MinIO
+  const objectName = `tests/toeic_lr/${path.basename(localPath)}`;
+
+  try {
+    await minioClient.fPutObject(BUCKET_NAME, objectName, absolutePath, {});
+    // Trả về public URL
+    return `http://${MINIO_ENDPOINT}:${MINIO_PORT}/${BUCKET_NAME}/${objectName}`;
+  } catch (error) {
+    console.error(`[LỖI] Upload MinIO thất bại cho ${absolutePath}:`, error);
+    return null;
+  }
+}
+
+async function bootstrapTaxonomy(dataSource: DataSource) {
+  const queryRunner = dataSource.createQueryRunner();
+  await queryRunner.connect();
+  await queryRunner.startTransaction();
+
+  try {
+    const examRepo = queryRunner.manager.getRepository(Exam);
+    const partRepo = queryRunner.manager.getRepository(Part);
+    const qTypeRepo = queryRunner.manager.getRepository(QuestionType);
+    const pTypeRepo = queryRunner.manager.getRepository(PassageType);
+
+    // 1. Khởi tạo Exam
+    let exam = await examRepo.findOneBy({ code: 'TOEIC_LR' });
+    if (!exam) {
+      exam = examRepo.create({
+        code: 'TOEIC_LR',
+        name: 'TOEIC Listening & Reading',
+        language: 'en',
+      });
+      await examRepo.save(exam);
+    }
+
+    // 2. Khởi tạo Question Type
+    let qType = await qTypeRepo.findOneBy({ code: 'single_choice' });
+    if (!qType) {
+      qType = qTypeRepo.create({
+        code: 'single_choice',
+        name: 'Single Choice',
+      });
+      await qTypeRepo.save(qType);
+    }
+
+    // 3. Khởi tạo Passage Type
+    let pType = await pTypeRepo.findOneBy({ code: 'reading_passage' });
+    if (!pType) {
+      pType = pTypeRepo.create({
+        code: 'reading_passage',
+        name: 'Reading Passage',
+      });
+      await pTypeRepo.save(pType);
+    }
+
+    // 4. Khởi tạo 7 Parts
+    const partDefs = [
+      { code: 'part_1', name: 'Photographs', skill: 'listening' },
+      { code: 'part_2', name: 'Question-Response', skill: 'listening' },
+      { code: 'part_3', name: 'Conversations', skill: 'listening' },
+      { code: 'part_4', name: 'Talks', skill: 'listening' },
+      { code: 'part_5', name: 'Incomplete Sentences', skill: 'reading' },
+      { code: 'part_6', name: 'Text Completion', skill: 'reading' },
+      { code: 'part_7', name: 'Reading Comprehension', skill: 'reading' },
+    ];
+
+    const partMap = new Map<string, Part>();
+    for (const pd of partDefs) {
+      let part = await partRepo.findOneBy({
+        exam: { id: exam.id },
+        code: pd.code,
+      });
+      if (!part) {
+        part = partRepo.create({ ...pd, exam });
+        await partRepo.save(part);
+      }
+      partMap.set(pd.code, part);
+    }
+
+    await queryRunner.commitTransaction();
+    return { exam, partMap, qType, pType };
+  } catch (error) {
+    await queryRunner.rollbackTransaction();
+    throw error;
+  } finally {
+    await queryRunner.release();
+  }
+}
+
+async function runSeeder() {
+  console.log('🚀 Khởi động Seeder...');
+
+  if (!fs.existsSync(JSON_DATA_PATH)) {
+    throw new Error(`[LỖI] Không tìm thấy file JSON: ${JSON_DATA_PATH}`);
+  }
+
+  // Khởi tạo MinIO Bucket
+  const bucketExists = await minioClient.bucketExists(BUCKET_NAME);
+  if (!bucketExists) {
+    console.log(`🪣 Khởi tạo MinIO bucket: ${BUCKET_NAME}`);
+    await minioClient.makeBucket(BUCKET_NAME, 'us-east-1');
+    // Set public policy
+    const policy = {
+      Version: '2012-10-17',
+      Statement: [
+        {
+          Effect: 'Allow',
+          Principal: { AWS: ['*'] },
+          Action: ['s3:GetObject'],
+          Resource: [`arn:aws:s3:::${BUCKET_NAME}/*`],
+        },
+      ],
+    };
+    await minioClient.setBucketPolicy(BUCKET_NAME, JSON.stringify(policy));
+  }
+
+  // Kết nối Database
+  await AppDataSource.initialize();
+  console.log('✅ Đã kết nối Database.');
+
+  // Bootstrap Taxonomy
+  console.log('🌱 Đang kiểm tra danh mục nền (Taxonomy)...');
+  const { exam, partMap, qType, pType } =
+    await bootstrapTaxonomy(AppDataSource);
+
+  // Đọc JSON
+  const rawData = fs.readFileSync(JSON_DATA_PATH, 'utf-8');
+  const examData = JSON.parse(rawData);
+
+  const queryRunner = AppDataSource.createQueryRunner();
+  await queryRunner.connect();
+  await queryRunner.startTransaction();
+
+  try {
+    const testRepo = queryRunner.manager.getRepository(Test);
+    const passageRepo = queryRunner.manager.getRepository(Passage);
+    const questionRepo = queryRunner.manager.getRepository(Question);
+    const choiceRepo = queryRunner.manager.getRepository(Choice);
+
+    console.log(`📝 Đang khởi tạo Test: ${examData.testTitle}`);
+    const newTest = testRepo.create({
+      examId: exam.id,
+      title: examData.testTitle,
+      type: examData.testType,
+      status: 'published',
+      totalQuestions: 200,
+    });
+    await testRepo.save(newTest);
+
+    // Chúng ta sẽ lưu tất cả các questions của bài test này để cập nhật mảng questions (ManyToMany trong entity Test)
+    const allQuestions: Question[] = [];
+
+    // Duyệt qua từng Part trong file JSON
+    for (const partData of examData.parts) {
+      const partEntity = partMap.get(partData.partCode);
+      if (!partEntity) continue;
+
+      console.log(`⏳ Đang xử lý ${partData.partCode}...`);
+
+      // 1. Passages (Đoạn văn)
+      for (const pData of partData.passages || []) {
+        // Upload media của Passage
+        const minioAudioUrl = await uploadToMinio(pData.audioUrl);
+        const minioImageUrl = await uploadToMinio(pData.imageUrl);
+
+        const passage = passageRepo.create({
+          part: partEntity,
+          type: pType,
+          content: pData.title,
+          audioUrl: minioAudioUrl || undefined,
+          imageUrl: minioImageUrl || undefined,
+        });
+        await passageRepo.save(passage);
+
+        // Duyệt câu hỏi trong passage
+        for (const qData of pData.questions || []) {
+          const qAudioUrl = await uploadToMinio(qData.audioUrl);
+          const qImageUrl = await uploadToMinio(qData.imageUrl);
+
+          let finalContent = qData.content || '';
+          if (qImageUrl) {
+            finalContent = `![image](${qImageUrl})\n\n${finalContent}`;
+          }
+
+          const question = questionRepo.create({
+            part: partEntity,
+            passage: passage,
+            questionType: qType,
+            content: finalContent,
+            audioUrl: qAudioUrl || undefined,
+            explanation: qData.explanation,
+            reviewStatus: 'approved',
+          });
+          await questionRepo.save(question);
+          allQuestions.push(question);
+
+          // Tạo choices
+          for (const cData of qData.choices || []) {
+            const choice = choiceRepo.create({
+              question,
+              label: cData.label,
+              content: cData.content,
+              isCorrect: cData.isCorrect,
+            });
+            await choiceRepo.save(choice);
+          }
+        }
+      }
+
+      // 2. Questions (Câu hỏi lẻ)
+      for (const qData of partData.questions || []) {
+        const qAudioUrl = await uploadToMinio(qData.audioUrl);
+        const qImageUrl = await uploadToMinio(qData.imageUrl); // Question ko có trường ảnh, tạm skip nếu DB ko có
+
+        // Vì Database của bạn bảng Question không có cột image_url, ta sẽ chèn nó vào dạng Markdown trong cột content
+        let finalContent = qData.content || '';
+        if (qImageUrl) {
+          finalContent = `![image](${qImageUrl})\n\n${finalContent}`;
+        }
+
+        const question = questionRepo.create({
+          part: partEntity,
+          questionType: qType,
+          content: finalContent,
+          audioUrl: qAudioUrl || undefined,
+          explanation: qData.explanation,
+          reviewStatus: 'approved',
+        });
+        await questionRepo.save(question);
+        allQuestions.push(question);
+
+        // Tạo choices
+        for (const cData of qData.choices || []) {
+          const choice = choiceRepo.create({
+            question,
+            label: cData.label,
+            content: cData.content,
+            isCorrect: cData.isCorrect,
+          });
+          await choiceRepo.save(choice);
+        }
+      }
+    }
+
+    // Cập nhật ManyToMany Test-Questions
+    // Nếu Test entity chưa gán cascade insert, ta save riêng:
+    newTest.questions = allQuestions;
+    await testRepo.save(newTest);
+
+    await queryRunner.commitTransaction();
+    console.log(
+      `\n🎉 HOÀN TẤT! Đã import xong đề thi "${examData.testTitle}" với ${allQuestions.length} câu hỏi.`,
+    );
+  } catch (error) {
+    console.error(`\n❌ LỖI NGHIÊM TRỌNG! Đang Rollback dữ liệu...`);
+    await queryRunner.rollbackTransaction();
+    console.error(error);
+  } finally {
+    await queryRunner.release();
+    await AppDataSource.destroy();
+  }
+}
+
+runSeeder().catch(console.error);

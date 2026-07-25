@@ -1,0 +1,109 @@
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  DeleteDateColumn,
+  ManyToOne,
+  JoinColumn,
+  ManyToMany,
+  JoinTable,
+} from 'typeorm';
+import { Part } from '../../taxonomy/entities/part.entity';
+import { QuestionType } from '../../taxonomy/entities/question-type.entity';
+import { Passage } from './passage.entity';
+import { GrammarTopic } from '../../taxonomy/entities/grammar-topic.entity';
+import { VocabTopic } from '../../taxonomy/entities/vocab-topic.entity';
+import { QuestionFormat } from '../../taxonomy/entities/question-format.entity';
+import { Vocabulary } from '../../vocabulary/entities/vocabulary.entity';
+
+@Entity('questions', { schema: 'content_svc' })
+export class Question {
+  @PrimaryGeneratedColumn('uuid')
+  id!: string;
+
+  @ManyToOne(() => Passage, { nullable: true })
+  @JoinColumn({ name: 'passage_id' })
+  passage!: Passage;
+
+  @ManyToOne(() => Part)
+  @JoinColumn({ name: 'part_id' })
+  part!: Part;
+
+  @ManyToOne(() => QuestionType)
+  @JoinColumn({ name: 'question_type_id' })
+  questionType!: QuestionType;
+
+  @Column({ type: 'text' })
+  content!: string;
+
+  @Column({ name: 'audio_url', type: 'text', nullable: true })
+  audioUrl!: string;
+
+  @Column({ length: 20, nullable: true })
+  difficulty!: string;
+
+  @Column({ type: 'text', nullable: true })
+  explanation!: string;
+
+  @Column({ name: 'current_version_no', default: 1 })
+  currentVersionNo!: number;
+
+  @Column({ name: 'is_ai_generated', default: false })
+  isAiGenerated!: boolean;
+
+  @Column({
+    name: 'review_status',
+    type: 'enum',
+    enum: ['pending', 'approved', 'rejected'],
+    default: 'pending',
+  })
+  reviewStatus!: string;
+
+  // Cross-schema reference to User
+  @Column({ name: 'reviewed_by', type: 'uuid', nullable: true })
+  reviewedBy!: string;
+
+  // @Column({ type: 'varchar', nullable: true }) // Using varchar temporarily for vector without full setup
+  // embedding: any; // TypeORM pgvector integration needs specific setup, so treating as any/string here
+  @Column({ type: 'vector' as any, length: 1536, nullable: true })
+  embedding!: string; // lưu dạng chuỗi "[0.1,0.2,...]", parse/serialize thủ công khi đọc/ghi
+
+  @CreateDateColumn({ name: 'created_at' })
+  createdAt!: Date;
+
+  @DeleteDateColumn({ name: 'deleted_at' })
+  deletedAt!: Date;
+
+  @ManyToMany(() => GrammarTopic)
+  @JoinTable({
+    name: 'question_grammar_topics',
+    joinColumn: { name: 'question_id', referencedColumnName: 'id' },
+    inverseJoinColumn: { name: 'topic_id', referencedColumnName: 'id' },
+  })
+  grammarTopics!: GrammarTopic[];
+
+  @ManyToMany(() => VocabTopic)
+  @JoinTable({
+    name: 'question_vocab_topics',
+    joinColumn: { name: 'question_id', referencedColumnName: 'id' },
+    inverseJoinColumn: { name: 'topic_id', referencedColumnName: 'id' },
+  })
+  vocabTopics!: VocabTopic[];
+
+  @ManyToMany(() => QuestionFormat)
+  @JoinTable({
+    name: 'question_question_formats',
+    joinColumn: { name: 'question_id', referencedColumnName: 'id' },
+    inverseJoinColumn: { name: 'format_id', referencedColumnName: 'id' },
+  })
+  questionFormats!: QuestionFormat[];
+
+  @ManyToMany(() => Vocabulary)
+  @JoinTable({
+    name: 'question_vocabulary',
+    joinColumn: { name: 'question_id', referencedColumnName: 'id' },
+    inverseJoinColumn: { name: 'vocabulary_id', referencedColumnName: 'id' },
+  })
+  vocabularies!: Vocabulary[];
+}

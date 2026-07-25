@@ -1,0 +1,31 @@
+import { Controller, All, Req, Res, HttpException } from '@nestjs/common';
+import { HttpService } from '@nestjs/axios';
+import type { Request, Response } from 'express';
+import { firstValueFrom } from 'rxjs';
+
+@Controller('ai-svc')
+export class AiProxyController {
+  constructor(private readonly httpService: HttpService) {}
+
+  @All('*')
+  async forward(@Req() req: Request, @Res() res: Response) {
+    const targetUrl = `${process.env.AI_SVC_URL}${req.url}`;
+    try {
+      const response = await firstValueFrom(
+        this.httpService.request({
+          method: req.method,
+          url: targetUrl,
+          headers: { ...req.headers, host: undefined },
+          data: Object.keys(req.body || {}).length > 0 ? req.body : undefined,
+        }),
+      );
+      res.status(response.status).send(response.data);
+    } catch (error: any) {
+      if (error.response) {
+        res.status(error.response.status).send(error.response.data);
+      } else {
+        throw new HttpException(error.message, 500);
+      }
+    }
+  }
+}

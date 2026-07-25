@@ -29,3 +29,50 @@ docs/                 # SRS, DDD, ERD, thiết kế DB schema
 6. MinIO Console: http://localhost:9001
 
 Mỗi service NestJS/FastAPI có `package.json`/`requirements.txt` RIÊNG — không dùng chung node_modules/venv giữa các service.
+
+## Quản lý Database & Migrations (TypeORM)
+
+Mỗi microservice (`user-svc`, `content-svc`, `practice-svc`) quản lý một Schema độc lập trong cùng một Database PostgreSQL. Bạn phải thực thi các lệnh migration bên trong thư mục của từng service.
+
+### 1. Reset Database (Khi DB bị lỗi / rác)
+Nếu database bị lỗi trạng thái hoặc migration bị xung đột (ví dụ: lỗi "Enum already exists"), cách sạch nhất là xóa Schema đi tạo lại. Mở công cụ quản lý DB (DBeaver, TablePlus) và chạy:
+```sql
+DROP SCHEMA IF EXISTS user_svc CASCADE;
+DROP SCHEMA IF EXISTS practice_svc CASCADE;
+DROP SCHEMA IF EXISTS content_svc CASCADE;
+
+CREATE SCHEMA user_svc;
+CREATE SCHEMA practice_svc;
+CREATE SCHEMA content_svc;
+```
+*(Lưu ý: Lệnh này xóa toàn bộ dữ liệu, chỉ dùng ở môi trường Dev).*
+
+### 2. Chạy (Apply) Migrations
+Sau khi Schema đã sẵn sàng (hoặc reset), lần lượt vào từng service để chạy migration tạo bảng:
+
+```bash
+# 1. Chạy migration cho user-svc
+cd apps/user-svc
+npm run migration:run
+
+# 2. Chạy migration cho content-svc
+cd ../content-svc
+npm run migration:run
+
+# 3. Chạy migration cho practice-svc
+cd ../practice-svc
+npm run migration:run
+```
+
+### 3. Tạo (Generate) Migrations mới khi đổi Entity
+Khi bạn sửa code trong các file `*.entity.ts`, bạn cần sinh file migration mới:
+```bash
+# Bắt buộc phải cd vào đúng service cần tạo
+cd apps/user-svc
+
+# Sinh ra file migration mới (thay 'update_xxx' bằng tên mô tả thay đổi)
+npm run migration:generate -- -n update_xxx
+```
+
+**Lưu ý quan trọng về file `data-source.ts`**: 
+File `data-source.ts` ở thư mục gốc của mỗi service được dùng cho CLI của TypeORM. Hãy đảm bảo thuộc tính `schema: '...'` trong file này được cấu hình đúng với tên service (VD: `schema: 'practice_svc'`) để tránh việc bảng `migrations` bị tạo nhầm sang schema của service khác.

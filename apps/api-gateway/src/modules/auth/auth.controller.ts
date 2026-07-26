@@ -6,6 +6,7 @@ import {
   Req,
   Res,
   Query,
+  HttpException,
 } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import type { Request, Response } from 'express';
@@ -30,10 +31,15 @@ export class AuthController {
   @Public()
   @Post('register')
   async register(@Body() body: unknown, @Res({ passthrough: true }) res: Response) {
-    const { data } = await firstValueFrom(
-      this.http.post(`${process.env.USER_SVC_URL}/auth/register`, body),
-    );
-    return data;
+    try {
+      const { data } = await firstValueFrom(
+        this.http.post(`${process.env.USER_SVC_URL}/auth/register`, body),
+      );
+      return data;
+    } catch (error: any) {
+      if (error.response) throw new HttpException(error.response.data, error.response.status);
+      throw error;
+    }
   }
 
   /**
@@ -46,13 +52,18 @@ export class AuthController {
     @Query('token') token: string,
     @Res() res: Response,
   ) {
-    await firstValueFrom(
-      this.http.get(`${process.env.USER_SVC_URL}/auth/verify-email`, {
-        params: { token },
-      }),
-    );
-    // Redirect về trang login sau khi verify xong
-    return res.redirect(`${process.env.FE_URL ?? 'http://localhost'}/login?verified=true`);
+    try {
+      await firstValueFrom(
+        this.http.get(`${process.env.USER_SVC_URL}/auth/verify-email`, {
+          params: { token },
+        }),
+      );
+      // Redirect về trang login sau khi verify xong
+      return res.redirect(`${process.env.FE_URL ?? 'http://localhost'}/login?verified=true`);
+    } catch (error: any) {
+      if (error.response) throw new HttpException(error.response.data, error.response.status);
+      throw error;
+    }
   }
 
   /**
@@ -66,11 +77,16 @@ export class AuthController {
     @Body() body: unknown,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const { data } = await firstValueFrom(
-      this.http.post(`${process.env.USER_SVC_URL}/auth/login`, body),
-    );
-    this.setAuthCookies(res, data);
-    return { user: data.user };
+    try {
+      const { data } = await firstValueFrom(
+        this.http.post(`${process.env.USER_SVC_URL}/auth/login`, body),
+      );
+      this.setAuthCookies(res, data);
+      return { user: data.user };
+    } catch (error: any) {
+      if (error.response) throw new HttpException(error.response.data, error.response.status);
+      throw error;
+    }
   }
 
   /**
@@ -85,30 +101,35 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const refreshToken = (req.cookies as Record<string, string>)?.refresh_token;
-    const { data } = await firstValueFrom(
-      this.http.post(`${process.env.USER_SVC_URL}/auth/refresh`, {
-        refreshToken,
-      }),
-    );
+    try {
+      const { data } = await firstValueFrom(
+        this.http.post(`${process.env.USER_SVC_URL}/auth/refresh`, {
+          refreshToken,
+        }),
+      );
 
-    // Luôn set access_token mới
-    res.cookie('access_token', data.accessToken, {
-      ...COOKIE_BASE,
-      maxAge: 15 * 60 * 1000, // 15 phút
-    });
-
-    // Grace period: rawRefreshToken === null → giữ nguyên refresh_token cookie cũ
-    if (data.rawRefreshToken) {
-      const maxAge = new Date(data.expiresAt).getTime() - Date.now();
-      res.cookie('refresh_token', data.rawRefreshToken, {
+      // Luôn set access_token mới
+      res.cookie('access_token', data.accessToken, {
         ...COOKIE_BASE,
-        sameSite: 'strict',
-        path: '/api/auth/refresh',
-        maxAge,
+        maxAge: 15 * 60 * 1000, // 15 phút
       });
-    }
 
-    return { user: data.user };
+      // Grace period: rawRefreshToken === null → giữ nguyên refresh_token cookie cũ
+      if (data.rawRefreshToken) {
+        const maxAge = new Date(data.expiresAt).getTime() - Date.now();
+        res.cookie('refresh_token', data.rawRefreshToken, {
+          ...COOKIE_BASE,
+          sameSite: 'strict',
+          path: '/api/auth/refresh',
+          maxAge,
+        });
+      }
+
+      return { user: data.user };
+    } catch (error: any) {
+      if (error.response) throw new HttpException(error.response.data, error.response.status);
+      throw error;
+    }
   }
 
   /**

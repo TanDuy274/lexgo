@@ -18,8 +18,8 @@ export class RefreshToken {
   @JoinColumn({ name: 'user_id' })
   user!: User;
 
-  // Expose userId như plain column để service dùng trực tiếp mà không cần eager load User
-  @Column({ name: 'user_id', type: 'uuid', insert: false, update: false })
+  // Expose userId như plain column để service dùng trực tiếp
+  @Column({ name: 'user_id', type: 'uuid' })
   userId!: string;
 
   @Index()
@@ -32,7 +32,7 @@ export class RefreshToken {
   @Column({ name: 'used_at', type: 'timestamp', nullable: true })
   usedAt!: Date | null;
 
-  @Column({ name: 'replaced_by_token_hash', nullable: true })
+  @Column({ name: 'replaced_by_token_hash', type: 'varchar', nullable: true })
   replacedByTokenHash!: string | null;
 
   @CreateDateColumn({ name: 'created_at' })

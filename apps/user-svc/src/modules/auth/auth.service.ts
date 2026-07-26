@@ -49,19 +49,19 @@ export class AuthService {
       throw new ConflictException('Mật khẩu xác nhận không khớp');
     }
 
-    const existing = await this.userRepo.findOne({
-      where: [{ username: dto.username }, { email: dto.email }],
-    });
-    if (existing) {
-      throw new ConflictException('username hoặc email đã được sử dụng');
-    }
-
     // Email cooldown — chống email bombing
     const cooldownKey = `mail-cooldown:${dto.email}`;
     if (await this.redis.get(cooldownKey)) {
       throw new ConflictException(
         'Vui lòng đợi trước khi gửi lại email xác minh',
       );
+    }
+
+    const existing = await this.userRepo.findOne({
+      where: [{ username: dto.username }, { email: dto.email }],
+    });
+    if (existing) {
+      throw new ConflictException('username hoặc email đã được sử dụng');
     }
 
     const passwordHash = await hash(dto.password);
@@ -333,13 +333,13 @@ export class AuthService {
       : parseInt(process.env.REFRESH_TOKEN_EXPIRES_IN_DAYS ?? '7', 10);
     const expiresAt = this.addDays(new Date(), days);
 
-    await this.refreshRepo.save(
-      this.refreshRepo.create({
-        user: { id: user.id } as User,
-        tokenHash: this.sha256(rawRefreshToken),
-        expiresAt,
-      }),
-    );
+    const refreshTokenEntity = new RefreshToken();
+    refreshTokenEntity.user = user;
+    refreshTokenEntity.userId = user.id;
+    refreshTokenEntity.tokenHash = this.sha256(rawRefreshToken);
+    refreshTokenEntity.expiresAt = expiresAt;
+
+    await this.refreshRepo.save(refreshTokenEntity);
 
     return {
       accessToken,

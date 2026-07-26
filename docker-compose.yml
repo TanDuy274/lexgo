@@ -4,7 +4,7 @@ services:
   # ================= Service Discovery + Load Balancer =================
 
   traefik:
-    image: traefik:v3.1
+    image: traefik:v2.11
     container_name: toeic_traefik
     restart: unless-stopped
     command:

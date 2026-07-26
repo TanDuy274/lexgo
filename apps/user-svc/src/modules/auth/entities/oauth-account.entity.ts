@@ -30,7 +30,7 @@ export class OAuthAccount {
   @Column({ name: 'provider_uid' })
   providerUid!: string;
 
-  @Column({ name: 'provider_email', nullable: true })
+  @Column({ name: 'provider_email', type: 'varchar', nullable: true })
   providerEmail!: string | null;
 
   @CreateDateColumn({ name: 'created_at' })

@@ -7,19 +7,24 @@ import {
   DeleteDateColumn,
   ManyToMany,
   JoinTable,
+  OneToMany,
 } from 'typeorm';
 import { Role } from '../../auth/entities/role.entity';
+import { OAuthAccount } from '../../auth/entities/oauth-account.entity';
 
 @Entity('users', { schema: 'user_svc' })
 export class User {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
+  @Column({ type: 'varchar', length: 50, unique: true })
+  username!: string;
+
   @Column({ unique: true })
   email!: string;
 
-  @Column({ name: 'password_hash' })
-  passwordHash!: string;
+  @Column({ name: 'password_hash', nullable: true })
+  passwordHash!: string | null;
 
   @Column({ name: 'full_name', nullable: true })
   fullName!: string;
@@ -50,4 +55,7 @@ export class User {
     inverseJoinColumn: { name: 'role_id', referencedColumnName: 'id' },
   })
   roles!: Role[];
+
+  @OneToMany(() => OAuthAccount, (acc) => acc.user)
+  oauthAccounts!: OAuthAccount[];
 }

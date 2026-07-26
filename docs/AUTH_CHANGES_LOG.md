@@ -7,12 +7,13 @@ Tài liệu này ghi nhận toàn bộ các thay đổi mã nguồn đã đượ
 ## 📌 Các Phase đã hoàn thành & Commits tương ứng
 
 ### 🛠 Phase -1 & Phase 0: Khởi tạo Dependencies & Fix Database Migration
-* **Commit**: `feat(user-svc): install auth deps (argon2, ioredis, @nestjs/jwt, class-validator) + add username migration (Phase -1 & 0)`
+* **Commit**: `feat(user-svc): install auth deps (@node-rs/argon2, ioredis, @nestjs/jwt, class-validator) + add username migration (Phase -1 & 0)`
 * **Nội dung chi tiết**:
-  * Đã cài đặt các package bảo mật cần thiết cho `apps/user-svc`: `argon2`, `ioredis`, `@nestjs/jwt`, `class-validator`, `class-transformer`.
+  * Đã cài đặt các package bảo mật cần thiết cho `apps/user-svc`: `@node-rs/argon2` (sử dụng Rust pre-compiled binaries để tránh lỗi biên dịch native code trên Alpine), `ioredis`, `@nestjs/jwt`, `class-validator`, `class-transformer`.
   * Đã cài đặt packages cho `apps/api-gateway`: `@nestjs/jwt`, `cookie-parser`, `@types/cookie-parser`.
   * Tạo database migration [1784956266159-AddUsernameToUsers.ts](file:///d:/Nam_4_2025_2026/KhoaLuan/lexgo/apps/user-svc/src/database/migrations/1784956266159-AddUsernameToUsers.ts) để bổ sung cột `username` (UNIQUE + NOT NULL) có cơ chế backfill an toàn cho các user đã có.
   * Bổ sung `/keys/` vào [.gitignore](file:///d:/Nam_4_2025_2026/KhoaLuan/lexgo/apps/user-svc/.gitignore) để đảm bảo khóa private của thuật toán RS256 không bị commit lên kho mã nguồn.
+
 
 ### 🔄 Phase 1.1: Tái cấu trúc Uauth → Auth
 * **Commit**: `refactor(user-svc): rename Uauth* -> Auth* in controller/service/module, fix module imports (Phase 1.1)`
@@ -34,7 +35,7 @@ Tài liệu này ghi nhận toàn bộ các thay đổi mã nguồn đã đượ
 * **Nội dung chi tiết**:
   * Sinh cặp khóa bất đối xứng RSA 2048 để phục vụ ký mã thông báo bằng thuật toán `RS256`.
   * Implement logic AuthService:
-    * `register()`: hash password bằng `argon2`, tạo token xác minh email, lưu cache cooldown trong Redis trong 60 giây để tránh email spamming.
+    * `register()`: hash password bằng `@node-rs/argon2`, tạo token xác minh email, lưu cache cooldown trong Redis trong 60 giây để tránh email spamming.
     * `verifyEmail()`: kích hoạt tài khoản.
     * `login()`: hỗ trợ login bằng email hoặc username, phòng thủ backend ngăn chặn `student` truy cập `admin portal` bằng cách xác thực vai trò (`roles`).
     * `loginWithGoogleProfile()`: tự động liên kết nếu trùng email đăng ký, tạo mới user nếu chưa tồn tại.

@@ -8,7 +8,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
-import * as argon2 from 'argon2';
+import { hash, verify } from '@node-rs/argon2';
 import * as crypto from 'crypto';
 import Redis from 'ioredis';
 import { User } from '../users/entities/user.entity';
@@ -64,7 +64,7 @@ export class AuthService {
       );
     }
 
-    const passwordHash = await argon2.hash(dto.password);
+    const passwordHash = await hash(dto.password);
 
     // Gán role student mặc định (tự khởi tạo nếu chưa có)
     let studentRole = await this.roleRepo.findOne({ where: { name: 'student' } });
@@ -156,7 +156,7 @@ export class AuthService {
       );
     }
 
-    const passwordOk = await argon2.verify(user.passwordHash, dto.password);
+    const passwordOk = await verify(user.passwordHash, dto.password);
     if (!passwordOk) {
       throw new UnauthorizedException('Sai thông tin đăng nhập');
     }

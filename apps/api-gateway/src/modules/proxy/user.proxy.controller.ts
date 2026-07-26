@@ -9,13 +9,14 @@ export class UserProxyController {
 
   @All('*')
   async forward(@Req() req: Request, @Res() res: Response) {
-    const targetUrl = `${process.env.USER_SVC_URL}${req.url}`;
+    const cleanUrl = req.url.replace(/^\/user-svc/, '');
+    const targetUrl = `${process.env.USER_SVC_URL}${cleanUrl}`;
     try {
       const response = await firstValueFrom(
         this.httpService.request({
           method: req.method,
           url: targetUrl,
-          headers: { ...req.headers, host: undefined }, // Xóa host header để tránh lỗi
+          headers: { ...req.headers, host: undefined, 'content-length': undefined },
           data: Object.keys(req.body || {}).length > 0 ? req.body : undefined,
         }),
       );

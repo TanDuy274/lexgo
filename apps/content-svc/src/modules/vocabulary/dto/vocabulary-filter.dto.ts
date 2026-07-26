@@ -1,0 +1,22 @@
+import { IsOptional, IsNumber, IsIn, IsString } from 'class-validator';
+import { Type } from 'class-transformer';
+import { PaginationDto } from '../../../common/dto/pagination.dto';
+
+export class VocabularyFilterDto extends PaginationDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  topicId?: number;
+
+  @IsOptional()
+  @IsIn(['easy', 'medium', 'hard'])
+  difficulty?: string;
+
+  @IsOptional()
+  @IsIn(['pending', 'approved', 'rejected'])
+  reviewStatus?: string;
+
+  @IsOptional()
+  @IsString()
+  search?: string;
+}

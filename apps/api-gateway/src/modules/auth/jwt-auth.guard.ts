@@ -18,17 +18,19 @@ export class JwtAuthGuard implements CanActivate {
   ) {}
 
   canActivate(context: ExecutionContext): boolean {
-    // Bỏ qua kiểm tra nếu endpoint được đánh dấu @Public()
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
       context.getHandler(),
       context.getClass(),
     ]);
-    if (isPublic) return true;
 
     const req = context.switchToHttp().getRequest<Request>();
     const token = req.cookies?.access_token as string | undefined;
 
-    if (!token) throw new UnauthorizedException('Chưa đăng nhập');
+    // Nếu không có token
+    if (!token) {
+      if (isPublic) return true;
+      throw new UnauthorizedException('Chưa đăng nhập');
+    }
 
     try {
       const payload = this.jwtService.verify(token, {
@@ -36,10 +38,13 @@ export class JwtAuthGuard implements CanActivate {
         algorithms: ['RS256'],
       });
       (req as any).user = payload; // { sub, username, roles }
+      
       // Dịch cookie → Bearer header để downstream services (content-svc, practice-svc...) verify
       req.headers['authorization'] = `Bearer ${token}`;
       return true;
-    } catch {
+    } catch (err) {
+      // Nếu token lỗi nhưng route là public thì vẫn cho qua (downstream sẽ nhận request không có auth header)
+      if (isPublic) return true;
       throw new UnauthorizedException('Token không hợp lệ hoặc đã hết hạn');
     }
   }

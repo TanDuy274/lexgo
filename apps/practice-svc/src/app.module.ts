@@ -3,16 +3,19 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { typeOrmConfig } from './config/typeorm.config';
-import { AttemptsModule } from './modules/attempts/attempts.module';
-import { ScoringModule } from './modules/scoring/scoring.module';
+import { UattemptsModule } from './modules/attempts/attempts.module';
+import { UscoringModule } from './modules/scoring/scoring.module';
+import { AuthModule } from './modules/auth/auth.module';
 
 @Module({
   imports: [
     TypeOrmModule.forRoot(typeOrmConfig),
-    AttemptsModule,
-    ScoringModule,
+    AuthModule,
+    UattemptsModule,
+    UscoringModule,
   ],
   controllers: [AppController],
   providers: [AppService],
 })
 export class AppModule {}
+

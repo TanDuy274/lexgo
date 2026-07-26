@@ -4,15 +4,15 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { typeOrmConfig } from './config/typeorm.config';
 import { AuthModule } from './modules/auth/auth.module';
-import { ExamGoalsModule } from './modules/exam-goals/exam-goals.module';
-import { UsersModule } from './modules/users/users.module';
+import { UexamUgoalsModule } from './modules/exam-goals/exam-goals.module';
+import { UusersModule } from './modules/users/users.module';
 
 @Module({
   imports: [
     TypeOrmModule.forRoot(typeOrmConfig),
     AuthModule,
-    ExamGoalsModule,
-    UsersModule,
+    UexamUgoalsModule,
+    UusersModule,
   ],
   controllers: [AppController],
   providers: [AppService],

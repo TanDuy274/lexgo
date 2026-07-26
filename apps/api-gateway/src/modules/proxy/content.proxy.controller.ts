@@ -2,7 +2,9 @@ import { Controller, All, Req, Res, HttpException } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import type { Request, Response } from 'express';
 import { firstValueFrom } from 'rxjs';
+import { Public } from '../auth/public.decorator';
 
+@Public()
 @Controller('content-svc')
 export class ContentProxyController {
   constructor(private readonly httpService: HttpService) {}

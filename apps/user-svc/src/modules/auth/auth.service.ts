@@ -67,7 +67,9 @@ export class AuthService {
     const passwordHash = await hash(dto.password);
 
     // Gán role student mặc định (tự khởi tạo nếu chưa có)
-    let studentRole = await this.roleRepo.findOne({ where: { name: 'student' } });
+    let studentRole = await this.roleRepo.findOne({
+      where: { name: 'student' },
+    });
     if (!studentRole) {
       studentRole = await this.roleRepo.save(
         this.roleRepo.create({ name: 'student' }),
@@ -93,10 +95,7 @@ export class AuthService {
         tokenHash: this.sha256(rawToken),
         expiresAt: this.addHours(
           new Date(),
-          parseInt(
-            process.env.EMAIL_VERIFICATION_EXPIRES_IN_HOURS ?? '24',
-            10,
-          ),
+          parseInt(process.env.EMAIL_VERIFICATION_EXPIRES_IN_HOURS ?? '24', 10),
         ),
       }),
     );
@@ -264,8 +263,7 @@ export class AuthService {
 
     // Trong grace period — request trùng lặp (concurrent tabs)
     if (record.usedAt) {
-      const secondsSinceUsed =
-        (Date.now() - record.usedAt.getTime()) / 1000;
+      const secondsSinceUsed = (Date.now() - record.usedAt.getTime()) / 1000;
 
       if (
         secondsSinceUsed <= GRACE_PERIOD_SECONDS &&
@@ -314,7 +312,9 @@ export class AuthService {
 
   async logout(rawRefreshToken: string) {
     if (rawRefreshToken) {
-      await this.refreshRepo.delete({ tokenHash: this.sha256(rawRefreshToken) });
+      await this.refreshRepo.delete({
+        tokenHash: this.sha256(rawRefreshToken),
+      });
     }
     return { success: true };
   }
@@ -350,9 +350,13 @@ export class AuthService {
   }
 
   private signAccessToken(user: User, roleNames: string[]) {
-    return this.jwtService.sign(
-      { sub: user.id, username: user.username, roles: roleNames },
-    );
+    return this.jwtService.sign({
+      sub: user.id,
+      username: user.username,
+      email: user.email,
+      fullName: user.fullName,
+      roles: roleNames,
+    });
   }
 
   private toPublicUser(user: User, roleNames: string[]) {

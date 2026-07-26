@@ -1,0 +1,442 @@
+"use client";
+
+import Link from "next/link";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Sparkles,
+  Target,
+  Clock,
+  BookOpen,
+  Headphones,
+  TrendingUp,
+  AlertCircle,
+  CheckCircle2,
+  Zap,
+  BarChart3,
+} from "lucide-react";
+import { useAuth } from "@/lib/auth";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import { Badge } from "@/components/ui/badge";
+import {
+  RadarChart,
+  Radar,
+  PolarGrid,
+  PolarAngleAxis,
+  ResponsiveContainer,
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+} from "recharts";
+
+const skillData = [
+  { skill: "Part 1", score: 88, full: 100 },
+  { skill: "Part 2", score: 72, full: 100 },
+  { skill: "Part 3", score: 65, full: 100 },
+  { skill: "Part 4", score: 58, full: 100 },
+  { skill: "Part 5", score: 78, full: 100 },
+  { skill: "Part 6", score: 70, full: 100 },
+  { skill: "Part 7", score: 61, full: 100 },
+];
+
+const progressData = [
+  { d: "T2", score: 640 },
+  { d: "T3", score: 665 },
+  { d: "T4", score: 680 },
+  { d: "T5", score: 705 },
+  { d: "T6", score: 720 },
+  { d: "T7", score: 745 },
+  { d: "CN", score: 760 },
+];
+
+const weakTopics = [
+  {
+    name: "Conditional sentences (loại 3)",
+    part: "Part 5",
+    err: 68,
+    count: 24,
+  },
+  { name: "Inference questions", part: "Part 7", err: 61, count: 31 },
+  { name: "Short conversations · số/giờ", part: "Part 3", err: 54, count: 18 },
+  { name: "Prepositions of time", part: "Part 5", err: 47, count: 22 },
+];
+
+export default function Dashboard() {
+  const { user } = useAuth();
+
+  // Lấy tên để hiển thị (ưu tiên fullName, nếu không có thì dùng username)
+  const displayName = user?.fullName || user?.username || "bạn";
+
+  return (
+    <div className="mx-auto max-w-350 space-y-6 p-4 sm:p-6 lg:p-8">
+      {/* Hero */}
+      <section className="relative overflow-hidden rounded-3xl bg-(image:--gradient-hero) p-6 text-primary-foreground shadow-(--shadow-elegant) sm:p-8">
+        <div className="absolute -right-16 -top-16 h-64 w-64 rounded-full bg-accent/20 blur-3xl" />
+        <div className="absolute -bottom-24 -left-8 h-64 w-64 rounded-full bg-secondary/30 blur-3xl" />
+        <div className="relative grid gap-6 lg:grid-cols-[1.4fr_1fr] lg:items-center">
+          <div>
+            <Badge className="mb-3 border-white/20 bg-white/10 text-primary-foreground backdrop-blur">
+              <Sparkles className="mr-1 h-3 w-3" /> AI đã cập nhật lộ trình
+            </Badge>
+            <h1 className="font-display text-3xl font-bold leading-tight sm:text-4xl">
+              Chào buổi sáng, {displayName} 👋
+            </h1>
+            <p className="mt-2 max-w-xl text-sm text-primary-foreground/80 sm:text-base">
+              Điểm dự đoán tuần này của bạn là{" "}
+              <span className="font-semibold text-accent">760</span>. Cần thêm{" "}
+              <span className="font-semibold">90 điểm</span> nữa để chạm mục
+              tiêu 850.
+            </p>
+            <div className="mt-5 flex flex-wrap gap-2">
+              <Button
+                size="lg"
+                className="bg-accent text-accent-foreground hover:bg-accent/90"
+              >
+                <Zap className="mr-1.5 h-4 w-4" /> Luyện tập được AI đề xuất
+              </Button>
+              <Button
+                size="lg"
+                variant="outline"
+                className="border-white/30 bg-white/10 text-primary-foreground backdrop-blur hover:bg-white/20 hover:text-primary-foreground"
+                render={<Link href="/practice/full-test" />}
+                nativeButton={false}
+              >
+                Làm full test <ArrowRight className="ml-1.5 h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-white/15 bg-white/5 p-5 backdrop-blur">
+            <div className="flex items-center justify-between text-xs text-primary-foreground/70">
+              <span>Tiến độ tới mục tiêu 850</span>
+              <span className="font-semibold text-accent">89%</span>
+            </div>
+            <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-white/10">
+              <div className="h-full w-[89%] rounded-full bg-linear-to-r from-accent to-secondary" />
+            </div>
+            <div className="mt-5 grid grid-cols-3 gap-3 text-center">
+              {[
+                { l: "Đang", v: "760" },
+                { l: "Mục tiêu", v: "850" },
+                { l: "Còn", v: "18 ngày" },
+              ].map((k) => (
+                <div key={k.l} className="rounded-xl bg-white/5 p-2.5">
+                  <div className="text-[10px] uppercase tracking-wider text-primary-foreground/60">
+                    {k.l}
+                  </div>
+                  <div className="mt-0.5 font-display text-lg font-bold">
+                    {k.v}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Stat cards */}
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard
+          label="Streak học tập"
+          value="12 ngày"
+          hint="+3 so với tuần trước"
+          icon={<TrendingUp className="h-4 w-4" />}
+          tone="success"
+        />
+        <StatCard
+          label="Câu đã làm tuần này"
+          value="284"
+          hint="Mục tiêu 350"
+          icon={<CheckCircle2 className="h-4 w-4" />}
+          progress={81}
+        />
+        <StatCard
+          label="Thời gian học"
+          value="8h 42m"
+          hint="Trung bình 1h 15m/ngày"
+          icon={<Clock className="h-4 w-4" />}
+        />
+        <StatCard
+          label="Từ vựng mới"
+          value="47"
+          hint="34 đã ghi nhớ"
+          icon={<BookOpen className="h-4 w-4" />}
+          progress={72}
+        />
+      </section>
+
+      {/* Charts row */}
+      <section className="grid gap-4 lg:grid-cols-3">
+        <Card className="lg:col-span-2 border-0 shadow-(--shadow-card)">
+          <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">
+            <div>
+              <CardTitle className="font-display">
+                Điểm dự đoán 7 ngày
+              </CardTitle>
+              <CardDescription>
+                Cập nhật liên tục từ AI Analytics
+              </CardDescription>
+            </div>
+            <Badge variant="secondary" className="gap-1">
+              <TrendingUp className="h-3 w-3" /> +18%
+            </Badge>
+          </CardHeader>
+          <CardContent>
+            <div className="h-65">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={progressData}>
+                  <defs>
+                    <linearGradient id="lineFill" x1="0" y1="0" x2="1" y2="0">
+                      <stop offset="0%" stopColor="var(--color-primary)" />
+                      <stop offset="100%" stopColor="var(--color-accent)" />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    stroke="var(--color-border)"
+                    vertical={false}
+                  />
+                  <XAxis
+                    dataKey="d"
+                    stroke="var(--color-muted-foreground)"
+                    fontSize={12}
+                    tickLine={false}
+                    axisLine={false}
+                  />
+                  <YAxis
+                    stroke="var(--color-muted-foreground)"
+                    fontSize={12}
+                    tickLine={false}
+                    axisLine={false}
+                    domain={[600, 800]}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: "var(--color-card)",
+                      border: "1px solid var(--color-border)",
+                      borderRadius: 12,
+                      fontSize: 12,
+                    }}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="score"
+                    stroke="url(#lineFill)"
+                    strokeWidth={3}
+                    dot={{ fill: "var(--color-primary)", r: 4 }}
+                    activeDot={{ r: 6 }}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="border-0 shadow-(--shadow-card)">
+          <CardHeader className="pb-2">
+            <CardTitle className="font-display">Năng lực theo Part</CardTitle>
+            <CardDescription>Phân bố % đúng theo 7 Part</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="h-65">
+              <ResponsiveContainer width="100%" height="100%">
+                <RadarChart data={skillData}>
+                  <PolarGrid stroke="var(--color-border)" />
+                  <PolarAngleAxis
+                    dataKey="skill"
+                    tick={{
+                      fill: "var(--color-muted-foreground)",
+                      fontSize: 11,
+                    }}
+                  />
+                  <Radar
+                    dataKey="score"
+                    stroke="var(--color-primary)"
+                    fill="var(--color-primary)"
+                    fillOpacity={0.35}
+                  />
+                  <Radar
+                    dataKey="full"
+                    stroke="var(--color-accent)"
+                    fill="var(--color-accent)"
+                    fillOpacity={0.05}
+                  />
+                </RadarChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+      </section>
+
+      {/* Weak topics + AI plan */}
+      <section className="grid gap-4 lg:grid-cols-5">
+        <Card className="lg:col-span-3 border-0 shadow-(--shadow-card)">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+            <div>
+              <CardTitle className="font-display">
+                Chủ đề cần cải thiện
+              </CardTitle>
+              <CardDescription>
+                Phát hiện từ 12 bài luyện gần nhất
+              </CardDescription>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              render={<Link href="/analytics" />}
+              nativeButton={false}
+            >
+              Chi tiết <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
+            </Button>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {weakTopics.map((t) => (
+              <div
+                key={t.name}
+                className="group flex items-center gap-3 rounded-xl border bg-card p-3 transition hover:border-primary/30 hover:shadow-sm"
+              >
+                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-destructive/10 text-destructive">
+                  <AlertCircle className="h-4 w-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <div className="truncate text-sm font-medium">{t.name}</div>
+                    <Badge variant="outline" className="shrink-0 text-[10px]">
+                      {t.part}
+                    </Badge>
+                  </div>
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <Progress value={t.err} className="h-1.5" />
+                    <span className="shrink-0 text-xs text-muted-foreground">
+                      {t.err}% sai · {t.count} câu
+                    </span>
+                  </div>
+                </div>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="shrink-0 opacity-0 group-hover:opacity-100"
+                >
+                  Luyện <ArrowRight className="ml-1 h-3.5 w-3.5" />
+                </Button>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        <Card className="relative overflow-hidden border-0 shadow-(--shadow-card) lg:col-span-2">
+          <div className="absolute inset-0 bg-linear-to-br from-primary via-primary to-secondary" />
+          <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-accent/30 blur-3xl" />
+          <div className="relative text-primary-foreground">
+            <CardHeader className="pb-2">
+              <div className="flex items-center gap-2">
+                <div className="grid h-8 w-8 place-items-center rounded-lg bg-white/15 backdrop-blur">
+                  <Sparkles className="h-4 w-4 text-accent" />
+                </div>
+                <CardTitle className="font-display text-primary-foreground">
+                  Lộ trình hôm nay
+                </CardTitle>
+              </div>
+              <CardDescription className="text-primary-foreground/70">
+                AI Coach tuyển chọn từ hồ sơ lỗi của bạn
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2.5">
+              {[
+                {
+                  icon: Headphones,
+                  t: "Part 3 · Short conversations",
+                  meta: "15 câu · 12 phút",
+                },
+                {
+                  icon: BookOpen,
+                  t: "Part 5 · Conditional review",
+                  meta: "10 câu + giải thích AI",
+                },
+                {
+                  icon: BarChart3,
+                  t: "Mini test Reading",
+                  meta: "Part 6+7 · 20 phút",
+                },
+              ].map((item) => (
+                <div
+                  key={item.t}
+                  className="flex items-center gap-3 rounded-xl border border-white/15 bg-white/5 p-3 backdrop-blur transition hover:bg-white/10"
+                >
+                  <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-accent/20 text-accent">
+                    <item.icon className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-medium">{item.t}</div>
+                    <div className="truncate text-[11px] text-primary-foreground/60">
+                      {item.meta}
+                    </div>
+                  </div>
+                  <ArrowRight className="h-4 w-4 text-primary-foreground/60" />
+                </div>
+              ))}
+              <Button className="mt-2 w-full bg-accent text-accent-foreground hover:bg-accent/90">
+                <Target className="mr-1.5 h-4 w-4" /> Bắt đầu lộ trình
+              </Button>
+            </CardContent>
+          </div>
+        </Card>
+      </section>
+    </div>
+  );
+}
+
+function StatCard({
+  label,
+  value,
+  hint,
+  icon,
+  tone,
+  progress,
+}: {
+  label: string;
+  value: string;
+  hint: string;
+  icon: React.ReactNode;
+  tone?: "success";
+  progress?: number;
+}) {
+  return (
+    <Card className="border-0 shadow-(--shadow-card)">
+      <CardContent className="p-5">
+        <div className="flex items-center justify-between">
+          <div className="text-xs font-medium text-muted-foreground">
+            {label}
+          </div>
+          <div
+            className={`grid h-8 w-8 place-items-center rounded-lg ${
+              tone === "success"
+                ? "bg-success/10 text-success"
+                : "bg-primary/10 text-primary"
+            }`}
+          >
+            {icon}
+          </div>
+        </div>
+        <div className="mt-2 font-display text-2xl font-bold tracking-tight">
+          {value}
+        </div>
+        <div className="mt-1 text-xs text-muted-foreground">{hint}</div>
+        {progress !== undefined && (
+          <Progress value={progress} className="mt-3 h-1.5" />
+        )}
+      </CardContent>
+    </Card>
+  );
+}

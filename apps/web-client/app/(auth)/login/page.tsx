@@ -1,0 +1,308 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { z } from "zod";
+import { Sparkles, Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { toast } from "sonner";
+import { useAuth } from "@/lib/auth";
+
+const registerSchema = z
+  .object({
+    username: z
+      .string()
+      .trim()
+      .min(3, "Username tối thiểu 3 ký tự")
+      .max(30, "Username tối đa 30 ký tự")
+      .regex(/^[a-zA-Z0-9_]+$/, "Chỉ dùng chữ, số và dấu gạch dưới"),
+    email: z.string().trim().email("Email không hợp lệ").max(255),
+    fullName: z.string().trim().min(1, "Vui lòng nhập họ tên").max(100),
+    password: z.string().min(6, "Mật khẩu tối thiểu 6 ký tự").max(72),
+    confirmPassword: z.string(),
+  })
+  .refine((d) => d.password === d.confirmPassword, {
+    message: "Mật khẩu nhập lại không khớp",
+    path: ["confirmPassword"],
+  });
+
+const loginSchema = z.object({
+  usernameOrEmail: z
+    .string()
+    .trim()
+    .min(1, "Vui lòng nhập username hoặc email"),
+  password: z.string().min(1, "Vui lòng nhập mật khẩu"),
+});
+
+export default function AuthPage() {
+  const router = useRouter();
+  const { session } = useAuth();
+
+  useEffect(() => {
+    if (session) router.push("/");
+  }, [session, router]);
+
+  return (
+    <div className="min-h-screen w-full bg-linear-to-br from-background via-background to-primary/10 flex items-center justify-center px-4 py-10">
+      <div className="w-full max-w-md">
+        <Link
+          href="/"
+          className="mb-6 flex items-center justify-center gap-2.5"
+        >
+          <div className="grid h-10 w-10 place-items-center rounded-xl bg-linear-to-br from-accent to-secondary text-primary shadow-lg">
+            <span className="font-display text-lg font-bold">L</span>
+          </div>
+          <div>
+            <div className="font-display text-lg font-bold">LinguaLab</div>
+            <div className="text-[11px] text-muted-foreground">
+              TOEIC · IELTS · HSK
+            </div>
+          </div>
+        </Link>
+
+        <div className="rounded-2xl border border-border/60 bg-card/80 backdrop-blur shadow-xl p-6">
+          <div className="mb-4 flex items-center gap-2 text-xs text-muted-foreground">
+            <Sparkles className="h-3.5 w-3.5 text-accent" />
+            Học thích ứng cùng AI Coach
+          </div>
+
+          <Tabs defaultValue="login" className="w-full">
+            <TabsList className="grid w-full grid-cols-2">
+              <TabsTrigger value="login">Đăng nhập</TabsTrigger>
+              <TabsTrigger value="register">Đăng ký</TabsTrigger>
+            </TabsList>
+            <TabsContent value="login" className="mt-6">
+              <LoginForm />
+            </TabsContent>
+            <TabsContent value="register" className="mt-6">
+              <RegisterForm />
+            </TabsContent>
+          </Tabs>
+        </div>
+
+        <p className="mt-4 text-center text-xs text-muted-foreground">
+          Bằng việc tiếp tục, bạn đồng ý với điều khoản sử dụng của LinguaLab.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function LoginForm() {
+  const router = useRouter();
+  const { refreshAuth } = useAuth();
+  const [loading, setLoading] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setErrors({});
+    const form = new FormData(e.currentTarget);
+    const values = {
+      usernameOrEmail: String(form.get("usernameOrEmail") ?? ""),
+      password: String(form.get("password") ?? ""),
+    };
+    const parsed = loginSchema.safeParse(values);
+    if (!parsed.success) {
+      const e: Record<string, string> = {};
+      parsed.error.issues.forEach((i) => (e[i.path[0] as string] = i.message));
+      setErrors(e);
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          usernameOrEmail: parsed.data.usernameOrEmail,
+          password: parsed.data.password,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        toast.error(data.message || "Sai thông tin đăng nhập");
+        setLoading(false);
+        return;
+      }
+
+      await refreshAuth();
+      toast.success("Đăng nhập thành công");
+      router.push("/");
+    } catch (err) {
+      toast.error("Có lỗi xảy ra, vui lòng thử lại");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <div className="space-y-1.5">
+        <Label htmlFor="usernameOrEmail">Username hoặc Email</Label>
+        <Input
+          id="usernameOrEmail"
+          name="usernameOrEmail"
+          autoComplete="username"
+          placeholder="johndoe hoặc john@email.com"
+        />
+        {errors.usernameOrEmail && (
+          <p className="text-xs text-destructive">{errors.usernameOrEmail}</p>
+        )}
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="password-login">Mật khẩu</Label>
+        <Input
+          id="password-login"
+          name="password"
+          type="password"
+          autoComplete="current-password"
+          placeholder="••••••••"
+        />
+        {errors.password && (
+          <p className="text-xs text-destructive">{errors.password}</p>
+        )}
+      </div>
+      <Button type="submit" className="w-full" disabled={loading}>
+        {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+        Đăng nhập
+      </Button>
+    </form>
+  );
+}
+
+function RegisterForm() {
+  const router = useRouter();
+  const [loading, setLoading] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setErrors({});
+    const form = new FormData(e.currentTarget);
+    const values = {
+      username: String(form.get("username") ?? ""),
+      email: String(form.get("email") ?? ""),
+      fullName: String(form.get("fullName") ?? ""),
+      password: String(form.get("password") ?? ""),
+      confirmPassword: String(form.get("confirmPassword") ?? ""),
+    };
+    const parsed = registerSchema.safeParse(values);
+    if (!parsed.success) {
+      const e: Record<string, string> = {};
+      parsed.error.issues.forEach((i) => (e[i.path[0] as string] = i.message));
+      setErrors(e);
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: parsed.data.username,
+          email: parsed.data.email,
+          fullName: parsed.data.fullName,
+          password: parsed.data.password,
+          confirmPassword: parsed.data.confirmPassword,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        toast.error(data.message || "Đăng ký thất bại");
+        setLoading(false);
+        return;
+      }
+
+      toast.success(
+        data.message || "Vui lòng kiểm tra email để xác minh tài khoản",
+      );
+    } catch (err) {
+      toast.error("Có lỗi xảy ra, vui lòng thử lại");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="username">Username</Label>
+          <Input
+            id="username"
+            name="username"
+            autoComplete="username"
+            placeholder="johndoe"
+          />
+          {errors.username && (
+            <p className="text-xs text-destructive">{errors.username}</p>
+          )}
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="fullName">Họ và tên</Label>
+          <Input
+            id="fullName"
+            name="fullName"
+            autoComplete="name"
+            placeholder="Nguyễn Văn A"
+          />
+          {errors.fullName && (
+            <p className="text-xs text-destructive">{errors.fullName}</p>
+          )}
+        </div>
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="email">Email</Label>
+        <Input
+          id="email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          placeholder="john@email.com"
+        />
+        {errors.email && (
+          <p className="text-xs text-destructive">{errors.email}</p>
+        )}
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="password">Mật khẩu</Label>
+        <Input
+          id="password"
+          name="password"
+          type="password"
+          autoComplete="new-password"
+          placeholder="Tối thiểu 6 ký tự"
+        />
+        {errors.password && (
+          <p className="text-xs text-destructive">{errors.password}</p>
+        )}
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="confirmPassword">Nhập lại mật khẩu</Label>
+        <Input
+          id="confirmPassword"
+          name="confirmPassword"
+          type="password"
+          autoComplete="new-password"
+          placeholder="Nhập lại mật khẩu"
+        />
+        {errors.confirmPassword && (
+          <p className="text-xs text-destructive">{errors.confirmPassword}</p>
+        )}
+      </div>
+      <Button type="submit" className="w-full" disabled={loading}>
+        {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+        Tạo tài khoản
+      </Button>
+    </form>
+  );
+}

@@ -1,0 +1,90 @@
+import {
+  IsString,
+  IsNumber,
+  IsOptional,
+  IsUUID,
+  IsUrl,
+  IsIn,
+  IsBoolean,
+  IsArray,
+  ValidateNested,
+  ArrayMinSize,
+  ArrayMaxSize,
+  Length,
+} from 'class-validator';
+import { Type } from 'class-transformer';
+
+export class CreateChoiceDto {
+  /** Nhãn đáp án: A, B, C hoặc D */
+  @IsString()
+  @Length(1, 1)
+  label: string;
+
+  /** Nội dung đáp án */
+  @IsString()
+  content: string;
+
+  /** Đáp án có đúng không — phải có ĐÚNG 1 choice isCorrect=true */
+  @IsBoolean()
+  isCorrect: boolean;
+}
+
+export class CreateQuestionDto {
+  /** Nội dung câu hỏi */
+  @IsString()
+  content: string;
+
+  /** ID của Part (1-7 với TOEIC) */
+  @IsNumber()
+  partId: number;
+
+  /** ID của QuestionType (single/group/fill-blank) */
+  @IsNumber()
+  questionTypeId: number;
+
+  /** UUID của Passage nếu câu hỏi thuộc 1 passage */
+  @IsOptional()
+  @IsUUID()
+  passageId?: string;
+
+  /** URL audio — đã upload lên MinIO trước qua /upload/presigned-url */
+  @IsOptional()
+  @IsUrl()
+  audioUrl?: string;
+
+  /** Mức độ khó */
+  @IsOptional()
+  @IsIn(['easy', 'medium', 'hard'])
+  difficulty?: string;
+
+  /** Giải thích đáp án */
+  @IsOptional()
+  @IsString()
+  explanation?: string;
+
+  /** Danh sách đáp án — bắt buộc, tối thiểu 2, tối đa 4 */
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CreateChoiceDto)
+  @ArrayMinSize(2)
+  @ArrayMaxSize(4)
+  choices: CreateChoiceDto[];
+
+  /** IDs của GrammarTopic liên quan */
+  @IsOptional()
+  @IsArray()
+  @IsNumber({}, { each: true })
+  grammarTopicIds?: number[];
+
+  /** IDs của VocabTopic liên quan */
+  @IsOptional()
+  @IsArray()
+  @IsNumber({}, { each: true })
+  vocabTopicIds?: number[];
+
+  /** IDs của QuestionFormat (kỹ năng: main-idea, inference...) */
+  @IsOptional()
+  @IsArray()
+  @IsNumber({}, { each: true })
+  questionFormatIds?: number[];
+}

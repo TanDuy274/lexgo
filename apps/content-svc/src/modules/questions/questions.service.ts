@@ -112,7 +112,7 @@ export class UquestionsService {
         createdBy: userId,
       });
 
-      return this._findOneWithRelations(question.id);
+      return this._findOneWithRelations(question.id, em);
     });
   }
 
@@ -149,7 +149,10 @@ export class UquestionsService {
     // Lấy choices riêng (không join trong list để tránh N+1)
     const qIds = questions.map((q) => q.id);
     const allChoices = qIds.length
-      ? await this.choiceRepo.findBy({ question: In(qIds) as any })
+      ? await this.choiceRepo.find({ 
+          where: { question: { id: In(qIds) } },
+          relations: { question: true }
+        })
       : [];
 
     const data = questions.map((q) => {
@@ -194,18 +197,6 @@ export class UquestionsService {
         dto.explanation !== undefined || dto.audioUrl !== undefined;
 
       if (contentChanged) {
-        // Lưu revision của version hiện tại trước khi thay đổi
-        await em.save(QuestionRevision, {
-          question,
-          versionNo: question.currentVersionNo,
-          content: question.content,
-          audioUrl: question.audioUrl,
-          explanation: question.explanation,
-          choicesSnapshot: currentChoices.map((c) => ({
-            label: c.label, content: c.content, isCorrect: c.isCorrect,
-          })),
-          createdBy: userId,
-        });
         question.currentVersionNo += 1;
       }
 
@@ -214,6 +205,20 @@ export class UquestionsService {
       if (dto.audioUrl !== undefined) question.audioUrl = dto.audioUrl;
       if (dto.difficulty !== undefined) question.difficulty = dto.difficulty;
       if (dto.explanation !== undefined) question.explanation = dto.explanation;
+      
+      if (dto.passageId !== undefined) {
+        question.passage = dto.passageId
+          ? await em.findOne(Passage, { where: { id: dto.passageId } })
+          : null;
+      }
+
+      if (dto.partId !== undefined) {
+        question.part = await em.findOneOrFail(Part, { where: { id: dto.partId } });
+      }
+
+      if (dto.questionTypeId !== undefined) {
+        question.questionType = await em.findOneOrFail(QuestionType, { where: { id: dto.questionTypeId } });
+      }
 
       // Update many-to-many relations
       if (dto.grammarTopicIds !== undefined) {
@@ -234,16 +239,32 @@ export class UquestionsService {
 
       await em.save(question);
 
+      let finalChoices = currentChoices;
       // Cập nhật Choices nếu có
       if (dto.choices !== undefined) {
         await em.delete(Choice, { question: { id } });
         const newChoices = dto.choices.map((c) =>
           em.create(Choice, { ...c, question }),
         );
-        await em.save(newChoices);
+        finalChoices = await em.save(newChoices);
       }
 
-      return this._findOneWithRelations(id);
+      // Save revision for the new version
+      if (contentChanged) {
+        await em.save(QuestionRevision, {
+          question,
+          versionNo: question.currentVersionNo,
+          content: question.content,
+          audioUrl: question.audioUrl,
+          explanation: question.explanation,
+          choicesSnapshot: finalChoices.map((c) => ({
+            label: c.label, content: c.content, isCorrect: c.isCorrect,
+          })),
+          createdBy: userId,
+        });
+      }
+
+      return this._findOneWithRelations(id, em);
     });
   }
 
@@ -282,8 +303,8 @@ export class UquestionsService {
   // PRIVATE HELPERS
   // ──────────────────────────────────────────────
 
-  private async _findOneWithRelations(id: string): Promise<Question> {
-    const question = await this.questionRepo.findOne({
+  private async _findOneWithRelations(id: string, manager?: any): Promise<Question> {
+    const query = {
       where: { id },
       relations: {
         part: true,
@@ -293,7 +314,11 @@ export class UquestionsService {
         vocabTopics: true,
         questionFormats: true,
       },
-    });
+    };
+    const question = manager 
+      ? await manager.findOne(Question, query)
+      : await this.questionRepo.findOne(query);
+      
     if (!question) throw new NotFoundException(`Question ${id} not found`);
     return question;
   }

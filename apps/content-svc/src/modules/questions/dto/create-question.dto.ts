@@ -49,7 +49,7 @@ export class CreateQuestionDto {
 
   /** URL audio — đã upload lên MinIO trước qua /upload/presigned-url */
   @IsOptional()
-  @IsUrl()
+  @IsUrl({ require_tld: false })
   audioUrl?: string;
 
   /** Mức độ khó */

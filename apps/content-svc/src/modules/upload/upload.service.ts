@@ -8,6 +8,7 @@ import { minioConfig } from '../../config/minio.config';
 export class UploadService implements OnModuleInit {
   private readonly logger = new Logger(UploadService.name);
   private readonly client: Minio.Client;
+  private readonly presignedClient: Minio.Client;
   private readonly bucket: string;
   private readonly publicBaseUrl: string;
 
@@ -19,6 +20,21 @@ export class UploadService implements OnModuleInit {
       accessKey: minioConfig.accessKey,
       secretKey: minioConfig.secretKey,
     });
+    
+    // Parse the publicBaseUrl to get the external hostname and port
+    const publicUrlObj = new URL(minioConfig.publicBaseUrl);
+    const publicHostname = publicUrlObj.hostname;
+    const publicPort = publicUrlObj.port ? parseInt(publicUrlObj.port) : (publicUrlObj.protocol === 'https:' ? 443 : 80);
+    
+    this.presignedClient = new Minio.Client({
+      endPoint: publicHostname,
+      port: publicPort,
+      useSSL: publicUrlObj.protocol === 'https:',
+      accessKey: minioConfig.accessKey,
+      secretKey: minioConfig.secretKey,
+      region: 'us-east-1',
+    });
+
     this.bucket = minioConfig.bucket;
     this.publicBaseUrl = minioConfig.publicBaseUrl;
   }
@@ -69,7 +85,9 @@ export class UploadService implements OnModuleInit {
     const objectKey = `${folder}/${uuidv4()}${ext}`;
 
     // presignedPutObject: URL có hiệu lực 10 phút (600 giây)
-    const uploadUrl = await this.client.presignedPutObject(
+    // presignedPutObject: URL có hiệu lực 10 phút (600 giây)
+    // Dùng presignedClient để ký bằng public hostname (tránh 403 Signature Does Not Match từ trình duyệt)
+    const uploadUrl = await this.presignedClient.presignedPutObject(
       this.bucket,
       objectKey,
       600,

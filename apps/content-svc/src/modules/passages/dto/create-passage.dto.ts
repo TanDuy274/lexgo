@@ -16,7 +16,7 @@ export class CreatePassageDto {
 
   /** URL audio — đã được FE upload lên MinIO qua pre-signed URL */
   @IsOptional()
-  @IsUrl()
+  @IsUrl({ require_tld: false })
   audioUrl?: string;
 
   /** Lời thoại/nội dung nghe (cho Part 3, 4) */
@@ -26,6 +26,6 @@ export class CreatePassageDto {
 
   /** URL ảnh minh họa — đã được FE upload lên MinIO */
   @IsOptional()
-  @IsUrl()
+  @IsUrl({ require_tld: false })
   imageUrl?: string;
 }

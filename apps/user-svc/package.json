@@ -19,7 +19,8 @@
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "migration:generate": "typeorm-ts-node-commonjs migration:generate -d data-source.ts src/database/migrations/init",
-    "migration:run": "typeorm-ts-node-commonjs migration:run -d data-source.ts"
+    "migration:run": "typeorm-ts-node-commonjs migration:run -d data-source.ts",
+    "seed:users": "ts-node -r tsconfig-paths/register src/database/seeds/users.seed.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",

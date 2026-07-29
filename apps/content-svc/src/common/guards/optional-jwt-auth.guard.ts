@@ -1,0 +1,31 @@
+import {
+  Injectable,
+  CanActivate,
+  ExecutionContext,
+} from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import type { Request } from 'express';
+
+@Injectable()
+export class OptionalJwtAuthGuard implements CanActivate {
+  constructor(private jwtService: JwtService) {}
+
+  canActivate(context: ExecutionContext): boolean {
+    const req = context.switchToHttp().getRequest<Request>();
+    const authHeader = req.headers['authorization'];
+
+    if (authHeader?.startsWith('Bearer ')) {
+      const token = authHeader.slice(7);
+      try {
+        const payload = this.jwtService.verify(token, {
+          publicKey: process.env.JWT_PUBLIC_KEY,
+          algorithms: ['RS256'],
+        });
+        (req as any).user = payload;
+      } catch {
+        // Token không hợp lệ hoặc hết hạn thì bỏ qua, coi như khách
+      }
+    }
+    return true; // Luôn cho phép đi tiếp
+  }
+}

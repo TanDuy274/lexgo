@@ -9,9 +9,21 @@ class UpdateChoiceDto {
 
 export class UpdateQuestionDto {
   @IsOptional() @IsString() content?: string;
-  @IsOptional() @IsUrl() audioUrl?: string;
+  @IsOptional() @IsUrl({ require_tld: false }) audioUrl?: string;
   @IsOptional() @IsIn(['easy', 'medium', 'hard']) difficulty?: string;
   @IsOptional() @IsString() explanation?: string;
+
+  @IsOptional()
+  @IsString() // actually UUID, but string is fine since we also have IsUUID in create
+  passageId?: string | null;
+
+  @IsOptional()
+  @IsNumber()
+  partId?: number;
+
+  @IsOptional()
+  @IsNumber()
+  questionTypeId?: number;
 
   @IsOptional()
   @IsArray()

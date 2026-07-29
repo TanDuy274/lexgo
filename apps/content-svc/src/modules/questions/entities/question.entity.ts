@@ -24,7 +24,7 @@ export class Question {
 
   @ManyToOne(() => Passage, { nullable: true })
   @JoinColumn({ name: 'passage_id' })
-  passage!: Passage;
+  passage!: Passage | null;
 
   @ManyToOne(() => Part)
   @JoinColumn({ name: 'part_id' })

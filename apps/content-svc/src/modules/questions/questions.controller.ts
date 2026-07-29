@@ -17,6 +17,7 @@ import { UpdateQuestionDto } from './dto/update-question.dto';
 import { QuestionFilterDto } from './dto/question-filter.dto';
 import { ReviewQuestionDto } from './dto/review-question.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../../common/guards/optional-jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 
@@ -34,6 +35,7 @@ export class UquestionsController {
 
   /** GET /api/questions — List với filter (public, student thấy approved only) */
   @Get()
+  @UseGuards(OptionalJwtAuthGuard)
   findAll(@Query() filter: QuestionFilterDto, @Req() req: any) {
     const roles: string[] = req.user?.roles ?? [];
     return this.questionsService.findAll(filter, roles);
@@ -41,6 +43,7 @@ export class UquestionsController {
 
   /** GET /api/questions/:id — Chi tiết câu hỏi (isCorrect ẩn với student) */
   @Get(':id')
+  @UseGuards(OptionalJwtAuthGuard)
   findOne(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
     const roles: string[] = req.user?.roles ?? [];
     return this.questionsService.findOne(id, roles);

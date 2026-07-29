@@ -23,14 +23,29 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
   SidebarSeparator,
 } from "@/components/ui/sidebar";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { ChevronRight } from "lucide-react";
 import { fetchApi } from "@/lib/api";
 
 const navItems = [
   { name: "Dashboard", url: "/dashboard", icon: LayoutDashboard },
   { name: "Taxonomy", url: "/dashboard/taxonomy", icon: Library },
-  { name: "Content", url: "/dashboard/content", icon: FileText },
+  { 
+    name: "Content", 
+    url: "/dashboard/content", 
+    icon: FileText,
+    subItems: [
+      { name: "Passages", url: "/dashboard/content/passages" },
+      { name: "Questions", url: "/dashboard/content/questions" },
+      { name: "Tests", url: "/dashboard/content/tests" },
+      { name: "Vocabulary", url: "/dashboard/content/vocabulary" },
+    ]
+  },
   { name: "Users", url: "/dashboard/users", icon: Users },
 ];
 
@@ -65,13 +80,39 @@ export function AppSidebar() {
             <SidebarMenu>
               {navItems.map((item) => (
                 <SidebarMenuItem key={item.name}>
-                  <SidebarMenuButton
-                    render={<Link href={item.url} />}
-                    isActive={pathname === item.url}
-                  >
-                    <item.icon className="mr-2 h-4 w-4" />
-                    <span>{item.name}</span>
-                  </SidebarMenuButton>
+                  {item.subItems ? (
+                    <Collapsible defaultOpen={pathname.startsWith(item.url)} className="group/collapsible">
+                      <CollapsibleTrigger
+                        render={<SidebarMenuButton isActive={pathname.startsWith(item.url)} />}
+                      >
+                        <item.icon className="mr-2 h-4 w-4" />
+                        <span>{item.name}</span>
+                        <ChevronRight className="ml-auto transition-transform group-data-[state=open]/collapsible:rotate-90" />
+                      </CollapsibleTrigger>
+                      <CollapsibleContent>
+                        <SidebarMenuSub>
+                          {item.subItems.map((subItem) => (
+                            <SidebarMenuSubItem key={subItem.name}>
+                              <SidebarMenuSubButton
+                                render={<Link href={subItem.url} />}
+                                isActive={pathname === subItem.url}
+                              >
+                                <span>{subItem.name}</span>
+                              </SidebarMenuSubButton>
+                            </SidebarMenuSubItem>
+                          ))}
+                        </SidebarMenuSub>
+                      </CollapsibleContent>
+                    </Collapsible>
+                  ) : (
+                    <SidebarMenuButton
+                      render={<Link href={item.url} />}
+                      isActive={pathname === item.url}
+                    >
+                      <item.icon className="mr-2 h-4 w-4" />
+                      <span>{item.name}</span>
+                    </SidebarMenuButton>
+                  )}
                 </SidebarMenuItem>
               ))}
             </SidebarMenu>

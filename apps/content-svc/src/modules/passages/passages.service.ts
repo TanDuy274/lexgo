@@ -94,10 +94,10 @@ export class PassagesService {
     }
 
     Object.assign(passage, {
-      content:    dto.content    ?? passage.content,
-      audioUrl:   dto.audioUrl   ?? passage.audioUrl,
-      transcript: dto.transcript ?? passage.transcript,
-      imageUrl:   dto.imageUrl   ?? passage.imageUrl,
+      content:    dto.content    !== undefined ? dto.content : passage.content,
+      audioUrl:   dto.audioUrl   !== undefined ? dto.audioUrl : passage.audioUrl,
+      transcript: dto.transcript !== undefined ? dto.transcript : passage.transcript,
+      imageUrl:   dto.imageUrl   !== undefined ? dto.imageUrl : passage.imageUrl,
     });
 
     return this.passageRepo.save(passage);

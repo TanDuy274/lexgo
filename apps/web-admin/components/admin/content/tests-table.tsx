@@ -53,30 +53,48 @@ export function TestsTable({ tests, loading, onEdit, onDelete }: TestsTableProps
           {tests.map((item) => (
             <TableRow key={item.id} className="hover:bg-muted/50 transition-colors">
               <TableCell className="text-muted-foreground text-xs font-mono">{item.id.substring(0, 8)}...</TableCell>
-              <TableCell className="font-medium text-primary">{item.title}</TableCell>
-              <TableCell className="uppercase text-xs">{item.type}</TableCell>
-              <TableCell>{item.durationMinutes ? `${item.durationMinutes}m` : '-'}</TableCell>
-              <TableCell>{item.totalQuestions || 0}</TableCell>
+              <TableCell className="font-semibold text-slate-800">{item.title}</TableCell>
+              <TableCell>
+                <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200 capitalize">
+                  {item.type?.replace('_', ' ')}
+                </span>
+              </TableCell>
+              <TableCell className="text-slate-600 font-medium">{item.durationMinutes ? `${item.durationMinutes} mins` : '-'}</TableCell>
+              <TableCell>
+                <span className="font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-100 text-xs">
+                  {item.totalQuestions || 0} qs
+                </span>
+              </TableCell>
               <TableCell>
                 {item.isAiGenerated ? (
-                  <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-purple-100 text-purple-800">Yes</span>
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200/50">Yes</span>
                 ) : (
-                  <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-800">No</span>
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200/40">No</span>
                 )}
               </TableCell>
               <TableCell>
-                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                  item.status === 'published' ? 'bg-green-100 text-green-800' :
-                  item.status === 'archived' ? 'bg-red-100 text-red-800' :
-                  'bg-yellow-100 text-yellow-800'
+                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border ${
+                  item.status === 'published' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
+                  item.status === 'archived' ? 'bg-slate-50 text-slate-500 border-slate-200' :
+                  'bg-amber-50 text-amber-700 border-amber-200'
                 }`}>
                   {item.status || 'draft'}
                 </span>
               </TableCell>
               <TableCell className="text-right">
-                <div className="flex justify-end gap-2">
-                  <button onClick={() => onEdit?.(item)} className="text-indigo-600 hover:text-indigo-900 cursor-pointer text-sm">Edit</button>
-                  <button onClick={() => onDelete?.(item.id)} className="text-red-600 hover:text-red-900 cursor-pointer text-sm">Delete</button>
+                <div className="flex justify-end gap-3">
+                  <button 
+                    onClick={() => onEdit?.(item)} 
+                    className="text-indigo-600 hover:text-indigo-900 font-semibold cursor-pointer text-sm transition-colors"
+                  >
+                    Edit
+                  </button>
+                  <button 
+                    onClick={() => onDelete?.(item.id)} 
+                    className="text-rose-600 hover:text-rose-900 font-semibold cursor-pointer text-sm transition-colors"
+                  >
+                    Delete
+                  </button>
                 </div>
               </TableCell>
             </TableRow>

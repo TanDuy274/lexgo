@@ -58,27 +58,31 @@ export function QuestionsTable({ questions, loading, onEdit, onDelete }: Questio
                   {item.type || (item as any).questionType?.name || 'Unknown'}
                 </span>
               </TableCell>
-              <TableCell className="max-w-xs truncate" title={item.content}>
+              <TableCell className="max-w-xs truncate text-slate-600 font-medium" title={item.content}>
                 {item.content ? (
-                  <span dangerouslySetInnerHTML={{ __html: item.content.substring(0, 50) + (item.content.length > 50 ? '...' : '') }} />
+                  <span>{item.content.replace(/<[^>]+>/g, '').substring(0, 60) + (item.content.replace(/<[^>]+>/g, '').length > 60 ? '...' : '')}</span>
                 ) : '-'}
               </TableCell>
-              <TableCell className="text-muted-foreground">{item.partId || (item as any).part?.id || '-'}</TableCell>
               <TableCell>
-                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                  (item.status || (item as any).reviewStatus) === 'approved' ? 'bg-green-100 text-green-800' :
-                  (item.status || (item as any).reviewStatus) === 'rejected' ? 'bg-red-100 text-red-800' :
-                  'bg-yellow-100 text-yellow-800'
+                <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-100">
+                  Part {item.partId || (item as any).part?.id || '-'}
+                </span>
+              </TableCell>
+              <TableCell>
+                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border ${
+                  (item.status || (item as any).reviewStatus) === 'approved' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
+                  (item.status || (item as any).reviewStatus) === 'rejected' ? 'bg-rose-50 text-rose-700 border-rose-200' :
+                  'bg-amber-50 text-amber-700 border-amber-200'
                 }`}>
                   {(item.status || (item as any).reviewStatus) || 'pending'}
                 </span>
               </TableCell>
               <TableCell className="text-right">
-                <div className="flex justify-end gap-2">
+                <div className="flex justify-end gap-3">
                   {onEdit && (
                     <button
                       onClick={() => onEdit(item)}
-                      className="text-blue-600 hover:text-blue-800 text-xs font-medium"
+                      className="text-indigo-600 hover:text-indigo-900 font-semibold cursor-pointer text-sm transition-colors"
                     >
                       Edit
                     </button>
@@ -86,7 +90,7 @@ export function QuestionsTable({ questions, loading, onEdit, onDelete }: Questio
                   {onDelete && (
                     <button
                       onClick={() => onDelete(item.id)}
-                      className="text-red-600 hover:text-red-800 text-xs font-medium"
+                      className="text-rose-600 hover:text-rose-900 font-semibold cursor-pointer text-sm transition-colors"
                     >
                       Delete
                     </button>

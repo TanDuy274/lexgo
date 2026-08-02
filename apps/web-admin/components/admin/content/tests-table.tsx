@@ -25,11 +25,12 @@ export type Test = {
 interface TestsTableProps {
   tests: Test[];
   loading: boolean;
+  onView?: (test: Test) => void;
   onEdit?: (test: Test) => void;
   onDelete?: (id: string) => void;
 }
 
-export function TestsTable({ tests, loading, onEdit, onDelete }: TestsTableProps) {
+export function TestsTable({ tests, loading, onView, onEdit, onDelete }: TestsTableProps) {
   if (loading) {
     return <div className="p-8 text-center text-muted-foreground animate-pulse">Loading tests data...</div>;
   }
@@ -51,7 +52,11 @@ export function TestsTable({ tests, loading, onEdit, onDelete }: TestsTableProps
         </TableHeader>
         <TableBody>
           {tests.map((item) => (
-            <TableRow key={item.id} className="hover:bg-muted/50 transition-colors">
+            <TableRow 
+              key={item.id} 
+              className={`hover:bg-muted/50 transition-colors ${onView ? 'cursor-pointer' : ''}`}
+              onClick={() => onView?.(item)}
+            >
               <TableCell className="text-muted-foreground text-xs font-mono">{item.id.substring(0, 8)}...</TableCell>
               <TableCell className="font-semibold text-slate-800">{item.title}</TableCell>
               <TableCell>
@@ -81,7 +86,7 @@ export function TestsTable({ tests, loading, onEdit, onDelete }: TestsTableProps
                   {item.status || 'draft'}
                 </span>
               </TableCell>
-              <TableCell className="text-right">
+              <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                 <div className="flex justify-end gap-3">
                   <button 
                     onClick={() => onEdit?.(item)} 

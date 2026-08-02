@@ -6,6 +6,7 @@ import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { TestsTable, Test } from '@/components/admin/content/tests-table';
 import { TestFormSheet } from '@/components/admin/content/test-form-sheet';
+import { ContentDetailModal } from '@/components/admin/content/content-detail-modal';
 
 export default function TestsPage() {
   const [tests, setTests] = useState<Test[]>([]);
@@ -13,6 +14,7 @@ export default function TestsPage() {
   const [loading, setLoading] = useState(true);
   const [isSheetOpen, setIsSheetOpen] = useState(false);
   const [editingTest, setEditingTest] = useState<Test | null>(null);
+  const [viewingTest, setViewingTest] = useState<any>(null);
 
   useEffect(() => {
     loadData();
@@ -42,6 +44,15 @@ export default function TestsPage() {
   const handleEditTest = (test: Test) => {
     setEditingTest(test);
     setIsSheetOpen(true);
+  };
+
+  const handleViewTest = async (test: Test) => {
+    try {
+      const detail = await fetchApi(`/content-svc/tests/${test.id}`);
+      setViewingTest(detail);
+    } catch {
+      setViewingTest(test);
+    }
   };
 
   const handleDeleteTest = async (id: string) => {
@@ -155,6 +166,7 @@ export default function TestsPage() {
       <TestsTable 
         tests={tests} 
         loading={loading} 
+        onView={handleViewTest}
         onEdit={handleEditTest}
         onDelete={handleDeleteTest}
       />
@@ -165,6 +177,12 @@ export default function TestsPage() {
         editingItem={editingTest} 
         onSubmit={handleSubmitTest}
         exams={exams}
+      />
+      <ContentDetailModal
+        open={!!viewingTest}
+        onOpenChange={(v) => { if (!v) setViewingTest(null); }}
+        type="test"
+        item={viewingTest}
       />
     </div>
   );

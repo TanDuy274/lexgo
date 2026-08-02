@@ -6,12 +6,14 @@ import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { QuestionsTable, Question } from '@/components/admin/content/questions-table';
 import { QuestionFormSheet } from '@/components/admin/content/question-form-sheet';
+import { ContentDetailModal } from '@/components/admin/content/content-detail-modal';
 
 export default function QuestionsPage() {
   const [questions, setQuestions] = useState<Question[]>([]);
   const [loading, setLoading] = useState(true);
   const [isSheetOpen, setIsSheetOpen] = useState(false);
   const [editingQuestion, setEditingQuestion] = useState<Question | null>(null);
+  const [viewingQuestion, setViewingQuestion] = useState<any>(null);
   const [parts, setParts] = useState<any[]>([]);
   const [questionTypes, setQuestionTypes] = useState<any[]>([]);
   const [passages, setPassages] = useState<any[]>([]);
@@ -48,6 +50,16 @@ export default function QuestionsPage() {
   const handleEditQuestion = (question: Question) => {
     setEditingQuestion(question);
     setIsSheetOpen(true);
+  };
+
+  const handleViewQuestion = async (question: Question) => {
+    // Fetch the full detail with all relations for the detail modal
+    try {
+      const detail = await fetchApi(`/content-svc/questions/${question.id}`);
+      setViewingQuestion(detail);
+    } catch {
+      setViewingQuestion(question);
+    }
   };
 
   const handleDeleteQuestion = async (id: string) => {
@@ -113,6 +125,7 @@ export default function QuestionsPage() {
       <QuestionsTable 
         questions={questions} 
         loading={loading} 
+        onView={handleViewQuestion}
         onEdit={handleEditQuestion}
         onDelete={handleDeleteQuestion}
         onReview={handleReviewQuestion}
@@ -126,6 +139,12 @@ export default function QuestionsPage() {
         parts={parts}
         questionTypes={questionTypes}
         passages={passages}
+      />
+      <ContentDetailModal
+        open={!!viewingQuestion}
+        onOpenChange={(v) => { if (!v) setViewingQuestion(null); }}
+        type="question"
+        item={viewingQuestion}
       />
     </div>
   );

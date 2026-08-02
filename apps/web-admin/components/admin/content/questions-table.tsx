@@ -28,12 +28,13 @@ export type Question = {
 interface QuestionsTableProps {
   questions: Question[];
   loading: boolean;
+  onView?: (question: Question) => void;
   onEdit?: (question: Question) => void;
   onDelete?: (id: string) => void;
   onReview?: (id: string, action: 'approve' | 'reject', comment?: string) => Promise<void>;
 }
 
-export function QuestionsTable({ questions, loading, onEdit, onDelete, onReview }: QuestionsTableProps) {
+export function QuestionsTable({ questions, loading, onView, onEdit, onDelete, onReview }: QuestionsTableProps) {
   if (loading) {
     return <div className="p-8 text-center text-muted-foreground animate-pulse">Loading questions data...</div>;
   }
@@ -53,7 +54,11 @@ export function QuestionsTable({ questions, loading, onEdit, onDelete, onReview 
         </TableHeader>
         <TableBody>
           {questions.map((item) => (
-            <TableRow key={item.id} className="hover:bg-muted/50 transition-colors">
+            <TableRow 
+              key={item.id} 
+              className={`hover:bg-muted/50 transition-colors ${onView ? 'cursor-pointer' : ''}`}
+              onClick={() => onView?.(item)}
+            >
               <TableCell className="text-muted-foreground text-xs font-mono">{item.id.substring(0, 8)}...</TableCell>
               <TableCell className="font-medium">
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
@@ -79,7 +84,7 @@ export function QuestionsTable({ questions, loading, onEdit, onDelete, onReview 
                   {(item.status || (item as any).reviewStatus) || 'pending'}
                 </span>
               </TableCell>
-              <TableCell className="text-right">
+              <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                 <div className="flex justify-end items-center gap-2">
                   {/* Review actions: Approve / Reject (FR-11) */}
                   {onReview && (() => {

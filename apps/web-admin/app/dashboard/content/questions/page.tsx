@@ -61,6 +61,21 @@ export default function QuestionsPage() {
     }
   };
 
+  const handleReviewQuestion = async (id: string, action: 'approve' | 'reject', comment?: string) => {
+    // Backend DTO: { status: 'approved' | 'rejected', reason?: string }
+    const status = action === 'approve' ? 'approved' : 'rejected';
+    try {
+      await fetchApi(`/content-svc/questions/${id}/review`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status, reason: comment })
+      });
+      await loadData();
+    } catch (e: any) {
+      console.error(e);
+      alert(`Failed to ${action} question: ${e?.message || 'Unknown error'}`);
+    }
+  };
+
   const handleSubmitQuestion = async (data: Partial<Question>) => {
     try {
       if (editingQuestion) {
@@ -100,6 +115,7 @@ export default function QuestionsPage() {
         loading={loading} 
         onEdit={handleEditQuestion}
         onDelete={handleDeleteQuestion}
+        onReview={handleReviewQuestion}
       />
 
       <QuestionFormSheet 

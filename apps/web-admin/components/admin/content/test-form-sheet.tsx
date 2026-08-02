@@ -46,21 +46,48 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
   const [isSubmitting, setIsSubmitting] = useState(false);
   
   const [availableQuestions, setAvailableQuestions] = useState<any[]>([]);
+  const [isLoadingQuestions, setIsLoadingQuestions] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [partFilter, setPartFilter] = useState('');
 
-  // Fetch available questions from database
+  // Server-side search: re-query every time search/part filter changes.
+  // Questions already added to the test are merged into the pool so their
+  // details remain available even if they don't match the current search.
   useEffect(() => {
-    if (open) {
-      fetchApi('/content-svc/questions?limit=100')
+    if (!open) return;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      const params = new URLSearchParams({ limit: '50' });
+      if (searchTerm.trim()) params.set('search', searchTerm.trim());
+      if (partFilter) params.set('partId', partFilter);
+
+      setIsLoadingQuestions(true);
+      fetchApi(`/content-svc/questions?${params.toString()}`)
         .then((res: any) => {
-          setAvailableQuestions(res.data || res || []);
+          const fetched: any[] = res.data || res || [];
+          // Merge with questions already in test so their metadata stays available
+          setAvailableQuestions((prev) => {
+            const selectedIds = new Set(formData.questionIds || []);
+            const kept = prev.filter((q) => selectedIds.has(q.id));
+            const merged = [...kept];
+            fetched.forEach((q) => {
+              if (!merged.some((x) => x.id === q.id)) merged.push(q);
+            });
+            return merged;
+          });
         })
         .catch((err) => {
-          console.error('Failed to fetch questions for builder', err);
-        });
-    }
-  }, [open]);
+          if (!controller.signal.aborted) console.error('Failed to fetch questions for builder', err);
+        })
+        .finally(() => setIsLoadingQuestions(false));
+    }, 300); // 300 ms debounce
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [open, searchTerm, partFilter]);
 
   // Load detailed test information (including questions relation) when editing
   useEffect(() => {
@@ -130,14 +157,9 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
     setFormData({ ...formData, questionIds: current });
   };
 
-  // Filter available questions bank based on Search and Part
+  // Filter: server already applied search/part — only exclude questions already added to the test.
   const filteredAvailable = availableQuestions.filter((q) => {
-    const matchesSearch = q.content?.toLowerCase().includes(searchTerm.toLowerCase());
-    // Match either part object code/id or direct partId
-    const partVal = String(q.part?.id || q.partId || q.part?.code || '');
-    const matchesPart = partFilter === '' || partVal === partFilter;
-    const notSelected = !(formData.questionIds || []).includes(q.id);
-    return matchesSearch && matchesPart && notSelected;
+    return !(formData.questionIds || []).includes(q.id);
   });
 
   // Get Difficulty Badge styling
@@ -313,7 +335,10 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-3 space-y-2">
-                  {filteredAvailable.map((q) => (
+                  {isLoadingQuestions && (
+                    <div className="text-center py-6 text-slate-400 text-xs animate-pulse">Searching...</div>
+                  )}
+                  {!isLoadingQuestions && filteredAvailable.map((q) => (
                     <div 
                       key={q.id} 
                       className="p-3 border border-slate-100 rounded-lg bg-white flex flex-col justify-between gap-2 shadow-xs hover:border-slate-300 transition-colors"
@@ -349,7 +374,7 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
                     </div>
                   ))}
                   
-                  {filteredAvailable.length === 0 && (
+                  {!isLoadingQuestions && filteredAvailable.length === 0 && (
                     <div className="text-center py-12 text-slate-400">
                       <HelpCircle className="h-8 w-8 mx-auto text-slate-300 mb-2" />
                       <p className="text-xs">No matching questions found.</p>

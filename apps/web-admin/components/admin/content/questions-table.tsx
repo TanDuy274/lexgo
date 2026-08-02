@@ -9,6 +9,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { CheckCircle2, XCircle } from 'lucide-react';
 
 export type Question = {
   id: string;
@@ -29,9 +30,10 @@ interface QuestionsTableProps {
   loading: boolean;
   onEdit?: (question: Question) => void;
   onDelete?: (id: string) => void;
+  onReview?: (id: string, action: 'approve' | 'reject', comment?: string) => Promise<void>;
 }
 
-export function QuestionsTable({ questions, loading, onEdit, onDelete }: QuestionsTableProps) {
+export function QuestionsTable({ questions, loading, onEdit, onDelete, onReview }: QuestionsTableProps) {
   if (loading) {
     return <div className="p-8 text-center text-muted-foreground animate-pulse">Loading questions data...</div>;
   }
@@ -78,7 +80,44 @@ export function QuestionsTable({ questions, loading, onEdit, onDelete }: Questio
                 </span>
               </TableCell>
               <TableCell className="text-right">
-                <div className="flex justify-end gap-3">
+                <div className="flex justify-end items-center gap-2">
+                  {/* Review actions: Approve / Reject (FR-11) */}
+                  {onReview && (() => {
+                    const currentStatus = item.status || (item as any).reviewStatus || 'pending';
+                    const canApprove = currentStatus !== 'approved';
+                    const canReject = currentStatus !== 'rejected';
+                    return (
+                      <>
+                        {canApprove && (
+                          <button
+                            title="Approve question"
+                            onClick={() => onReview(item.id, 'approve')}
+                            className="inline-flex items-center gap-1 text-emerald-600 hover:text-emerald-800 font-semibold cursor-pointer text-xs border border-emerald-200 hover:bg-emerald-50 px-2 py-0.5 rounded transition-colors"
+                          >
+                            <CheckCircle2 className="h-3 w-3" />
+                            Approve
+                          </button>
+                        )}
+                        {canReject && (
+                          <button
+                            title="Reject question"
+                            onClick={() => {
+                              const comment = prompt('Rejection reason (optional):') ?? undefined;
+                              onReview(item.id, 'reject', comment || undefined);
+                            }}
+                            className="inline-flex items-center gap-1 text-amber-600 hover:text-amber-800 font-semibold cursor-pointer text-xs border border-amber-200 hover:bg-amber-50 px-2 py-0.5 rounded transition-colors"
+                          >
+                            <XCircle className="h-3 w-3" />
+                            Reject
+                          </button>
+                        )}
+                      </>
+                    );
+                  })()}
+
+                  {/* Separator */}
+                  {onReview && <span className="text-slate-200">|</span>}
+
                   {onEdit && (
                     <button
                       onClick={() => onEdit(item)}

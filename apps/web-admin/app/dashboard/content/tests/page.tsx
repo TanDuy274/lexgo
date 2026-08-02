@@ -58,10 +58,28 @@ export default function TestsPage() {
   const handleSubmitTest = async (data: Partial<Test>) => {
     try {
       if (editingTest) {
+        // Extract status before sending metadata update — status must go through
+        // the dedicated /status endpoint (draft→published→archived state machine).
+        const { status, ...metadataData } = data as any;
+
         await fetchApi(`/content-svc/tests/${editingTest.id}`, {
           method: 'PATCH',
-          body: JSON.stringify(data)
+          body: JSON.stringify(metadataData)
         });
+
+        // If the admin changed the status, call the dedicated transition endpoint.
+        if (status && status !== editingTest.status) {
+          try {
+            await fetchApi(`/content-svc/tests/${editingTest.id}/status`, {
+              method: 'PATCH',
+              body: JSON.stringify({ status })
+            });
+          } catch (statusErr: any) {
+            // Surface a meaningful error if the transition is invalid (e.g. archived→draft)
+            const msg = statusErr?.message || 'Invalid status transition.';
+            alert(`Status could not be changed: ${msg}`);
+          }
+        }
       } else {
         await fetchApi('/content-svc/tests', {
           method: 'POST',

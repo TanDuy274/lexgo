@@ -38,15 +38,15 @@ interface TestFormSheetProps {
 export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams }: TestFormSheetProps) {
   // ─── Step Management ─────────────────────────────────────────────
   // step = 0: Metadata
-  // step = 1..7: Parts 1..7
-  // step = 8: Review & Save
+  // step = 1..N: Parts 1..N (dynamic based on selected exam)
+  // step = N+1: Review & Save
   const [step, setStep] = useState(0);
 
   // ─── Form Data State ─────────────────────────────────────────────
   const [formData, setFormData] = useState<Partial<Test>>({
     title: '',
     examId: undefined,
-    type: 'full_test', // Luôn mặc định là full_test
+    type: 'full_test', // Admin only creates full_test; mini/part_practice are system-generated
     durationMinutes: 120,
     isAiGenerated: false,
     status: 'draft',
@@ -68,30 +68,45 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
   // ─── Nested Question Creation Sheet ──────────────────────────────
   const [isNewQuestionOpen, setIsNewQuestionOpen] = useState(false);
 
-  // ─── Fetch Taxonomy & Passages once opened ───────────────────────
+  // ─── Fetch question-types & passages once opened ────────────────
   useEffect(() => {
     if (!open) return;
     Promise.all([
-      fetchApi('/content-svc/taxonomy/parts'),
       fetchApi('/content-svc/taxonomy/question-types'),
       fetchApi('/content-svc/passages'),
-    ]).then(([partsData, qtData, passagesData]) => {
-      // Sắp xếp Parts theo thứ tự P1 -> P7
-      const rawParts = Array.isArray(partsData) ? partsData : partsData?.data || [];
-      const sortedParts = rawParts.sort((a: any, b: any) => {
-        const getNum = (code: string) => parseInt(code.replace(/\D/g, '')) || 0;
-        return getNum(a.code) - getNum(b.code);
-      });
-      setParts(sortedParts);
+    ]).then(([qtData, passagesData]) => {
       setQuestionTypes(qtData || []);
       setPassages(passagesData?.data || passagesData || []);
     }).catch(err => console.error('Failed to load metadata in Test Wizard', err));
   }, [open]);
 
-  // Sắp xếp hoặc chọn Part hiện tại dựa trên step (1..7)
-  const currentPart = step >= 1 && step <= 7 ? parts[step - 1] : null;
+  // ─── Fetch parts dynamically when examId changes ─────────────────
+  useEffect(() => {
+    if (!open || !formData.examId) return;
+    fetchApi(`/content-svc/taxonomy/parts?examId=${formData.examId}`)
+      .then((partsData: any) => {
+        const rawParts = Array.isArray(partsData) ? partsData : partsData?.data || [];
+        const sortedParts = [...rawParts].sort((a: any, b: any) => {
+          const getNum = (code: string) => parseInt(code.replace(/\D/g, '')) || 0;
+          return getNum(a.code) - getNum(b.code);
+        });
+        setParts(sortedParts);
+        // Reset to step 0 if step is out of range for new exam
+        setStep((s) => (s > sortedParts.length + 1 ? 0 : s));
+      })
+      .catch(err => console.error('Failed to load parts for exam', err));
+  }, [open, formData.examId]);
 
-  // Detect Group Question (Passage) Part
+  // Total steps: 0 (metadata) + parts.length + 1 (review)
+  const reviewStep = parts.length + 1;
+
+  // Current Part based on step index (dynamic, not hardcoded to 7)
+  const currentPart = step >= 1 && step <= parts.length ? parts[step - 1] : null;
+
+  // Compute target total questions from parts data (not hardcoded)
+  const targetTotalQuestions = parts.reduce((sum: number, p: any) => sum + (p.standardQuestionCount || 0), 0);
+
+  // Detect Group Question (Passage) Part — parts where questions belong to passages
   const isGroupPart = currentPart && (
     String(currentPart.code || '').match(/^P(3|4|6|7)$/i) ||
     String(currentPart.code || '').match(/part(3|4|6|7)/i) || 
@@ -161,7 +176,7 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
           
           setFormData({
             ...detail,
-            type: 'full_test', // Đảm bảo luôn là full_test
+            type: 'full_test', // Admin only creates/edits full_test
             questionIds: qIds,
           });
 
@@ -189,7 +204,8 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
           status: 'draft',
           questionIds: [] as string[]
         });
-        setStep(0); // Reset to Metadata
+        setStep(0); // Reset to Metadata step
+        setAvailableQuestions([]); // Clear previous question pool
       }
     };
     loadTestDetails();
@@ -277,7 +293,7 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
         body: JSON.stringify(newQData),
       });
 
-      // Tự động add câu mới vào danh sách đã chọn và pool câu hỏi
+      // Auto-add the new question to the selected set and the pool
       setAvailableQuestions((prev) => [created, ...prev]);
       setFormData((prev) => ({
         ...prev,
@@ -285,37 +301,37 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
       }));
     } catch (e) {
       console.error(e);
-      alert('Tạo câu hỏi thất bại');
+      alert('Failed to create question.');
     }
   };
 
   // Submit Test
   const handleSaveTest = async () => {
     if (!formData.title?.trim()) {
-      alert('Vui lòng nhập Tên đề thi (Test Title) ở Bước 0.');
+      alert('Please enter a Test Title (Step 0).');
       setStep(0);
       return;
     }
     if (!formData.examId || isNaN(Number(formData.examId))) {
-      alert('Vui lòng chọn Kỳ thi (Exam) ở Bước 0.');
+      alert('Please select an Exam (Step 0).');
       setStep(0);
       return;
     }
 
-    // 1. Kiểm tra số câu thiếu ở từng Part
+    // Check if any parts have a question count mismatch
     const missingParts: string[] = [];
     parts.forEach((p) => {
       const count = getSelectedCountForPart(p.id);
       const target = p.standardQuestionCount || 0;
       if (count < target) {
-        missingParts.push(`${p.name} (thiếu ${target - count} câu)`);
+        missingParts.push(`${p.name} (missing ${target - count})`);
       } else if (count > target) {
-        missingParts.push(`${p.name} (thừa ${count - target} câu)`);
+        missingParts.push(`${p.name} (${count - target} extra)`);
       }
     });
 
     if (missingParts.length > 0) {
-      const confirmMsg = `Đề đang lệch số câu tiêu chuẩn ở các Part sau:\n${missingParts.map(m => `- ${m}`).join('\n')}\n\nBạn vẫn muốn lưu đề thi này chứ?`;
+      const confirmMsg = `The following parts have a non-standard question count:\n${missingParts.map(m => `- ${m}`).join('\n')}\n\nSave anyway?`;
       if (!confirm(confirmMsg)) return;
     }
 
@@ -343,6 +359,9 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
     }
   };
 
+  const selectedExam = exams?.find((e: any) => Number(e.id) === Number(formData.examId));
+  const examLabel = selectedExam?.name ?? (parts.length > 0 ? 'Exam' : 'Select an Exam');
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="data-[side=right]:sm:max-w-6xl w-full p-0 flex flex-col border-l border-slate-200 bg-slate-50/95 backdrop-blur-md">
@@ -355,9 +374,11 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
             </div>
             <div>
               <SheetTitle className="text-lg font-bold text-slate-800">
-                {editingItem ? 'Edit Full Test' : 'Create Full Test Wizard'}
+                {editingItem ? 'Edit Full Test' : 'Create Full Test'}
               </SheetTitle>
-              <p className="text-xs text-slate-400">Configure standard TOEIC Listening & Reading 200 questions exam.</p>
+              <p className="text-xs text-slate-400">
+                {examLabel}{targetTotalQuestions > 0 ? ` — ${targetTotalQuestions} questions, ${parts.length} parts` : ''}
+              </p>
             </div>
           </div>
 
@@ -392,10 +413,16 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
               0. Metadata
             </button>
 
+            {parts.length === 0 && (
+              <p className="text-[10px] text-slate-400 italic px-3 py-2">
+                Select an Exam to see parts.
+              </p>
+            )}
+
             {parts.map((p, idx) => {
               const selectedCount = getSelectedCountForPart(p.id);
               const target = p.standardQuestionCount || 0;
-              const isDone = selectedCount === target;
+              const isDone = target > 0 && selectedCount === target;
               
               return (
                 <button
@@ -413,7 +440,7 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
                     ) : (
                       <span className="h-2 w-2 rounded-full bg-slate-300" />
                     )}
-                    {`Part ${idx + 1}`}
+                    {p.name || `Part ${idx + 1}`}
                   </span>
                   
                   <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
@@ -430,9 +457,9 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
             })}
 
             <button
-              onClick={() => setStep(8)}
+              onClick={() => setStep(reviewStep)}
               className={`w-full text-left px-3 py-2.5 rounded-lg text-xs font-semibold flex items-center gap-2 mt-auto transition-all cursor-pointer ${
-                step === 8 
+                step === reviewStep 
                   ? 'bg-indigo-600 text-white shadow-md' 
                   : 'text-slate-600 hover:bg-slate-100/70'
               }`}
@@ -510,8 +537,8 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
               </div>
             )}
 
-            {/* Step 1..7: Select questions for each Part */}
-            {step >= 1 && step <= 7 && currentPart && (
+            {/* Step 1..N: Select questions for each Part (N = parts.length) */}
+            {step >= 1 && step <= parts.length && currentPart && (
               <div className="flex-1 flex flex-col min-h-0">
                 
                 {/* Part Header & Sub-Bar */}
@@ -529,7 +556,7 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
                       onClick={() => setIsNewQuestionOpen(true)}
                     >
                       <Plus className="h-3 w-3 mr-1" />
-                      Tạo câu hỏi mới
+                      New Question
                     </Button>
                   </div>
                 </div>
@@ -745,8 +772,8 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
               </div>
             )}
 
-            {/* Step 8: Final Review & Save */}
-            {step === 8 && (
+            {/* Final Review & Save step */}
+            {step === reviewStep && (
               <div className="flex-1 overflow-y-auto p-6 space-y-6">
                 
                 {/* Meta summary card */}
@@ -773,7 +800,9 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
                     </div>
                     <div>
                       <span className="text-slate-400 text-xs">Total Selected Questions:</span>
-                      <p className="font-bold text-indigo-600">{(formData.questionIds || []).length} / 200</p>
+                      <p className="font-bold text-indigo-600">
+                        {(formData.questionIds || []).length}{targetTotalQuestions > 0 ? ` / ${targetTotalQuestions}` : ''}
+                      </p>
                     </div>
                   </div>
                 </div>
@@ -844,7 +873,7 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
                   Cancel
                 </Button>
 
-                {step === 8 ? (
+                {step === reviewStep ? (
                   <Button
                     type="button"
                     onClick={handleSaveTest}
@@ -856,8 +885,9 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
                 ) : (
                   <Button
                     type="button"
-                    onClick={() => setStep((s) => s + 1)}
-                    className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-md cursor-pointer h-9 text-xs"
+                    onClick={() => setStep((s) => Math.min(s + 1, reviewStep))}
+                    disabled={step === 0 && !formData.examId}
+                    className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-md cursor-pointer h-9 text-xs disabled:opacity-50"
                   >
                     Next
                     <ArrowRight className="h-3.5 w-3.5 ml-1" />
@@ -872,7 +902,7 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
 
       </SheetContent>
 
-      {/* Nested Question Creation Form Sheet */}
+      {/* Nested Question Creation Form Sheet — only shown when on a part step */}
       {currentPart && (
         <QuestionFormSheet
           open={isNewQuestionOpen}

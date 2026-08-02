@@ -77,7 +77,8 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
       fetchApi('/content-svc/passages'),
     ]).then(([partsData, qtData, passagesData]) => {
       // Sắp xếp Parts theo thứ tự P1 -> P7
-      const sortedParts = (partsData || []).sort((a: any, b: any) => {
+      const rawParts = Array.isArray(partsData) ? partsData : partsData?.data || [];
+      const sortedParts = rawParts.sort((a: any, b: any) => {
         const getNum = (code: string) => parseInt(code.replace(/\D/g, '')) || 0;
         return getNum(a.code) - getNum(b.code);
       });
@@ -92,6 +93,7 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
 
   // Detect Group Question (Passage) Part
   const isGroupPart = currentPart && (
+    String(currentPart.code || '').match(/^P(3|4|6|7)$/i) ||
     String(currentPart.code || '').match(/part(3|4|6|7)/i) || 
     String(currentPart.name || '').match(/part\s*(3|4|6|7)/i)
   );
@@ -112,14 +114,13 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
         limit: limit.toString(),
         page: page.toString(),
         partId: currentPart.id.toString(),
-        reviewStatus: 'approved', // Chỉ chọn những câu đã approved
       });
       if (searchTerm.trim()) params.set('search', searchTerm.trim());
 
       setIsLoadingQuestions(true);
       fetchApi(`/content-svc/questions?${params.toString()}`)
         .then((res: any) => {
-          const fetched: any[] = res.data || res || [];
+          const fetched: any[] = Array.isArray(res) ? res : res?.data || [];
           setHasMore(fetched.length === limit);
 
           setAvailableQuestions((prev) => {
@@ -194,6 +195,16 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
     loadTestDetails();
   }, [editingItem, open, exams]);
 
+  // Synchronize examId default once exams load if not set yet
+  useEffect(() => {
+    if (open && !formData.examId && exams && exams.length > 0) {
+      setFormData((prev) => ({
+        ...prev,
+        examId: Number(exams[0].id),
+      }));
+    }
+  }, [open, exams, formData.examId]);
+
   // ─── Question Helper Logic ───────────────────────────────────────
   const selectedIdsSet = new Set(formData.questionIds || []);
 
@@ -208,11 +219,11 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
 
   // Tính toán số lượng câu hỏi đã chọn cho từng Part
   const getSelectedCountForPart = (partId: number) => {
-    return availableQuestions.filter((q) => q.partId === partId && selectedIdsSet.has(q.id)).length;
+    return availableQuestions.filter((q) => Number(q.partId ?? q.part?.id) === Number(partId) && selectedIdsSet.has(q.id)).length;
   };
 
   // Lọc câu hỏi có sẵn thuộc Part hiện tại
-  const questionsInCurrentPart = availableQuestions.filter((q) => q.partId === currentPart?.id);
+  const questionsInCurrentPart = availableQuestions.filter((q) => Number(q.partId ?? q.part?.id) === Number(currentPart?.id));
 
   // Phân nhóm câu hỏi theo Passage (nếu là Part nhóm)
   const groupedQuestions: { passage: any; questions: any[] }[] = [];
@@ -280,6 +291,17 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
 
   // Submit Test
   const handleSaveTest = async () => {
+    if (!formData.title?.trim()) {
+      alert('Vui lòng nhập Tên đề thi (Test Title) ở Bước 0.');
+      setStep(0);
+      return;
+    }
+    if (!formData.examId || isNaN(Number(formData.examId))) {
+      alert('Vui lòng chọn Kỳ thi (Exam) ở Bước 0.');
+      setStep(0);
+      return;
+    }
+
     // 1. Kiểm tra số câu thiếu ở từng Part
     const missingParts: string[] = [];
     parts.forEach((p) => {
@@ -299,8 +321,14 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
 
     setIsSubmitting(true);
     try {
-      await onSubmit(formData);
+      await onSubmit({
+        ...formData,
+        examId: Number(formData.examId),
+        durationMinutes: Number(formData.durationMinutes || 120),
+      });
       onOpenChange(false);
+    } catch (err) {
+      console.error('Failed to submit test:', err);
     } finally {
       setIsSubmitting(false);
     }
@@ -331,6 +359,17 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
               </SheetTitle>
               <p className="text-xs text-slate-400">Configure standard TOEIC Listening & Reading 200 questions exam.</p>
             </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              onClick={handleSaveTest}
+              disabled={isSubmitting}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm cursor-pointer h-8 text-xs font-bold px-4"
+            >
+              {isSubmitting ? 'Saving...' : (editingItem ? 'Save Changes' : 'Create Test')}
+            </Button>
           </div>
         </div>
 
@@ -429,7 +468,7 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
                       <select
                         id="exam"
                         value={formData.examId || ''}
-                        onChange={(e) => setFormData({ ...formData, examId: Number(e.target.value) })}
+                        onChange={(e) => setFormData({ ...formData, examId: e.target.value ? Number(e.target.value) : undefined })}
                         className="flex h-9 w-full rounded-md border border-slate-200 bg-slate-50/50 px-3 py-1 text-sm shadow-sm transition-colors focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
                         required
                       >
@@ -451,6 +490,21 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
                         required
                       />
                     </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="status" className="text-xs font-medium text-slate-600">Status *</Label>
+                    <select
+                      id="status"
+                      value={formData.status || 'draft'}
+                      onChange={(e) => setFormData({ ...formData, status: e.target.value as any })}
+                      className="flex h-9 w-full rounded-md border border-slate-200 bg-slate-50/50 px-3 py-1 text-sm shadow-sm transition-colors focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
+                      required
+                    >
+                      <option value="draft">Draft (Bản nháp)</option>
+                      <option value="published">Published (Đã xuất bản - Học viên có thể làm bài)</option>
+                      <option value="archived">Archived (Lưu trữ)</option>
+                    </select>
                   </div>
                 </div>
               </div>

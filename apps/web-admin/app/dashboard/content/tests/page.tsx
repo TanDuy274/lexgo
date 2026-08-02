@@ -28,7 +28,7 @@ export default function TestsPage() {
         fetchApi('/content-svc/taxonomy/exams').catch(() => [])
       ]);
       setTests(Array.isArray(tData) ? tData : tData.data || []);
-      setExams(examsData);
+      setExams(Array.isArray(examsData) ? examsData : examsData?.data || []);
     } catch (error) {
       console.error('Failed to load tests', error);
     } finally {
@@ -70,7 +70,7 @@ export default function TestsPage() {
     try {
       // Always strip questionIds and status from the metadata payload —
       // each has its own dedicated endpoint with stricter semantics.
-      const { status, questionIds, ...metadataData } = data as any;
+      const { status, questionIds: targetQuestionIds, ...metadataData } = data as any;
 
       if (editingTest) {
         // 1. Update metadata
@@ -98,14 +98,14 @@ export default function TestsPage() {
         }
 
         // 3. Sync question list via specialized endpoints (Bug 3 fix)
-        if (questionIds !== undefined) {
+        if (targetQuestionIds !== undefined) {
           const testId = editingTest.id;
 
           try {
             // Fetch current question IDs from the test detail to diff accurately
             const detail = await fetchApi(`/content-svc/tests/${testId}`);
             const previousIds: string[] = (detail.questions || []).map((q: any) => q.id || q.questionId);
-            const nextIds: string[] = questionIds as string[];
+            const nextIds: string[] = targetQuestionIds as string[];
 
             // a) DELETE questions removed from the test
             const toRemove = previousIds.filter((id: string) => !nextIds.includes(id));
@@ -137,12 +137,16 @@ export default function TestsPage() {
         }
       } else {
         // Create: POST metadata (questionIds go through POST /questions after creation)
-        const { questionIds: newQuestionIds, ...createData } = metadataData;
+        const payload = {
+          ...metadataData,
+          examId: Number(metadataData.examId),
+          durationMinutes: Number(metadataData.durationMinutes || 120),
+        };
         let created: any;
         try {
           created = await fetchApi('/content-svc/tests', {
             method: 'POST',
-            body: JSON.stringify(createData)
+            body: JSON.stringify(payload)
           });
         } catch (createErr: any) {
           alert(`Failed to create test: ${createErr?.message || 'Unknown error'}`);
@@ -150,14 +154,35 @@ export default function TestsPage() {
         }
 
         // Attach initial questions if any were pre-selected
-        if (newQuestionIds && newQuestionIds.length > 0) {
+        if (targetQuestionIds && targetQuestionIds.length > 0) {
           try {
             await fetchApi(`/content-svc/tests/${created.id}/questions`, {
               method: 'POST',
-              body: JSON.stringify({ questionIds: newQuestionIds })
+              body: JSON.stringify({ questionIds: targetQuestionIds })
+            });
+
+            // Reorder questions to keep strict P1 -> P7 sequence
+            await fetchApi(`/content-svc/tests/${created.id}/questions/reorder`, {
+              method: 'PATCH',
+              body: JSON.stringify({
+                orders: targetQuestionIds.map((id: string, idx: number) => ({ questionId: id, orderNo: idx + 1 }))
+              })
             });
           } catch (initQsErr: any) {
             alert(`Test created, but failed to assign initial questions: ${initQsErr?.message || 'Unknown error'}`);
+          }
+        }
+
+        // Sync status state transition after creation if not draft
+        if (status && status !== 'draft' && created?.id) {
+          try {
+            await fetchApi(`/content-svc/tests/${created.id}/status`, {
+              method: 'PATCH',
+              body: JSON.stringify({ status })
+            });
+          } catch (statusErr: any) {
+            const msg = statusErr?.message || 'Status transition failed.';
+            alert(`Test created, but status could not be changed to ${status}: ${msg}`);
           }
         }
       }

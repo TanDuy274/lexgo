@@ -9,7 +9,7 @@ export class TestFilterDto extends PaginationDto {
   examId?: number;
 
   @IsOptional()
-  @IsIn(['full', 'mini', 'part'])
+  @IsIn(['full_test', 'mini_test', 'part_practice'])
   type?: string;
 
   @IsOptional()

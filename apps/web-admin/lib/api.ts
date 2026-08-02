@@ -1,24 +1,22 @@
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost';
 
 let isRefreshing = false;
-let failedQueue: { resolve: (value?: unknown) => void; reject: (reason?: any) => void }[] = [];
+let refreshSubscribers: ((success: boolean) => void)[] = [];
 
-const processQueue = (error: Error | null, token: string | null = null) => {
-  failedQueue.forEach((prom) => {
-    if (error) {
-      prom.reject(error);
-    } else {
-      prom.resolve(token);
-    }
-  });
-  failedQueue = [];
+const subscribeTokenRefresh = (cb: (success: boolean) => void) => {
+  refreshSubscribers.push(cb);
+};
+
+const onRefreshed = (success: boolean) => {
+  refreshSubscribers.forEach((cb) => cb(success));
+  refreshSubscribers = [];
 };
 
 export async function fetchApi(endpoint: string, options: RequestInit = {}): Promise<any> {
   const url = `${API_URL}${endpoint}`;
   
   const headers = new Headers(options.headers || {});
-  if (!headers.has('Content-Type')) {
+  if (!headers.has('Content-Type') && options.method !== 'GET' && !(options.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
   }
 
@@ -31,43 +29,65 @@ export async function fetchApi(endpoint: string, options: RequestInit = {}): Pro
   let response = await fetch(url, config);
 
   if (response.status === 401 && endpoint !== '/auth/login' && endpoint !== '/auth/refresh') {
-    if (isRefreshing) {
-      return new Promise((resolve, reject) => {
-        failedQueue.push({ resolve, reject });
-      })
-        .then(() => fetch(url, config))
-        .then(async (res) => {
-          if (!res.ok) throw await res.json();
-          return res.json();
-        });
+    let refreshPromise;
+
+    if (!isRefreshing) {
+      isRefreshing = true;
+      refreshPromise = (async () => {
+        try {
+          // Cookie refresh_token được set với path=/api/auth/refresh.
+          // Để trình duyệt chịu gửi cookie, URL bắt buộc phải có path là /api/auth/refresh.
+          let refreshUrl = `${API_URL}/auth/refresh`;
+          if (!refreshUrl.includes('/api/auth/refresh')) {
+             if (refreshUrl.startsWith('http')) {
+               const urlObj = new URL(refreshUrl);
+               urlObj.pathname = '/api/auth/refresh';
+               refreshUrl = urlObj.toString();
+             } else {
+               refreshUrl = '/api/auth/refresh';
+             }
+          }
+
+          const refreshRes = await fetch(refreshUrl, {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+          });
+
+          if (refreshRes.ok) {
+            isRefreshing = false;
+            onRefreshed(true);
+            return true;
+          } else {
+            isRefreshing = false;
+            onRefreshed(false);
+            if (typeof window !== 'undefined') {
+              window.location.href = '/admin/login';
+            }
+            return false;
+          }
+        } catch (err) {
+          isRefreshing = false;
+          onRefreshed(false);
+          if (typeof window !== 'undefined') {
+            window.location.href = '/admin/login';
+          }
+          return false;
+        }
+      })();
+    } else {
+      refreshPromise = new Promise<boolean>((resolve) => {
+        subscribeTokenRefresh(resolve);
+      });
     }
 
-    isRefreshing = true;
+    const refreshSuccess = await refreshPromise;
 
-    try {
-      const refreshRes = await fetch(`${API_URL}/auth/refresh`, {
-        method: 'POST',
-        credentials: 'include',
-      });
-
-      if (!refreshRes.ok) {
-        throw new Error('Session expired');
-      }
-
-      processQueue(null);
-      
+    if (refreshSuccess) {
       // Retry original request
       response = await fetch(url, config);
-    } catch (err: any) {
-      processQueue(err);
-      
-      // Redirect to login if running in browser
-      if (typeof window !== 'undefined') {
-        window.location.href = '/admin/login'; // assuming basePath is /admin
-      }
-      throw err;
-    } finally {
-      isRefreshing = false;
+    } else {
+      throw new Error('Session expired');
     }
   }
 

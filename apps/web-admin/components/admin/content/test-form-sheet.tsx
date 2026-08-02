@@ -234,15 +234,15 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
     }
   };
 
-  // Tính toán số lượng câu hỏi đã chọn cho từng Part
+  // Count selected questions for a given part
   const getSelectedCountForPart = (partId: number) => {
     return availableQuestions.filter((q) => Number(q.partId ?? q.part?.id) === Number(partId) && selectedIdsSet.has(q.id)).length;
   };
 
-  // Lọc câu hỏi có sẵn thuộc Part hiện tại
+  // Questions in the current part
   const questionsInCurrentPart = availableQuestions.filter((q) => Number(q.partId ?? q.part?.id) === Number(currentPart?.id));
 
-  // Phân nhóm câu hỏi theo Passage (nếu là Part nhóm)
+  // Group questions by passage (for grouped parts)
   const groupedQuestions: { passage: any; questions: any[] }[] = [];
   const standaloneQuestions: any[] = [];
 
@@ -264,20 +264,14 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
     }
   });
 
-  // Action: Tick/Untick toàn bộ câu hỏi con của một Passage
+  // Toggle all questions in a passage
   const togglePassageQuestions = (passageId: string, questions: any[]) => {
     const qIdsInPassage = questions.map((q) => q.id);
     const allSelected = qIdsInPassage.every((id) => selectedIdsSet.has(id));
     const current = formData.questionIds || [];
-
     if (allSelected) {
-      // Gỡ chọn toàn bộ
-      setFormData({
-        ...formData,
-        questionIds: current.filter((id) => !qIdsInPassage.includes(id)),
-      });
+      setFormData({ ...formData, questionIds: current.filter((id) => !qIdsInPassage.includes(id)) });
     } else {
-      // Chọn toàn bộ
       const nextIds = [...current];
       qIdsInPassage.forEach((id) => {
         if (!nextIds.includes(id)) nextIds.push(id);
@@ -286,7 +280,7 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
     }
   };
 
-  // Submit Handler lồng tạo câu hỏi mới
+  // Nested handler for creating a new question inline from within the wizard
   const handleCreateNewQuestion = async (newQData: Partial<any>) => {
     try {
       const created: any = await fetchApi('/content-svc/questions', {
@@ -546,14 +540,19 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
                 <div className="p-4 bg-white border-b flex justify-between items-center shrink-0">
                   <div>
                     <h3 className="text-sm font-bold text-slate-800">{currentPart.name}</h3>
-                    <p className="text-xs text-slate-400 capitalize">Skill: {currentPart.skill} | Standard: {currentPart.standardQuestionCount || 0} questions required</p>
+                    <p className="text-xs text-slate-400 capitalize">
+                      Skill: {currentPart.skill}
+                      {isGroupPart
+                        ? ` | ${groupedQuestions.length} passages available → ${currentPart.standardQuestionCount || 0} questions target`
+                        : ` | ${currentPart.standardQuestionCount || 0} questions required`}
+                    </p>
                   </div>
                   <div className="flex gap-2">
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="border-indigo-200 text-indigo-600 hover:bg-indigo-50/40 cursor-pointer h-8 text-xs"
+                      className="border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer h-8 text-xs"
                       onClick={() => setIsNewQuestionOpen(true)}
                     >
                       <Plus className="h-3 w-3 mr-1" />
@@ -562,32 +561,77 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
                   </div>
                 </div>
 
-                {/* Filters & Search */}
-                <div className="p-3 bg-slate-50 border-b flex gap-3 items-center shrink-0">
-                  <div className="relative flex-1">
+                {/* Filters & Search + Auto-fill bar */}
+                <div className="p-3 bg-slate-50 border-b flex gap-3 items-center shrink-0 flex-wrap">
+                  <div className="relative flex-1 min-w-[160px]">
                     <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
                     <Input
                       type="search"
-                      placeholder="Search questions by text..."
+                      placeholder={isGroupPart ? 'Search passages...' : 'Search questions...'}
                       className="pl-8 bg-white h-9 text-xs"
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
                     />
                   </div>
+
+                  {/* Auto-fill button */}
+                  {(() => {
+                    const filled = getSelectedCountForPart(currentPart.id);
+                    const target = currentPart.standardQuestionCount || 0;
+                    const remaining = target - filled;
+                    const canFill = isGroupPart
+                      ? groupedQuestions.some((gp) => !gp.questions.every((q) => selectedIdsSet.has(q.id)))
+                      : standaloneQuestions.some((q) => !selectedIdsSet.has(q.id));
+
+                    return remaining > 0 && canFill ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white h-9 text-xs font-semibold shrink-0 cursor-pointer shadow-sm"
+                        onClick={autoFillPart}
+                      >
+                        <Sparkles className="h-3 w-3 mr-1.5" />
+                        Auto-fill {isGroupPart
+                          ? `(need ${Math.ceil(remaining / (groupedQuestions[0]?.questions.length || 3))} more passage${Math.ceil(remaining / (groupedQuestions[0]?.questions.length || 3)) !== 1 ? 's' : ''})`
+                          : `${remaining} remaining`
+                        }
+                      </Button>
+                    ) : null;
+                  })()}
+
+                  {/* Clear button */}
+                  {getSelectedCountForPart(currentPart.id) > 0 && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="text-xs text-rose-500 hover:text-rose-700 hover:bg-rose-50 h-9 shrink-0 cursor-pointer"
+                      onClick={clearPart}
+                    >
+                      Clear all
+                    </Button>
+                  )}
                 </div>
 
                 {/* Workspace Split Panels */}
                 <div className="flex-1 min-h-0 grid grid-cols-2">
                   
-                  {/* Left panel: Available Questions in current Part */}
+                  {/* Left panel: Available Question Bank */}
                   <div className="border-r flex flex-col min-h-0">
-                    <div className="p-2 border-b bg-white flex justify-between items-center text-[10px] font-bold text-slate-400 uppercase tracking-wider shrink-0">
-                      <span>Available Bank</span>
-                      {isLoadingQuestions && <span className="animate-pulse text-indigo-600">Searching...</span>}
+                    <div className="p-2 border-b bg-white flex justify-between items-center shrink-0">
+                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                        {isGroupPart ? 'Passage Bank' : 'Question Bank'}
+                      </span>
+                      {isLoadingQuestions && <span className="animate-pulse text-indigo-600 text-[10px] font-bold">Loading...</span>}
+                      {!isLoadingQuestions && (
+                        <span className="text-[10px] text-slate-400">
+                          {isGroupPart ? `${groupedQuestions.length} passages` : `${standaloneQuestions.length} questions`}
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex-1 overflow-y-auto p-3 space-y-3">
-                      {/* Loading block */}
+                      {/* Loading skeleton */}
                       {isLoadingQuestions && page === 1 && (
                         <div className="space-y-3">
                           {[1, 2, 3].map((n) => (
@@ -596,85 +640,94 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
                         </div>
                       )}
 
-                      {/* Display for Group Questions (Part 3/4/6/7) */}
+                      {/* ── GROUPED PARTS (P3/P4/P6/P7): Passage-centric cards ── */}
                       {!isLoadingQuestions && isGroupPart && groupedQuestions.map((gp) => {
                         const qIds = gp.questions.map((q) => q.id);
                         const allChecked = qIds.every((id) => selectedIdsSet.has(id));
                         const someChecked = qIds.some((id) => selectedIdsSet.has(id)) && !allChecked;
+                        const passageLabel = gp.passage.content
+                          ? gp.passage.content.replace(/<[^>]+>/g, '').substring(0, 80)
+                          : `Passage ${gp.passage.id.substring(0, 8)}…`;
 
                         return (
-                          <div 
+                          <div
                             key={gp.passage.id}
-                            className="border border-slate-200 rounded-xl bg-white shadow-xs overflow-hidden"
+                            className={`border rounded-xl bg-white overflow-hidden transition-all cursor-pointer ${
+                              allChecked
+                                ? 'border-emerald-300 shadow-emerald-100 shadow-sm'
+                                : someChecked
+                                  ? 'border-indigo-200 shadow-indigo-50 shadow-sm'
+                                  : 'border-slate-200 hover:border-slate-300'
+                            }`}
+                            onClick={() => togglePassageQuestions(gp.passage.id, gp.questions)}
                           >
-                            {/* Passage Header Row */}
-                            <div className="bg-slate-50/70 px-3 py-2 border-b flex items-center justify-between gap-3">
-                              <label className="flex items-center gap-2 cursor-pointer">
-                                <input
-                                  type="checkbox"
-                                  checked={allChecked}
-                                  ref={(el) => {
-                                    if (el) el.indeterminate = someChecked;
-                                  }}
-                                  onChange={() => togglePassageQuestions(gp.passage.id, gp.questions)}
-                                  className="w-3.5 h-3.5 text-indigo-600 rounded border-slate-300 cursor-pointer"
-                                />
-                                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">
-                                  Passage {gp.passage.id.substring(0, 8)}...
-                                </span>
-                              </label>
-                              
-                              <span className="text-[10px] font-extrabold bg-indigo-50 text-indigo-700 px-1.5 py-0.5 rounded border border-indigo-100">
-                                {gp.questions.length} questions
-                              </span>
+                            {/* Passage header — click to toggle all questions */}
+                            <div className="px-3 py-2.5 flex items-start gap-2.5">
+                              <input
+                                type="checkbox"
+                                checked={allChecked}
+                                ref={(el) => { if (el) el.indeterminate = someChecked; }}
+                                onChange={() => togglePassageQuestions(gp.passage.id, gp.questions)}
+                                onClick={(e) => e.stopPropagation()}
+                                className="w-3.5 h-3.5 text-indigo-600 rounded border-slate-300 cursor-pointer mt-0.5 shrink-0"
+                              />
+                              <div className="flex-1 min-w-0">
+                                {/* Audio indicator */}
+                                {gp.passage.audioUrl && (
+                                  <span className="inline-flex items-center gap-1 text-[9px] font-bold bg-blue-50 text-blue-600 border border-blue-100 px-1.5 py-0.5 rounded mb-1">
+                                    🎧 Audio
+                                  </span>
+                                )}
+                                <p className="text-xs text-slate-700 font-medium leading-snug line-clamp-2">
+                                  {passageLabel}
+                                </p>
+                                <div className="flex items-center gap-2 mt-1.5">
+                                  <span className="text-[10px] font-bold bg-indigo-50 text-indigo-700 px-1.5 py-0.5 rounded border border-indigo-100">
+                                    {gp.questions.length} questions
+                                  </span>
+                                  {allChecked && (
+                                    <span className="text-[10px] font-bold text-emerald-600">✓ Selected</span>
+                                  )}
+                                  {someChecked && (
+                                    <span className="text-[10px] font-bold text-amber-600">Partial</span>
+                                  )}
+                                </div>
+                              </div>
                             </div>
 
-                            {/* Passage Preview */}
-                            {gp.passage.content && (
-                              <div className="p-3 border-b text-slate-500 text-xs bg-slate-50/10 italic line-clamp-2"
-                                dangerouslySetInnerHTML={{ __html: gp.passage.content }}
-                              />
-                            )}
-
-                            {/* Nested Questions List */}
-                            <div className="divide-y divide-slate-100">
-                              {gp.questions.map((q) => {
-                                const isSelected = selectedIdsSet.has(q.id);
-                                return (
-                                  <div 
-                                    key={q.id}
-                                    className={`p-3 flex items-start gap-2.5 transition-colors cursor-pointer hover:bg-slate-50/50 ${
-                                      isSelected ? 'bg-indigo-50/10' : ''
-                                    }`}
-                                    onClick={() => toggleQuestion(q.id)}
-                                  >
-                                    <input
-                                      type="checkbox"
-                                      checked={isSelected}
-                                      readOnly
-                                      className="w-3.5 h-3.5 text-indigo-600 rounded border-slate-300 mt-0.5 cursor-pointer"
-                                    />
-                                    <div className="flex-1 min-w-0">
-                                      <div className="text-xs text-slate-700 leading-relaxed font-medium line-clamp-2">
-                                        {q.content || <span className="italic text-slate-400">(Audio question - no text)</span>}
-                                      </div>
-                                    </div>
-                                  </div>
-                                );
-                              })}
+                            {/* Collapsed sub-questions preview */}
+                            <div className="border-t border-slate-100 divide-y divide-slate-50">
+                              {gp.questions.map((q) => (
+                                <div
+                                  key={q.id}
+                                  className={`px-4 py-1.5 flex items-center gap-2 text-[11px] transition-colors ${
+                                    selectedIdsSet.has(q.id) ? 'text-indigo-700 bg-indigo-50/30' : 'text-slate-400'
+                                  }`}
+                                  onClick={(e) => { e.stopPropagation(); toggleQuestion(q.id); }}
+                                >
+                                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                    selectedIdsSet.has(q.id) ? 'bg-indigo-500' : 'bg-slate-300'
+                                  }`} />
+                                  <span className="line-clamp-1 flex-1">
+                                    {q.content?.replace(/<[^>]+>/g, '') || '(Audio question)'}
+                                  </span>
+                                </div>
+                              ))}
                             </div>
                           </div>
                         );
                       })}
 
-                      {/* Display for Standalone Questions (Part 1/2/5) */}
+                      {/* ── STANDALONE PARTS (P1/P2/P5): individual questions ── */}
                       {!isLoadingQuestions && !isGroupPart && standaloneQuestions.map((q) => {
                         const isSelected = selectedIdsSet.has(q.id);
                         return (
-                          <div 
+                          <div
                             key={q.id}
-                            className={`p-3 border border-slate-200 rounded-lg bg-white flex items-start gap-3 shadow-xs hover:border-slate-300 transition-all cursor-pointer ${
-                              isSelected ? 'border-indigo-200 bg-indigo-50/15' : ''
+                            className={`p-3 border rounded-lg bg-white flex items-start gap-3 transition-all cursor-pointer ${
+                              isSelected
+                                ? 'border-emerald-300 bg-emerald-50/20 shadow-emerald-50 shadow-sm'
+                                : 'border-slate-200 hover:border-slate-300'
                             }`}
                             onClick={() => toggleQuestion(q.id)}
                           >
@@ -682,16 +735,25 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
                               type="checkbox"
                               checked={isSelected}
                               readOnly
-                              className="w-3.5 h-3.5 text-indigo-600 rounded border-slate-300 mt-0.5 cursor-pointer"
+                              className="w-3.5 h-3.5 text-indigo-600 rounded border-slate-300 mt-0.5 cursor-pointer shrink-0"
                             />
                             <div className="flex-1 min-w-0">
+                              {/* Audio indicator */}
+                              {q.audioUrl && (
+                                <span className="inline-flex items-center gap-1 text-[9px] font-bold bg-blue-50 text-blue-600 border border-blue-100 px-1.5 py-0.5 rounded mb-1">
+                                  🎧 Audio
+                                </span>
+                              )}
                               <div className="text-xs text-slate-700 leading-relaxed font-medium line-clamp-3">
-                                {q.content || <span className="italic text-slate-400">(Audio / Blank content)</span>}
+                                {q.content?.replace(/<[^>]+>/g, '') || <span className="italic text-slate-400">(Audio / no text content)</span>}
                               </div>
                               <div className="flex gap-1.5 items-center mt-2">
                                 <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold border ${getDifficultyBadge(q.difficulty)}`}>
                                   {q.difficulty || 'medium'}
                                 </span>
+                                {isSelected && (
+                                  <span className="text-[9px] font-bold text-emerald-600">✓ Selected</span>
+                                )}
                               </div>
                             </div>
                           </div>
@@ -723,32 +785,77 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
                     </div>
                   </div>
 
-                  {/* Right panel: Selected questions for current Part */}
-                  <div className="flex flex-col min-h-0 bg-indigo-50/5">
-                    <div className="p-2 border-b bg-white flex justify-between items-center text-[10px] font-bold text-slate-400 uppercase tracking-wider shrink-0">
-                      <span>Selected Sequence</span>
-                      <span className="text-indigo-600 font-extrabold bg-indigo-50 px-2 py-0.5 rounded text-[9px] border border-indigo-100">
-                        {getSelectedCountForPart(currentPart.id)} / {currentPart.standardQuestionCount || 0}
+                  {/* Right panel: Selected questions / passages for current Part */}
+                  <div className="flex flex-col min-h-0 bg-slate-50/30">
+                    <div className="p-2 border-b bg-white flex justify-between items-center shrink-0">
+                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                        {isGroupPart ? 'Selected Passages' : 'Selected Questions'}
+                      </span>
+                      <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded border ${
+                        getSelectedCountForPart(currentPart.id) === (currentPart.standardQuestionCount || 0)
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-100'
+                          : 'bg-indigo-50 text-indigo-600 border-indigo-100'
+                      }`}>
+                        {getSelectedCountForPart(currentPart.id)} / {currentPart.standardQuestionCount || 0} questions
                       </span>
                     </div>
 
                     <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
-                      {questionsInCurrentPart.filter((q) => selectedIdsSet.has(q.id)).map((q, idx) => (
-                        <div 
+                      {/* Grouped view for passage-based parts */}
+                      {isGroupPart && selectedGroupedInPart.map((gp, gpIdx) => (
+                        <div
+                          key={gp.passage.id}
+                          className="border border-emerald-200/60 rounded-lg bg-white overflow-hidden shadow-sm"
+                        >
+                          <div className="px-3 py-2 bg-emerald-50/50 flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-100 rounded px-1.5 py-0.5 shrink-0">
+                                P{gpIdx + 1}
+                              </span>
+                              <span className="text-xs text-slate-600 font-medium line-clamp-1">
+                                {gp.passage.content?.replace(/<[^>]+>/g, '').substring(0, 60) || `Passage …${gp.passage.id.substring(0, 6)}`}
+                              </span>
+                            </div>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-6 w-6 p-0 text-slate-300 hover:text-rose-500 hover:bg-rose-50 cursor-pointer shrink-0"
+                              onClick={() => togglePassageQuestions(gp.passage.id, gp.questions)}
+                              title="Remove passage"
+                            >
+                              ×
+                            </Button>
+                          </div>
+                          <div className="divide-y divide-slate-50">
+                            {gp.questions.map((q, qi) => (
+                              <div key={q.id} className="px-3 py-1.5 flex items-center gap-2 text-[11px] text-slate-500">
+                                <span className="text-[10px] font-bold text-slate-400 w-4 shrink-0">{qi + 1}.</span>
+                                <span className="line-clamp-1 flex-1">
+                                  {q.content?.replace(/<[^>]+>/g, '') || '(Audio question)'}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+
+                      {/* Flat list for standalone parts */}
+                      {!isGroupPart && selectedStandaloneInPart.map((q, idx) => (
+                        <div
                           key={q.id}
-                          className="p-3 border border-indigo-100/50 rounded-lg bg-white flex items-center justify-between gap-3 shadow-xs hover:border-indigo-200 hover:shadow-xs transition-all"
+                          className="p-3 border border-indigo-100/50 rounded-lg bg-white flex items-center justify-between gap-3 shadow-xs hover:border-indigo-200 transition-all"
                         >
                           <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2 mb-1">
-                              <span className="text-[10px] font-extrabold text-indigo-600 bg-indigo-50 rounded h-5.5 w-5.5 flex items-center justify-center border border-indigo-100">
+                            <div className="flex items-center gap-2 mb-0.5">
+                              <span className="text-[10px] font-extrabold text-indigo-600 bg-indigo-50 rounded h-5 w-5 flex items-center justify-center border border-indigo-100 shrink-0">
                                 {idx + 1}
                               </span>
                               <span className="text-slate-700 text-xs font-medium line-clamp-1 leading-relaxed">
-                                {q.content || <span className="italic text-slate-400">(Audio / Group question)</span>}
+                                {q.content?.replace(/<[^>]+>/g, '') || <span className="italic text-slate-400">(Audio question)</span>}
                               </span>
                             </div>
                           </div>
-                          
                           <Button
                             type="button"
                             variant="ghost"
@@ -762,8 +869,14 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
                       ))}
 
                       {getSelectedCountForPart(currentPart.id) === 0 && (
-                        <div className="text-center py-20 text-slate-400 italic text-xs">
-                          No questions selected for this Part yet.
+                        <div className="text-center py-16 text-slate-400">
+                          <div className="text-2xl mb-2">📋</div>
+                          <p className="text-xs font-medium">
+                            No {isGroupPart ? 'passages' : 'questions'} selected yet.
+                          </p>
+                          <p className="text-[10px] mt-1 text-slate-300">
+                            Use Auto-fill or pick manually from the bank.
+                          </p>
                         </div>
                       )}
                     </div>

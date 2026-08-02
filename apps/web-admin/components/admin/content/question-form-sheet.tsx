@@ -12,7 +12,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Question } from './questions-table';
-import { HelpCircle, CheckCircle, Award, FileText, CheckCircle2 } from 'lucide-react';
+import { fetchApi } from '@/lib/api';
+import { HelpCircle, CheckCircle, Award, CheckCircle2, Tags } from 'lucide-react';
 
 interface QuestionFormSheetProps {
   open: boolean;
@@ -24,14 +25,108 @@ interface QuestionFormSheetProps {
   passages?: any[];
 }
 
+/** Reusable pill-style multiselect built on native checkboxes */
+function MultiTagSelect({
+  id,
+  items,
+  selectedIds,
+  onChange,
+  placeholder,
+}: {
+  id: string;
+  items: { id: number; name: string }[];
+  selectedIds: number[];
+  onChange: (ids: number[]) => void;
+  placeholder: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = React.useRef<HTMLDivElement>(null);
+
+  // Close on outside click
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
+
+  const toggle = (itemId: number) => {
+    if (selectedIds.includes(itemId)) {
+      onChange(selectedIds.filter((x) => x !== itemId));
+    } else {
+      onChange([...selectedIds, itemId]);
+    }
+  };
+
+  const selectedItems = items.filter((x) => selectedIds.includes(x.id));
+
+  return (
+    <div ref={ref} className="relative">
+      <div
+        id={id}
+        onClick={() => setOpen((v) => !v)}
+        className="min-h-[36px] w-full rounded-md border border-slate-200 bg-slate-50/50 px-3 py-1.5 text-sm shadow-sm cursor-pointer transition-colors hover:bg-white focus-within:ring-1 focus-within:ring-indigo-500 focus-within:border-indigo-500 flex flex-wrap gap-1"
+      >
+        {selectedItems.length === 0 ? (
+          <span className="text-slate-400 text-sm self-center">{placeholder}</span>
+        ) : (
+          selectedItems.map((item) => (
+            <span
+              key={item.id}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-100 text-indigo-700 border border-indigo-200"
+            >
+              {item.name}
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); toggle(item.id); }}
+                className="ml-0.5 text-indigo-400 hover:text-indigo-700"
+              >
+                ×
+              </button>
+            </span>
+          ))
+        )}
+      </div>
+
+      {open && items.length > 0 && (
+        <div className="absolute z-50 mt-1 w-full rounded-md border border-slate-200 bg-white shadow-lg max-h-52 overflow-y-auto">
+          {items.map((item) => {
+            const checked = selectedIds.includes(item.id);
+            return (
+              <label
+                key={item.id}
+                className="flex items-center gap-2.5 px-3 py-2 cursor-pointer text-sm hover:bg-slate-50 transition-colors"
+              >
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={() => toggle(item.id)}
+                  className="w-3.5 h-3.5 text-indigo-600 rounded border-slate-300"
+                />
+                <span className={checked ? 'text-indigo-700 font-medium' : 'text-slate-700'}>
+                  {item.name}
+                </span>
+              </label>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function QuestionFormSheet({ open, onOpenChange, editingItem, onSubmit, parts = [], questionTypes = [], passages = [] }: QuestionFormSheetProps) {
-  const [formData, setFormData] = useState<Partial<Question> & { questionTypeId?: number | string, passageId?: string }>({
+  const [formData, setFormData] = useState<Partial<Question> & { questionTypeId?: number | string, passageId?: string, grammarTopicIds: number[], vocabTopicIds: number[], questionFormatIds: number[] }>({
     content: '',
     partId: undefined,
     questionTypeId: undefined,
     passageId: undefined,
     difficulty: 'medium',
     explanation: '',
+    grammarTopicIds: [],
+    vocabTopicIds: [],
+    questionFormatIds: [],
     choices: [
       { label: 'A', content: '', isCorrect: false },
       { label: 'B', content: '', isCorrect: false },
@@ -39,8 +134,27 @@ export function QuestionFormSheet({ open, onOpenChange, editingItem, onSubmit, p
       { label: 'D', content: '', isCorrect: false },
     ],
   });
+
+  // Taxonomy data fetched once when the sheet opens
+  const [grammarTopics, setGrammarTopics] = useState<any[]>([]);
+  const [vocabTopics, setVocabTopics] = useState<any[]>([]);
+  const [questionFormats, setQuestionFormats] = useState<any[]>([]);
   
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Fetch taxonomy lookup lists once when the sheet first opens
+  useEffect(() => {
+    if (!open) return;
+    Promise.all([
+      fetchApi('/content-svc/taxonomy/grammar-topics').catch(() => []),
+      fetchApi('/content-svc/taxonomy/vocab-topics').catch(() => []),
+      fetchApi('/content-svc/taxonomy/question-formats').catch(() => []),
+    ]).then(([gt, vt, qf]) => {
+      setGrammarTopics(Array.isArray(gt) ? gt : gt.data || []);
+      setVocabTopics(Array.isArray(vt) ? vt : vt.data || []);
+      setQuestionFormats(Array.isArray(qf) ? qf : qf.data || []);
+    });
+  }, [open]);
 
   useEffect(() => {
     if (editingItem) {
@@ -58,6 +172,9 @@ export function QuestionFormSheet({ open, onOpenChange, editingItem, onSubmit, p
         partId: editingItem.partId || (editingItem as any).part?.id,
         questionTypeId: (editingItem as any).questionTypeId || (editingItem as any).questionType?.id,
         passageId: (editingItem as any).passageId || (editingItem as any).passage?.id || undefined,
+        grammarTopicIds: (editingItem as any).grammarTopicIds || [],
+        vocabTopicIds: (editingItem as any).vocabTopicIds || [],
+        questionFormatIds: (editingItem as any).questionFormatIds || [],
         choices: safeChoices,
       });
     } else {
@@ -68,6 +185,9 @@ export function QuestionFormSheet({ open, onOpenChange, editingItem, onSubmit, p
         passageId: undefined,
         difficulty: 'medium',
         explanation: '',
+        grammarTopicIds: [],
+        vocabTopicIds: [],
+        questionFormatIds: [],
         choices: [
           { label: 'A', content: '', isCorrect: false },
           { label: 'B', content: '', isCorrect: false },
@@ -77,6 +197,13 @@ export function QuestionFormSheet({ open, onOpenChange, editingItem, onSubmit, p
       });
     }
   }, [editingItem, open, parts]);
+
+  // Filter passages by the selected part — Bug 2 fix
+  const passagesForPart = passages.filter((p) => {
+    if (!formData.partId) return true;
+    const passagePartId = p.partId || p.part?.id;
+    return passagePartId === formData.partId || passagePartId === Number(formData.partId);
+  });
 
   const handleChoiceChange = (index: number, content: string) => {
     const newChoices = [...(formData.choices || [])];
@@ -110,6 +237,9 @@ export function QuestionFormSheet({ open, onOpenChange, editingItem, onSubmit, p
         partId: formData.partId ? Number(formData.partId) : undefined,
         questionTypeId: formData.questionTypeId ? Number(formData.questionTypeId) : undefined,
         passageId: formData.passageId || undefined,
+        grammarTopicIds: formData.grammarTopicIds || [],
+        vocabTopicIds: formData.vocabTopicIds || [],
+        questionFormatIds: formData.questionFormatIds || [],
       };
       
       await onSubmit(submitData);
@@ -149,7 +279,12 @@ export function QuestionFormSheet({ open, onOpenChange, editingItem, onSubmit, p
                 <select
                   id="part"
                   value={formData.partId || ''}
-                  onChange={(e) => setFormData({ ...formData, partId: e.target.value ? Number(e.target.value) : undefined })}
+                  onChange={(e) => setFormData({
+                    ...formData,
+                    partId: e.target.value ? Number(e.target.value) : undefined,
+                    // Reset passage when part changes to prevent cross-part mismatch
+                    passageId: undefined,
+                  })}
                   className="flex h-9 w-full rounded-md border border-slate-200 bg-slate-50/50 px-3 py-1 text-sm shadow-sm transition-colors focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
                 >
                   <option value="">-- Select Part --</option>
@@ -199,7 +334,12 @@ export function QuestionFormSheet({ open, onOpenChange, editingItem, onSubmit, p
                 
                 return (
                   <div className={`space-y-2 ${!isGroupQuestion ? 'opacity-50 pointer-events-none' : ''}`}>
-                    <Label htmlFor="passageId" className="text-xs font-medium text-slate-600">Passage Attachment</Label>
+                    <Label htmlFor="passageId" className="text-xs font-medium text-slate-600">
+                      Passage Attachment
+                      {isGroupQuestion && passagesForPart.length === 0 && (
+                        <span className="ml-1 text-amber-500">(no passages for this part)</span>
+                      )}
+                    </Label>
                     <select
                       id="passageId"
                       value={formData.passageId || ''}
@@ -208,7 +348,8 @@ export function QuestionFormSheet({ open, onOpenChange, editingItem, onSubmit, p
                       className="flex h-9 w-full rounded-md border border-slate-200 bg-slate-50/50 px-3 py-1 text-sm shadow-sm transition-colors focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
                     >
                       <option value="">-- No Passage --</option>
-                      {passages?.map((p) => {
+                      {/* Bug 2 fix: only show passages belonging to the selected part */}
+                      {passagesForPart.map((p) => {
                         let label = p.id.substring(0, 8);
                         if (p.content) {
                           const text = p.content.replace(/<[^>]+>/g, '').trim();
@@ -285,6 +426,52 @@ export function QuestionFormSheet({ open, onOpenChange, editingItem, onSubmit, p
                   {choice.isCorrect && <CheckCircle2 className="w-5 h-5 text-indigo-500 shrink-0" />}
                 </div>
               ))}
+            </div>
+          </div>
+
+          {/* Taxonomy Labels — Bug 1 fix */}
+          <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+            <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+              <Tags className="h-4 w-4 text-indigo-500" />
+              Taxonomy Labels
+              <span className="text-[10px] font-bold text-slate-400 normal-case tracking-normal ml-1">
+                (used by AI analytics & skill stats)
+              </span>
+            </h3>
+
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium text-slate-600">Grammar Topics</Label>
+                <MultiTagSelect
+                  id="grammarTopics"
+                  items={grammarTopics}
+                  selectedIds={formData.grammarTopicIds || []}
+                  onChange={(ids) => setFormData({ ...formData, grammarTopicIds: ids })}
+                  placeholder="Select grammar topics…"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium text-slate-600">Vocabulary Topics</Label>
+                <MultiTagSelect
+                  id="vocabTopics"
+                  items={vocabTopics}
+                  selectedIds={formData.vocabTopicIds || []}
+                  onChange={(ids) => setFormData({ ...formData, vocabTopicIds: ids })}
+                  placeholder="Select vocabulary topics…"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium text-slate-600">Question Formats</Label>
+                <MultiTagSelect
+                  id="questionFormats"
+                  items={questionFormats}
+                  selectedIds={formData.questionFormatIds || []}
+                  onChange={(ids) => setFormData({ ...formData, questionFormatIds: ids })}
+                  placeholder="Select question formats…"
+                />
+              </div>
             </div>
           </div>
 

@@ -57,17 +57,18 @@ export default function TestsPage() {
 
   const handleSubmitTest = async (data: Partial<Test>) => {
     try {
-      if (editingTest) {
-        // Extract status before sending metadata update — status must go through
-        // the dedicated /status endpoint (draft→published→archived state machine).
-        const { status, ...metadataData } = data as any;
+      // Always strip questionIds and status from the metadata payload —
+      // each has its own dedicated endpoint with stricter semantics.
+      const { status, questionIds, ...metadataData } = data as any;
 
+      if (editingTest) {
+        // 1. Update metadata
         await fetchApi(`/content-svc/tests/${editingTest.id}`, {
           method: 'PATCH',
           body: JSON.stringify(metadataData)
         });
 
-        // If the admin changed the status, call the dedicated transition endpoint.
+        // 2. Sync status via state-machine endpoint if changed
         if (status && status !== editingTest.status) {
           try {
             await fetchApi(`/content-svc/tests/${editingTest.id}/status`, {
@@ -75,16 +76,60 @@ export default function TestsPage() {
               body: JSON.stringify({ status })
             });
           } catch (statusErr: any) {
-            // Surface a meaningful error if the transition is invalid (e.g. archived→draft)
             const msg = statusErr?.message || 'Invalid status transition.';
             alert(`Status could not be changed: ${msg}`);
           }
         }
+
+        // 3. Sync question list via specialized endpoints (Bug 3 fix)
+        if (questionIds !== undefined) {
+          const testId = editingTest.id;
+
+          // Fetch current question IDs from the test detail to diff accurately
+          const detail = await fetchApi(`/content-svc/tests/${testId}`);
+          const previousIds: string[] = (detail.questions || []).map((q: any) => q.id || q.questionId);
+          const nextIds: string[] = questionIds as string[];
+
+          // a) DELETE questions removed from the test
+          const toRemove = previousIds.filter((id: string) => !nextIds.includes(id));
+          for (const qid of toRemove) {
+            await fetchApi(`/content-svc/tests/${testId}/questions/${qid}`, { method: 'DELETE' });
+          }
+
+          // b) POST new questions (idempotent — skip already-present ones)
+          const toAdd = nextIds.filter((id: string) => !previousIds.includes(id));
+          if (toAdd.length > 0) {
+            await fetchApi(`/content-svc/tests/${testId}/questions`, {
+              method: 'POST',
+              body: JSON.stringify({ questionIds: toAdd })
+            });
+          }
+
+          // c) PATCH reorder to enforce the full ordered sequence
+          if (nextIds.length > 0) {
+            await fetchApi(`/content-svc/tests/${testId}/questions/reorder`, {
+              method: 'PATCH',
+              body: JSON.stringify({
+                orders: nextIds.map((id: string, idx: number) => ({ questionId: id, orderNo: idx + 1 }))
+              })
+            });
+          }
+        }
       } else {
-        await fetchApi('/content-svc/tests', {
+        // Create: POST metadata (questionIds go through POST /questions after creation)
+        const { questionIds: newQuestionIds, ...createData } = metadataData;
+        const created: any = await fetchApi('/content-svc/tests', {
           method: 'POST',
-          body: JSON.stringify(data)
+          body: JSON.stringify(createData)
         });
+
+        // Attach initial questions if any were pre-selected
+        if (newQuestionIds && newQuestionIds.length > 0) {
+          await fetchApi(`/content-svc/tests/${created.id}/questions`, {
+            method: 'POST',
+            body: JSON.stringify({ questionIds: newQuestionIds })
+          });
+        }
       }
       await loadData();
     } catch (e) {

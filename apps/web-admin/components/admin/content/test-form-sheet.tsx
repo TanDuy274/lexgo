@@ -118,7 +118,7 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
     setPage(1);
   }, [searchTerm, step]);
 
-  // Server-side search câu hỏi
+  // Server-side search for questions in the current part
   useEffect(() => {
     if (!open || !currentPart?.id) return;
 
@@ -129,6 +129,7 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
         limit: limit.toString(),
         page: page.toString(),
         partId: currentPart.id.toString(),
+        reviewStatus: 'approved', // Only show approved questions in the test builder
       });
       if (searchTerm.trim()) params.set('search', searchTerm.trim());
 
@@ -140,7 +141,7 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
 
           setAvailableQuestions((prev) => {
             const selectedIds = new Set(formData.questionIds || []);
-            // Trang 1: giữ lại các câu đang được chọn của Part này, và append kết quả mới
+            // Page 1: keep already-selected questions for this part, then append new results
             let pool = [];
             if (page === 1) {
               pool = prev.filter((q) => selectedIds.has(q.id));

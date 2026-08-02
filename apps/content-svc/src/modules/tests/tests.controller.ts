@@ -11,19 +11,27 @@ import {
   ParseUUIDPipe,
   UseGuards,
 } from '@nestjs/common';
-import { UtestsService } from './tests.service';
+import { TestsService } from './tests.service';
 import { CreateTestDto } from './dto/create-test.dto';
 import { UpdateTestDto } from './dto/update-test.dto';
 import { UpdateTestStatusDto } from './dto/update-status.dto';
+import { AddQuestionsDto } from './dto/add-questions.dto';
+import { ReorderQuestionsDto } from './dto/reorder-questions.dto';
 import { TestFilterDto } from './dto/test-filter.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../../common/guards/optional-jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 
 @Controller('tests')
-export class UtestsController {
-  constructor(private readonly testsService: UtestsService) {}
+export class TestsController {
+  constructor(private readonly testsService: TestsService) {}
 
+  /**
+   * POST /tests
+   * Tạo đề thi mới ở trạng thái draft.
+   * Quyền: admin, content_manager
+   */
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'content_manager')
@@ -31,18 +39,37 @@ export class UtestsController {
     return this.testsService.create(dto, req.user.sub);
   }
 
+  /**
+   * GET /tests
+   * Lấy danh sách đề thi (phân trang, filter).
+   * - Student: chỉ thấy status=published
+   * - Admin/Content Manager: thấy tất cả, có thể filter theo status
+   */
   @Get()
+  @UseGuards(OptionalJwtAuthGuard)
   findAll(@Query() filter: TestFilterDto, @Req() req: any) {
     const roles: string[] = req.user?.roles ?? [];
     return this.testsService.findAll(filter, roles);
   }
 
+  /**
+   * GET /tests/:id
+   * Xem chi tiết đề thi kèm câu hỏi (theo order_no).
+   * - Student: không thấy isCorrect, không thấy draft/archived
+   * - Admin/CM: thấy đầy đủ kể cả isCorrect
+   */
   @Get(':id')
+  @UseGuards(OptionalJwtAuthGuard)
   findOne(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
     const roles: string[] = req.user?.roles ?? [];
     return this.testsService.findOne(id, roles);
   }
 
+  /**
+   * PATCH /tests/:id
+   * Cập nhật metadata đề thi (title, type, durationMinutes, examId).
+   * Quyền: admin, content_manager
+   */
   @Patch(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'content_manager')
@@ -53,16 +80,30 @@ export class UtestsController {
     return this.testsService.update(id, dto);
   }
 
+  /**
+   * PATCH /tests/:id/status
+   * Chuyển trạng thái: draft → published, published → archived.
+   * - Không thể đưa published → draft.
+   * - archived là trạng thái cuối cùng.
+   * Quyền: admin, content_manager
+   */
   @Patch(':id/status')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'content_manager')
   changeStatus(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateTestStatusDto,
+    @Req() req: any,
   ) {
-    return this.testsService.changeStatus(id, dto.status);
+    const roles: string[] = req.user?.roles ?? [];
+    return this.testsService.changeStatus(id, dto.status, roles);
   }
 
+  /**
+   * DELETE /tests/:id
+   * Soft delete đề thi.
+   * Quyền: admin
+   */
   @Delete(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
@@ -70,16 +111,47 @@ export class UtestsController {
     return this.testsService.remove(id);
   }
 
+  // ─────────────────────────────────────────────
+  // Quản lý câu hỏi trong đề thi
+  // ─────────────────────────────────────────────
+
+  /**
+   * POST /tests/:id/questions
+   * Thêm câu hỏi vào đề thi. order_no tự động gán tiếp theo.
+   * Idempotent: bỏ qua nếu câu hỏi đã có trong đề.
+   * Quyền: admin, content_manager
+   */
   @Post(':id/questions')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'content_manager')
   addQuestions(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body('questionIds') questionIds: string[],
+    @Body() dto: AddQuestionsDto,
   ) {
-    return this.testsService.addQuestions(id, questionIds);
+    return this.testsService.addQuestions(id, dto.questionIds);
   }
 
+  /**
+   * PATCH /tests/:id/questions/reorder
+   * Sắp xếp lại thứ tự câu hỏi (hỗ trợ drag-and-drop ở admin UI).
+   * Truyền toàn bộ danh sách câu hỏi với orderNo mong muốn.
+   * Quyền: admin, content_manager
+   */
+  @Patch(':id/questions/reorder')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'content_manager')
+  reorderQuestions(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ReorderQuestionsDto,
+  ) {
+    return this.testsService.reorderQuestions(id, dto);
+  }
+
+  /**
+   * DELETE /tests/:id/questions/:qid
+   * Xóa câu hỏi khỏi đề, tự compact lại order_no.
+   * Quyền: admin, content_manager
+   */
   @Delete(':id/questions/:qid')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'content_manager')

@@ -6,19 +6,23 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { Test } from './entities/test.entity';
+import { TestQuestion } from './entities/test-question.entity';
 import { Question } from '../questions/entities/question.entity';
 import { Choice } from '../questions/entities/choice.entity';
 import { Exam } from '../taxonomy/entities/exam.entity';
 import { CreateTestDto } from './dto/create-test.dto';
 import { UpdateTestDto } from './dto/update-test.dto';
 import { TestFilterDto } from './dto/test-filter.dto';
+import { ReorderQuestionsDto } from './dto/reorder-questions.dto';
 import { paginate } from '../../common/dto/pagination.dto';
 
 @Injectable()
-export class UtestsService {
+export class TestsService {
   constructor(
     @InjectRepository(Test)
     private readonly testRepo: Repository<Test>,
+    @InjectRepository(TestQuestion)
+    private readonly testQuestionRepo: Repository<TestQuestion>,
     @InjectRepository(Question)
     private readonly questionRepo: Repository<Question>,
     @InjectRepository(Choice)
@@ -27,11 +31,16 @@ export class UtestsService {
     private readonly examRepo: Repository<Exam>,
   ) {}
 
+  // ──────────────────────────────────────────────
+  // CREATE
+  // ──────────────────────────────────────────────
+
   async create(dto: CreateTestDto, userId: string) {
-    // Validate exam exists
+    // Validate exam tồn tại
     const exam = await this.examRepo.findOne({ where: { id: dto.examId } });
     if (!exam) throw new NotFoundException(`Exam ${dto.examId} not found`);
 
+    // Validate câu hỏi (nếu có)
     let questions: Question[] = [];
     if (dto.questionIds && dto.questionIds.length > 0) {
       questions = await this.questionRepo.findBy({ id: In(dto.questionIds) });
@@ -40,27 +49,45 @@ export class UtestsService {
       }
     }
 
+    // Tạo đề thi ở trạng thái draft
     const test = this.testRepo.create({
       title: dto.title,
       examId: dto.examId,
       type: dto.type,
       durationMinutes: dto.durationMinutes,
-      questions,
-      totalQuestions: questions.length,
+      totalQuestions: 0,
       status: 'draft',
       createdBy: userId,
     });
+    const savedTest = await this.testRepo.save(test);
 
-    return this.testRepo.save(test);
+    // Gắn câu hỏi ban đầu (nếu có)
+    if (questions.length > 0) {
+      const pivots = questions.map((q, idx) =>
+        this.testQuestionRepo.create({
+          testId: savedTest.id,
+          questionId: q.id,
+          orderNo: idx + 1,
+        }),
+      );
+      await this.testQuestionRepo.save(pivots);
+      savedTest.totalQuestions = questions.length;
+      await this.testRepo.save(savedTest);
+    }
+
+    return this._findOneRaw(savedTest.id);
   }
+
+  // ──────────────────────────────────────────────
+  // READ — LIST
+  // ──────────────────────────────────────────────
 
   async findAll(filter: TestFilterDto, userRoles: string[] = []) {
     const { page = 1, limit = 20 } = filter;
-    const isPrivileged = userRoles.includes('admin') || userRoles.includes('content_manager');
+    const isPrivileged = this._isPrivileged(userRoles);
 
     const qb = this.testRepo.createQueryBuilder('t');
 
-    // Phân quyền hiển thị status
     if (!isPrivileged) {
       qb.andWhere('t.status = :status', { status: 'published' });
     } else if (filter.status) {
@@ -85,37 +112,83 @@ export class UtestsService {
     return paginate(data, total, page, limit);
   }
 
+  // ──────────────────────────────────────────────
+  // READ — ONE (kèm câu hỏi theo thứ tự)
+  // ──────────────────────────────────────────────
+
   async findOne(id: string, userRoles: string[] = []) {
-    const test = await this.testRepo.findOne({
-      where: { id },
-      relations: { questions: { part: true, questionType: true, passage: true } },
-    });
+    const test = await this.testRepo.findOne({ where: { id } });
     if (!test) throw new NotFoundException(`Test ${id} not found`);
 
-    const isPrivileged = userRoles.includes('admin') || userRoles.includes('content_manager');
+    const isPrivileged = this._isPrivileged(userRoles);
     if (!isPrivileged && test.status !== 'published') {
       throw new NotFoundException(`Test ${id} not found`);
     }
 
-    // Load choices cho các questions thuộc test
-    const questionIds = test.questions.map((q) => q.id);
-    const allChoices = questionIds.length
-      ? await this.choiceRepo.findBy({ question: In(questionIds) as any })
-      : [];
+    // Lấy câu hỏi theo thứ tự order_no qua pivot
+    const testQuestions = await this.testQuestionRepo.find({
+      where: { testId: id },
+      relations: {
+        question: {
+          part: true,
+          questionType: true,
+          passage: true,
+        },
+      },
+      order: { orderNo: 'ASC' },
+    });
 
-    // Map questions để ẩn/hiện isCorrect tùy theo role
-    const mappedQuestions = test.questions.map((q) => {
-      const choices = allChoices.filter((c) => (c as any).question_id === q.id || (c.question as any)?.id === q.id);
-      return isPrivileged
-        ? this._toAdminQuestionDto(q, choices)
-        : this._toPublicQuestionDto(q, choices);
+    // Lấy tất cả choices của các câu hỏi trong đề bằng TypeORM relations
+    const questionIds = testQuestions.map((tq) => tq.questionId);
+    const allChoices =
+      questionIds.length > 0
+        ? await this.choiceRepo.find({
+            where: { question: { id: In(questionIds) } },
+            relations: { question: true },
+          })
+        : [];
+
+    const choicesByQuestion = allChoices.reduce<Record<string, Choice[]>>(
+      (acc, c) => {
+        const qid = c.question?.id;
+        if (qid) {
+          acc[qid] = acc[qid] ?? [];
+          acc[qid].push(c);
+        }
+        return acc;
+      },
+      {},
+    );
+
+    const mappedQuestions = testQuestions.map((tq) => {
+      const q = tq.question;
+      const choices = choicesByQuestion[q.id] ?? [];
+      return {
+        orderNo: tq.orderNo,
+        ...(isPrivileged
+          ? this._toAdminQuestionDto(q, choices)
+          : this._toPublicQuestionDto(q, choices)),
+      };
     });
 
     return {
-      ...test,
+      id: test.id,
+      examId: test.examId,
+      title: test.title,
+      type: test.type,
+      durationMinutes: test.durationMinutes,
+      totalQuestions: test.totalQuestions,
+      isAiGenerated: test.isAiGenerated,
+      status: test.status,
+      createdBy: test.createdBy,
+      createdAt: test.createdAt,
       questions: mappedQuestions,
     };
   }
+
+  // ──────────────────────────────────────────────
+  // UPDATE metadata
+  // ──────────────────────────────────────────────
 
   async update(id: string, dto: UpdateTestDto) {
     const test = await this.testRepo.findOne({ where: { id } });
@@ -131,75 +204,204 @@ export class UtestsService {
     if (dto.type !== undefined) test.type = dto.type;
     if (dto.durationMinutes !== undefined) test.durationMinutes = dto.durationMinutes;
 
-    return this.testRepo.save(test);
+    if (dto.questionIds !== undefined) {
+      if (dto.questionIds.length > 0) {
+        const questions = await this.questionRepo.findBy({ id: In(dto.questionIds) });
+        if (questions.length !== dto.questionIds.length) {
+          throw new BadRequestException('Một hoặc nhiều Question ID không tồn tại');
+        }
+      }
+
+      // Delete old pivot relationships
+      await this.testQuestionRepo.delete({ testId: id });
+
+      // Insert new ones in order
+      if (dto.questionIds.length > 0) {
+        const pivots = dto.questionIds.map((qid, idx) =>
+          this.testQuestionRepo.create({
+            testId: id,
+            questionId: qid,
+            orderNo: idx + 1,
+          }),
+        );
+        await this.testQuestionRepo.save(pivots);
+      }
+      test.totalQuestions = dto.questionIds.length;
+    }
+
+    await this.testRepo.save(test);
+    return this._findOneRaw(id);
   }
 
-  async changeStatus(id: string, status: 'draft' | 'published' | 'archived') {
-    const test = await this.testRepo.findOne({
-      where: { id },
-      relations: { questions: true },
-    });
+  // ──────────────────────────────────────────────
+  // STATUS
+  // ──────────────────────────────────────────────
+
+  /**
+   * Chuyển trạng thái đề thi.
+   * - `content_manager` và `admin` đều publish được.
+   * - Không thể đưa từ `published` → `draft`.
+   * - `archived` là trạng thái cuối, không thể thay đổi.
+   */
+  async changeStatus(
+    id: string,
+    status: 'draft' | 'published' | 'archived',
+    userRoles: string[] = [],
+  ) {
+    const test = await this.testRepo.findOne({ where: { id } });
     if (!test) throw new NotFoundException(`Test ${id} not found`);
 
+    // Kiểm tra quyền publish cho content_manager
+    if (
+      status === 'published' &&
+      !this._isPrivileged(userRoles)
+    ) {
+      throw new BadRequestException('Không có quyền publish đề thi');
+    }
+
     if (status === 'published') {
-      if (!test.questions || test.questions.length === 0) {
+      const count = await this.testQuestionRepo.count({ where: { testId: id } });
+      if (count === 0) {
         throw new BadRequestException('Không thể publish đề thi rỗng (chưa có câu hỏi).');
       }
     }
 
-    // Luật chuyển đổi trạng thái
     if (test.status === 'published' && status === 'draft') {
-      throw new BadRequestException('Không thể đưa đề thi đã publish về lại bản nháp (draft).');
+      throw new BadRequestException(
+        'Không thể đưa đề thi đã publish về lại bản nháp (draft).',
+      );
     }
     if (test.status === 'archived') {
-      throw new BadRequestException('Đề thi đã lưu trữ (archived) không thể thay đổi trạng thái.');
+      throw new BadRequestException(
+        'Đề thi đã lưu trữ (archived) không thể thay đổi trạng thái.',
+      );
     }
 
     test.status = status;
     return this.testRepo.save(test);
   }
 
+  // ──────────────────────────────────────────────
+  // ADD QUESTIONS
+  // ──────────────────────────────────────────────
+
+  /**
+   * Thêm câu hỏi vào đề thi. order_no tự động tăng dần từ số lớn nhất hiện có.
+   * Bỏ qua nếu câu hỏi đã có trong đề (idempotent).
+   */
   async addQuestions(id: string, questionIds: string[]) {
-    const test = await this.testRepo.findOne({
-      where: { id },
-      relations: { questions: true },
-    });
+    const test = await this.testRepo.findOne({ where: { id } });
     if (!test) throw new NotFoundException(`Test ${id} not found`);
 
-    const newQuestions = await this.questionRepo.findBy({ id: In(questionIds) });
-    if (newQuestions.length !== questionIds.length) {
+    // Validate tất cả câu hỏi tồn tại
+    const questions = await this.questionRepo.findBy({ id: In(questionIds) });
+    if (questions.length !== questionIds.length) {
       throw new BadRequestException('Một hoặc nhiều Question ID không tồn tại');
     }
 
-    // Merge tránh trùng lặp
-    const existingIds = new Set(test.questions.map((q) => q.id));
-    newQuestions.forEach((q) => {
-      if (!existingIds.has(q.id)) {
-        test.questions.push(q);
-      }
-    });
+    // Lấy câu hỏi đã có trong đề để tránh trùng lặp
+    const existing = await this.testQuestionRepo.find({ where: { testId: id } });
+    const existingIds = new Set(existing.map((tq) => tq.questionId));
 
-    test.totalQuestions = test.questions.length;
-    return this.testRepo.save(test);
+    // Số order_no lớn nhất hiện tại
+    const maxOrder = existing.reduce((max, tq) => Math.max(max, tq.orderNo ?? 0), 0);
+
+    const newPivots: TestQuestion[] = [];
+    let nextOrder = maxOrder + 1;
+
+    for (const q of questions) {
+      if (!existingIds.has(q.id)) {
+        newPivots.push(
+          this.testQuestionRepo.create({
+            testId: id,
+            questionId: q.id,
+            orderNo: nextOrder++,
+          }),
+        );
+      }
+    }
+
+    if (newPivots.length > 0) {
+      await this.testQuestionRepo.save(newPivots);
+      test.totalQuestions = existing.length + newPivots.length;
+      await this.testRepo.save(test);
+    }
+
+    return this._findOneRaw(id);
   }
 
+  // ──────────────────────────────────────────────
+  // REMOVE QUESTION
+  // ──────────────────────────────────────────────
+
+  /**
+   * Xóa câu hỏi khỏi đề và compact lại order_no liên tục.
+   */
   async removeQuestion(id: string, questionId: string) {
-    const test = await this.testRepo.findOne({
-      where: { id },
-      relations: { questions: true },
+    const pivot = await this.testQuestionRepo.findOne({
+      where: { testId: id, questionId },
     });
-    if (!test) throw new NotFoundException(`Test ${id} not found`);
-
-    const lengthBefore = test.questions.length;
-    test.questions = test.questions.filter((q) => q.id !== questionId);
-
-    if (test.questions.length === lengthBefore) {
+    if (!pivot) {
       throw new NotFoundException(`Question ${questionId} không có trong đề thi này`);
     }
 
-    test.totalQuestions = test.questions.length;
-    return this.testRepo.save(test);
+    await this.testQuestionRepo.delete({ testId: id, questionId });
+
+    // Compact lại order_no
+    const remaining = await this.testQuestionRepo.find({
+      where: { testId: id },
+      order: { orderNo: 'ASC' },
+    });
+    for (let i = 0; i < remaining.length; i++) {
+      remaining[i].orderNo = i + 1;
+    }
+    if (remaining.length > 0) {
+      await this.testQuestionRepo.save(remaining);
+    }
+
+    // Cập nhật totalQuestions
+    await this.testRepo.update(id, { totalQuestions: remaining.length });
+
+    return { message: 'Question removed from test', testId: id, questionId };
   }
+
+  // ──────────────────────────────────────────────
+  // REORDER QUESTIONS
+  // ──────────────────────────────────────────────
+
+  /**
+   * Sắp xếp lại thứ tự câu hỏi trong đề (cho phép drag-and-drop ở admin UI).
+   */
+  async reorderQuestions(id: string, dto: ReorderQuestionsDto) {
+    const test = await this.testRepo.findOne({ where: { id } });
+    if (!test) throw new NotFoundException(`Test ${id} not found`);
+
+    const existing = await this.testQuestionRepo.find({ where: { testId: id } });
+    const existingIds = new Set(existing.map((tq) => tq.questionId));
+
+    // Kiểm tra tất cả questionId trong dto phải thuộc đề thi
+    for (const item of dto.orders) {
+      if (!existingIds.has(item.questionId)) {
+        throw new BadRequestException(
+          `Question ${item.questionId} không có trong đề thi này`,
+        );
+      }
+    }
+
+    // Cập nhật order_no
+    const updates = dto.orders.map((item) => {
+      const pivot = existing.find((tq) => tq.questionId === item.questionId)!;
+      pivot.orderNo = item.orderNo;
+      return pivot;
+    });
+
+    await this.testQuestionRepo.save(updates);
+    return this._findOneRaw(id);
+  }
+
+  // ──────────────────────────────────────────────
+  // DELETE
+  // ──────────────────────────────────────────────
 
   async remove(id: string) {
     const test = await this.testRepo.findOne({ where: { id } });
@@ -212,6 +414,41 @@ export class UtestsService {
   // ──────────────────────────────────────────────
   // PRIVATE HELPERS
   // ──────────────────────────────────────────────
+
+  private _isPrivileged(roles: string[]) {
+    return roles.includes('admin') || roles.includes('content_manager');
+  }
+
+  /** Load test kèm questions theo order_no, không filter theo status/role (dùng nội bộ) */
+  private async _findOneRaw(id: string) {
+    const test = await this.testRepo.findOne({ where: { id } });
+    const testQuestions = await this.testQuestionRepo.find({
+      where: { testId: id },
+      relations: { question: { part: true, questionType: true } },
+      order: { orderNo: 'ASC' },
+    });
+
+    return {
+      id: test!.id,
+      examId: test!.examId,
+      title: test!.title,
+      type: test!.type,
+      durationMinutes: test!.durationMinutes,
+      totalQuestions: test!.totalQuestions,
+      isAiGenerated: test!.isAiGenerated,
+      status: test!.status,
+      createdBy: test!.createdBy,
+      createdAt: test!.createdAt,
+      questions: testQuestions.map((tq) => ({
+        orderNo: tq.orderNo,
+        id: tq.question.id,
+        content: tq.question.content,
+        difficulty: tq.question.difficulty,
+        part: tq.question.part,
+        questionType: tq.question.questionType,
+      })),
+    };
+  }
 
   private _toPublicQuestionDto(question: Question, choices: Choice[]) {
     return {
@@ -226,7 +463,7 @@ export class UtestsService {
         id: c.id,
         label: c.label,
         content: c.content,
-        // Ẩn isCorrect
+        // isCorrect bị ẩn với học viên
       })),
     };
   }
@@ -242,9 +479,8 @@ export class UtestsService {
         id: c.id,
         label: c.label,
         content: c.content,
-        isCorrect: c.isCorrect, // Hiện isCorrect
+        isCorrect: c.isCorrect, // Hiện isCorrect cho admin/content_manager
       })),
     };
   }
 }
-

@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Passage } from './passages-table';
 import { DirectUploadZone } from './direct-upload-zone';
+import { FileText, FileAudio, ImageIcon, Trash2, Headphones } from 'lucide-react';
 
 interface PassageFormSheetProps {
   open: boolean;
@@ -54,14 +55,11 @@ export function PassageFormSheet({ open, onOpenChange, editingItem, onSubmit, pa
     }
   }, [editingItem, open, parts, passageTypes]);
 
-  // Upload handled directly by DirectUploadZone
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
       setIsSubmitting(true);
       
-      // Clean up empty strings for URLs to pass class-validator @IsUrl() checks
       const submitData = { ...formData };
       if (submitData.audioUrl === '') (submitData as any).audioUrl = null;
       if (submitData.imageUrl === '') (submitData as any).imageUrl = null;
@@ -79,124 +77,176 @@ export function PassageFormSheet({ open, onOpenChange, editingItem, onSubmit, pa
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="sm:max-w-md overflow-y-auto">
-        <SheetHeader>
-          <SheetTitle>{editingItem ? 'Edit Passage' : 'Create New Passage'}</SheetTitle>
+      <SheetContent className="data-[side=right]:sm:max-w-2xl overflow-y-auto w-full border-l border-slate-200 bg-slate-50/95 backdrop-blur-md">
+        <SheetHeader className="border-b pb-4 mb-6">
+          <div className="flex items-center gap-2">
+            <div className="h-8 w-8 rounded-lg bg-gradient-to-tr from-indigo-500 to-indigo-600 flex items-center justify-center text-white shadow-md">
+              <FileText className="h-4 w-4" />
+            </div>
+            <div>
+              <SheetTitle className="text-xl font-bold text-slate-800">
+                {editingItem ? 'Edit Passage Details' : 'Create New Passage'}
+              </SheetTitle>
+              <p className="text-xs text-muted-foreground">Manage listening and reading passage components.</p>
+            </div>
+          </div>
         </SheetHeader>
         
-        <form onSubmit={handleSubmit} className="space-y-4 mt-6">
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="part">Part *</Label>
-              <select
-                id="part"
-                required
-                value={formData.partId || ''}
-                onChange={(e) => setFormData({ ...formData, partId: parseInt(e.target.value) })}
-                className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
-              >
-                <option value="">-- Select Part --</option>
-                {parts?.map((part) => (
-                  <option key={part.id} value={part.id}>{part.name}</option>
-                ))}
-              </select>
-            </div>
+        <form onSubmit={handleSubmit} className="space-y-6">
+          {/* Taxonomy Controls */}
+          <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+            <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wider">Classification</h3>
             
-            <div className="space-y-2">
-              <Label htmlFor="typeId">Passage Type *</Label>
-              <select
-                id="typeId"
-                required
-                value={formData.typeId || ''}
-                onChange={(e) => setFormData({ ...formData, typeId: parseInt(e.target.value) })}
-                className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
-              >
-                <option value="">-- Select Type --</option>
-                {passageTypes?.map((type) => (
-                  <option key={type.id} value={type.id}>{type.name}</option>
-                ))}
-              </select>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="part" className="text-xs font-medium text-slate-600">Part Assignment *</Label>
+                <select
+                  id="part"
+                  required
+                  value={formData.partId || ''}
+                  onChange={(e) => setFormData({ ...formData, partId: parseInt(e.target.value) })}
+                  className="flex h-9 w-full rounded-md border border-slate-200 bg-slate-50/50 px-3 py-1 text-sm shadow-sm transition-colors focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
+                >
+                  <option value="">-- Select Part --</option>
+                  {parts?.map((part) => (
+                    <option key={part.id} value={part.id}>{part.name}</option>
+                  ))}
+                </select>
+              </div>
+              
+              <div className="space-y-2">
+                <Label htmlFor="typeId" className="text-xs font-medium text-slate-600">Passage Format *</Label>
+                <select
+                  id="typeId"
+                  required
+                  value={formData.typeId || ''}
+                  onChange={(e) => setFormData({ ...formData, typeId: parseInt(e.target.value) })}
+                  className="flex h-9 w-full rounded-md border border-slate-200 bg-slate-50/50 px-3 py-1 text-sm shadow-sm transition-colors focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
+                >
+                  <option value="">-- Select Type --</option>
+                  {passageTypes?.map((type) => (
+                    <option key={type.id} value={type.id}>{type.name}</option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="content">Content (HTML)</Label>
-            <textarea
-              id="content"
-              className="flex min-h-[120px] w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
-              value={formData.content || ''}
-              onChange={(e) => setFormData({ ...formData, content: e.target.value })}
-              placeholder="<p>Reading passage text...</p>"
-            />
-          </div>
+          {/* Texts Section */}
+          <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+            <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wider">Content & Transcripts</h3>
 
-          <div className="space-y-2">
-            <Label htmlFor="transcript">Transcript (Listening)</Label>
-            <textarea
-              id="transcript"
-              className="flex min-h-[80px] w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
-              value={formData.transcript || ''}
-              onChange={(e) => setFormData({ ...formData, transcript: e.target.value })}
-              placeholder="Speaker A: Hello..."
-            />
-          </div>
-
-          <div className="space-y-2 border p-4 rounded-md bg-muted/10">
-            <Label>Upload Audio (for Listening Parts)</Label>
-            {formData.audioUrl ? (
-              <div className="flex flex-col gap-2 p-3 bg-muted/30 rounded-md">
-                <p className="text-xs text-green-600 font-medium truncate">Current Audio: {formData.audioUrl}</p>
-                <Button 
-                  type="button" 
-                  variant="destructive" 
-                  size="sm" 
-                  className="w-fit"
-                  onClick={() => setFormData({ ...formData, audioUrl: '' })}
-                >
-                  Remove Audio
-                </Button>
-              </div>
-            ) : (
-              <DirectUploadZone 
-                accept="audio/*" 
-                label="Click or drag audio file here to upload"
-                folder="passages"
-                onUploadSuccess={(url) => setFormData({ ...formData, audioUrl: url })}
+            <div className="space-y-2">
+              <Label htmlFor="content" className="text-xs font-medium text-slate-600">Passage Content (supports HTML)</Label>
+              <textarea
+                id="content"
+                className="flex min-h-[140px] w-full rounded-md border border-slate-200 bg-slate-50/50 px-3 py-2 text-sm shadow-sm transition-colors focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
+                value={formData.content || ''}
+                onChange={(e) => setFormData({ ...formData, content: e.target.value })}
+                placeholder="<p>Please enter the reading text or dialogue outline here...</p>"
               />
-            )}
-          </div>
+            </div>
 
-          <div className="space-y-2 border p-4 rounded-md bg-muted/10">
-            <Label>Upload Image (Optional)</Label>
-            {formData.imageUrl ? (
-              <div className="flex flex-col gap-2 p-3 bg-muted/30 rounded-md">
-                <p className="text-xs text-green-600 font-medium truncate">Current Image: {formData.imageUrl}</p>
-                <Button 
-                  type="button" 
-                  variant="destructive" 
-                  size="sm"
-                  className="w-fit"
-                  onClick={() => setFormData({ ...formData, imageUrl: '' })}
-                >
-                  Remove Image
-                </Button>
-              </div>
-            ) : (
-              <DirectUploadZone 
-                accept="image/*" 
-                label="Click or drag image file here to upload"
-                folder="passages"
-                onUploadSuccess={(url) => setFormData({ ...formData, imageUrl: url })}
+            <div className="space-y-2">
+              <Label htmlFor="transcript" className="text-xs font-medium text-slate-600">Audio Transcript (Listening Aids)</Label>
+              <textarea
+                id="transcript"
+                className="flex min-h-[100px] w-full rounded-md border border-slate-200 bg-slate-50/50 px-3 py-2 text-sm shadow-sm transition-colors focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
+                value={formData.transcript || ''}
+                onChange={(e) => setFormData({ ...formData, transcript: e.target.value })}
+                placeholder="Man: Hello, how may I help you?
+Woman: I'd like to ask about the conference room booking..."
               />
-            )}
+            </div>
           </div>
 
-          <div className="pt-4 flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+          {/* Media Attachments Section */}
+          <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+            <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wider">Media Attachments</h3>
+
+            {/* Audio Upload */}
+            <div className="space-y-2">
+              <Label className="text-xs font-medium text-slate-600 flex items-center gap-1">
+                <FileAudio className="h-3.5 w-3.5 text-indigo-500" />
+                Listening Audio File
+              </Label>
+              {formData.audioUrl ? (
+                <div className="flex items-center justify-between p-3 border border-indigo-100 bg-indigo-50/20 rounded-lg shadow-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Headphones className="h-4 w-4 text-indigo-500 flex-shrink-0" />
+                    <p className="text-xs text-indigo-700 font-medium truncate">{formData.audioUrl}</p>
+                  </div>
+                  <Button 
+                    type="button" 
+                    variant="ghost" 
+                    size="sm" 
+                    className="text-rose-500 hover:text-rose-700 hover:bg-rose-50 h-7"
+                    onClick={() => setFormData({ ...formData, audioUrl: '' })}
+                  >
+                    <Trash2 className="h-3.5 w-3.5 mr-1" />
+                    Delete
+                  </Button>
+                </div>
+              ) : (
+                <DirectUploadZone 
+                  accept="audio/*" 
+                  label="Click or drag audio file here to upload"
+                  folder="passages"
+                  onUploadSuccess={(url) => setFormData({ ...formData, audioUrl: url })}
+                />
+              )}
+            </div>
+
+            {/* Image Upload */}
+            <div className="space-y-2 pt-2 border-t border-slate-100">
+              <Label className="text-xs font-medium text-slate-600 flex items-center gap-1">
+                <ImageIcon className="h-3.5 w-3.5 text-indigo-500" />
+                Illustrative Image
+              </Label>
+              {formData.imageUrl ? (
+                <div className="flex items-center justify-between p-3 border border-indigo-100 bg-indigo-50/20 rounded-lg shadow-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <ImageIcon className="h-4 w-4 text-indigo-500 flex-shrink-0" />
+                    <p className="text-xs text-indigo-700 font-medium truncate">{formData.imageUrl}</p>
+                  </div>
+                  <Button 
+                    type="button" 
+                    variant="ghost" 
+                    size="sm"
+                    className="text-rose-500 hover:text-rose-700 hover:bg-rose-50 h-7"
+                    onClick={() => setFormData({ ...formData, imageUrl: '' })}
+                  >
+                    <Trash2 className="h-3.5 w-3.5 mr-1" />
+                    Delete
+                  </Button>
+                </div>
+              ) : (
+                <DirectUploadZone 
+                  accept="image/*" 
+                  label="Click or drag image file here to upload"
+                  folder="passages"
+                  onUploadSuccess={(url) => setFormData({ ...formData, imageUrl: url })}
+                />
+              )}
+            </div>
+          </div>
+
+          {/* Action buttons */}
+          <div className="pt-4 border-t flex justify-end gap-3">
+            <Button 
+              type="button" 
+              variant="outline" 
+              onClick={() => onOpenChange(false)}
+              className="border-slate-200 text-slate-600 hover:bg-slate-100 cursor-pointer"
+            >
               Cancel
             </Button>
-            <Button type="submit" disabled={isSubmitting || isUploading}>
-              {isSubmitting ? 'Saving...' : (editingItem ? 'Save Changes' : 'Create')}
+            <Button 
+              type="submit" 
+              disabled={isSubmitting || isUploading}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm cursor-pointer"
+            >
+              {isSubmitting ? 'Saving...' : (editingItem ? 'Save Passage' : 'Create Passage')}
             </Button>
           </div>
         </form>

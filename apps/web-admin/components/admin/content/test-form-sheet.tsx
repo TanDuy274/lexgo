@@ -12,6 +12,18 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Test } from './tests-table';
+import { fetchApi } from '@/lib/api';
+import {
+  ArrowUp,
+  ArrowDown,
+  Search,
+  Trash,
+  Plus,
+  Filter,
+  Sparkles,
+  CheckCircle,
+  HelpCircle,
+} from 'lucide-react';
 
 interface TestFormSheetProps {
   open: boolean;
@@ -25,7 +37,7 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
   const [formData, setFormData] = useState<Partial<Test>>({
     title: '',
     examId: undefined,
-    type: 'full',
+    type: 'full_test',
     durationMinutes: 120,
     isAiGenerated: false,
     status: 'draft',
@@ -33,32 +45,63 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   
-  // Mock available questions for the builder
   const [availableQuestions, setAvailableQuestions] = useState<any[]>([]);
-  
-  useEffect(() => {
-    // In a real app, fetch questions from API
-    // fetchApi('/content-svc/questions').then(res => setAvailableQuestions(res));
-    setAvailableQuestions([
-      { id: 'q1', content: 'What is the main purpose of the memo?' },
-      { id: 'q2', content: 'Where is the meeting taking place?' },
-      { id: 'q3', content: 'Who should the employees contact?' },
-    ]);
-  }, []);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [partFilter, setPartFilter] = useState('');
 
+  // Fetch available questions from database
   useEffect(() => {
-    if (editingItem) {
-      setFormData(editingItem);
-    } else {
-      setFormData({
-        title: '',
-        examId: exams?.[0]?.id || undefined,
-        type: 'full',
-        durationMinutes: 120,
-        isAiGenerated: false,
-        status: 'draft'
-      });
+    if (open) {
+      fetchApi('/content-svc/questions?limit=100')
+        .then((res: any) => {
+          setAvailableQuestions(res.data || res || []);
+        })
+        .catch((err) => {
+          console.error('Failed to fetch questions for builder', err);
+        });
     }
+  }, [open]);
+
+  // Load detailed test information (including questions relation) when editing
+  useEffect(() => {
+    const loadTestDetails = async () => {
+      if (open && editingItem?.id) {
+        try {
+          const detail = await fetchApi(`/content-svc/tests/${editingItem.id}`);
+          const qIds = (detail.questions || []).map((q: any) => q.id || q.questionId);
+          
+          setFormData({
+            ...detail,
+            questionIds: qIds,
+          });
+
+          // Hydrate available questions pool so their details are visible
+          setAvailableQuestions((prev) => {
+            const pool = [...prev];
+            (detail.questions || []).forEach((q: any) => {
+              if (!pool.some((x) => x.id === q.id)) {
+                pool.push(q);
+              }
+            });
+            return pool;
+          });
+        } catch (error) {
+          console.error('Failed to fetch test details', error);
+          setFormData(editingItem);
+        }
+      } else if (open) {
+        setFormData({
+          title: '',
+          examId: exams?.[0]?.id || undefined,
+          type: 'full_test',
+          durationMinutes: 120,
+          isAiGenerated: false,
+          status: 'draft',
+          questionIds: [] as string[]
+        });
+      }
+    };
+    loadTestDetails();
   }, [editingItem, open, exams]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -72,162 +115,354 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
     }
   };
 
+  // Reordering control
+  const moveQuestion = (index: number, direction: 'up' | 'down') => {
+    const current = [...(formData.questionIds || [])];
+    if (direction === 'up' && index > 0) {
+      const temp = current[index];
+      current[index] = current[index - 1];
+      current[index - 1] = temp;
+    } else if (direction === 'down' && index < current.length - 1) {
+      const temp = current[index];
+      current[index] = current[index + 1];
+      current[index + 1] = temp;
+    }
+    setFormData({ ...formData, questionIds: current });
+  };
+
+  // Filter available questions bank based on Search and Part
+  const filteredAvailable = availableQuestions.filter((q) => {
+    const matchesSearch = q.content?.toLowerCase().includes(searchTerm.toLowerCase());
+    // Match either part object code/id or direct partId
+    const partVal = String(q.part?.id || q.partId || q.part?.code || '');
+    const matchesPart = partFilter === '' || partVal === partFilter;
+    const notSelected = !(formData.questionIds || []).includes(q.id);
+    return matchesSearch && matchesPart && notSelected;
+  });
+
+  // Get Difficulty Badge styling
+  const getDifficultyBadge = (difficulty?: string) => {
+    switch (difficulty?.toLowerCase()) {
+      case 'easy':
+        return 'bg-emerald-50 text-emerald-700 border-emerald-200/50';
+      case 'hard':
+        return 'bg-rose-50 text-rose-700 border-rose-200/50';
+      case 'medium':
+      default:
+        return 'bg-amber-50 text-amber-700 border-amber-200/50';
+    }
+  };
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="sm:max-w-3xl overflow-y-auto w-full">
-        <SheetHeader>
-          <SheetTitle>{editingItem ? 'Edit Test' : 'Create New Test'}</SheetTitle>
+      <SheetContent className="data-[side=right]:sm:max-w-4xl overflow-y-auto w-full border-l border-slate-200 bg-slate-50/95 backdrop-blur-md">
+        <SheetHeader className="border-b pb-4 mb-6">
+          <div className="flex items-center gap-2">
+            <div className="h-8 w-8 rounded-lg bg-gradient-to-tr from-indigo-500 to-indigo-600 flex items-center justify-center text-white shadow-md">
+              <CheckCircle className="h-4 w-4" />
+            </div>
+            <div>
+              <SheetTitle className="text-xl font-bold text-slate-800">
+                {editingItem ? 'Edit Test Specification' : 'Create New Test Specification'}
+              </SheetTitle>
+              <p className="text-xs text-muted-foreground">Specify parameters, configure settings and attach questions.</p>
+            </div>
+          </div>
         </SheetHeader>
         
-        <form onSubmit={handleSubmit} className="space-y-4 mt-6">
-          <div className="space-y-2">
-            <Label htmlFor="title">Title *</Label>
-            <Input 
-              id="title" 
-              required 
-              value={formData.title || ''}
-              onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-              placeholder="e.g. TOEIC Practice Test 1" 
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="exam">Exam *</Label>
-            <select
-              id="exam"
-              required
-              value={formData.examId || ''}
-              onChange={(e) => setFormData({ ...formData, examId: parseInt(e.target.value) })}
-              className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
-            >
-              <option value="">-- Select Exam --</option>
-              {exams?.map((exam) => (
-                <option key={exam.id} value={exam.id}>{exam.name}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="type">Test Type *</Label>
-              <select
-                id="type"
-                required
-                value={formData.type || 'full'}
-                onChange={(e) => setFormData({ ...formData, type: e.target.value })}
-                className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
-              >
-                <option value="full">Full Test</option>
-                <option value="mini">Mini Test</option>
-                <option value="part">Part Test</option>
-              </select>
-            </div>
+        <form onSubmit={handleSubmit} className="space-y-6">
+          {/* Metadata Section */}
+          <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+            <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wider">General Information</h3>
             
             <div className="space-y-2">
-              <Label htmlFor="duration">Duration (mins)</Label>
+              <Label htmlFor="title" className="text-xs font-medium text-slate-600">Test Title *</Label>
               <Input 
-                id="duration" 
-                type="number"
-                min="0"
-                value={formData.durationMinutes || ''}
-                onChange={(e) => setFormData({ ...formData, durationMinutes: parseInt(e.target.value) })}
-                placeholder="120" 
+                id="title" 
+                required 
+                value={formData.title || ''}
+                onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                placeholder="e.g. TOEIC Practice Test 1" 
+                className="bg-slate-50/50 border-slate-200 focus:bg-white transition-colors"
               />
             </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="exam" className="text-xs font-medium text-slate-600">Target Exam *</Label>
+                <select
+                  id="exam"
+                  required
+                  value={formData.examId || ''}
+                  onChange={(e) => setFormData({ ...formData, examId: parseInt(e.target.value) })}
+                  className="flex h-9 w-full rounded-md border border-slate-200 bg-slate-50/50 px-3 py-1 text-sm shadow-sm transition-colors focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
+                >
+                  <option value="">-- Select Exam --</option>
+                  {exams?.map((exam) => (
+                    <option key={exam.id} value={exam.id}>{exam.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="type" className="text-xs font-medium text-slate-600">Test Type *</Label>
+                <select
+                  id="type"
+                  required
+                  value={formData.type || 'full_test'}
+                  onChange={(e) => setFormData({ ...formData, type: e.target.value as any })}
+                  className="flex h-9 w-full rounded-md border border-slate-200 bg-slate-50/50 px-3 py-1 text-sm shadow-sm transition-colors focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
+                >
+                  <option value="full_test">Full Test</option>
+                  <option value="mini_test">Mini Test</option>
+                  <option value="part_practice">Part Test</option>
+                </select>
+              </div>
+              
+              <div className="space-y-2">
+                <Label htmlFor="duration" className="text-xs font-medium text-slate-600">Duration (Minutes)</Label>
+                <Input 
+                  id="duration" 
+                  type="number"
+                  min="0"
+                  value={formData.durationMinutes || ''}
+                  onChange={(e) => setFormData({ ...formData, durationMinutes: parseInt(e.target.value) })}
+                  placeholder="120" 
+                  className="bg-slate-50/50 border-slate-200 focus:bg-white transition-colors"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+              <div className="space-y-2">
+                <Label htmlFor="status" className="text-xs font-medium text-slate-600">Publication Status</Label>
+                <select
+                  id="status"
+                  value={formData.status || 'draft'}
+                  onChange={(e) => setFormData({ ...formData, status: e.target.value as any })}
+                  className="flex h-9 w-full rounded-md border border-slate-200 bg-slate-50/50 px-3 py-1 text-sm shadow-sm transition-colors focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
+                >
+                  <option value="draft">Draft (Editing)</option>
+                  <option value="published">Published (Visible to Students)</option>
+                  <option value="archived">Archived</option>
+                </select>
+              </div>
+
+              <div className="flex items-center space-x-3 pt-6 pl-1">
+                <div className="flex items-center h-5">
+                  <input
+                    type="checkbox"
+                    id="isAiGenerated"
+                    checked={formData.isAiGenerated || false}
+                    onChange={(e) => setFormData({ ...formData, isAiGenerated: e.target.checked })}
+                    className="h-4.5 w-4.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                  />
+                </div>
+                <div className="text-sm">
+                  <Label htmlFor="isAiGenerated" className="font-medium text-slate-700 flex items-center gap-1 cursor-pointer">
+                    <Sparkles className="h-4 w-4 text-purple-500" />
+                    AI Generated Content
+                  </Label>
+                  <p className="text-xs text-slate-400">Mark this test as synthesized by an AI Agent.</p>
+                </div>
+              </div>
+            </div>
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="status">Status</Label>
-            <select
-              id="status"
-              value={formData.status || 'draft'}
-              onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-              className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
-            >
-              <option value="draft">Draft</option>
-              <option value="published">Published</option>
-              <option value="archived">Archived</option>
-            </select>
-          </div>
+          {/* Test Builder Section */}
+          <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+            <div className="flex justify-between items-center">
+              <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wider">Test Builder (Questions Assignment)</h3>
+              <span className="text-xs font-semibold bg-indigo-50 text-indigo-600 px-2.5 py-1 rounded-full border border-indigo-100">
+                {formData.questionIds?.length || 0} Questions Selected
+              </span>
+            </div>
 
-          <div className="flex items-center space-x-2 py-2">
-            <input
-              type="checkbox"
-              id="isAiGenerated"
-              checked={formData.isAiGenerated || false}
-              onChange={(e) => setFormData({ ...formData, isAiGenerated: e.target.checked })}
-              className="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
-            />
-            <Label htmlFor="isAiGenerated">AI Generated Content</Label>
-          </div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 h-[460px]">
+              {/* Left Side: Available Questions Bank */}
+              <div className="border border-slate-100 rounded-xl flex flex-col bg-slate-50/30 overflow-hidden">
+                <div className="p-3 bg-slate-50 border-b border-slate-100 space-y-2">
+                  <span className="text-xs font-bold text-slate-600 uppercase tracking-wide flex items-center gap-1">
+                    <Filter className="h-3 w-3 text-indigo-500" />
+                    Available Questions Bank
+                  </span>
+                  
+                  {/* Search and filter tools */}
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                      <Input 
+                        placeholder="Search question content..." 
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
+                        className="pl-8 h-8 text-xs bg-white border-slate-200 focus-visible:ring-1 focus-visible:ring-indigo-500"
+                      />
+                    </div>
+                    
+                    <select
+                      value={partFilter}
+                      onChange={(e) => setPartFilter(e.target.value)}
+                      className="h-8 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs text-slate-600 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    >
+                      <option value="">All Parts</option>
+                      {[1, 2, 3, 4, 5, 6, 7].map(num => (
+                        <option key={num} value={String(num)}>Part {num}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
 
-          <div className="mt-8 border-t pt-6">
-            <h3 className="text-lg font-medium mb-4">Test Builder (Questions)</h3>
-            <div className="grid grid-cols-2 gap-6 h-[300px]">
-              {/* Left side: Available */}
-              <div className="border rounded-md p-4 flex flex-col bg-muted/5">
-                <Label className="mb-2">Available Questions Bank</Label>
-                <div className="flex-1 overflow-y-auto space-y-2">
-                  {availableQuestions.filter(q => !(formData.questionIds || []).includes(q.id)).map(q => (
-                    <div key={q.id} className="p-2 border rounded bg-background flex justify-between items-center text-sm">
-                      <span className="truncate max-w-[200px]">{q.content}</span>
-                      <Button 
-                        type="button" 
-                        variant="secondary" 
-                        size="sm"
-                        onClick={() => {
-                          const current = formData.questionIds || [];
-                          setFormData({ ...formData, questionIds: [...current, q.id] });
-                        }}
-                      >
-                        Add
-                      </Button>
+                <div className="flex-1 overflow-y-auto p-3 space-y-2">
+                  {filteredAvailable.map((q) => (
+                    <div 
+                      key={q.id} 
+                      className="p-3 border border-slate-100 rounded-lg bg-white flex flex-col justify-between gap-2 shadow-xs hover:border-slate-300 transition-colors"
+                    >
+                      <div className="text-xs text-slate-700 font-medium line-clamp-3 leading-relaxed">
+                        {q.content || <span className="italic text-slate-400">(Audio/No text content)</span>}
+                      </div>
+                      
+                      <div className="flex justify-between items-center mt-1 pt-1.5 border-t border-slate-50">
+                        <div className="flex gap-1.5 items-center">
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-600 border border-indigo-100">
+                            Part {q.part?.id || q.partId || q.part?.code || 'N/A'}
+                          </span>
+                          <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium border ${getDifficultyBadge(q.difficulty)}`}>
+                            {q.difficulty || 'medium'}
+                          </span>
+                        </div>
+                        
+                        <Button 
+                          type="button" 
+                          variant="outline" 
+                          size="sm"
+                          className="h-7 text-xs border-indigo-200 text-indigo-600 hover:bg-indigo-50 cursor-pointer px-3"
+                          onClick={() => {
+                            const current = formData.questionIds || [];
+                            setFormData({ ...formData, questionIds: [...current, q.id] });
+                          }}
+                        >
+                          <Plus className="h-3 w-3 mr-1" />
+                          Add
+                        </Button>
+                      </div>
                     </div>
                   ))}
-                  {availableQuestions.filter(q => !(formData.questionIds || []).includes(q.id)).length === 0 && (
-                    <p className="text-xs text-muted-foreground text-center mt-4">No questions available.</p>
+                  
+                  {filteredAvailable.length === 0 && (
+                    <div className="text-center py-12 text-slate-400">
+                      <HelpCircle className="h-8 w-8 mx-auto text-slate-300 mb-2" />
+                      <p className="text-xs">No matching questions found.</p>
+                    </div>
                   )}
                 </div>
               </div>
 
-              {/* Right side: Selected */}
-              <div className="border rounded-md p-4 flex flex-col bg-blue-50/30">
-                <Label className="mb-2">Questions in Test ({formData.questionIds?.length || 0})</Label>
-                <div className="flex-1 overflow-y-auto space-y-2">
+              {/* Right Side: Questions in Test */}
+              <div className="border border-indigo-100 rounded-xl flex flex-col bg-indigo-50/15 overflow-hidden">
+                <div className="p-3 bg-indigo-50/40 border-b border-indigo-100/50 flex justify-between items-center">
+                  <span className="text-xs font-bold text-indigo-900 uppercase tracking-wide flex items-center gap-1">
+                    <CheckCircle className="h-3.5 w-3.5 text-indigo-600" />
+                    Selected Sequence
+                  </span>
+                  <span className="text-[10px] font-bold text-indigo-700 bg-indigo-100/50 px-2 py-0.5 rounded-md">
+                    Order Matrix
+                  </span>
+                </div>
+
+                <div className="flex-1 overflow-y-auto p-3 space-y-2">
                   {(formData.questionIds || []).map((id, index) => {
-                    const q = availableQuestions.find(x => x.id === id);
+                    const q = availableQuestions.find((x) => x.id === id);
                     return (
-                      <div key={id} className="p-2 border border-blue-100 rounded bg-background flex justify-between items-center text-sm shadow-sm">
-                        <span className="truncate max-w-[180px]"><span className="text-blue-500 font-bold mr-2">{index + 1}.</span> {q?.content || id}</span>
-                        <Button 
-                          type="button" 
-                          variant="ghost" 
-                          size="sm"
-                          className="text-red-500 hover:text-red-700 h-7 px-2"
-                          onClick={() => {
-                            const current = formData.questionIds || [];
-                            setFormData({ ...formData, questionIds: current.filter(x => x !== id) });
-                          }}
-                        >
-                          Remove
-                        </Button>
+                      <div 
+                        key={id} 
+                        className="p-3 border border-indigo-100/60 rounded-lg bg-white flex items-center justify-between gap-3 shadow-xs hover:shadow-sm transition-all"
+                      >
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className="text-xs font-extrabold text-indigo-600 bg-indigo-50 rounded h-5 w-5 flex items-center justify-center border border-indigo-100">
+                              {index + 1}
+                            </span>
+                            <span className="inline-flex items-center px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                              Part {q?.part?.id || q?.partId || q?.part?.code || 'N/A'}
+                            </span>
+                          </div>
+                          <div className="text-xs text-slate-700 font-medium line-clamp-2 pr-1">
+                            {q?.content || <span className="italic text-slate-400">(Loaded ID: {id.substring(0, 8)}...)</span>}
+                          </div>
+                        </div>
+                        
+                        <div className="flex items-center gap-1.5">
+                          {/* Reordering Up/Down controls */}
+                          <div className="flex flex-col gap-0.5">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              disabled={index === 0}
+                              className="h-6 w-6 p-0 hover:bg-slate-100 text-slate-500 disabled:opacity-30"
+                              onClick={() => moveQuestion(index, 'up')}
+                            >
+                              <ArrowUp className="h-3 w-3" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              disabled={index === (formData.questionIds || []).length - 1}
+                              className="h-6 w-6 p-0 hover:bg-slate-100 text-slate-500 disabled:opacity-30"
+                              onClick={() => moveQuestion(index, 'down')}
+                            >
+                              <ArrowDown className="h-3 w-3" />
+                            </Button>
+                          </div>
+
+                          {/* Delete control */}
+                          <Button 
+                            type="button" 
+                            variant="ghost" 
+                            size="sm"
+                            className="text-rose-500 hover:text-rose-700 hover:bg-rose-50 h-8 w-8 p-0 cursor-pointer rounded-lg border border-transparent hover:border-rose-100"
+                            onClick={() => {
+                              const current = formData.questionIds || [];
+                              setFormData({ ...formData, questionIds: current.filter((x) => x !== id) });
+                            }}
+                          >
+                            <Trash className="h-4 w-4" />
+                          </Button>
+                        </div>
                       </div>
-                    )
+                    );
                   })}
+                  
                   {(formData.questionIds || []).length === 0 && (
-                    <p className="text-xs text-muted-foreground text-center mt-4">No questions added yet. Test cannot be published.</p>
+                    <div className="text-center py-16 text-indigo-400">
+                      <HelpCircle className="h-8 w-8 mx-auto text-indigo-300 mb-2 animate-bounce" />
+                      <p className="text-xs font-semibold">Your test is empty!</p>
+                      <p className="text-[10px] text-slate-400 mt-1">Select questions from the bank on the left.</p>
+                    </div>
                   )}
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="pt-4 flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+          {/* Action buttons */}
+          <div className="pt-4 border-t flex justify-end gap-3">
+            <Button 
+              type="button" 
+              variant="outline" 
+              onClick={() => onOpenChange(false)}
+              className="border-slate-200 text-slate-600 hover:bg-slate-100 cursor-pointer"
+            >
               Cancel
             </Button>
-            <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? 'Saving...' : (editingItem ? 'Save Changes' : 'Create')}
+            <Button 
+              type="submit" 
+              disabled={isSubmitting}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm cursor-pointer"
+            >
+              {isSubmitting ? 'Saving...' : (editingItem ? 'Save Specification' : 'Create Test')}
             </Button>
           </div>
         </form>

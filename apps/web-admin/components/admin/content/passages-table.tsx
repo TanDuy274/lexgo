@@ -49,25 +49,50 @@ export function PassagesTable({ passages, loading, onEdit, onDelete }: PassagesT
           {passages.map((item) => (
             <TableRow key={item.id} className="hover:bg-muted/50 transition-colors">
               <TableCell className="text-muted-foreground text-xs font-mono">{item.id.substring(0, 8)}...</TableCell>
-              <TableCell>{item.typeId || (item as any).type?.id}</TableCell>
-              <TableCell className="max-w-md truncate text-muted-foreground" title={item.content || item.transcript}>
+              <TableCell className="font-semibold text-slate-700">
+                {(item as any).type?.name || `Type ${item.typeId || (item as any).type?.id}`}
+              </TableCell>
+              <TableCell className="max-w-md truncate text-slate-600 font-medium" title={item.content || item.transcript}>
                 {item.content ? (
-                  <span dangerouslySetInnerHTML={{ __html: item.content.substring(0, 80) + (item.content.length > 80 ? '...' : '') }} />
+                  <span dangerouslySetInnerHTML={{ __html: item.content.replace(/<[^>]+>/g, '').substring(0, 70) + (item.content.replace(/<[^>]+>/g, '').length > 70 ? '...' : '') }} />
                 ) : item.transcript ? (
-                  <span className="italic">{item.transcript.substring(0, 80)}...</span>
+                  <span className="italic text-slate-500">{item.transcript.substring(0, 70)}...</span>
                 ) : '-'}
               </TableCell>
-              <TableCell className="text-muted-foreground">{item.partId || (item as any).part?.id}</TableCell>
               <TableCell>
-                <div className="flex gap-1">
-                  {item.audioUrl && <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-800" title="Has Audio">🎵</span>}
-                  {item.imageUrl && <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-pink-100 text-pink-800" title="Has Image">🖼️</span>}
+                <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-100">
+                  Part {item.partId || (item as any).part?.id}
+                </span>
+              </TableCell>
+              <TableCell>
+                <div className="flex gap-1.5">
+                  {item.audioUrl && (
+                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-100" title="Has Audio">
+                      Audio
+                    </span>
+                  )}
+                  {item.imageUrl && (
+                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-100" title="Has Image">
+                      Image
+                    </span>
+                  )}
+                  {!item.audioUrl && !item.imageUrl && <span className="text-slate-400 text-xs">-</span>}
                 </div>
               </TableCell>
               <TableCell className="text-right">
-                <div className="flex justify-end gap-2">
-                  <button onClick={() => onEdit?.(item)} className="text-indigo-600 hover:text-indigo-900 cursor-pointer text-sm">Edit</button>
-                  <button onClick={() => onDelete?.(item.id)} className="text-red-600 hover:text-red-900 cursor-pointer text-sm">Delete</button>
+                <div className="flex justify-end gap-3">
+                  <button 
+                    onClick={() => onEdit?.(item)} 
+                    className="text-indigo-600 hover:text-indigo-900 font-semibold cursor-pointer text-sm transition-colors"
+                  >
+                    Edit
+                  </button>
+                  <button 
+                    onClick={() => onDelete?.(item.id)} 
+                    className="text-rose-600 hover:text-rose-900 font-semibold cursor-pointer text-sm transition-colors"
+                  >
+                    Delete
+                  </button>
                 </div>
               </TableCell>
             </TableRow>

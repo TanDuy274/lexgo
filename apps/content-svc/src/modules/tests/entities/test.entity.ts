@@ -4,23 +4,30 @@ import {
   Column,
   CreateDateColumn,
   DeleteDateColumn,
-  ManyToMany,
-  JoinTable,
+  OneToMany,
 } from 'typeorm';
-import { Question } from '../../questions/entities/question.entity';
+import { TestQuestion } from './test-question.entity';
 
+/**
+ * Đề thi (Test).
+ *
+ * - type: full_test | mini_test | part_practice (khớp với schema DB v4)
+ * - Quan hệ với Question qua pivot entity TestQuestion (giữ thêm order_no).
+ * - totalQuestions: tự cập nhật trong service sau mỗi addQuestions/removeQuestion.
+ */
 @Entity('tests', { schema: 'content_svc' })
 export class Test {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  // Cross-schema reference
+  /** Cross-schema reference tới exams (không có FK vật lý xuyên schema) */
   @Column({ name: 'exam_id' })
   examId!: number;
 
   @Column({ length: 255 })
   title!: string;
 
+  /** Loại đề thi — full_test | mini_test | part_practice */
   @Column({ length: 20 })
   type!: string;
 
@@ -49,11 +56,7 @@ export class Test {
   @DeleteDateColumn({ name: 'deleted_at' })
   deletedAt!: Date;
 
-  @ManyToMany(() => Question)
-  @JoinTable({
-    name: 'test_questions',
-    joinColumn: { name: 'test_id', referencedColumnName: 'id' },
-    inverseJoinColumn: { name: 'question_id', referencedColumnName: 'id' },
-  })
-  questions!: Question[];
+  /** Liên kết tới pivot entity chứa cả thứ tự câu hỏi */
+  @OneToMany(() => TestQuestion, (tq) => tq.test, { cascade: true, eager: false })
+  testQuestions!: TestQuestion[];
 }

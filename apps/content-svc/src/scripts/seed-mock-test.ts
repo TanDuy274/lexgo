@@ -298,10 +298,16 @@ async function runSeeder() {
       }
     }
 
-    // Cập nhật ManyToMany Test-Questions
-    // Nếu Test entity chưa gán cascade insert, ta save riêng:
-    newTest.questions = allQuestions;
-    await testRepo.save(newTest);
+    // Cập nhật Test-Questions qua pivot table (dùng raw insert vì entity Test không còn questions trực tiếp)
+    if (allQuestions.length > 0) {
+      const values = allQuestions
+        .map((q, idx) => `('${newTest.id}', '${q.id}', ${idx + 1})`)
+        .join(', ');
+      await queryRunner.query(
+        `INSERT INTO content_svc.test_questions (test_id, question_id, order_no) VALUES ${values} ON CONFLICT DO NOTHING`,
+      );
+      await testRepo.update(newTest.id, { totalQuestions: allQuestions.length });
+    }
 
     await queryRunner.commitTransaction();
     console.log(

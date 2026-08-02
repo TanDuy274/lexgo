@@ -42,7 +42,6 @@ export function TestsTable({ tests, loading, onView, onEdit, onDelete }: TestsTa
           <TableRow>
             <TableHead>ID</TableHead>
             <TableHead>Title</TableHead>
-            <TableHead>Type</TableHead>
             <TableHead>Duration</TableHead>
             <TableHead>Questions</TableHead>
             <TableHead>AI Gen</TableHead>
@@ -59,11 +58,6 @@ export function TestsTable({ tests, loading, onView, onEdit, onDelete }: TestsTa
             >
               <TableCell className="text-muted-foreground text-xs font-mono">{item.id.substring(0, 8)}...</TableCell>
               <TableCell className="font-semibold text-slate-800">{item.title}</TableCell>
-              <TableCell>
-                <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200 capitalize">
-                  {item.type?.replace('_', ' ')}
-                </span>
-              </TableCell>
               <TableCell className="text-slate-600 font-medium">{item.durationMinutes ? `${item.durationMinutes} mins` : '-'}</TableCell>
               <TableCell>
                 <span className="font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-100 text-xs">
@@ -106,7 +100,7 @@ export function TestsTable({ tests, loading, onView, onEdit, onDelete }: TestsTa
           ))}
           {tests.length === 0 && (
             <TableRow>
-              <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
+              <TableCell colSpan={7} className="h-24 text-center text-muted-foreground">
                 No tests found.
               </TableCell>
             </TableRow>

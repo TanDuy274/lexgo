@@ -24,7 +24,7 @@ export default function TestsPage() {
     setLoading(true);
     try {
       const [tData, examsData] = await Promise.all([
-        fetchApi('/content-svc/tests').catch(() => []),
+        fetchApi('/content-svc/tests?type=full_test').catch(() => []),
         fetchApi('/content-svc/taxonomy/exams').catch(() => [])
       ]);
       setTests(Array.isArray(tData) ? tData : tData.data || []);

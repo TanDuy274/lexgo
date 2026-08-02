@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { fetchApi } from '@/lib/api';
-import { Plus } from 'lucide-react';
+import { Plus, Search, Filter } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { TestsTable, Test } from '@/components/admin/content/tests-table';
 import { TestFormSheet } from '@/components/admin/content/test-form-sheet';
 import { ContentDetailModal } from '@/components/admin/content/content-detail-modal';
@@ -16,25 +17,39 @@ export default function TestsPage() {
   const [editingTest, setEditingTest] = useState<Test | null>(null);
   const [viewingTest, setViewingTest] = useState<any>(null);
 
+  // ─── Filter state ────────────────────────────────────────────────
+  const [filterExamId, setFilterExamId] = useState<string>('');
+  const [filterStatus, setFilterStatus] = useState<string>('');
+  const [filterSearch, setFilterSearch] = useState<string>('');
+
+  // Load exams once (for filter dropdown + form)
   useEffect(() => {
-    loadData();
+    fetchApi('/content-svc/taxonomy/exams')
+      .then((data: any) => setExams(Array.isArray(data) ? data : data?.data || []))
+      .catch(() => setExams([]));
   }, []);
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [tData, examsData] = await Promise.all([
-        fetchApi('/content-svc/tests?type=full_test').catch(() => []),
-        fetchApi('/content-svc/taxonomy/exams').catch(() => [])
-      ]);
-      setTests(Array.isArray(tData) ? tData : tData.data || []);
-      setExams(Array.isArray(examsData) ? examsData : examsData?.data || []);
+      const params = new URLSearchParams();
+      if (filterExamId) params.set('examId', filterExamId);
+      if (filterStatus) params.set('status', filterStatus);
+      if (filterSearch.trim()) params.set('search', filterSearch.trim());
+
+      const qs = params.toString();
+      const tData = await fetchApi(`/content-svc/tests${qs ? `?${qs}` : ''}`).catch(() => []);
+      setTests(Array.isArray(tData) ? tData : tData?.data || []);
     } catch (error) {
       console.error('Failed to load tests', error);
     } finally {
       setLoading(false);
     }
-  };
+  }, [filterExamId, filterStatus, filterSearch]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   const handleAddContent = () => {
     setEditingTest(null);
@@ -97,7 +112,7 @@ export default function TestsPage() {
           }
         }
 
-        // 3. Sync question list via specialized endpoints (Bug 3 fix)
+        // 3. Sync question list via specialized endpoints
         if (targetQuestionIds !== undefined) {
           const testId = editingTest.id;
 
@@ -161,7 +176,7 @@ export default function TestsPage() {
               body: JSON.stringify({ questionIds: targetQuestionIds })
             });
 
-            // Reorder questions to keep strict P1 -> P7 sequence
+            // Reorder questions to maintain part order
             await fetchApi(`/content-svc/tests/${created.id}/questions/reorder`, {
               method: 'PATCH',
               body: JSON.stringify({
@@ -195,10 +210,13 @@ export default function TestsPage() {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
+      {/* Page Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h2 className="text-2xl font-bold tracking-tight">Tests Management</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Manage test structures, exams, and question assignments.</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Manage full test structures and question assignments.
+          </p>
         </div>
         <Button onClick={handleAddContent}>
           <Plus className="mr-2 h-4 w-4" />
@@ -206,18 +224,75 @@ export default function TestsPage() {
         </Button>
       </div>
 
-      <TestsTable 
-        tests={tests} 
-        loading={loading} 
+      {/* Filter Bar */}
+      <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center p-4 bg-white rounded-lg border border-slate-200 shadow-sm">
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 shrink-0">
+          <Filter className="h-3.5 w-3.5" />
+          Filters
+        </div>
+
+        {/* Exam filter */}
+        <select
+          value={filterExamId}
+          onChange={(e) => setFilterExamId(e.target.value)}
+          className="flex h-9 rounded-md border border-slate-200 bg-slate-50/50 px-3 py-1 text-sm shadow-sm transition-colors focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
+        >
+          <option value="">All Exams</option>
+          {exams.map((exam) => (
+            <option key={exam.id} value={exam.id}>{exam.name}</option>
+          ))}
+        </select>
+
+        {/* Status filter */}
+        <select
+          value={filterStatus}
+          onChange={(e) => setFilterStatus(e.target.value)}
+          className="flex h-9 rounded-md border border-slate-200 bg-slate-50/50 px-3 py-1 text-sm shadow-sm transition-colors focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
+        >
+          <option value="">All Statuses</option>
+          <option value="draft">Draft</option>
+          <option value="published">Published</option>
+          <option value="archived">Archived</option>
+        </select>
+
+        {/* Search */}
+        <div className="relative flex-1 min-w-0">
+          <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+          <Input
+            type="search"
+            placeholder="Search by title..."
+            className="pl-8 h-9 text-sm bg-white"
+            value={filterSearch}
+            onChange={(e) => setFilterSearch(e.target.value)}
+          />
+        </div>
+
+        {/* Clear filters */}
+        {(filterExamId || filterStatus || filterSearch) && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-xs text-slate-500 hover:text-slate-800 shrink-0 h-9"
+            onClick={() => { setFilterExamId(''); setFilterStatus(''); setFilterSearch(''); }}
+          >
+            Clear
+          </Button>
+        )}
+      </div>
+
+      <TestsTable
+        tests={tests}
+        loading={loading}
+        exams={exams}
         onView={handleViewTest}
         onEdit={handleEditTest}
         onDelete={handleDeleteTest}
       />
 
-      <TestFormSheet 
-        open={isSheetOpen} 
-        onOpenChange={setIsSheetOpen} 
-        editingItem={editingTest} 
+      <TestFormSheet
+        open={isSheetOpen}
+        onOpenChange={setIsSheetOpen}
+        editingItem={editingTest}
         onSubmit={handleSubmitTest}
         exams={exams}
       />

@@ -26,4 +26,7 @@ export class Part {
 
   @Column({ length: 20 })
   skill!: string;
+
+  @Column({ name: 'standard_question_count', type: 'int', nullable: true })
+  standardQuestionCount?: number | null;
 }

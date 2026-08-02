@@ -5,7 +5,9 @@
  * Script này idempotent: dùng INSERT ... ON CONFLICT DO NOTHING
  * nên có thể chạy nhiều lần mà không tạo dữ liệu trùng.
  */
-import 'dotenv/config';
+import * as dotenv from 'dotenv';
+import * as path from 'path';
+dotenv.config({ path: path.resolve(__dirname, '../../../.env.local') });
 import { DataSource } from 'typeorm';
 
 const DB_SCHEMA = 'content_svc';
@@ -35,19 +37,22 @@ async function seed() {
 
     // ─── Parts (TOEIC) ────────────────────────────────────────
     await q.query(`
-      INSERT INTO ${DB_SCHEMA}.parts (exam_id, code, name, skill)
-      SELECT e.id, v.code, v.name, v.skill
+      INSERT INTO ${DB_SCHEMA}.parts (exam_id, code, name, skill, standard_question_count)
+      SELECT e.id, v.code, v.name, v.skill, v.standard_question_count
       FROM (VALUES
-        ('P1', 'Part 1 - Photographs',           'listening'),
-        ('P2', 'Part 2 - Question-Response',     'listening'),
-        ('P3', 'Part 3 - Conversations',         'listening'),
-        ('P4', 'Part 4 - Short Talks',           'listening'),
-        ('P5', 'Part 5 - Incomplete Sentences',  'reading'),
-        ('P6', 'Part 6 - Text Completion',       'reading'),
-        ('P7', 'Part 7 - Reading Comprehension', 'reading')
-      ) AS v(code, name, skill)
+        ('P1', 'Part 1 - Photographs',           'listening', 6),
+        ('P2', 'Part 2 - Question-Response',     'listening', 25),
+        ('P3', 'Part 3 - Conversations',         'listening', 39),
+        ('P4', 'Part 4 - Short Talks',           'listening', 30),
+        ('P5', 'Part 5 - Incomplete Sentences',  'reading',   30),
+        ('P6', 'Part 6 - Text Completion',       'reading',   16),
+        ('P7', 'Part 7 - Reading Comprehension', 'reading',   54)
+      ) AS v(code, name, skill, standard_question_count)
       JOIN ${DB_SCHEMA}.exams e ON e.code = 'TOEIC'
-      ON CONFLICT (exam_id, code) DO NOTHING
+      ON CONFLICT (exam_id, code) DO UPDATE 
+      SET name = EXCLUDED.name, 
+          skill = EXCLUDED.skill, 
+          standard_question_count = EXCLUDED.standard_question_count
     `);
 
     // ─── QuestionTypes ────────────────────────────────────────

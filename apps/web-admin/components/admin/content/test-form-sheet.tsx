@@ -280,6 +280,65 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
     }
   };
 
+  // Auto-fill: randomly pick unselected questions/passages to reach the part target
+  const autoFillPart = () => {
+    if (!currentPart) return;
+    const target = currentPart.standardQuestionCount || 0;
+    const current = formData.questionIds || [];
+    let nextIds = [...current];
+
+    if (isGroupPart) {
+      // For grouped parts: pick whole passages until the question target is reached
+      const unselectedGroups = groupedQuestions.filter(
+        (gp) => !gp.questions.every((q) => nextIds.includes(q.id))
+      );
+      const shuffled = [...unselectedGroups].sort(() => Math.random() - 0.5);
+      let filled = getSelectedCountForPart(currentPart.id);
+      for (const gp of shuffled) {
+        if (filled >= target) break;
+        gp.questions.forEach((q) => { if (!nextIds.includes(q.id)) nextIds.push(q.id); });
+        filled += gp.questions.length;
+      }
+    } else {
+      // For standalone parts: pick individual questions
+      const unselected = standaloneQuestions.filter((q) => !nextIds.includes(q.id));
+      const shuffled = [...unselected].sort(() => Math.random() - 0.5);
+      let filled = getSelectedCountForPart(currentPart.id);
+      for (const q of shuffled) {
+        if (filled >= target) break;
+        nextIds.push(q.id);
+        filled++;
+      }
+    }
+    setFormData({ ...formData, questionIds: nextIds });
+  };
+
+  // Clear all selected questions for the current part
+  const clearPart = () => {
+    if (!currentPart) return;
+    const partQIds = new Set(questionsInCurrentPart.map((q) => q.id));
+    setFormData({
+      ...formData,
+      questionIds: (formData.questionIds || []).filter((id) => !partQIds.has(id)),
+    });
+  };
+
+  // For the right panel: group selected questions by passage (grouped parts)
+  const selectedGroupedInPart: { passage: any; questions: any[] }[] = [];
+  const selectedStandaloneInPart: any[] = [];
+  if (isGroupPart) {
+    groupedQuestions.forEach((gp) => {
+      const selectedQs = gp.questions.filter((q) => selectedIdsSet.has(q.id));
+      if (selectedQs.length > 0) {
+        selectedGroupedInPart.push({ passage: gp.passage, questions: selectedQs });
+      }
+    });
+  } else {
+    questionsInCurrentPart
+      .filter((q) => selectedIdsSet.has(q.id))
+      .forEach((q) => selectedStandaloneInPart.push(q));
+  }
+
   // Nested handler for creating a new question inline from within the wizard
   const handleCreateNewQuestion = async (newQData: Partial<any>) => {
     try {

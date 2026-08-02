@@ -107,7 +107,8 @@ export function QuestionsTable({ questions, loading, onView, onEdit, onDelete, o
                           <button
                             title="Reject question"
                             onClick={() => {
-                              const comment = prompt('Rejection reason (optional):') ?? undefined;
+                              const comment = prompt('Rejection reason (optional):');
+                              if (comment === null) return; // Cancelled
                               onReview(item.id, 'reject', comment || undefined);
                             }}
                             className="inline-flex items-center gap-1 text-amber-600 hover:text-amber-800 font-semibold cursor-pointer text-xs border border-amber-200 hover:bg-amber-50 px-2 py-0.5 rounded transition-colors"

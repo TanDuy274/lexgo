@@ -74,10 +74,15 @@ export default function TestsPage() {
 
       if (editingTest) {
         // 1. Update metadata
-        await fetchApi(`/content-svc/tests/${editingTest.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify(metadataData)
-        });
+        try {
+          await fetchApi(`/content-svc/tests/${editingTest.id}`, {
+            method: 'PATCH',
+            body: JSON.stringify(metadataData)
+          });
+        } catch (metaErr: any) {
+          alert(`Failed to save test metadata: ${metaErr?.message || 'Unknown error'}`);
+          throw metaErr; // stop here
+        }
 
         // 2. Sync status via state-machine endpoint if changed
         if (status && status !== editingTest.status) {
@@ -88,7 +93,7 @@ export default function TestsPage() {
             });
           } catch (statusErr: any) {
             const msg = statusErr?.message || 'Invalid status transition.';
-            alert(`Status could not be changed: ${msg}`);
+            alert(`Metadata was saved, but status could not be changed: ${msg}`);
           }
         }
 
@@ -96,57 +101,70 @@ export default function TestsPage() {
         if (questionIds !== undefined) {
           const testId = editingTest.id;
 
-          // Fetch current question IDs from the test detail to diff accurately
-          const detail = await fetchApi(`/content-svc/tests/${testId}`);
-          const previousIds: string[] = (detail.questions || []).map((q: any) => q.id || q.questionId);
-          const nextIds: string[] = questionIds as string[];
+          try {
+            // Fetch current question IDs from the test detail to diff accurately
+            const detail = await fetchApi(`/content-svc/tests/${testId}`);
+            const previousIds: string[] = (detail.questions || []).map((q: any) => q.id || q.questionId);
+            const nextIds: string[] = questionIds as string[];
 
-          // a) DELETE questions removed from the test
-          const toRemove = previousIds.filter((id: string) => !nextIds.includes(id));
-          for (const qid of toRemove) {
-            await fetchApi(`/content-svc/tests/${testId}/questions/${qid}`, { method: 'DELETE' });
-          }
+            // a) DELETE questions removed from the test
+            const toRemove = previousIds.filter((id: string) => !nextIds.includes(id));
+            for (const qid of toRemove) {
+              await fetchApi(`/content-svc/tests/${testId}/questions/${qid}`, { method: 'DELETE' });
+            }
 
-          // b) POST new questions (idempotent — skip already-present ones)
-          const toAdd = nextIds.filter((id: string) => !previousIds.includes(id));
-          if (toAdd.length > 0) {
-            await fetchApi(`/content-svc/tests/${testId}/questions`, {
-              method: 'POST',
-              body: JSON.stringify({ questionIds: toAdd })
-            });
-          }
+            // b) POST new questions (idempotent — skip already-present ones)
+            const toAdd = nextIds.filter((id: string) => !previousIds.includes(id));
+            if (toAdd.length > 0) {
+              await fetchApi(`/content-svc/tests/${testId}/questions`, {
+                method: 'POST',
+                body: JSON.stringify({ questionIds: toAdd })
+              });
+            }
 
-          // c) PATCH reorder to enforce the full ordered sequence
-          if (nextIds.length > 0) {
-            await fetchApi(`/content-svc/tests/${testId}/questions/reorder`, {
-              method: 'PATCH',
-              body: JSON.stringify({
-                orders: nextIds.map((id: string, idx: number) => ({ questionId: id, orderNo: idx + 1 }))
-              })
-            });
+            // c) PATCH reorder to enforce the full ordered sequence
+            if (nextIds.length > 0) {
+              await fetchApi(`/content-svc/tests/${testId}/questions/reorder`, {
+                method: 'PATCH',
+                body: JSON.stringify({
+                  orders: nextIds.map((id: string, idx: number) => ({ questionId: id, orderNo: idx + 1 }))
+                })
+              });
+            }
+          } catch (syncErr: any) {
+            alert(`Metadata saved, but failed to sync test questions: ${syncErr?.message || 'Unknown error'}. Please refresh the page to verify.`);
           }
         }
       } else {
         // Create: POST metadata (questionIds go through POST /questions after creation)
         const { questionIds: newQuestionIds, ...createData } = metadataData;
-        const created: any = await fetchApi('/content-svc/tests', {
-          method: 'POST',
-          body: JSON.stringify(createData)
-        });
+        let created: any;
+        try {
+          created = await fetchApi('/content-svc/tests', {
+            method: 'POST',
+            body: JSON.stringify(createData)
+          });
+        } catch (createErr: any) {
+          alert(`Failed to create test: ${createErr?.message || 'Unknown error'}`);
+          throw createErr;
+        }
 
         // Attach initial questions if any were pre-selected
         if (newQuestionIds && newQuestionIds.length > 0) {
-          await fetchApi(`/content-svc/tests/${created.id}/questions`, {
-            method: 'POST',
-            body: JSON.stringify({ questionIds: newQuestionIds })
-          });
+          try {
+            await fetchApi(`/content-svc/tests/${created.id}/questions`, {
+              method: 'POST',
+              body: JSON.stringify({ questionIds: newQuestionIds })
+            });
+          } catch (initQsErr: any) {
+            alert(`Test created, but failed to assign initial questions: ${initQsErr?.message || 'Unknown error'}`);
+          }
         }
       }
       await loadData();
     } catch (e) {
       console.error(e);
-      alert('Failed to save test.');
-      throw e;
+      // Already alerted specifically
     }
   };
 

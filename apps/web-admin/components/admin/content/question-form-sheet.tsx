@@ -172,9 +172,9 @@ export function QuestionFormSheet({ open, onOpenChange, editingItem, onSubmit, p
         partId: editingItem.partId || (editingItem as any).part?.id,
         questionTypeId: (editingItem as any).questionTypeId || (editingItem as any).questionType?.id,
         passageId: (editingItem as any).passageId || (editingItem as any).passage?.id || undefined,
-        grammarTopicIds: (editingItem as any).grammarTopicIds || [],
-        vocabTopicIds: (editingItem as any).vocabTopicIds || [],
-        questionFormatIds: (editingItem as any).questionFormatIds || [],
+        grammarTopicIds: (editingItem as any).grammarTopicIds || (editingItem as any).grammarTopics?.map((t: any) => t.id) || [],
+        vocabTopicIds: (editingItem as any).vocabTopicIds || (editingItem as any).vocabTopics?.map((t: any) => t.id) || [],
+        questionFormatIds: (editingItem as any).questionFormatIds || (editingItem as any).questionFormats?.map((f: any) => f.id) || [],
         choices: safeChoices,
       });
     } else {

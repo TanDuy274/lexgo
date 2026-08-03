@@ -16,4 +16,10 @@ export class Exam {
 
   @Column({ name: 'scoring_scale', length: 50, nullable: true })
   scoringScale!: string;
+
+  @Column({ name: 'intro_audio_url', type: 'text', nullable: true })
+  introAudioUrl!: string;
+
+  @Column({ name: 'intro_text', type: 'text', nullable: true })
+  introText!: string;
 }

@@ -28,6 +28,7 @@ export default function ExamRoom({ params }: { params: Promise<{ examId: string 
   const scope = searchParams.get("scope") || "full";
 
   const [groups, setGroups] = useState<QuestionGroup[]>(sampleGroups);
+  const [examInfo, setExamInfo] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
   const [current, setCurrent] = useState(0);
@@ -53,8 +54,8 @@ export default function ExamRoom({ params }: { params: Promise<{ examId: string 
 
   const currentAudioSrc = (() => {
     if (loading || !g) return undefined;
-    if (phase === "main_intro") return "/media/intro/intro.mp3";
-    if (phase === "part_direction") return PART_DIRECTIONS[g.partCode]?.audioUrl;
+    if (phase === "main_intro") return examInfo?.introAudioUrl || "http://localhost:9000/media/intro/intro.mp3";
+    if (phase === "part_direction") return g.directionAudioUrl || PART_DIRECTIONS[g.partCode]?.audioUrl;
     if (phase === "question") return g.audioUrl;
     return undefined;
   })();
@@ -113,6 +114,9 @@ export default function ExamRoom({ params }: { params: Promise<{ examId: string 
         const res = await apiFetch(`/api/content-svc/tests/${examId}`);
         if (res.ok) {
           const testData = await res.json();
+          if (testData.exam) {
+            setExamInfo(testData.exam);
+          }
           if (testData.questions && testData.questions.length > 0) {
             const newGroups: QuestionGroup[] = [];
             let currentGroupId: string | null = null;
@@ -153,6 +157,8 @@ export default function ExamRoom({ params }: { params: Promise<{ examId: string 
                   imageUrl,
                   audioUrl: q.passage?.audioUrl || q.audioUrl,
                   topic: "Chủ đề",
+                  directionText: q.part?.directionText,
+                  directionAudioUrl: q.part?.directionAudioUrl,
                   questions: [qData],
                 });
               }
@@ -332,6 +338,7 @@ export default function ExamRoom({ params }: { params: Promise<{ examId: string 
         <IntroDirectionPane
           phase={phase}
           g={g}
+          examInfo={examInfo}
           playing={playing}
           togglePlay={togglePlay}
           durationStr={durationStr}

@@ -7,6 +7,7 @@ import { AudioPlayerUI } from "./AudioPlayerUI";
 export function IntroDirectionPane({
   phase,
   g,
+  examInfo,
   playing,
   togglePlay,
   durationStr,
@@ -18,6 +19,7 @@ export function IntroDirectionPane({
 }: {
   phase: "main_intro" | "part_direction";
   g: QuestionGroup;
+  examInfo?: any;
   playing: boolean;
   togglePlay: () => void;
   durationStr: string;
@@ -28,10 +30,10 @@ export function IntroDirectionPane({
   onAudioEnded: () => void;
 }) {
   const isIntro = phase === "main_intro";
-  const title = isIntro ? "General Directions" : PART_DIRECTIONS[g.partCode]?.title;
+  const title = isIntro ? "General Directions" : PART_DIRECTIONS[g.partCode]?.title || `${g.part} Directions`;
   const description = isIntro 
-    ? "This is the listening test. In the listening test, you will be asked to demonstrate how well you understand spoken English."
-    : PART_DIRECTIONS[g.partCode]?.text;
+    ? examInfo?.introText || "This is the listening test. In the listening test, you will be asked to demonstrate how well you understand spoken English."
+    : g.directionText || PART_DIRECTIONS[g.partCode]?.text;
   const Icon = isIntro ? Headphones : BookOpen;
   
   const audioTitle = isIntro ? "General Instructions" : `${g.part} Directions`;

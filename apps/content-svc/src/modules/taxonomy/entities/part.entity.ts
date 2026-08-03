@@ -26,4 +26,10 @@ export class Part {
 
   @Column({ length: 20 })
   skill!: string;
+
+  @Column({ name: 'direction_audio_url', type: 'text', nullable: true })
+  directionAudioUrl!: string;
+
+  @Column({ name: 'direction_text', type: 'text', nullable: true })
+  directionText!: string;
 }

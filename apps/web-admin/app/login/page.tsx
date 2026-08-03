@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { fetchApi } from "@/lib/api";
 import { Mail, Lock, Loader2, ArrowRight } from "lucide-react";
@@ -44,6 +44,37 @@ export default function LoginPage() {
       [e.target.name]: e.target.value,
     }));
   };
+
+  useEffect(() => {
+    const attemptAutoRefresh = async () => {
+      try {
+        const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost';
+        let refreshUrl = `${API_URL}/auth/refresh`;
+        if (!refreshUrl.includes('/api/auth/refresh')) {
+          if (refreshUrl.startsWith('http')) {
+            const urlObj = new URL(refreshUrl);
+            urlObj.pathname = '/api/auth/refresh';
+            refreshUrl = urlObj.toString();
+          } else {
+            refreshUrl = '/api/auth/refresh';
+          }
+        }
+        
+        const res = await fetch(refreshUrl, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+        });
+
+        if (res.ok) {
+          router.push('/dashboard');
+        }
+      } catch (err) {
+        // Silently fail and show login form
+      }
+    };
+    attemptAutoRefresh();
+  }, [router]);
 
   return (
     <div className="min-h-screen w-full flex items-center justify-center bg-zinc-950 relative overflow-hidden">

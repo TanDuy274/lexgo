@@ -1,0 +1,73 @@
+import { Sparkles } from "lucide-react";
+import { QuestionGroup } from "@/types/exam";
+
+export function PassagePane({
+  g,
+  isPractice,
+  answers,
+}: {
+  g: QuestionGroup;
+  isPractice: boolean;
+  answers: Record<number, string>;
+}) {
+  return (
+    <div className="flex-1 overflow-y-auto">
+      {g.imageUrl && (
+        <div className="mb-4 flex justify-center">
+          <img src={g.imageUrl} alt="Question image" className="max-h-[65vh] w-auto max-w-full object-contain" />
+        </div>
+      )}
+      
+      {g.passageContent && (
+        <div 
+          className="prose prose-sm sm:prose-base dark:prose-invert max-w-none mb-4 text-foreground"
+          dangerouslySetInnerHTML={{ __html: g.passageContent }}
+        />
+      )}
+
+      <div className="space-y-6">
+        {g.partCode === "part_5" && g.questions.map((qd) => {
+          const revealed = isPractice && answers[qd.n] != null;
+          return (
+            <div key={qd.id}>
+              {/* <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Đề bài câu {qd.n}
+              </div> */}
+              {qd.content && (
+                <p className="text-base leading-relaxed text-foreground whitespace-pre-wrap">
+                  {qd.content.split("______").map((chunk, i, arr) => (
+                      <span key={i}>
+                        {chunk}
+                        {i < arr.length - 1 && (
+                          <span className="mx-1 inline-block min-w-[80px] border-b-2 border-dashed border-primary/50 align-baseline text-center">
+                            {answers[qd.n] && (
+                              <span className="px-2 font-semibold text-primary">
+                                {qd.options.find((o) => o.k === answers[qd.n])?.t}
+                              </span>
+                            )}
+                          </span>
+                        )}
+                      </span>
+                    ))}
+                </p>
+              )}
+              {revealed && (
+                <div className="mt-4 rounded-xl border bg-gradient-to-br from-primary/5 to-accent/5 p-4">
+                  <div className="mb-2 flex items-center gap-2">
+                    <div className="grid h-7 w-7 place-items-center rounded-lg bg-primary text-primary-foreground">
+                      <Sparkles className="h-3.5 w-3.5" />
+                    </div>
+                    <div className="text-sm font-display font-semibold">AI giải thích</div>
+                  </div>
+                  <p className="text-sm leading-relaxed text-foreground/90">
+                    Đáp án đúng: <span className="font-semibold text-success">{qd.correct}</span>.
+                  </p>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

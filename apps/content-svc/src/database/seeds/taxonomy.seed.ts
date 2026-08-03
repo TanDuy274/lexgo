@@ -26,28 +26,28 @@ async function seed() {
   try {
     // ─── Exams ───────────────────────────────────────────────
     await q.query(`
-      INSERT INTO ${DB_SCHEMA}.exams (code, name, language, scoring_scale) VALUES
-        ('TOEIC',  'TOEIC Listening & Reading', 'en', '10-990'),
-        ('TOEFL',  'TOEFL iBT',                 'en', '0-120'),
-        ('IELTS',  'IELTS Academic',             'en', '0-9')
-      ON CONFLICT (code) DO NOTHING
+      INSERT INTO ${DB_SCHEMA}.exams (code, name, language, scoring_scale, intro_text, intro_audio_url) VALUES
+        ('TOEIC',  'TOEIC Listening & Reading', 'en', '10-990', 'Welcome to the TOEIC Listening and Reading test. In this test, you will be asked to demonstrate how well you understand spoken and written English.', 'http://localhost:9000/media/intro/intro.mp3'),
+        ('TOEFL',  'TOEFL iBT',                 'en', '0-120', NULL, NULL),
+        ('IELTS',  'IELTS Academic',             'en', '0-9', NULL, NULL)
+      ON CONFLICT (code) DO UPDATE SET intro_text = EXCLUDED.intro_text, intro_audio_url = EXCLUDED.intro_audio_url
     `);
 
     // ─── Parts (TOEIC) ────────────────────────────────────────
     await q.query(`
-      INSERT INTO ${DB_SCHEMA}.parts (exam_id, code, name, skill)
-      SELECT e.id, v.code, v.name, v.skill
+      INSERT INTO ${DB_SCHEMA}.parts (exam_id, code, name, skill, direction_text, direction_audio_url)
+      SELECT e.id, v.code, v.name, v.skill, v.direction_text, v.direction_audio_url
       FROM (VALUES
-        ('P1', 'Part 1 - Photographs',           'listening'),
-        ('P2', 'Part 2 - Question-Response',     'listening'),
-        ('P3', 'Part 3 - Conversations',         'listening'),
-        ('P4', 'Part 4 - Short Talks',           'listening'),
-        ('P5', 'Part 5 - Incomplete Sentences',  'reading'),
-        ('P6', 'Part 6 - Text Completion',       'reading'),
-        ('P7', 'Part 7 - Reading Comprehension', 'reading')
-      ) AS v(code, name, skill)
+        ('P1', 'Part 1 - Photographs',           'listening', 'Directions: For each question in this part, you will hear four statements about a picture in your test book. When you hear the statements, you must select the one statement that best describes what you see in the picture.', 'http://localhost:9000/media/directions/directions_part1.mp3'),
+        ('P2', 'Part 2 - Question-Response',     'listening', 'Directions: You will hear a question or statement and three responses spoken in English. They will not be printed in your test book and will be spoken only one time. Select the best response to the question or statement.', 'http://localhost:9000/media/directions/directions_part2.mp3'),
+        ('P3', 'Part 3 - Conversations',         'listening', 'Directions: You will hear some conversations between two or more people. You will be asked to answer three questions about what the speakers say in each conversation. Select the best response to each question.', 'http://localhost:9000/media/directions/directions_part3.mp3'),
+        ('P4', 'Part 4 - Short Talks',           'listening', 'Directions: You will hear some talks given by a single speaker. You will be asked to answer three questions about what the speaker says in each talk. Select the best response to each question.', 'http://localhost:9000/media/directions/directions_part4.mp3'),
+        ('P5', 'Part 5 - Incomplete Sentences',  'reading', 'Directions: A word or phrase is missing in each of the sentences below. Four answer choices are given below each sentence. Select the best answer to complete the sentence.', NULL),
+        ('P6', 'Part 6 - Text Completion',       'reading', 'Directions: Read the texts that follow. A word, phrase, or sentence is missing in parts of each text. Four answer choices for each question are given below the text. Select the best answer to complete the text.', NULL),
+        ('P7', 'Part 7 - Reading Comprehension', 'reading', 'Directions: In this part you will read a selection of texts, such as magazine and newspaper articles, e-mails, and instant messages. Each text or set of texts is followed by several questions. Select the best answer for each question.', NULL)
+      ) AS v(code, name, skill, direction_text, direction_audio_url)
       JOIN ${DB_SCHEMA}.exams e ON e.code = 'TOEIC'
-      ON CONFLICT (exam_id, code) DO NOTHING
+      ON CONFLICT (exam_id, code) DO UPDATE SET direction_text = EXCLUDED.direction_text, direction_audio_url = EXCLUDED.direction_audio_url
     `);
 
     // ─── QuestionTypes ────────────────────────────────────────

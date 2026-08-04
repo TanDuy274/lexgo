@@ -14,7 +14,7 @@ const onRefreshed = (success: boolean) => {
 
 export async function fetchApi(endpoint: string, options: RequestInit = {}): Promise<any> {
   const url = `${API_URL}${endpoint}`;
-  
+
   const headers = new Headers(options.headers || {});
   if (!headers.has('Content-Type') && options.method !== 'GET' && !(options.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
@@ -39,13 +39,13 @@ export async function fetchApi(endpoint: string, options: RequestInit = {}): Pro
           // Để trình duyệt chịu gửi cookie, URL bắt buộc phải có path là /api/auth/refresh.
           let refreshUrl = `${API_URL}/auth/refresh`;
           if (!refreshUrl.includes('/api/auth/refresh')) {
-             if (refreshUrl.startsWith('http')) {
-               const urlObj = new URL(refreshUrl);
-               urlObj.pathname = '/api/auth/refresh';
-               refreshUrl = urlObj.toString();
-             } else {
-               refreshUrl = '/api/auth/refresh';
-             }
+            if (refreshUrl.startsWith('http')) {
+              const urlObj = new URL(refreshUrl);
+              urlObj.pathname = '/api/auth/refresh';
+              refreshUrl = urlObj.toString();
+            } else {
+              refreshUrl = '/api/auth/refresh';
+            }
           }
 
           const refreshRes = await fetch(refreshUrl, {

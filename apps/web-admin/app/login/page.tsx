@@ -59,7 +59,7 @@ export default function LoginPage() {
             refreshUrl = '/api/auth/refresh';
           }
         }
-        
+
         const res = await fetch(refreshUrl, {
           method: 'POST',
           credentials: 'include',

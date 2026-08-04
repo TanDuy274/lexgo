@@ -25,6 +25,7 @@ import {
   ClipboardList,
   AlertTriangle,
   Bookmark,
+  Eye,
 } from 'lucide-react';
 
 interface TestFormSheetProps {
@@ -67,6 +68,9 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
 
   // ─── Nested Question Creation Sheet ──────────────────────────────
   const [isNewQuestionOpen, setIsNewQuestionOpen] = useState(false);
+
+  // ─── Quick Question Preview ───────────────────────────────────────
+  const [previewQuestion, setPreviewQuestion] = useState<any | null>(null);
 
   // ─── Fetch question-types & passages once opened ────────────────
   useEffect(() => {
@@ -421,8 +425,12 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
   const examLabel = selectedExam?.name ?? (parts.length > 0 ? 'Exam' : 'Select an Exam');
 
   return (
+    <>
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="data-[side=right]:sm:max-w-6xl w-full p-0 flex flex-col border-l border-slate-200 bg-slate-50/95 backdrop-blur-md">
+      <SheetContent
+        className="w-full p-0 flex flex-col border-l border-slate-200 bg-slate-50/95 backdrop-blur-md"
+        style={{ maxWidth: 'min(1280px, 95vw)' }}
+      >
         
         {/* Header */}
         <div className="p-4 border-b bg-white flex justify-between items-center shrink-0">
@@ -760,22 +768,40 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
 
                             {/* Collapsed sub-questions preview */}
                             <div className="border-t border-slate-100 divide-y divide-slate-50">
-                              {gp.questions.map((q) => (
-                                <div
-                                  key={q.id}
-                                  className={`px-4 py-1.5 flex items-center gap-2 text-[11px] transition-colors ${
-                                    selectedIdsSet.has(q.id) ? 'text-indigo-700 bg-indigo-50/30' : 'text-slate-400'
-                                  }`}
-                                  onClick={(e) => { e.stopPropagation(); toggleQuestion(q.id); }}
-                                >
-                                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                    selectedIdsSet.has(q.id) ? 'bg-indigo-500' : 'bg-slate-300'
-                                  }`} />
-                                  <span className="line-clamp-1 flex-1">
-                                    {q.content?.replace(/<[^>]+>/g, '') || '(Audio question)'}
-                                  </span>
-                                </div>
-                              ))}
+                              {gp.questions.map((q) => {
+                                const choices: any[] = q.choices || [];
+                                const correctChoice = choices.find((c: any) => c.isCorrect);
+                                const correctLabel = correctChoice?.label || correctChoice?.key || null;
+                                return (
+                                  <div
+                                    key={q.id}
+                                    className={`px-4 py-1.5 flex items-center gap-2 text-[11px] transition-colors ${
+                                      selectedIdsSet.has(q.id) ? 'text-indigo-700 bg-indigo-50/30' : 'text-slate-400'
+                                    }`}
+                                    onClick={(e) => { e.stopPropagation(); toggleQuestion(q.id); }}
+                                  >
+                                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                      selectedIdsSet.has(q.id) ? 'bg-indigo-500' : 'bg-slate-300'
+                                    }`} />
+                                    <span className="line-clamp-1 flex-1">
+                                      {q.content?.replace(/<[^>]+>/g, '') || '(Audio question)'}
+                                    </span>
+                                    {correctLabel && (
+                                      <span className="text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-100 px-1 py-0.5 rounded shrink-0">
+                                        {correctLabel}
+                                      </span>
+                                    )}
+                                    <button
+                                      type="button"
+                                      className="shrink-0 h-5 w-5 flex items-center justify-center rounded text-slate-300 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
+                                      onClick={(e) => { e.stopPropagation(); setPreviewQuestion(q); }}
+                                      title="Quick preview"
+                                    >
+                                      <Eye className="h-3 w-3" />
+                                    </button>
+                                  </div>
+                                );
+                              })}
                             </div>
                           </div>
                         );
@@ -784,6 +810,11 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
                       {/* ── STANDALONE PARTS (P1/P2/P5): individual questions ── */}
                       {!isLoadingQuestions && !isGroupPart && standaloneQuestions.map((q) => {
                         const isSelected = selectedIdsSet.has(q.id);
+                        // Derive answer key label from choices
+                        const choices: any[] = q.choices || [];
+                        const correctChoice = choices.find((c: any) => c.isCorrect);
+                        const correctLabel = correctChoice?.label || correctChoice?.key || null;
+
                         return (
                           <div
                             key={q.id}
@@ -801,16 +832,23 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
                               className="w-3.5 h-3.5 text-indigo-600 rounded border-slate-300 mt-0.5 cursor-pointer shrink-0"
                             />
                             <div className="flex-1 min-w-0">
-                              {/* Audio indicator */}
-                              {q.audioUrl && (
-                                <span className="inline-flex items-center gap-1 text-[9px] font-bold bg-blue-50 text-blue-600 border border-blue-100 px-1.5 py-0.5 rounded mb-1">
-                                  🎧 Audio
-                                </span>
-                              )}
-                              <div className="text-xs text-slate-700 leading-relaxed font-medium line-clamp-3">
+                              {/* Badges row */}
+                              <div className="flex flex-wrap gap-1 mb-1">
+                                {q.audioUrl && (
+                                  <span className="inline-flex items-center gap-1 text-[9px] font-bold bg-blue-50 text-blue-600 border border-blue-100 px-1.5 py-0.5 rounded">
+                                    🎧 Audio
+                                  </span>
+                                )}
+                                {correctLabel && (
+                                  <span className="inline-flex items-center text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-100 px-1.5 py-0.5 rounded">
+                                    Key: {correctLabel}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-xs text-slate-700 leading-relaxed font-medium line-clamp-2">
                                 {q.content?.replace(/<[^>]+>/g, '') || <span className="italic text-slate-400">(Audio / no text content)</span>}
                               </div>
-                              <div className="flex gap-1.5 items-center mt-2">
+                              <div className="flex gap-1.5 items-center mt-1.5">
                                 <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold border ${getDifficultyBadge(q.difficulty)}`}>
                                   {q.difficulty || 'medium'}
                                 </span>
@@ -819,6 +857,15 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
                                 )}
                               </div>
                             </div>
+                            {/* Preview button — stops propagation so it doesn't toggle checkbox */}
+                            <button
+                              type="button"
+                              className="shrink-0 h-7 w-7 flex items-center justify-center rounded-md text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
+                              onClick={(e) => { e.stopPropagation(); setPreviewQuestion(q); }}
+                              title="Quick preview"
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                            </button>
                           </div>
                         );
                       })}
@@ -1093,5 +1140,125 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
       )}
 
     </Sheet>
+
+    {/* ── Quick Preview Dialog ── */}
+    {previewQuestion && (
+      <div
+        className="fixed inset-0 z-[200] flex items-center justify-center p-4"
+        onClick={() => setPreviewQuestion(null)}
+      >
+        {/* Backdrop */}
+        <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" />
+
+        {/* Dialog panel */}
+        <div
+          className="relative z-10 bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg max-h-[80vh] flex flex-col overflow-hidden"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {/* Header */}
+          <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+            <div className="flex items-center gap-2">
+              <Eye className="h-4 w-4 text-indigo-500" />
+              <span className="text-sm font-bold text-slate-800">Question Preview</span>
+              {previewQuestion.difficulty && (
+                <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${getDifficultyBadge(previewQuestion.difficulty)}`}>
+                  {previewQuestion.difficulty}
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              className="h-7 w-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer text-lg leading-none"
+              onClick={() => setPreviewQuestion(null)}
+            >
+              ×
+            </button>
+          </div>
+
+          {/* Scrollable body */}
+          <div className="overflow-y-auto flex-1 p-5 space-y-4">
+
+            {/* Audio player */}
+            {previewQuestion.audioUrl && (
+              <div className="bg-blue-50 rounded-xl border border-blue-100 p-3">
+                <p className="text-[10px] font-bold text-blue-500 uppercase tracking-wider mb-2">🎧 Audio</p>
+                <audio
+                  controls
+                  className="w-full h-9"
+                  src={previewQuestion.audioUrl}
+                >
+                  Your browser does not support audio playback.
+                </audio>
+              </div>
+            )}
+
+            {/* Question text */}
+            {previewQuestion.content && (
+              <div className="bg-slate-50 rounded-xl border border-slate-100 p-4">
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Question</p>
+                <div
+                  className="text-sm text-slate-800 leading-relaxed"
+                  dangerouslySetInnerHTML={{ __html: previewQuestion.content }}
+                />
+              </div>
+            )}
+
+            {/* Choices */}
+            {(previewQuestion.choices || []).length > 0 && (
+              <div className="space-y-2">
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Answer Choices</p>
+                {(previewQuestion.choices || []).map((choice: any, idx: number) => {
+                  const label = choice.label || choice.key || String.fromCharCode(65 + idx);
+                  const isCorrect = choice.isCorrect;
+                  return (
+                    <div
+                      key={choice.id || idx}
+                      className={`flex items-start gap-3 p-3 rounded-lg border text-sm transition-colors ${
+                        isCorrect
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                          : 'bg-white border-slate-100 text-slate-600'
+                      }`}
+                    >
+                      <span className={`shrink-0 h-6 w-6 rounded-full text-xs font-bold flex items-center justify-center border ${
+                        isCorrect
+                          ? 'bg-emerald-500 border-emerald-500 text-white'
+                          : 'bg-slate-100 border-slate-200 text-slate-500'
+                      }`}>
+                        {label}
+                      </span>
+                      <span className="flex-1 leading-relaxed">{choice.content || choice.text || '—'}</span>
+                      {isCorrect && (
+                        <span className="shrink-0 text-[10px] font-bold text-emerald-600 bg-emerald-100 px-1.5 py-0.5 rounded">
+                          ✓ Correct
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Explanation */}
+            {previewQuestion.explanation && (
+              <div className="bg-amber-50 rounded-xl border border-amber-100 p-4">
+                <p className="text-[10px] font-bold text-amber-500 uppercase tracking-wider mb-2">💡 Explanation</p>
+                <div
+                  className="text-sm text-amber-900 leading-relaxed"
+                  dangerouslySetInnerHTML={{ __html: previewQuestion.explanation }}
+                />
+              </div>
+            )}
+
+            {/* Fallback if no content at all */}
+            {!previewQuestion.audioUrl && !previewQuestion.content && (previewQuestion.choices || []).length === 0 && (
+              <div className="text-center py-8 text-slate-400 text-sm italic">
+                No preview data available for this question.
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    )}
+    </>
   );
 }

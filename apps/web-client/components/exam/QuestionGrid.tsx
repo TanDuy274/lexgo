@@ -16,16 +16,21 @@ export function QuestionGrid({
   onJump: (i: number) => void;
   groups: QuestionGroup[];
 }) {
-  const flatQuestions = groups.flatMap((g, gIndex) => g.questions.map(q => ({ ...q, gIndex, partCode: g.partCode })));
+  const flatQuestions = groups.flatMap((g, gIndex) =>
+    g.questions.map((q) => ({ ...q, gIndex, partCode: g.partCode })),
+  );
   const total = flatQuestions.length;
-  
+
   // Group by partCode
-  const groupedQuestions = flatQuestions.reduce((acc, q) => {
-    const code = q.partCode || "part_1";
-    if (!acc[code]) acc[code] = [];
-    acc[code].push(q);
-    return acc;
-  }, {} as Record<string, typeof flatQuestions>);
+  const groupedQuestions = flatQuestions.reduce(
+    (acc, q) => {
+      const code = q.partCode || "part_1";
+      if (!acc[code]) acc[code] = [];
+      acc[code].push(q);
+      return acc;
+    },
+    {} as Record<string, typeof flatQuestions>,
+  );
 
   return (
     <div>
@@ -35,47 +40,55 @@ export function QuestionGrid({
           {Object.keys(answers).length}/{total}
         </Badge>
       </div>
-      
+
       <div className="space-y-6">
         {Object.entries(groupedQuestions).map(([code, qs]) => {
           const partLabel = code.replace("part_", "Part ").replace(/_/g, " ");
           return (
             <div key={code}>
-              <div className="mb-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">{partLabel}</div>
+              <div className="mb-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                {partLabel}
+              </div>
               <div className="grid grid-cols-5 gap-1.5">
                 {qs.map((q) => {
-                const isCurrent = q.gIndex === current;
-                const answered = answers[q.n] != null;
-                const isFlagged = flagged.has(q.n);
-                return (
-                  <button
-                    key={q.n}
-                    onClick={() => onJump(q.gIndex)}
-                    className={cn(
-                      "relative aspect-square rounded-lg border text-xs font-semibold transition cursor-pointer",
-                      isCurrent && "border-primary bg-primary text-primary-foreground shadow-md",
-                      !isCurrent && answered && "border-primary/40 bg-primary/10 text-primary",
-                      !isCurrent && !answered && "border-border bg-muted/40 text-muted-foreground hover:bg-muted"
-                    )}
-                  >
-                    {q.n}
-                    {isFlagged && (
-                      <Flag className="absolute -right-1 -top-1 h-3 w-3 fill-warning text-warning" />
-                    )}
-                  </button>
-                );
-              })}
+                  const isCurrent = q.gIndex === current;
+                  const answered = answers[q.n] != null;
+                  const isFlagged = flagged.has(q.n);
+                  return (
+                    <button
+                      key={q.n}
+                      onClick={() => onJump(q.gIndex)}
+                      className={cn(
+                        "relative aspect-square rounded-lg border text-xs font-semibold transition cursor-pointer",
+                        isCurrent &&
+                          "border-primary bg-primary text-primary-foreground shadow-md",
+                        !isCurrent &&
+                          answered &&
+                          "border-primary/40 bg-primary/10 text-primary",
+                        !isCurrent &&
+                          !answered &&
+                          "border-border bg-muted/40 text-muted-foreground hover:bg-muted",
+                      )}
+                    >
+                      {q.n}
+                      {isFlagged && (
+                        <Flag className="absolute -right-1 -top-1 h-3 w-3 fill-warning text-warning" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        );
-      })}
+          );
+        })}
       </div>
       <div className="mt-4 space-y-1.5 border-t pt-3 text-[11px] text-muted-foreground">
         <div className="flex items-center gap-1.5">
           <span className="h-2 w-2 rounded-full bg-primary" /> Đã trả lời
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-muted-foreground/40" /> Chưa làm
+          <span className="h-2 w-2 rounded-full bg-muted-foreground/40" /> Chưa
+          làm
         </div>
         <div className="flex items-center gap-1.5">
           <Flag className="h-2.5 w-2.5 fill-warning text-warning" /> Đã đánh dấu

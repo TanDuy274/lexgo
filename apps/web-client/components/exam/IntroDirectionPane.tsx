@@ -30,17 +30,20 @@ export function IntroDirectionPane({
   onAudioEnded: () => void;
 }) {
   const isIntro = phase === "main_intro";
-  const title = isIntro ? "General Directions" : PART_DIRECTIONS[g.partCode]?.title || `${g.part} Directions`;
-  const description = isIntro 
-    ? examInfo?.introText || "This is the listening test. In the listening test, you will be asked to demonstrate how well you understand spoken English."
+  const title = isIntro
+    ? "General Directions"
+    : PART_DIRECTIONS[g.partCode]?.title || `${g.part} Directions`;
+  const description = isIntro
+    ? examInfo?.introText ||
+      "This is the listening test. In the listening test, you will be asked to demonstrate how well you understand spoken English."
     : g.directionText || PART_DIRECTIONS[g.partCode]?.text;
   const Icon = isIntro ? Headphones : BookOpen;
-  
+
   const audioTitle = isIntro ? "General Instructions" : `${g.part} Directions`;
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-1 items-center justify-center p-4">
-      <div className="w-full rounded-2xl border bg-card p-8 text-center shadow-[var(--shadow-card)]">
+      <div className="w-full rounded-2xl border bg-card p-8 text-center shadow-(--shadow-card)">
         <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-primary/10">
           <Icon className="h-10 w-10 text-primary/80" />
         </div>
@@ -48,10 +51,10 @@ export function IntroDirectionPane({
         <p className="mx-auto mb-8 max-w-lg text-muted-foreground leading-relaxed">
           {description}
         </p>
-        
+
         {currentAudioSrc && mode !== "exam" && (
           <div className="mx-auto mb-8 max-w-md text-left">
-            <AudioPlayerUI 
+            <AudioPlayerUI
               playing={playing}
               togglePlay={togglePlay}
               title={audioTitle}

@@ -48,7 +48,7 @@ export default function LoginPage() {
   useEffect(() => {
     const attemptAutoRefresh = async () => {
       try {
-        const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1';
+        const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost';
         let refreshUrl = `${API_URL}/auth/refresh`;
         if (!refreshUrl.includes('/api/auth/refresh')) {
           if (refreshUrl.startsWith('http')) {
@@ -59,7 +59,7 @@ export default function LoginPage() {
             refreshUrl = '/api/auth/refresh';
           }
         }
-        
+
         const res = await fetch(refreshUrl, {
           method: 'POST',
           credentials: 'include',

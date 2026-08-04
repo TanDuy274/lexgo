@@ -83,9 +83,17 @@ export default function TestsPage() {
 
   const handleSubmitTest = async (data: Partial<Test>) => {
     try {
-      // Always strip questionIds and status from the metadata payload —
-      // each has its own dedicated endpoint with stricter semantics.
-      const { status, questionIds: targetQuestionIds, ...metadataData } = data as any;
+      // Strip fields that must NOT be sent to the metadata PATCH endpoint:
+      // - questionIds / questions: handled by dedicated /questions endpoints
+      // - status: handled by the /status state-machine endpoint
+      // - exam, part: populated relation objects (can be very large, cause 413)
+      const {
+        status,
+        questionIds: targetQuestionIds,
+        questions: _questions,   // full relation objects — strip to avoid 413
+        exam: _exam,
+        ...metadataData
+      } = data as any;
 
       if (editingTest) {
         // 1. Update metadata

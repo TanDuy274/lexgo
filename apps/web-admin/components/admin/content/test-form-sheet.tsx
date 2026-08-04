@@ -175,8 +175,12 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
           const detail = await fetchApi(`/content-svc/tests/${editingItem.id}`);
           const qIds = (detail.questions || []).map((q: any) => q.id || q.questionId);
           
+          // Destructure out relation fields before spreading into formData —
+          // we don't want full question objects in form state (causes 413 on PATCH)
+          const { questions: _qs, exam: _ex, ...detailMeta } = detail;
+          
           setFormData({
-            ...detail,
+            ...detailMeta,
             type: 'full_test', // Admin only creates/edits full_test
             questionIds: qIds,
           });

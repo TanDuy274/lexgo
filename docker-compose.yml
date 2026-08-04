@@ -219,6 +219,7 @@ services:
     volumes:
       - ./apps/content-svc:/app
       - /app/node_modules
+      - ./data:/data
     depends_on:
       postgres:
         condition: service_healthy

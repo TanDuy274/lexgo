@@ -10,6 +10,8 @@ export class Init1785770737571 implements MigrationInterface {
         await queryRunner.query(`DROP INDEX IF EXISTS "content_svc"."IDX_275f99133c07faa04deeda6e48"`);
         await queryRunner.query(`ALTER TABLE "content_svc"."parts" ADD COLUMN IF NOT EXISTS "direction_audio_url" text`);
         await queryRunner.query(`ALTER TABLE "content_svc"."parts" ADD COLUMN IF NOT EXISTS "direction_text" text`);
+        await queryRunner.query(`ALTER TABLE "content_svc"."exams" ADD COLUMN IF NOT EXISTS "intro_audio_url" text`);
+        await queryRunner.query(`ALTER TABLE "content_svc"."exams" ADD COLUMN IF NOT EXISTS "intro_text" text`);
         await queryRunner.query(`ALTER TABLE "content_svc"."test_questions" ADD CONSTRAINT "FK_5badfac5ec550e555213ad2e5bc" FOREIGN KEY ("test_id") REFERENCES "content_svc"."tests"("id") ON DELETE CASCADE ON UPDATE NO ACTION`);
         await queryRunner.query(`ALTER TABLE "content_svc"."test_questions" ADD CONSTRAINT "FK_275f99133c07faa04deeda6e489" FOREIGN KEY ("question_id") REFERENCES "content_svc"."questions"("id") ON DELETE NO ACTION ON UPDATE NO ACTION`);
     }

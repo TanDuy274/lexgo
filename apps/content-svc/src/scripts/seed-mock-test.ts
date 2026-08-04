@@ -61,8 +61,9 @@ async function uploadToMinio(localPath: string): Promise<string | null> {
 
   try {
     await minioClient.fPutObject(BUCKET_NAME, objectName, absolutePath, {});
-    // Trả về public URL
-    return `http://${MINIO_ENDPOINT}:${MINIO_PORT}/${BUCKET_NAME}/${objectName}`;
+    // Trả về public URL để frontend có thể truy cập
+    const publicHost = 'localhost';
+    return `http://${publicHost}:${MINIO_PORT}/${BUCKET_NAME}/${objectName}`;
   } catch (error) {
     console.error(`[LỖI] Upload MinIO thất bại cho ${absolutePath}:`, error);
     return null;

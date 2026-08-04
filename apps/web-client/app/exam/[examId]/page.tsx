@@ -3,7 +3,20 @@
 import { useState, useEffect, use, useRef } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Clock, Flag, ChevronLeft, ChevronRight, Play, Pause, X, Bookmark, Menu, Headphones, BookOpen, LayoutGrid } from "lucide-react";
+import {
+  Clock,
+  Flag,
+  ChevronLeft,
+  ChevronRight,
+  Play,
+  Pause,
+  X,
+  Bookmark,
+  Menu,
+  Headphones,
+  BookOpen,
+  LayoutGrid,
+} from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -19,7 +32,11 @@ import { ExamDialogs } from "../../../components/exam/ExamDialogs";
 import { IntroDirectionPane } from "../../../components/exam/IntroDirectionPane";
 import { AudioPlayerUI } from "../../../components/exam/AudioPlayerUI";
 
-export default function ExamRoom({ params }: { params: Promise<{ examId: string }> }) {
+export default function ExamRoom({
+  params,
+}: {
+  params: Promise<{ examId: string }>;
+}) {
   const { examId } = use(params);
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -34,9 +51,11 @@ export default function ExamRoom({ params }: { params: Promise<{ examId: string 
   const [current, setCurrent] = useState(0);
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [flagged, setFlagged] = useState<Set<number>>(new Set());
-  const [phase, setPhase] = useState<"main_intro" | "part_direction" | "question">("main_intro");
+  const [phase, setPhase] = useState<
+    "main_intro" | "part_direction" | "question"
+  >("main_intro");
   const [playing, setPlaying] = useState(false);
-  
+
   // Dialog states
   const [confirmExit, setConfirmExit] = useState(false);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
@@ -46,6 +65,7 @@ export default function ExamRoom({ params }: { params: Promise<{ examId: string 
   const progressRef = useRef<HTMLDivElement>(null);
   const timeRef = useRef<HTMLSpanElement>(null);
   const [durationStr, setDurationStr] = useState("0:00");
+  const [timeLeft, setTimeLeft] = useState(120 * 60);
 
   const isDev = process.env.NODE_ENV === "development";
   const g = groups[current];
@@ -54,8 +74,12 @@ export default function ExamRoom({ params }: { params: Promise<{ examId: string 
 
   const currentAudioSrc = (() => {
     if (loading || !g) return undefined;
-    if (phase === "main_intro") return examInfo?.introAudioUrl || "http://localhost:9000/media/intro/intro.mp3";
-    if (phase === "part_direction") return g.directionAudioUrl || PART_DIRECTIONS[g.partCode]?.audioUrl;
+    if (phase === "main_intro")
+      return (
+        examInfo?.introAudioUrl || "http://localhost:9000/media/intro/intro.mp3"
+      );
+    if (phase === "part_direction")
+      return g.directionAudioUrl || PART_DIRECTIONS[g.partCode]?.audioUrl;
     if (phase === "question") return g.audioUrl;
     return undefined;
   })();
@@ -87,7 +111,10 @@ export default function ExamRoom({ params }: { params: Promise<{ examId: string 
       if (currentAudioSrc) {
         audioRef.current.src = currentAudioSrc;
         audioRef.current.load();
-        audioRef.current.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
+        audioRef.current
+          .play()
+          .then(() => setPlaying(true))
+          .catch(() => setPlaying(false));
       } else {
         setPlaying(false);
       }
@@ -101,7 +128,9 @@ export default function ExamRoom({ params }: { params: Promise<{ examId: string 
       if (playing) {
         audioRef.current.pause();
       } else {
-        audioRef.current.play().catch(e => console.error("Audio play failed", e));
+        audioRef.current
+          .play()
+          .catch((e) => console.error("Audio play failed", e));
       }
       setPlaying(!playing);
     }
@@ -120,21 +149,31 @@ export default function ExamRoom({ params }: { params: Promise<{ examId: string 
           if (testData.questions && testData.questions.length > 0) {
             const newGroups: QuestionGroup[] = [];
             let currentGroupId: string | null = null;
-            
+
             testData.questions.forEach((q: any, i: number) => {
-              const isL = q.part?.skill === "listening" || (q.part?.name || "").includes("1") || (q.part?.name || "").includes("2") || (q.part?.name || "").includes("3") || (q.part?.name || "").includes("4");
+              const isL =
+                q.part?.skill === "listening" ||
+                (q.part?.name || "").includes("1") ||
+                (q.part?.name || "").includes("2") ||
+                (q.part?.name || "").includes("3") ||
+                (q.part?.name || "").includes("4");
               const partName = q.part?.name || "Part 1";
               const partCode = q.part?.code || (isL ? "part_1" : "part_5");
               const section = isL ? "L" : "R";
-              
+
               const correctChoice = q.choices?.find((c: any) => c.isCorrect);
-              const qContent = q.content?.replace(/!\[.*?\]\((.*?)\)/g, "").trim() || "";
-              
+              const qContent =
+                q.content?.replace(/!\[.*?\]\((.*?)\)/g, "").trim() || "";
+
               const qData: QuestionData = {
                 id: q.id,
                 n: q.orderNo || i + 1,
                 content: qContent,
-                options: (q.choices || []).map((c: any) => ({ id: c.id, k: c.label || "A", t: c.content })),
+                options: (q.choices || []).map((c: any) => ({
+                  id: c.id,
+                  k: c.label || "A",
+                  t: c.content,
+                })),
                 correct: correctChoice?.label || "A",
               };
 
@@ -144,9 +183,14 @@ export default function ExamRoom({ params }: { params: Promise<{ examId: string 
                 newGroups[newGroups.length - 1].questions.push(qData);
               } else {
                 currentGroupId = groupId;
-                const imgMatch = (q.passage?.content || q.content)?.match(/!\[.*?\]\((.*?)\)/);
-                const imageUrl = imgMatch ? imgMatch[1] : undefined;
-                const passageText = (q.passage?.content || "").replace(/!\[.*?\]\((.*?)\)/g, "").trim();
+                const imgMatch = (q.passage?.content || q.content)?.match(
+                  /!\[.*?\]\((.*?)\)/,
+                );
+                const imageUrl =
+                  q.passage?.imageUrl || (imgMatch ? imgMatch[1] : undefined);
+                const passageText = (q.passage?.content || "")
+                  .replace(/!\[.*?\]\((.*?)\)/g, "")
+                  .trim();
 
                 newGroups.push({
                   id: groupId,
@@ -182,49 +226,11 @@ export default function ExamRoom({ params }: { params: Promise<{ examId: string 
       }
     }
   }, [loading, groups, phase]);
-
-  if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-muted/40">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
-      </div>
-    );
-  }
-
-  const answeredCount = Object.keys(answers).length;
-  const isPractice = mode === "practice";
-
-  const formatTime = (time: number) => {
-    if (isNaN(time)) return "0:00";
-    const minutes = Math.floor(time / 60);
-    const seconds = Math.floor(time % 60);
-    return `${minutes}:${seconds.toString().padStart(2, "0")}`;
-  };
-
-  const select = (qd: QuestionData) => (k: string) => setAnswers((a) => ({ ...a, [qd.n]: k }));
-  
-  const toggleFlag = (nVal: number) => {
-    setFlagged((f) => {
-      const n = new Set(f);
-      n.has(nVal) ? n.delete(nVal) : n.add(nVal);
-      return n;
-    });
-  };
-
-  const scopeLabel = (() => {
-    if (scope === "full") return "Full test · 200 câu · 120 phút";
-    if (scope === "listening") return "Listening · 100 câu · 45 phút";
-    if (scope === "reading") return "Reading · 100 câu · 75 phút";
-    if (scope === "all") return "Luyện tập toàn bộ đề";
-    if (scope.startsWith("parts-")) return `Theo part · ${scope.replace("parts-", "").split("_").join(", ")}`;
-    return scope;
-  })();
-
   const handleSubmitTest = async () => {
     try {
       setIsSubmitting(true);
       const { apiFetch } = await import("@/lib/api");
-      
+
       const formattedAnswers = Object.entries(answers).map(([nStr, k]) => {
         const n = parseInt(nStr);
         const qData = groups.flatMap((g) => g.questions).find((q) => q.n === n);
@@ -244,13 +250,13 @@ export default function ExamRoom({ params }: { params: Promise<{ examId: string 
         // You might want to calculate total time spent here
         submittedAt: new Date().toISOString(),
       };
-      
+
       // POST to your backend service (replace with actual endpoint when ready)
       const res = await apiFetch("/api/practice-svc/attempts/submit", {
         method: "POST",
         body: JSON.stringify(payload),
       });
-      
+
       if (res.ok) {
         setConfirmSubmit(false);
         const data = await res.json();
@@ -270,39 +276,115 @@ export default function ExamRoom({ params }: { params: Promise<{ examId: string 
     }
   };
 
+  useEffect(() => {
+    if (loading) return;
+    const interval = setInterval(() => {
+      setTimeLeft((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [loading]);
+
+  useEffect(() => {
+    if (timeLeft === 0 && !isSubmitting && !loading) {
+      handleSubmitTest();
+    }
+  }, [timeLeft, isSubmitting, loading]);
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-muted/40">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
+      </div>
+    );
+  }
+
+  const answeredCount = Object.keys(answers).length;
+  const isPractice = mode === "practice";
+
+  const formatTime = (time: number) => {
+    if (isNaN(time)) return "0:00";
+    const minutes = Math.floor(time / 60);
+    const seconds = Math.floor(time % 60);
+    return `${minutes}:${seconds.toString().padStart(2, "0")}`;
+  };
+
+  const select = (qd: QuestionData) => (k: string) =>
+    setAnswers((a) => ({ ...a, [qd.n]: k }));
+
+  const toggleFlag = (nVal: number) => {
+    setFlagged((f) => {
+      const n = new Set(f);
+      n.has(nVal) ? n.delete(nVal) : n.add(nVal);
+      return n;
+    });
+  };
+
+  const scopeLabel = (() => {
+    if (scope === "full") return "Full test · 200 câu · 120 phút";
+    if (scope === "listening") return "Listening · 100 câu · 45 phút";
+    if (scope === "reading") return "Reading · 100 câu · 75 phút";
+    if (scope === "all") return "Luyện tập toàn bộ đề";
+    if (scope.startsWith("parts-"))
+      return `Theo part · ${scope.replace("parts-", "").split("_").join(", ")}`;
+    return scope;
+  })();
+
   return (
-    <div className="flex h-[100dvh] flex-col overflow-hidden bg-muted/20 selection:bg-primary/20">
+    <div className="flex h-dvh flex-col overflow-hidden bg-muted/20 selection:bg-primary/20">
       {/* Top Header */}
       <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b bg-background px-3 shadow-sm sm:h-16 sm:px-6">
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" className="shrink-0 text-muted-foreground hover:text-foreground" onClick={() => setConfirmExit(true)}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="shrink-0 text-muted-foreground hover:text-foreground"
+            onClick={() => setConfirmExit(true)}
+          >
             <X className="h-5 w-5" />
           </Button>
           <div className="hidden h-5 w-px bg-border sm:block" />
           <div className="min-w-0">
-            <h1 className="truncate font-display font-semibold sm:text-lg">ETS 2024 Test 1</h1>
-            <p className="truncate text-xs text-muted-foreground">{scopeLabel}</p>
+            <h1 className="truncate font-display font-semibold sm:text-lg">
+              ETS 2024 Test 1
+            </h1>
+            <p className="truncate text-xs text-muted-foreground">
+              {scopeLabel}
+            </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2 sm:gap-4">
           <div className="hidden items-center gap-1.5 rounded-full border bg-muted/40 px-3 py-1 text-sm font-medium sm:flex">
             <Clock className="h-4 w-4 text-primary" />
-            <span className="tabular-nums">119:59</span>
+            <span className="tabular-nums">
+              {Math.floor(timeLeft / 60)}:
+              {(timeLeft % 60).toString().padStart(2, "0")}
+            </span>
           </div>
           {/* Question grid toggle */}
           <Sheet>
             <SheetTrigger
               render={
-                <Button variant="outline" size="sm" className="gap-1.5" disabled={!isDev && g?.section === "L"}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5"
+                  disabled={!isDev && g?.section === "L"}
+                >
                   <LayoutGrid className="h-4 w-4" />
                   <span className="hidden sm:inline">Bảng câu hỏi</span>
                 </Button>
               }
             />
-            <SheetContent side="right" className="w-[300px] p-0 sm:w-[360px]">
+            <SheetContent side="right" className="w-75 p-0 sm:w-90">
               <div className="h-full overflow-y-auto p-4">
-                <QuestionGrid current={current} answers={answers} flagged={flagged} onJump={setCurrent} groups={groups} />
+                <QuestionGrid
+                  current={current}
+                  answers={answers}
+                  flagged={flagged}
+                  onJump={setCurrent}
+                  groups={groups}
+                />
               </div>
             </SheetContent>
           </Sheet>
@@ -312,19 +394,16 @@ export default function ExamRoom({ params }: { params: Promise<{ examId: string 
         </div>
       </header>
 
-      {/* Thin progress */}
-      <div className="border-b bg-background px-3 py-2 sm:px-5">
-        <Progress value={((current + 1) / total) * 100} className="h-1" />
-      </div>
-
       {/* SINGLE AUDIO PLAYER FOR ALL PHASES */}
       <audio
         ref={audioRef}
         onTimeUpdate={(e) => {
           const target = e.currentTarget;
           const progress = (target.currentTime / (target.duration || 1)) * 100;
-          if (progressRef.current) progressRef.current.style.width = `${progress}%`;
-          if (timeRef.current) timeRef.current.textContent = `${formatTime(target.currentTime)} / ${durationStr}`;
+          if (progressRef.current)
+            progressRef.current.style.width = `${progress}%`;
+          if (timeRef.current)
+            timeRef.current.textContent = `${formatTime(target.currentTime)} / ${durationStr}`;
         }}
         onLoadedMetadata={(e) => {
           const dur = formatTime(e.currentTarget.duration);
@@ -351,10 +430,10 @@ export default function ExamRoom({ params }: { params: Promise<{ examId: string 
       ) : (
         <div className="mx-auto grid w-full max-w-none flex-1 min-h-0 gap-4 p-3 sm:p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           {/* LEFT: Đề thi */}
-          <section className="flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card p-5 shadow-[var(--shadow-card)] lg:p-6">
+          <section className="flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card p-5 shadow-(--shadow-card) lg:p-6">
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <Badge variant="secondary" className="rounded-md">
-                Question {g.questions.map(qd => qd.n).join("-")} / {total}
+                Question {g.questions.map((qd) => qd.n).join("-")} / {total}
               </Badge>
               {/* <Badge variant="outline" className="rounded-md">
                 {g.section === "L" ? <Headphones className="mr-1 h-3 w-3" /> : <BookOpen className="mr-1 h-3 w-3" />}
@@ -367,7 +446,9 @@ export default function ExamRoom({ params }: { params: Promise<{ examId: string 
                 onClick={() => toggleFlag(g.questions[0].n)}
                 className={cn(
                   "ml-auto grid h-8 w-8 place-items-center rounded-lg border transition",
-                  flagged.has(g.questions[0].n) ? "border-warning bg-warning/15 text-warning" : "border-border text-muted-foreground hover:text-warning"
+                  flagged.has(g.questions[0].n)
+                    ? "border-warning bg-warning/15 text-warning"
+                    : "border-border text-muted-foreground hover:text-warning",
                 )}
                 title="Đánh dấu"
               >
@@ -382,7 +463,7 @@ export default function ExamRoom({ params }: { params: Promise<{ examId: string 
             </div>
 
             {currentAudioSrc && mode !== "exam" && (
-              <AudioPlayerUI 
+              <AudioPlayerUI
                 playing={playing}
                 togglePlay={togglePlay}
                 title="Audio"
@@ -398,14 +479,32 @@ export default function ExamRoom({ params }: { params: Promise<{ examId: string 
           </section>
 
           {/* RIGHT (middle in 3-col): Answers */}
-          <section className="flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card p-5 shadow-[var(--shadow-card)] lg:p-6">
-            <QuestionListPane g={g} isPractice={isPractice} answers={answers} select={select} />
+          <section className="flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card p-5 shadow-(--shadow-card) lg:p-6">
+            <QuestionListPane
+              g={g}
+              isPractice={isPractice}
+              answers={answers}
+              select={select}
+            />
 
             <div className="mt-5 flex items-center justify-between gap-2 border-t pt-4">
-              <Button variant="ghost" size="sm" disabled={current === 0 || (!isDev && g?.section === "L")} onClick={() => setCurrent((c) => Math.max(0, c - 1))}>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={current === 0 || (!isDev && g?.section === "L")}
+                onClick={() => setCurrent((c) => Math.max(0, c - 1))}
+              >
                 <ChevronLeft className="mr-1 h-4 w-4" /> Câu trước
               </Button>
-              <Button size="sm" disabled={current === totalGroups - 1 || (!isDev && g?.section === "L")} onClick={() => setCurrent((c) => Math.min(totalGroups - 1, c + 1))}>
+              <Button
+                size="sm"
+                disabled={
+                  current === totalGroups - 1 || (!isDev && g?.section === "L")
+                }
+                onClick={() =>
+                  setCurrent((c) => Math.min(totalGroups - 1, c + 1))
+                }
+              >
                 Câu tiếp <ChevronRight className="ml-1 h-4 w-4" />
               </Button>
             </div>

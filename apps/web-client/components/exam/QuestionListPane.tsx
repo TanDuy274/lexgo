@@ -18,25 +18,39 @@ export function QuestionListPane({
       {g.questions.map((qd) => {
         const revealed = isPractice && answers[qd.n] != null;
         return (
-          <div key={qd.id} className="space-y-4 border-b pb-6 last:border-0 last:pb-0">
+          <div
+            key={qd.id}
+            className="space-y-4 border-b pb-6 last:border-0 last:pb-0"
+          >
             {/* Render question content for part 3, 4, 6, 7 in the right pane */}
-            {!(g.partCode === "part_1" || g.partCode === "part_2" || g.partCode === "part_5") && (
+            {!(
+              g.partCode === "part_1" ||
+              g.partCode === "P1" ||
+              g.partCode === "part_2" ||
+              g.partCode === "P2" ||
+              g.partCode === "part_5" ||
+              g.partCode === "P5"
+            ) && (
               <div className="text-[15px] font-medium text-foreground">
                 <span className="mr-2 font-bold text-primary">{qd.n}.</span>
                 {qd.content}
               </div>
             )}
-            
+
             <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              {/* Chọn đáp án {g.partCode === "part_1" || g.partCode === "part_2" || g.partCode === "part_5" ? `câu ${qd.n}` : ""} */}
+              {/* Chọn đáp án {g.partCode === "part_1" || g.partCode === "P1" || g.partCode === "part_2" || g.partCode === "P2" || g.partCode === "part_5" || g.partCode === "P5" ? `câu ${qd.n}` : ""} */}
             </div>
             <div className="space-y-2.5">
               {qd.options.map((opt) => {
                 const selected = answers[qd.n] === opt.k;
                 const isCorrect = revealed && opt.k === qd.correct;
                 const isWrong = revealed && selected && opt.k !== qd.correct;
-                const isPart12 = g.partCode === "part_1" || g.partCode === "part_2";
-                
+                const isPart12 =
+                  g.partCode === "part_1" ||
+                  g.partCode === "P1" ||
+                  g.partCode === "part_2" ||
+                  g.partCode === "P2";
+
                 return (
                   <button
                     key={opt.k}
@@ -47,17 +61,23 @@ export function QuestionListPane({
                       !revealed && "hover:border-primary/40 hover:bg-primary/5",
                       selected && !revealed && "border-primary bg-primary/5",
                       isCorrect && "border-success bg-success/10",
-                      isWrong && "border-destructive bg-destructive/10"
+                      isWrong && "border-destructive bg-destructive/10",
                     )}
                   >
                     <div
                       className={cn(
                         "grid h-10 w-10 shrink-0 place-items-center rounded-lg border font-display font-bold transition",
-                        selected && !revealed && "border-primary bg-primary text-primary-foreground",
-                        isCorrect && "border-success bg-success text-success-foreground",
-                        isWrong && "border-destructive bg-destructive text-destructive-foreground",
-                        !selected && !isCorrect && !isWrong &&
-                          "border-border bg-muted text-muted-foreground group-hover:border-primary/40 group-hover:text-primary"
+                        selected &&
+                          !revealed &&
+                          "border-primary bg-primary text-primary-foreground",
+                        isCorrect &&
+                          "border-success bg-success text-success-foreground",
+                        isWrong &&
+                          "border-destructive bg-destructive text-destructive-foreground",
+                        !selected &&
+                          !isCorrect &&
+                          !isWrong &&
+                          "border-border bg-muted text-muted-foreground group-hover:border-primary/40 group-hover:text-primary",
                       )}
                     >
                       {opt.k}
@@ -65,26 +85,42 @@ export function QuestionListPane({
                     <div className="min-w-0 flex-1 text-sm font-medium sm:text-base">
                       {!isPart12 && opt.t}
                     </div>
-                    {isCorrect && <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />}
+                    {isCorrect && (
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
+                    )}
                   </button>
                 );
               })}
             </div>
-            
+
             {/* AI explanation for part 3, 4, 6, 7 in the right pane */}
-            {revealed && !(g.partCode === "part_1" || g.partCode === "part_2" || g.partCode === "part_5") && (
-              <div className="mt-4 rounded-xl border bg-gradient-to-br from-primary/5 to-accent/5 p-4">
-                <div className="mb-2 flex items-center gap-2">
-                  <div className="grid h-7 w-7 place-items-center rounded-lg bg-primary text-primary-foreground">
-                    <Sparkles className="h-3.5 w-3.5" />
+            {revealed &&
+              !(
+                g.partCode === "part_1" ||
+                g.partCode === "P1" ||
+                g.partCode === "part_2" ||
+                g.partCode === "P2" ||
+                g.partCode === "part_5" ||
+                g.partCode === "P5"
+              ) && (
+                <div className="mt-4 rounded-xl border bg-linear-to-br from-primary/5 to-accent/5 p-4">
+                  <div className="mb-2 flex items-center gap-2">
+                    <div className="grid h-7 w-7 place-items-center rounded-lg bg-primary text-primary-foreground">
+                      <Sparkles className="h-3.5 w-3.5" />
+                    </div>
+                    <div className="text-sm font-display font-semibold">
+                      AI giải thích
+                    </div>
                   </div>
-                  <div className="text-sm font-display font-semibold">AI giải thích</div>
+                  <p className="text-sm leading-relaxed text-foreground/90">
+                    Đáp án đúng:{" "}
+                    <span className="font-semibold text-success">
+                      {qd.correct}
+                    </span>
+                    .
+                  </p>
                 </div>
-                <p className="text-sm leading-relaxed text-foreground/90">
-                  Đáp án đúng: <span className="font-semibold text-success">{qd.correct}</span>.
-                </p>
-              </div>
-            )}
+              )}
           </div>
         );
       })}

@@ -27,8 +27,10 @@ const DOWNLOAD_BASE_DIR = args[1]
   : path.resolve(__dirname, '../../../../data/media/test_1');
 // Vì trong JSON, audioUrl = "downloads/media/1.mp3", ta cần basePath để trỏ tới thư mục scripts/scraper/downloads/media
 
-const MINIO_ENDPOINT = process.env.MINIO_ENDPOINT || 'localhost';
-const MINIO_PORT = parseInt(process.env.MINIO_PORT || '9000');
+const minioEndpointRaw = process.env.MINIO_ENDPOINT || 'localhost';
+const minioUrl = minioEndpointRaw.startsWith('http') ? new URL(minioEndpointRaw) : null;
+const MINIO_ENDPOINT = minioUrl ? minioUrl.hostname : minioEndpointRaw;
+const MINIO_PORT = minioUrl && minioUrl.port ? parseInt(minioUrl.port) : parseInt(process.env.MINIO_PORT || '9000');
 const MINIO_ACCESS_KEY = process.env.MINIO_ACCESS_KEY || 'toeic';
 const MINIO_SECRET_KEY = process.env.MINIO_SECRET_KEY || 'toeic_pass';
 const BUCKET_NAME = 'toeic-media';
@@ -37,7 +39,7 @@ const BUCKET_NAME = 'toeic-media';
 const minioClient = new Client({
   endPoint: MINIO_ENDPOINT,
   port: MINIO_PORT,
-  useSSL: false,
+  useSSL: minioEndpointRaw.startsWith('https'),
   accessKey: MINIO_ACCESS_KEY,
   secretKey: MINIO_SECRET_KEY,
 });

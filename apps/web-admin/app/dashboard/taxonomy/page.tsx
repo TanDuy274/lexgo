@@ -26,9 +26,11 @@ export default function TaxonomyPage() {
       ]);
       setExams(examsData);
       setParts(partsData);
-    } catch (error) {
+    } catch (error: any) {
       console.error("Failed to load taxonomy data", error);
-      alert("Failed to load data. See console for details.");
+      if (error?.message !== 'Session expired') {
+        alert("Failed to load data. See console for details.");
+      }
     } finally {
       setLoading(false);
     }

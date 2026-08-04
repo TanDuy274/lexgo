@@ -207,31 +207,6 @@ export class TestsService {
     if (dto.type !== undefined) test.type = dto.type;
     if (dto.durationMinutes !== undefined) test.durationMinutes = dto.durationMinutes;
 
-    if (dto.questionIds !== undefined) {
-      if (dto.questionIds.length > 0) {
-        const questions = await this.questionRepo.findBy({ id: In(dto.questionIds) });
-        if (questions.length !== dto.questionIds.length) {
-          throw new BadRequestException('Một hoặc nhiều Question ID không tồn tại');
-        }
-      }
-
-      // Delete old pivot relationships
-      await this.testQuestionRepo.delete({ testId: id });
-
-      // Insert new ones in order
-      if (dto.questionIds.length > 0) {
-        const pivots = dto.questionIds.map((qid, idx) =>
-          this.testQuestionRepo.create({
-            testId: id,
-            questionId: qid,
-            orderNo: idx + 1,
-          }),
-        );
-        await this.testQuestionRepo.save(pivots);
-      }
-      test.totalQuestions = dto.questionIds.length;
-    }
-
     await this.testRepo.save(test);
     return this._findOneRaw(id);
   }

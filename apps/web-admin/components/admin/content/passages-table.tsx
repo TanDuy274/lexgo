@@ -23,11 +23,12 @@ export type Passage = {
 interface PassagesTableProps {
   passages: Passage[];
   loading: boolean;
+  onView?: (passage: Passage) => void;
   onEdit?: (passage: Passage) => void;
   onDelete?: (id: string) => void;
 }
 
-export function PassagesTable({ passages, loading, onEdit, onDelete }: PassagesTableProps) {
+export function PassagesTable({ passages, loading, onView, onEdit, onDelete }: PassagesTableProps) {
   if (loading) {
     return <div className="p-8 text-center text-muted-foreground animate-pulse">Loading passages data...</div>;
   }
@@ -47,7 +48,11 @@ export function PassagesTable({ passages, loading, onEdit, onDelete }: PassagesT
         </TableHeader>
         <TableBody>
           {passages.map((item) => (
-            <TableRow key={item.id} className="hover:bg-muted/50 transition-colors">
+            <TableRow 
+              key={item.id} 
+              className={`hover:bg-muted/50 transition-colors ${onView ? 'cursor-pointer' : ''}`}
+              onClick={() => onView?.(item)}
+            >
               <TableCell className="text-muted-foreground text-xs font-mono">{item.id.substring(0, 8)}...</TableCell>
               <TableCell className="font-semibold text-slate-700">
                 {(item as any).type?.name || `Type ${item.typeId || (item as any).type?.id}`}
@@ -79,7 +84,7 @@ export function PassagesTable({ passages, loading, onEdit, onDelete }: PassagesT
                   {!item.audioUrl && !item.imageUrl && <span className="text-slate-400 text-xs">-</span>}
                 </div>
               </TableCell>
-              <TableCell className="text-right">
+              <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                 <div className="flex justify-end gap-3">
                   <button 
                     onClick={() => onEdit?.(item)} 

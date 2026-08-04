@@ -127,7 +127,10 @@ export class UquestionsService {
       .createQueryBuilder('q')
       .leftJoinAndSelect('q.part', 'part')
       .leftJoinAndSelect('q.questionType', 'questionType')
-      .leftJoinAndSelect('q.passage', 'passage');
+      .leftJoinAndSelect('q.passage', 'passage')
+      .leftJoinAndSelect('q.grammarTopics', 'grammarTopics')
+      .leftJoinAndSelect('q.vocabTopics', 'vocabTopics')
+      .leftJoinAndSelect('q.questionFormats', 'questionFormats');
 
     // Student chỉ thấy câu hỏi approved
     if (!isPrivileged) {

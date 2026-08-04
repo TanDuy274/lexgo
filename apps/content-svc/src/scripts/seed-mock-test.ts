@@ -79,10 +79,10 @@ async function bootstrapTaxonomy(dataSource: DataSource) {
     const pTypeRepo = queryRunner.manager.getRepository(PassageType);
 
     // 1. Khởi tạo Exam
-    let exam = await examRepo.findOneBy({ code: 'TOEIC_LR' });
+    let exam = await examRepo.findOneBy({ code: 'TOEIC' });
     if (!exam) {
       exam = examRepo.create({
-        code: 'TOEIC_LR',
+        code: 'TOEIC',
         name: 'TOEIC Listening & Reading',
         language: 'en',
       });
@@ -90,34 +90,34 @@ async function bootstrapTaxonomy(dataSource: DataSource) {
     }
 
     // 2. Khởi tạo Question Type
-    let qType = await qTypeRepo.findOneBy({ code: 'single_choice' });
+    let qType = await qTypeRepo.findOneBy({ code: 'single' });
     if (!qType) {
       qType = qTypeRepo.create({
-        code: 'single_choice',
-        name: 'Single Choice',
+        code: 'single',
+        name: 'Câu hỏi đơn',
       });
       await qTypeRepo.save(qType);
     }
 
     // 3. Khởi tạo Passage Type
-    let pType = await pTypeRepo.findOneBy({ code: 'reading_passage' });
+    let pType = await pTypeRepo.findOneBy({ code: 'article' });
     if (!pType) {
       pType = pTypeRepo.create({
-        code: 'reading_passage',
-        name: 'Reading Passage',
+        code: 'article',
+        name: 'Bài đọc',
       });
       await pTypeRepo.save(pType);
     }
 
     // 4. Khởi tạo 7 Parts
     const partDefs = [
-      { code: 'part_1', name: 'Photographs', skill: 'listening' },
-      { code: 'part_2', name: 'Question-Response', skill: 'listening' },
-      { code: 'part_3', name: 'Conversations', skill: 'listening' },
-      { code: 'part_4', name: 'Talks', skill: 'listening' },
-      { code: 'part_5', name: 'Incomplete Sentences', skill: 'reading' },
-      { code: 'part_6', name: 'Text Completion', skill: 'reading' },
-      { code: 'part_7', name: 'Reading Comprehension', skill: 'reading' },
+      { code: 'P1', name: 'Part 1 - Photographs', skill: 'listening', standardQuestionCount: 6 },
+      { code: 'P2', name: 'Part 2 - Question-Response', skill: 'listening', standardQuestionCount: 25 },
+      { code: 'P3', name: 'Part 3 - Conversations', skill: 'listening', standardQuestionCount: 39 },
+      { code: 'P4', name: 'Part 4 - Short Talks', skill: 'listening', standardQuestionCount: 30 },
+      { code: 'P5', name: 'Part 5 - Incomplete Sentences', skill: 'reading', standardQuestionCount: 30 },
+      { code: 'P6', name: 'Part 6 - Text Completion', skill: 'reading', standardQuestionCount: 16 },
+      { code: 'P7', name: 'Part 7 - Reading Comprehension', skill: 'reading', standardQuestionCount: 54 },
     ];
 
     const partMap = new Map<string, Part>();
@@ -127,7 +127,16 @@ async function bootstrapTaxonomy(dataSource: DataSource) {
         code: pd.code,
       });
       if (!part) {
-        part = partRepo.create({ ...pd, exam });
+        part = partRepo.create({
+          code: pd.code,
+          name: pd.name,
+          skill: pd.skill,
+          standardQuestionCount: pd.standardQuestionCount,
+          exam,
+        });
+        await partRepo.save(part);
+      } else {
+        part.standardQuestionCount = pd.standardQuestionCount;
         await partRepo.save(part);
       }
       partMap.set(pd.code, part);
@@ -208,10 +217,11 @@ async function runSeeder() {
 
     // Duyệt qua từng Part trong file JSON
     for (const partData of examData.parts) {
-      const partEntity = partMap.get(partData.partCode);
+      const mappedPartCode = partData.partCode.replace('part_', 'P');
+      const partEntity = partMap.get(mappedPartCode);
       if (!partEntity) continue;
 
-      console.log(`⏳ Đang xử lý ${partData.partCode}...`);
+      console.log(`⏳ Đang xử lý ${partData.partCode} -> ${mappedPartCode}...`);
 
       // 1. Passages (Đoạn văn)
       for (const pData of partData.passages || []) {

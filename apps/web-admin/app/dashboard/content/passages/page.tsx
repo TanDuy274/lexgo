@@ -6,10 +6,12 @@ import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PassagesTable, Passage } from '@/components/admin/content/passages-table';
 import { PassageFormSheet } from '@/components/admin/content/passage-form-sheet';
+import { ContentDetailModal } from '@/components/admin/content/content-detail-modal';
 
 export default function PassagesPage() {
   const [passages, setPassages] = useState<Passage[]>([]);
   const [loading, setLoading] = useState(true);
+  const [viewingPassage, setViewingPassage] = useState<any>(null);
   
   // Taxonomy Data
   const [parts, setParts] = useState<any[]>([]);
@@ -48,6 +50,15 @@ export default function PassagesPage() {
   const handleEditPassage = (passage: Passage) => {
     setEditingPassage(passage);
     setIsSheetOpen(true);
+  };
+
+  const handleViewPassage = async (passage: Passage) => {
+    try {
+      const detail = await fetchApi(`/content-svc/passages/${passage.id}`);
+      setViewingPassage(detail);
+    } catch {
+      setViewingPassage(passage);
+    }
   };
 
   const handleDeletePassage = async (id: string) => {
@@ -98,6 +109,7 @@ export default function PassagesPage() {
       <PassagesTable 
         passages={passages} 
         loading={loading} 
+        onView={handleViewPassage}
         onEdit={handleEditPassage}
         onDelete={handleDeletePassage}
       />
@@ -109,6 +121,12 @@ export default function PassagesPage() {
         onSubmit={handleSubmitPassage}
         parts={parts}
         passageTypes={passageTypes}
+      />
+      <ContentDetailModal
+        open={!!viewingPassage}
+        onOpenChange={(v) => { if (!v) setViewingPassage(null); }}
+        type="passage"
+        item={viewingPassage}
       />
     </div>
   );

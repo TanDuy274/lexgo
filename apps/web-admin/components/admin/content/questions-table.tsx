@@ -9,6 +9,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { CheckCircle2, XCircle } from 'lucide-react';
 
 export type Question = {
   id: string;
@@ -27,11 +28,13 @@ export type Question = {
 interface QuestionsTableProps {
   questions: Question[];
   loading: boolean;
+  onView?: (question: Question) => void;
   onEdit?: (question: Question) => void;
   onDelete?: (id: string) => void;
+  onReview?: (id: string, action: 'approve' | 'reject', comment?: string) => Promise<void>;
 }
 
-export function QuestionsTable({ questions, loading, onEdit, onDelete }: QuestionsTableProps) {
+export function QuestionsTable({ questions, loading, onView, onEdit, onDelete, onReview }: QuestionsTableProps) {
   if (loading) {
     return <div className="p-8 text-center text-muted-foreground animate-pulse">Loading questions data...</div>;
   }
@@ -51,7 +54,11 @@ export function QuestionsTable({ questions, loading, onEdit, onDelete }: Questio
         </TableHeader>
         <TableBody>
           {questions.map((item) => (
-            <TableRow key={item.id} className="hover:bg-muted/50 transition-colors">
+            <TableRow 
+              key={item.id} 
+              className={`hover:bg-muted/50 transition-colors ${onView ? 'cursor-pointer' : ''}`}
+              onClick={() => onView?.(item)}
+            >
               <TableCell className="text-muted-foreground text-xs font-mono">{item.id.substring(0, 8)}...</TableCell>
               <TableCell className="font-medium">
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
@@ -77,8 +84,46 @@ export function QuestionsTable({ questions, loading, onEdit, onDelete }: Questio
                   {(item.status || (item as any).reviewStatus) || 'pending'}
                 </span>
               </TableCell>
-              <TableCell className="text-right">
-                <div className="flex justify-end gap-3">
+              <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                <div className="flex justify-end items-center gap-2">
+                  {/* Review actions: Approve / Reject (FR-11) */}
+                  {onReview && (() => {
+                    const currentStatus = item.status || (item as any).reviewStatus || 'pending';
+                    const canApprove = currentStatus !== 'approved';
+                    const canReject = currentStatus !== 'rejected';
+                    return (
+                      <>
+                        {canApprove && (
+                          <button
+                            title="Approve question"
+                            onClick={() => onReview(item.id, 'approve')}
+                            className="inline-flex items-center gap-1 text-emerald-600 hover:text-emerald-800 font-semibold cursor-pointer text-xs border border-emerald-200 hover:bg-emerald-50 px-2 py-0.5 rounded transition-colors"
+                          >
+                            <CheckCircle2 className="h-3 w-3" />
+                            Approve
+                          </button>
+                        )}
+                        {canReject && (
+                          <button
+                            title="Reject question"
+                            onClick={() => {
+                              const comment = prompt('Rejection reason (optional):');
+                              if (comment === null) return; // Cancelled
+                              onReview(item.id, 'reject', comment || undefined);
+                            }}
+                            className="inline-flex items-center gap-1 text-amber-600 hover:text-amber-800 font-semibold cursor-pointer text-xs border border-amber-200 hover:bg-amber-50 px-2 py-0.5 rounded transition-colors"
+                          >
+                            <XCircle className="h-3 w-3" />
+                            Reject
+                          </button>
+                        )}
+                      </>
+                    );
+                  })()}
+
+                  {/* Separator */}
+                  {onReview && <span className="text-slate-200">|</span>}
+
                   {onEdit && (
                     <button
                       onClick={() => onEdit(item)}

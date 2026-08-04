@@ -5,7 +5,9 @@
  * Script này idempotent: dùng INSERT ... ON CONFLICT DO NOTHING
  * nên có thể chạy nhiều lần mà không tạo dữ liệu trùng.
  */
-import 'dotenv/config';
+import * as dotenv from 'dotenv';
+import * as path from 'path';
+dotenv.config({ path: path.resolve(__dirname, '../../../.env.local') });
 import { DataSource } from 'typeorm';
 
 const DB_SCHEMA = 'content_svc';
@@ -35,19 +37,24 @@ async function seed() {
 
     // ─── Parts (TOEIC) ────────────────────────────────────────
     await q.query(`
-      INSERT INTO ${DB_SCHEMA}.parts (exam_id, code, name, skill, direction_text, direction_audio_url)
-      SELECT e.id, v.code, v.name, v.skill, v.direction_text, v.direction_audio_url
+      INSERT INTO ${DB_SCHEMA}.parts (exam_id, code, name, skill, standard_question_count, direction_text, direction_audio_url)
+      SELECT e.id, v.code, v.name, v.skill, v.standard_question_count, v.direction_text, v.direction_audio_url
       FROM (VALUES
-        ('P1', 'Part 1 - Photographs',           'listening', 'Directions: For each question in this part, you will hear four statements about a picture in your test book. When you hear the statements, you must select the one statement that best describes what you see in the picture.', 'http://localhost:9000/media/directions/directions_part1.mp3'),
-        ('P2', 'Part 2 - Question-Response',     'listening', 'Directions: You will hear a question or statement and three responses spoken in English. They will not be printed in your test book and will be spoken only one time. Select the best response to the question or statement.', 'http://localhost:9000/media/directions/directions_part2.mp3'),
-        ('P3', 'Part 3 - Conversations',         'listening', 'Directions: You will hear some conversations between two or more people. You will be asked to answer three questions about what the speakers say in each conversation. Select the best response to each question.', 'http://localhost:9000/media/directions/directions_part3.mp3'),
-        ('P4', 'Part 4 - Short Talks',           'listening', 'Directions: You will hear some talks given by a single speaker. You will be asked to answer three questions about what the speaker says in each talk. Select the best response to each question.', 'http://localhost:9000/media/directions/directions_part4.mp3'),
-        ('P5', 'Part 5 - Incomplete Sentences',  'reading', 'Directions: A word or phrase is missing in each of the sentences below. Four answer choices are given below each sentence. Select the best answer to complete the sentence.', NULL),
-        ('P6', 'Part 6 - Text Completion',       'reading', 'Directions: Read the texts that follow. A word, phrase, or sentence is missing in parts of each text. Four answer choices for each question are given below the text. Select the best answer to complete the text.', NULL),
-        ('P7', 'Part 7 - Reading Comprehension', 'reading', 'Directions: In this part you will read a selection of texts, such as magazine and newspaper articles, e-mails, and instant messages. Each text or set of texts is followed by several questions. Select the best answer for each question.', NULL)
-      ) AS v(code, name, skill, direction_text, direction_audio_url)
+        ('P1', 'Part 1 - Photographs',           'listening', 6, 'Directions: For each question in this part, you will hear four statements about a picture in your test book. When you hear the statements, you must select the one statement that best describes what you see in the picture.', 'http://localhost:9000/media/directions/directions_part1.mp3'),
+        ('P2', 'Part 2 - Question-Response',     'listening', 25, 'Directions: You will hear a question or statement and three responses spoken in English. They will not be printed in your test book and will be spoken only one time. Select the best response to the question or statement.', 'http://localhost:9000/media/directions/directions_part2.mp3'),
+        ('P3', 'Part 3 - Conversations',         'listening', 39, 'Directions: You will hear some conversations between two or more people. You will be asked to answer three questions about what the speakers say in each conversation. Select the best response to each question.', 'http://localhost:9000/media/directions/directions_part3.mp3'),
+        ('P4', 'Part 4 - Short Talks',           'listening', 30, 'Directions: You will hear some talks given by a single speaker. You will be asked to answer three questions about what the speaker says in each talk. Select the best response to each question.', 'http://localhost:9000/media/directions/directions_part4.mp3'),
+        ('P5', 'Part 5 - Incomplete Sentences',  'reading',   30, 'Directions: A word or phrase is missing in each of the sentences below. Four answer choices are given below each sentence. Select the best answer to complete the sentence.', NULL),
+        ('P6', 'Part 6 - Text Completion',       'reading',   16, 'Directions: Read the texts that follow. A word, phrase, or sentence is missing in parts of each text. Four answer choices for each question are given below the text. Select the best answer to complete the text.', NULL),
+        ('P7', 'Part 7 - Reading Comprehension', 'reading',   54, 'Directions: In this part you will read a selection of texts, such as magazine and newspaper articles, e-mails, and instant messages. Each text or set of texts is followed by several questions. Select the best answer for each question.', NULL)
+      ) AS v(code, name, skill, standard_question_count, direction_text, direction_audio_url)
       JOIN ${DB_SCHEMA}.exams e ON e.code = 'TOEIC'
-      ON CONFLICT (exam_id, code) DO UPDATE SET direction_text = EXCLUDED.direction_text, direction_audio_url = EXCLUDED.direction_audio_url
+      ON CONFLICT (exam_id, code) DO UPDATE 
+      SET name = EXCLUDED.name, 
+          skill = EXCLUDED.skill, 
+          standard_question_count = EXCLUDED.standard_question_count,
+          direction_text = EXCLUDED.direction_text,
+          direction_audio_url = EXCLUDED.direction_audio_url
     `);
 
     // ─── QuestionTypes ────────────────────────────────────────

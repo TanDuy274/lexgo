@@ -6,8 +6,8 @@ export class Init1785668095336 implements MigrationInterface {
     public async up(queryRunner: QueryRunner): Promise<void> {
         await queryRunner.query(`ALTER TABLE "content_svc"."test_questions" DROP CONSTRAINT "FK_275f99133c07faa04deeda6e489"`);
         await queryRunner.query(`ALTER TABLE "content_svc"."test_questions" DROP CONSTRAINT "FK_5badfac5ec550e555213ad2e5bc"`);
-        await queryRunner.query(`DROP INDEX "content_svc"."IDX_5badfac5ec550e555213ad2e5b"`);
-        await queryRunner.query(`DROP INDEX "content_svc"."IDX_275f99133c07faa04deeda6e48"`);
+        await queryRunner.query(`DROP INDEX IF EXISTS "content_svc"."IDX_5badfac5ec550e555213ad2e5b"`);
+        await queryRunner.query(`DROP INDEX IF EXISTS "content_svc"."IDX_275f99133c07faa04deeda6e48"`);
         await queryRunner.query(`ALTER TABLE "content_svc"."parts" ADD "standard_question_count" integer`);
         await queryRunner.query(`ALTER TABLE "content_svc"."test_questions" ADD CONSTRAINT "FK_5badfac5ec550e555213ad2e5bc" FOREIGN KEY ("test_id") REFERENCES "content_svc"."tests"("id") ON DELETE CASCADE ON UPDATE NO ACTION`);
         await queryRunner.query(`ALTER TABLE "content_svc"."test_questions" ADD CONSTRAINT "FK_275f99133c07faa04deeda6e489" FOREIGN KEY ("question_id") REFERENCES "content_svc"."questions"("id") ON DELETE NO ACTION ON UPDATE NO ACTION`);

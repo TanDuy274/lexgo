@@ -29,4 +29,10 @@ export class Part {
 
   @Column({ name: 'standard_question_count', type: 'int', nullable: true })
   standardQuestionCount?: number | null;
+
+  @Column({ name: 'direction_audio_url', type: 'text', nullable: true })
+  directionAudioUrl!: string;
+
+  @Column({ name: 'direction_text', type: 'text', nullable: true })
+  directionText!: string;
 }

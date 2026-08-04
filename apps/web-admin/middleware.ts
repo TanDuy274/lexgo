@@ -48,11 +48,18 @@ export function middleware(request: NextRequest) {
     }
   }
 
-  // Authenticated ONLY IF they have a token AND they are NOT known to be a regular client
-  const isAuthenticated = (accessToken || hasRefreshToken) && !isKnownClient;
+  // Nếu có access_token nhưng lại là user bình thường (không phải admin), đá ra trang login
+  if (accessToken && isKnownClient) {
+    if (pathname !== "/login") {
+      const url = request.nextUrl.clone();
+      url.pathname = "/login";
+      return NextResponse.redirect(url);
+    }
+  }
 
+  // Nếu đang ở trang login và có access_token hợp lệ (admin), redirect vào dashboard
   if (pathname === "/login") {
-    if (isAuthenticated) {
+    if (accessToken && !isKnownClient) {
       const url = request.nextUrl.clone();
       url.pathname = "/dashboard";
       return NextResponse.redirect(url);
@@ -60,15 +67,11 @@ export function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  if (!isAuthenticated) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/login";
-    // If they were a known client trying to access admin, clear their cookies maybe?
-    // We can't easily clear cookies on redirect from middleware without setting headers,
-    // but just redirecting to login is enough. They will see the login page.
-    return NextResponse.redirect(url);
-  }
-
+  // BỎ QUA check !isAuthenticated chặn đứng ở đây.
+  // Vì middleware không đọc được cookie refresh_token (do path=/api/auth/refresh).
+  // Thay vào đó, cho phép đi tiếp. Nếu thực sự chưa đăng nhập, Client component gọi API 
+  // sẽ bị 401, tự động gọi refresh. Nếu refresh thất bại, fetchApi sẽ redirect ra /login.
+  
   return NextResponse.next();
 }
 

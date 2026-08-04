@@ -1,6 +1,7 @@
 import { IsOptional, IsNumber, IsIn, IsString } from 'class-validator';
 import { Type } from 'class-transformer';
 import { PaginationDto } from '../../../common/dto/pagination.dto';
+import { TEST_TYPES } from './create-test.dto';
 
 export class TestFilterDto extends PaginationDto {
   @IsOptional()
@@ -9,7 +10,7 @@ export class TestFilterDto extends PaginationDto {
   examId?: number;
 
   @IsOptional()
-  @IsIn(['full_test', 'mini_test', 'part_practice'])
+  @IsIn(TEST_TYPES)
   type?: string;
 
   @IsOptional()

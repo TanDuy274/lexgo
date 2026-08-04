@@ -193,8 +193,8 @@ export default function Dashboard() {
             </Badge>
           </CardHeader>
           <CardContent>
-            <div className="h-65">
-              <ResponsiveContainer width="100%" height="100%">
+            <div className="min-h-0 min-w-0">
+              <ResponsiveContainer width="100%" aspect={2.5}>
                 <LineChart data={progressData}>
                   <defs>
                     <linearGradient id="lineFill" x1="0" y1="0" x2="1" y2="0">
@@ -249,8 +249,8 @@ export default function Dashboard() {
             <CardDescription>Phân bố % đúng theo 7 Part</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="h-65">
-              <ResponsiveContainer width="100%" height="100%">
+            <div className="min-h-0 min-w-0">
+              <ResponsiveContainer width="100%" aspect={1.5}>
                 <RadarChart data={skillData}>
                   <PolarGrid stroke="var(--color-border)" />
                   <PolarAngleAxis

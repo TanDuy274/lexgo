@@ -1,4 +1,190 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { DataSource, Repository, In } from 'typeorm';
+import { AttemptScore } from './entities/attempt-score.entity';
+import { ScoreConversionTable } from './entities/score-conversion-table.entity';
+import { Attempt } from '../attempts/entities/attempt.entity';
+import { AttemptAnswer } from '../attempts/entities/attempt-answer.entity';
+import { AttemptAnswerGrading } from '../attempts/entities/attempt-answer-grading.entity';
 
 @Injectable()
-export class UscoringService {}
+export class UscoringService {
+  private readonly logger = new Logger(UscoringService.name);
+
+  constructor(
+    private dataSource: DataSource,
+    @InjectRepository(AttemptScore)
+    private attemptScoreRepository: Repository<AttemptScore>,
+    @InjectRepository(ScoreConversionTable)
+    private scoreConversionTableRepository: Repository<ScoreConversionTable>,
+    @InjectRepository(Attempt)
+    private attemptRepository: Repository<Attempt>,
+    @InjectRepository(AttemptAnswer)
+    private attemptAnswerRepository: Repository<AttemptAnswer>,
+    @InjectRepository(AttemptAnswerGrading)
+    private attemptAnswerGradingRepository: Repository<AttemptAnswerGrading>,
+  ) {}
+
+  async scoreAttempt(attemptId: string): Promise<any> {
+    this.logger.log(`Starting scoring for attempt ${attemptId}`);
+
+    const attempt = await this.attemptRepository.findOne({
+      where: { id: attemptId },
+    });
+    if (!attempt) {
+      this.logger.error(`Attempt ${attemptId} not found`);
+      return;
+    }
+
+    const answers = await this.attemptAnswerRepository.find({
+      where: { attempt: { id: attemptId } },
+    });
+
+    if (!answers || answers.length === 0) {
+      this.logger.warn(`Attempt ${attemptId} has no answers to score`);
+      return;
+    }
+
+    const questionIds = answers.map((a) => a.questionId);
+
+    // Fetch correct choices and their skills from content_svc
+    let correctAnswersMap: Record<string, { choiceId: string; skill: string }> = {};
+    try {
+      const correctAnswersRaw = await this.dataSource.query(
+        `SELECT c.question_id, c.id as choice_id, p.skill 
+         FROM content_svc.choices c 
+         JOIN content_svc.questions q ON q.id = c.question_id 
+         JOIN content_svc.parts p ON p.id = q.part_id 
+         WHERE c.question_id = ANY($1) AND c.is_correct = true`,
+        [questionIds],
+      );
+
+      correctAnswersRaw.forEach((row: any) => {
+        correctAnswersMap[row.question_id] = {
+          choiceId: row.choice_id,
+          skill: row.skill,
+        };
+      });
+    } catch (error) {
+      this.logger.error(`Failed to fetch correct answers from content_svc: ${error}`);
+      return;
+    }
+
+    let listeningCorrect = 0;
+    let readingCorrect = 0;
+
+    const gradingsToSave: AttemptAnswerGrading[] = [];
+    const answersToUpdate: AttemptAnswer[] = [];
+
+    for (const ans of answers) {
+      const correctData = correctAnswersMap[ans.questionId];
+      if (!correctData) {
+        continue;
+      }
+
+      const isCorrect = ans.selectedChoiceId === correctData.choiceId;
+      
+      ans.isCorrect = isCorrect;
+      answersToUpdate.push(ans);
+
+      const grading = this.attemptAnswerGradingRepository.create({
+        attemptAnswer: ans,
+        graderType: 'ai',
+        rawScore: isCorrect ? 1 : 0,
+        maxRawScore: 1,
+        feedback: isCorrect ? 'Correct' : 'Incorrect',
+      });
+      gradingsToSave.push(grading);
+
+      if (isCorrect) {
+        if (correctData.skill === 'listening') {
+          listeningCorrect++;
+        } else if (correctData.skill === 'reading') {
+          readingCorrect++;
+        }
+      }
+    }
+
+    const scores = await this.dataSource.transaction(async (manager) => {
+      if (answersToUpdate.length > 0) {
+        await manager.save(AttemptAnswer, answersToUpdate);
+      }
+      if (gradingsToSave.length > 0) {
+        await manager.save(AttemptAnswerGrading, gradingsToSave);
+      }
+
+      const calcFallbackScaled = (raw: number) => {
+        if (raw === 0) return 5;
+        let scaled = Math.round(raw * 4.95);
+        if (scaled > 495) return 495;
+        if (scaled % 5 !== 0) {
+          scaled = Math.round(scaled / 5) * 5;
+        }
+        return scaled;
+      };
+
+      const listeningScaled = await this.getScaledScore('listening', listeningCorrect, calcFallbackScaled(listeningCorrect));
+      const readingScaled = await this.getScaledScore('reading', readingCorrect, calcFallbackScaled(readingCorrect));
+      const totalScaled = listeningScaled + readingScaled;
+
+      const lScore = manager.create(AttemptScore, {
+        attempt,
+        skill: 'listening',
+        score: listeningScaled,
+        maxScore: 495,
+      });
+      const rScore = manager.create(AttemptScore, {
+        attempt,
+        skill: 'reading',
+        score: readingScaled,
+        maxScore: 495,
+      });
+      const tScore = manager.create(AttemptScore, {
+        attempt,
+        skill: 'total',
+        score: totalScaled,
+        maxScore: 990,
+      });
+
+      await manager.save(AttemptScore, [lScore, rScore, tScore]);
+
+      return {
+        listeningScaled,
+        readingScaled,
+        totalScaled,
+      };
+    });
+
+    this.logger.log(`Scoring completed for attempt ${attemptId}: L=${listeningCorrect}, R=${readingCorrect}, Scaled=${scores.totalScaled}`);
+    
+    return {
+      raw: {
+        listening: listeningCorrect,
+        reading: readingCorrect,
+      },
+      scaled: scores
+    };
+  }
+
+  private async getScaledScore(
+    skill: string,
+    rawScore: number,
+    fallbackValue: number,
+  ): Promise<number> {
+    try {
+      const conversionRow = await this.scoreConversionTableRepository
+        .createQueryBuilder('c')
+        .where('c.skill = :skill', { skill })
+        .andWhere(':rawScore >= c.raw_score_min', { rawScore })
+        .andWhere(':rawScore <= c.raw_score_max', { rawScore })
+        .getOne();
+
+      if (conversionRow) {
+        return conversionRow.scaledScore;
+      }
+    } catch (e) {
+      this.logger.warn(`Could not get scaled score from table, using fallback: ${e}`);
+    }
+    return fallbackValue;
+  }
+}

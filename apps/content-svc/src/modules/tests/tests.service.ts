@@ -120,6 +120,8 @@ export class TestsService {
     const test = await this.testRepo.findOne({ where: { id } });
     if (!test) throw new NotFoundException(`Test ${id} not found`);
 
+    const exam = await this.examRepo.findOne({ where: { id: test.examId } });
+
     const isPrivileged = this._isPrivileged(userRoles);
     if (!isPrivileged && test.status !== 'published') {
       throw new NotFoundException(`Test ${id} not found`);
@@ -174,6 +176,7 @@ export class TestsService {
     return {
       id: test.id,
       examId: test.examId,
+      exam: exam,
       title: test.title,
       type: test.type,
       durationMinutes: test.durationMinutes,

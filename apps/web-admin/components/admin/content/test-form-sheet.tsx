@@ -8,9 +8,16 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+} from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { DifficultyBadge } from './badges';
 import { Label } from '@/components/ui/label';
+import { AdminPagination } from '@/components/admin/content/admin-pagination';
 import { Test } from './tests-table';
 import { fetchApi } from '@/lib/api';
 import { QuestionFormSheet } from './question-form-sheet';
@@ -60,11 +67,12 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
   const [passages, setPassages] = useState<any[]>([]);
 
   // ─── Question Selector States ────────────────────────────────────
-  const [availableQuestions, setAvailableQuestions] = useState<any[]>([]);
+  const [pageQuestions, setPageQuestions] = useState<any[]>([]);
+  const [selectedQuestionsPool, setSelectedQuestionsPool] = useState<any[]>([]);
   const [isLoadingQuestions, setIsLoadingQuestions] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
-  const [page, setPage] = useState(1);
-  const [hasMore, setHasMore] = useState(false);
+  const [pickerPage, setPickerPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
 
   // ─── Nested Question Creation Sheet ──────────────────────────────
   const [isNewQuestionOpen, setIsNewQuestionOpen] = useState(false);
@@ -117,10 +125,10 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
     String(currentPart.name || '').match(/part\s*(3|4|6|7)/i)
   );
 
-  // Reset page when search term or step changes
+  // Reset picker page when search term or part changes
   useEffect(() => {
-    setPage(1);
-  }, [searchTerm, step]);
+    setPickerPage(1);
+  }, [currentPart?.id, searchTerm]);
 
   // Server-side search for questions in the current part
   useEffect(() => {
@@ -128,10 +136,10 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
 
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      const limit = 50;
+      const limit = 10;
       const params = new URLSearchParams({
         limit: limit.toString(),
-        page: page.toString(),
+        page: pickerPage.toString(),
         partId: currentPart.id.toString(),
         reviewStatus: 'approved', // Only show approved questions in the test builder
       });
@@ -141,18 +149,15 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
       fetchApi(`/content-svc/questions?${params.toString()}`)
         .then((res: any) => {
           const fetched: any[] = Array.isArray(res) ? res : res?.data || [];
-          setHasMore(fetched.length === limit);
+          const meta = res?.meta || {};
+          setTotalPages(meta.totalPages || 1);
 
-          setAvailableQuestions((prev) => {
-            const selectedIds = new Set(formData.questionIds || []);
-            // Page 1: keep already-selected questions for this part, then append new results
-            let pool = [];
-            if (page === 1) {
-              pool = prev.filter((q) => selectedIds.has(q.id));
-            } else {
-              pool = [...prev];
-            }
+          // Set current page questions
+          setPageQuestions(fetched);
 
+          // Cache all fetched questions in the selectedQuestionsPool so we have their details if selected
+          setSelectedQuestionsPool((prev) => {
+            const pool = [...prev];
             fetched.forEach((q) => {
               if (!pool.some((x) => x.id === q.id)) pool.push(q);
             });
@@ -169,7 +174,7 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
       clearTimeout(timer);
       controller.abort();
     };
-  }, [open, currentPart, searchTerm, page]);
+  }, [open, currentPart?.id, searchTerm, pickerPage]);
 
   // Load detailed test information (including questions relation) when editing
   useEffect(() => {
@@ -189,8 +194,8 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
             questionIds: qIds,
           });
 
-          // Hydrate available questions pool
-          setAvailableQuestions((prev) => {
+          // Hydrate selected questions pool
+          setSelectedQuestionsPool((prev) => {
             const pool = [...prev];
             (detail.questions || []).forEach((q: any) => {
               if (!pool.some((x) => x.id === q.id)) {
@@ -214,7 +219,8 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
           questionIds: [] as string[]
         });
         setStep(0); // Reset to Metadata step
-        setAvailableQuestions([]); // Clear previous question pool
+        setPageQuestions([]); // Clear current page questions
+        setSelectedQuestionsPool([]); // Clear selected pool
       }
     };
     loadTestDetails();
@@ -244,17 +250,21 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
 
   // Count selected questions for a given part
   const getSelectedCountForPart = (partId: number) => {
-    return availableQuestions.filter((q) => Number(q.partId ?? q.part?.id) === Number(partId) && selectedIdsSet.has(q.id)).length;
+    return selectedQuestionsPool.filter(
+      (q) => Number(q.partId ?? q.part?.id) === Number(partId) && selectedIdsSet.has(q.id)
+    ).length;
   };
 
-  // Questions in the current part
-  const questionsInCurrentPart = availableQuestions.filter((q) => Number(q.partId ?? q.part?.id) === Number(currentPart?.id));
+  // Selected questions in the current part
+  const selectedQuestionsInPart = selectedQuestionsPool.filter(
+    (q) => Number(q.partId ?? q.part?.id) === Number(currentPart?.id) && selectedIdsSet.has(q.id)
+  );
 
   // Group questions by passage (for grouped parts)
   const groupedQuestions: { passage: any; questions: any[] }[] = [];
   const standaloneQuestions: any[] = [];
 
-  questionsInCurrentPart.forEach((q) => {
+  pageQuestions.forEach((q) => {
     const passage = q.passage;
     if (passage && passage.id) {
       let group = groupedQuestions.find((g) => g.passage.id === passage.id);
@@ -324,7 +334,7 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
   // Clear all selected questions for the current part
   const clearPart = () => {
     if (!currentPart) return;
-    const partQIds = new Set(questionsInCurrentPart.map((q) => q.id));
+    const partQIds = new Set(selectedQuestionsInPart.map((q) => q.id));
     setFormData({
       ...formData,
       questionIds: (formData.questionIds || []).filter((id) => !partQIds.has(id)),
@@ -335,16 +345,26 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
   const selectedGroupedInPart: { passage: any; questions: any[] }[] = [];
   const selectedStandaloneInPart: any[] = [];
   if (isGroupPart) {
-    groupedQuestions.forEach((gp) => {
-      const selectedQs = gp.questions.filter((q) => selectedIdsSet.has(q.id));
-      if (selectedQs.length > 0) {
-        selectedGroupedInPart.push({ passage: gp.passage, questions: selectedQs });
+    // We group selected questions in this part
+    selectedQuestionsInPart.forEach((q) => {
+      const passage = q.passage;
+      if (passage && passage.id) {
+        let group = selectedGroupedInPart.find((g) => g.passage.id === passage.id);
+        if (!group) {
+          group = { passage, questions: [] };
+          selectedGroupedInPart.push(group);
+        }
+        if (!group.questions.some((x) => x.id === q.id)) {
+          group.questions.push(q);
+        }
       }
     });
   } else {
-    questionsInCurrentPart
-      .filter((q) => selectedIdsSet.has(q.id))
-      .forEach((q) => selectedStandaloneInPart.push(q));
+    selectedQuestionsInPart.forEach((q) => {
+      if (!selectedStandaloneInPart.some((x) => x.id === q.id)) {
+        selectedStandaloneInPart.push(q);
+      }
+    });
   }
 
   // Nested handler for creating a new question inline from within the wizard
@@ -355,8 +375,9 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
         body: JSON.stringify(newQData),
       });
 
-      // Auto-add the new question to the selected set and the pool
-      setAvailableQuestions((prev) => [created, ...prev]);
+      // Auto-add the new question to the selected set and the cached pool.
+      setPageQuestions((prev) => [created, ...prev.filter((q) => q.id !== created.id)]);
+      setSelectedQuestionsPool((prev) => [created, ...prev.filter((q) => q.id !== created.id)]);
       setFormData((prev) => ({
         ...prev,
         questionIds: [...(prev.questionIds || []), created.id],
@@ -412,14 +433,6 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
     }
   };
 
-  // Helper cho style difficulty
-  const getDifficultyBadge = (difficulty?: string) => {
-    switch (difficulty?.toLowerCase()) {
-      case 'easy': return 'bg-emerald-50 text-emerald-700 border-emerald-200';
-      case 'hard': return 'bg-rose-50 text-rose-700 border-rose-200';
-      default: return 'bg-amber-50 text-amber-700 border-amber-200';
-    }
-  };
 
   const selectedExam = exams?.find((e: any) => Number(e.id) === Number(formData.examId));
   const examLabel = selectedExam?.name ?? (parts.length > 0 ? 'Exam' : 'Select an Exam');
@@ -703,7 +716,7 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
 
                     <div className="flex-1 overflow-y-auto p-3 space-y-3">
                       {/* Loading skeleton */}
-                      {isLoadingQuestions && page === 1 && (
+                      {isLoadingQuestions && pickerPage === 1 && (
                         <div className="space-y-3">
                           {[1, 2, 3].map((n) => (
                             <div key={n} className="h-20 bg-slate-100 rounded-lg animate-pulse" />
@@ -849,9 +862,7 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
                                 {q.content?.replace(/<[^>]+>/g, '') || <span className="italic text-slate-400">(Audio / no text content)</span>}
                               </div>
                               <div className="flex gap-1.5 items-center mt-1.5">
-                                <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold border ${getDifficultyBadge(q.difficulty)}`}>
-                                  {q.difficulty || 'medium'}
-                                </span>
+                                <DifficultyBadge value={q.difficulty || 'medium'} />
                                 {isSelected && (
                                   <span className="text-[9px] font-bold text-emerald-600">✓ Selected</span>
                                 )}
@@ -870,23 +881,13 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
                         );
                       })}
 
-                      {/* Pagination (Load More) */}
-                      {hasMore && !isLoadingQuestions && (
-                        <div className="pt-2 text-center">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            className="text-xs text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50/50 w-full py-2 cursor-pointer border border-dashed border-indigo-200 rounded-lg"
-                            onClick={() => setPage((p) => p + 1)}
-                          >
-                            Load More Questions
-                          </Button>
-                        </div>
+                      {/* Pagination */}
+                      {!isLoadingQuestions && (
+                        <AdminPagination compact page={pickerPage} totalPages={totalPages} onPageChange={setPickerPage} />
                       )}
 
                       {/* Empty State */}
-                      {!isLoadingQuestions && questionsInCurrentPart.length === 0 && (
+                      {!isLoadingQuestions && pageQuestions.length === 0 && (
                         <div className="text-center py-12 text-slate-400">
                           <HelpCircle className="h-8 w-8 mx-auto text-slate-300 mb-2" />
                           <p className="text-xs">No questions found in this Part.</p>
@@ -1136,44 +1137,26 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
           parts={parts}
           questionTypes={questionTypes}
           passages={passages}
+          variant="dialog"
         />
       )}
 
     </Sheet>
 
     {/* ── Quick Preview Dialog ── */}
-    {previewQuestion && (
-      <div
-        className="fixed inset-0 z-[200] flex items-center justify-center p-4"
-        onClick={() => setPreviewQuestion(null)}
-      >
-        {/* Backdrop */}
-        <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" />
-
-        {/* Dialog panel */}
-        <div
-          className="relative z-10 bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg max-h-[80vh] flex flex-col overflow-hidden"
-          onClick={(e) => e.stopPropagation()}
-        >
-          {/* Header */}
-          <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-2">
-              <Eye className="h-4 w-4 text-indigo-500" />
-              <span className="text-sm font-bold text-slate-800">Question Preview</span>
-              {previewQuestion.difficulty && (
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${getDifficultyBadge(previewQuestion.difficulty)}`}>
-                  {previewQuestion.difficulty}
-                </span>
-              )}
-            </div>
-            <button
-              type="button"
-              className="h-7 w-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer text-lg leading-none"
-              onClick={() => setPreviewQuestion(null)}
-            >
-              ×
-            </button>
-          </div>
+    <Dialog open={!!previewQuestion} onOpenChange={(open) => { if (!open) setPreviewQuestion(null); }}>
+      <DialogContent className="sm:max-w-lg overflow-hidden p-0 gap-0 border-slate-200">
+        {previewQuestion && (
+          <>
+            <DialogHeader className="px-5 py-4 border-b border-slate-100 flex-row items-center justify-between m-0 space-y-0 bg-white">
+              <div className="flex items-center gap-2">
+                <Eye className="h-4 w-4 text-indigo-500" />
+                <span className="text-sm font-bold text-slate-800">Question Preview</span>
+                {previewQuestion.difficulty && (
+                  <DifficultyBadge value={previewQuestion.difficulty || 'medium'} />
+                )}
+              </div>
+            </DialogHeader>
 
           {/* Scrollable body */}
           <div className="overflow-y-auto flex-1 p-5 space-y-4">
@@ -1256,9 +1239,10 @@ export function TestFormSheet({ open, onOpenChange, editingItem, onSubmit, exams
               </div>
             )}
           </div>
-        </div>
-      </div>
-    )}
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
     </>
   );
 }

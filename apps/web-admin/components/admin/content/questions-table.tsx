@@ -10,6 +10,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { CheckCircle2, XCircle } from 'lucide-react';
+import { ReviewStatusBadge } from './badges';
 
 export type Question = {
   id: string;
@@ -76,13 +77,7 @@ export function QuestionsTable({ questions, loading, onView, onEdit, onDelete, o
                 </span>
               </TableCell>
               <TableCell>
-                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border ${
-                  (item.status || (item as any).reviewStatus) === 'approved' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
-                  (item.status || (item as any).reviewStatus) === 'rejected' ? 'bg-rose-50 text-rose-700 border-rose-200' :
-                  'bg-amber-50 text-amber-700 border-amber-200'
-                }`}>
-                  {(item.status || (item as any).reviewStatus) || 'pending'}
-                </span>
+                <ReviewStatusBadge status={(item.status || (item as any).reviewStatus) || 'pending'} />
               </TableCell>
               <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                 <div className="flex justify-end items-center gap-2">

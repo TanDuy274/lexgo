@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { ClipboardList, Eye, Pencil, Trash2 } from 'lucide-react';
+import { TestStatusBadge } from './badges';
 
 export type Test = {
   id: string;
@@ -33,11 +34,7 @@ interface TestsTableProps {
   onDelete?: (id: string) => void;
 }
 
-const STATUS_STYLES: Record<string, string> = {
-  published: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  archived:  'bg-slate-50 text-slate-500 border-slate-200',
-  draft:     'bg-amber-50 text-amber-700 border-amber-200',
-};
+
 
 const TYPE_LABELS: Record<string, string> = {
   full_test:     'Full Test',
@@ -138,9 +135,7 @@ export function TestsTable({ tests, loading, exams = [], onView, onEdit, onDelet
 
               {/* Status badge */}
               <TableCell>
-                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border ${STATUS_STYLES[item.status] ?? STATUS_STYLES.draft}`}>
-                  {item.status || 'draft'}
-                </span>
+                <TestStatusBadge status={item.status || 'draft'} />
               </TableCell>
 
               {/* Actions */}

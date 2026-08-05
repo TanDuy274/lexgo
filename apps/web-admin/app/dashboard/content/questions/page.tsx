@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { QuestionsTable, Question } from '@/components/admin/content/questions-table';
 import { QuestionFormSheet } from '@/components/admin/content/question-form-sheet';
 import { ContentDetailModal } from '@/components/admin/content/content-detail-modal';
+import { AdminPagination } from '@/components/admin/content/admin-pagination';
 
 export default function QuestionsPage() {
   const [questions, setQuestions] = useState<Question[]>([]);
@@ -17,26 +18,46 @@ export default function QuestionsPage() {
   const [parts, setParts] = useState<any[]>([]);
   const [questionTypes, setQuestionTypes] = useState<any[]>([]);
   const [passages, setPassages] = useState<any[]>([]);
+  const [page, setPage] = useState(1);
+  const [meta, setMeta] = useState<{ total: number; totalPages: number } | null>(null);
 
   useEffect(() => {
-    loadData();
+    loadTaxonomy();
   }, []);
 
-  const loadData = async () => {
-    setLoading(true);
+  useEffect(() => {
+    loadQuestions(page);
+  }, [page]);
+
+  const loadTaxonomy = async () => {
     try {
-      const [qData, partsData, qtData, pData] = await Promise.all([
-        fetchApi('/content-svc/questions').catch(() => []),
+      const [partsData, qtData, pData] = await Promise.all([
         fetchApi('/content-svc/taxonomy/parts').catch(() => []),
         fetchApi('/content-svc/taxonomy/question-types').catch(() => []),
         fetchApi('/content-svc/passages').catch(() => [])
       ]);
-      setQuestions(Array.isArray(qData) ? qData : qData.data || []);
       setParts(partsData);
       setQuestionTypes(qtData);
       setPassages(Array.isArray(pData) ? pData : pData.data || []);
     } catch (error) {
-      console.error('Failed to load data', error);
+      console.error('Failed to load taxonomy data', error);
+    }
+  };
+
+  const loadQuestions = async (pageNum: number) => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams({ page: String(pageNum), limit: '20' });
+      const qData = await fetchApi(`/content-svc/questions?${params.toString()}`);
+      if (qData && qData.meta) {
+        setQuestions(qData.data || []);
+        setMeta({ total: qData.meta.total ?? 0, totalPages: qData.meta.totalPages || 1 });
+      } else {
+        setQuestions(Array.isArray(qData) ? qData : qData.data || []);
+        setMeta(null);
+      }
+    } catch (error) {
+      console.error('Failed to load questions', error);
     } finally {
       setLoading(false);
     }
@@ -66,7 +87,7 @@ export default function QuestionsPage() {
     if (!confirm('Are you sure you want to delete this question?')) return;
     try {
       await fetchApi(`/content-svc/questions/${id}`, { method: 'DELETE' });
-      await loadData();
+      await loadQuestions(page);
     } catch (e) {
       console.error(e);
       alert('Failed to delete question.');
@@ -81,7 +102,7 @@ export default function QuestionsPage() {
         method: 'PATCH',
         body: JSON.stringify({ status, reason: comment })
       });
-      await loadData();
+      await loadQuestions(page);
     } catch (e: any) {
       console.error(e);
       alert(`Failed to ${action} question: ${e?.message || 'Unknown error'}`);
@@ -101,7 +122,7 @@ export default function QuestionsPage() {
           body: JSON.stringify(data)
         });
       }
-      await loadData();
+      await loadQuestions(page);
     } catch (e) {
       console.error(e);
       alert('Failed to save question.');
@@ -130,6 +151,7 @@ export default function QuestionsPage() {
         onDelete={handleDeleteQuestion}
         onReview={handleReviewQuestion}
       />
+      <AdminPagination page={page} totalPages={meta?.totalPages ?? 1} onPageChange={setPage} />
 
       <QuestionFormSheet 
         open={isSheetOpen} 

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { PassagesTable, Passage } from '@/components/admin/content/passages-table';
 import { PassageFormSheet } from '@/components/admin/content/passage-form-sheet';
 import { ContentDetailModal } from '@/components/admin/content/content-detail-modal';
+import { AdminPagination } from '@/components/admin/content/admin-pagination';
 
 export default function PassagesPage() {
   const [passages, setPassages] = useState<Passage[]>([]);
@@ -20,21 +21,42 @@ export default function PassagesPage() {
   const [isSheetOpen, setIsSheetOpen] = useState(false);
   const [editingPassage, setEditingPassage] = useState<Passage | null>(null);
 
+  const [page, setPage] = useState(1);
+  const [meta, setMeta] = useState<{ total: number; totalPages: number } | null>(null);
+
   useEffect(() => {
-    loadData();
+    loadTaxonomy();
   }, []);
 
-  const loadData = async () => {
-    setLoading(true);
+  useEffect(() => {
+    loadPassages(page);
+  }, [page]);
+
+  const loadTaxonomy = async () => {
     try {
-      const [pData, partsData, passageTypesData] = await Promise.all([
-        fetchApi('/content-svc/passages').catch(() => []),
+      const [partsData, passageTypesData] = await Promise.all([
         fetchApi('/content-svc/taxonomy/parts').catch(() => []),
         fetchApi('/content-svc/taxonomy/passage-types').catch(() => [])
       ]);
-      setPassages(Array.isArray(pData) ? pData : pData.data || []);
       setParts(partsData);
       setPassageTypes(passageTypesData);
+    } catch (error) {
+      console.error('Failed to load taxonomy data', error);
+    }
+  };
+
+  const loadPassages = async (pageNum: number) => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams({ page: String(pageNum), limit: '20' });
+      const pData = await fetchApi(`/content-svc/passages?${params.toString()}`);
+      if (pData && pData.meta) {
+        setPassages(pData.data || []);
+        setMeta({ total: pData.meta.total ?? 0, totalPages: pData.meta.totalPages || 1 });
+      } else {
+        setPassages(Array.isArray(pData) ? pData : pData.data || []);
+        setMeta(null);
+      }
     } catch (error) {
       console.error('Failed to load passages', error);
     } finally {
@@ -65,7 +87,7 @@ export default function PassagesPage() {
     if (!confirm('Are you sure you want to delete this passage?')) return;
     try {
       await fetchApi(`/content-svc/passages/${id}`, { method: 'DELETE' });
-      await loadData();
+      await loadPassages(page);
     } catch (e) {
       console.error(e);
       alert('Failed to delete passage.');
@@ -85,7 +107,7 @@ export default function PassagesPage() {
           body: JSON.stringify(data)
         });
       }
-      await loadData();
+      await loadPassages(page);
     } catch (e) {
       console.error(e);
       alert('Failed to save passage.');
@@ -113,6 +135,7 @@ export default function PassagesPage() {
         onEdit={handleEditPassage}
         onDelete={handleDeletePassage}
       />
+      <AdminPagination page={page} totalPages={meta?.totalPages ?? 1} onPageChange={setPage} />
 
       <PassageFormSheet 
         open={isSheetOpen} 

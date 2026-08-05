@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { TestsTable, Test } from '@/components/admin/content/tests-table';
 import { TestFormSheet } from '@/components/admin/content/test-form-sheet';
 import { ContentDetailModal } from '@/components/admin/content/content-detail-modal';
+import { AdminPagination } from '@/components/admin/content/admin-pagination';
 
 export default function TestsPage() {
   const [tests, setTests] = useState<Test[]>([]);
@@ -21,6 +22,14 @@ export default function TestsPage() {
   const [filterExamId, setFilterExamId] = useState<string>('');
   const [filterStatus, setFilterStatus] = useState<string>('');
   const [filterSearch, setFilterSearch] = useState<string>('');
+
+  const [page, setPage] = useState(1);
+  const [meta, setMeta] = useState<{ total: number; totalPages: number } | null>(null);
+
+  // Reset page when filters change
+  useEffect(() => {
+    setPage(1);
+  }, [filterExamId, filterStatus, filterSearch]);
 
   // Load exams once (for filter dropdown + form)
   useEffect(() => {
@@ -36,16 +45,24 @@ export default function TestsPage() {
       if (filterExamId) params.set('examId', filterExamId);
       if (filterStatus) params.set('status', filterStatus);
       if (filterSearch.trim()) params.set('search', filterSearch.trim());
+      params.set('page', page.toString());
+      params.set('limit', '20');
 
       const qs = params.toString();
       const tData = await fetchApi(`/content-svc/tests${qs ? `?${qs}` : ''}`).catch(() => []);
-      setTests(Array.isArray(tData) ? tData : tData?.data || []);
+      if (tData && tData.meta) {
+        setTests(tData.data || []);
+        setMeta({ total: tData.meta.total ?? 0, totalPages: tData.meta.totalPages || 1 });
+      } else {
+        setTests(Array.isArray(tData) ? tData : tData?.data || []);
+        setMeta(null);
+      }
     } catch (error) {
       console.error('Failed to load tests', error);
     } finally {
       setLoading(false);
     }
-  }, [filterExamId, filterStatus, filterSearch]);
+  }, [filterExamId, filterStatus, filterSearch, page]);
 
   useEffect(() => {
     loadData();
@@ -296,6 +313,7 @@ export default function TestsPage() {
         onEdit={handleEditTest}
         onDelete={handleDeleteTest}
       />
+      <AdminPagination page={page} totalPages={meta?.totalPages ?? 1} onPageChange={setPage} />
 
       <TestFormSheet
         open={isSheetOpen}

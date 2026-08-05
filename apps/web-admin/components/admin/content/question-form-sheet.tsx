@@ -272,8 +272,11 @@ export function QuestionFormSheet({ open, onOpenChange, editingItem, onSubmit, p
 
   return (
     <Wrapper open={open} onOpenChange={onOpenChange}>
-      <ContentWrapper style={{ maxWidth: 'min(960px, 95vw)' }} className={`overflow-y-auto w-full bg-slate-50/95 backdrop-blur-md ${variant === 'sheet' ? 'border-l border-slate-200 data-[side=right]:sm:max-w-4xl' : 'sm:max-w-4xl rounded-xl'}`}>
-        <HeaderWrapper className="border-b pb-4 mb-6">
+      <ContentWrapper
+        style={{ maxWidth: variant === 'dialog' ? 'min(760px, 92vw)' : 'min(960px, 95vw)' }}
+        className={`overflow-y-auto w-full bg-slate-50/95 backdrop-blur-md ${variant === 'sheet' ? 'border-l border-slate-200 data-[side=right]:sm:max-w-4xl' : 'max-h-[calc(100dvh-2rem)] sm:max-w-2xl rounded-xl'}`}
+      >
+        <HeaderWrapper className="border-b pb-4 mb-6 pr-10">
           <div className="flex items-center gap-2">
             <div className="h-8 w-8 rounded-lg bg-gradient-to-tr from-indigo-500 to-indigo-600 flex items-center justify-center text-white shadow-md">
               <HelpCircle className="h-4 w-4" />

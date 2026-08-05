@@ -8,6 +8,20 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -23,6 +37,7 @@ interface QuestionFormSheetProps {
   parts?: any[];
   questionTypes?: any[];
   passages?: any[];
+  variant?: 'sheet' | 'dialog';
 }
 
 /** Reusable pill-style multiselect built on native checkboxes */
@@ -98,11 +113,10 @@ function MultiTagSelect({
                 key={item.id}
                 className="flex items-center gap-2.5 px-3 py-2 cursor-pointer text-sm hover:bg-slate-50 transition-colors"
               >
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={checked}
-                  onChange={() => toggle(item.id)}
-                  className="w-3.5 h-3.5 text-indigo-600 rounded border-slate-300"
+                  onCheckedChange={() => toggle(item.id)}
+                  className="w-3.5 h-3.5 border-slate-300 data-[state=checked]:bg-indigo-600 data-[state=checked]:border-indigo-600"
                 />
                 <span className={checked ? 'text-indigo-700 font-medium' : 'text-slate-700'}>
                   {item.name}
@@ -116,7 +130,7 @@ function MultiTagSelect({
   );
 }
 
-export function QuestionFormSheet({ open, onOpenChange, editingItem, onSubmit, parts = [], questionTypes = [], passages = [] }: QuestionFormSheetProps) {
+export function QuestionFormSheet({ open, onOpenChange, editingItem, onSubmit, parts = [], questionTypes = [], passages = [], variant = 'sheet' }: QuestionFormSheetProps) {
   const [formData, setFormData] = useState<Partial<Question> & { questionTypeId?: number | string, passageId?: string, grammarTopicIds: number[], vocabTopicIds: number[], questionFormatIds: number[] }>({
     content: '',
     partId: undefined,
@@ -251,121 +265,34 @@ export function QuestionFormSheet({ open, onOpenChange, editingItem, onSubmit, p
     }
   };
 
+  const Wrapper = variant === 'dialog' ? Dialog : Sheet;
+  const ContentWrapper = variant === 'dialog' ? DialogContent : SheetContent;
+  const HeaderWrapper = variant === 'dialog' ? DialogHeader : SheetHeader;
+  const TitleWrapper = variant === 'dialog' ? DialogTitle : SheetTitle;
+
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="data-[side=right]:sm:max-w-2xl overflow-y-auto w-full border-l border-slate-200 bg-slate-50/95 backdrop-blur-md">
-        <SheetHeader className="border-b pb-4 mb-6">
+    <Wrapper open={open} onOpenChange={onOpenChange}>
+      <ContentWrapper
+        style={{ maxWidth: variant === 'dialog' ? 'min(760px, 92vw)' : 'min(960px, 95vw)' }}
+        className={`overflow-y-auto w-full bg-slate-50/95 backdrop-blur-md ${variant === 'sheet' ? 'border-l border-slate-200 data-[side=right]:sm:max-w-4xl' : 'max-h-[calc(100dvh-2rem)] sm:max-w-2xl rounded-xl'}`}
+      >
+        <HeaderWrapper className="border-b pb-4 mb-6 pr-10">
           <div className="flex items-center gap-2">
             <div className="h-8 w-8 rounded-lg bg-gradient-to-tr from-indigo-500 to-indigo-600 flex items-center justify-center text-white shadow-md">
               <HelpCircle className="h-4 w-4" />
             </div>
             <div>
-              <SheetTitle className="text-xl font-bold text-slate-800">
+              <TitleWrapper className="text-xl font-bold text-slate-800">
                 {editingItem ? 'Edit Question Specifications' : 'Create New Question'}
-              </SheetTitle>
+              </TitleWrapper>
               <p className="text-xs text-muted-foreground">Manage single or passage-nested questions and choices.</p>
             </div>
           </div>
-        </SheetHeader>
+        </HeaderWrapper>
         
-        <form onSubmit={handleSubmit} className="space-y-6">
-          {/* Classification Section */}
-          <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
-            <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wider">Classification & Context</h3>
-            
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="part" className="text-xs font-medium text-slate-600">Part Assignment *</Label>
-                <select
-                  id="part"
-                  value={formData.partId || ''}
-                  onChange={(e) => setFormData({
-                    ...formData,
-                    partId: e.target.value ? Number(e.target.value) : undefined,
-                    // Reset passage when part changes to prevent cross-part mismatch
-                    passageId: undefined,
-                  })}
-                  className="flex h-9 w-full rounded-md border border-slate-200 bg-slate-50/50 px-3 py-1 text-sm shadow-sm transition-colors focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
-                >
-                  <option value="">-- Select Part --</option>
-                  {parts?.map((part) => (
-                    <option key={part.id} value={part.id}>{part.name}</option>
-                  ))}
-                </select>
-              </div>
-              
-              <div className="space-y-2">
-                <Label htmlFor="questionType" className="text-xs font-medium text-slate-600">Question Format *</Label>
-                <select
-                  id="questionType"
-                  value={formData.questionTypeId || ''}
-                  onChange={(e) => setFormData({ ...formData, questionTypeId: e.target.value ? Number(e.target.value) : undefined })}
-                  className="flex h-9 w-full rounded-md border border-slate-200 bg-slate-50/50 px-3 py-1 text-sm shadow-sm transition-colors focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
-                >
-                  <option value="">-- Select Question Type --</option>
-                  {questionTypes?.map((qt) => (
-                    <option key={qt.id} value={qt.id}>{qt.name}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="difficulty" className="text-xs font-medium text-slate-600">Difficulty *</Label>
-                <select
-                  id="difficulty"
-                  value={formData.difficulty || 'medium'}
-                  onChange={(e) => setFormData({ ...formData, difficulty: e.target.value })}
-                  className="flex h-9 w-full rounded-md border border-slate-200 bg-slate-50/50 px-3 py-1 text-sm shadow-sm transition-colors focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
-                >
-                  <option value="easy">Easy</option>
-                  <option value="medium">Medium</option>
-                  <option value="hard">Hard</option>
-                </select>
-              </div>
-              
-              {(() => {
-                const selectedPart = parts?.find(p => p.id === formData.partId);
-                const isGroupQuestion = selectedPart && (
-                  String(selectedPart.code || '').match(/part(3|4|6|7)/i) || 
-                  String(selectedPart.name || '').match(/part\s*(3|4|6|7)/i)
-                );
-                
-                return (
-                  <div className={`space-y-2 ${!isGroupQuestion ? 'opacity-50 pointer-events-none' : ''}`}>
-                    <Label htmlFor="passageId" className="text-xs font-medium text-slate-600">
-                      Passage Attachment
-                      {isGroupQuestion && passagesForPart.length === 0 && (
-                        <span className="ml-1 text-amber-500">(no passages for this part)</span>
-                      )}
-                    </Label>
-                    <select
-                      id="passageId"
-                      value={formData.passageId || ''}
-                      onChange={(e) => setFormData({ ...formData, passageId: e.target.value || undefined })}
-                      disabled={!isGroupQuestion}
-                      className="flex h-9 w-full rounded-md border border-slate-200 bg-slate-50/50 px-3 py-1 text-sm shadow-sm transition-colors focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
-                    >
-                      <option value="">-- No Passage --</option>
-                      {/* Bug 2 fix: only show passages belonging to the selected part */}
-                      {passagesForPart.map((p) => {
-                        let label = p.id.substring(0, 8);
-                        if (p.content) {
-                          const text = p.content.replace(/<[^>]+>/g, '').trim();
-                          label = text.length > 30 ? text.substring(0, 30) + '...' : text;
-                        } else if (p.audioUrl) {
-                          label = 'Audio: ' + p.audioUrl.split('/').pop();
-                        }
-                        return <option key={p.id} value={p.id}>{label}</option>;
-                      })}
-                    </select>
-                  </div>
-                );
-              })()}
-            </div>
-          </div>
-
+        <form onSubmit={handleSubmit} className="flex flex-col md:grid md:grid-cols-12 gap-6">
+          {/* Cột trái */}
+          <div className="md:col-span-7 lg:col-span-8 space-y-6">
           {/* Question Content */}
           <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
             <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wider">Question content</h3>
@@ -381,7 +308,6 @@ export function QuestionFormSheet({ open, onOpenChange, editingItem, onSubmit, p
               />
             </div>
           </div>
-
           {/* Choices Matrix */}
           <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
             <div className="flex justify-between items-center pb-2 border-b border-slate-100">
@@ -428,7 +354,132 @@ export function QuestionFormSheet({ open, onOpenChange, editingItem, onSubmit, p
               ))}
             </div>
           </div>
+          {/* Explanation Section */}
+          <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+            <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wider flex items-center gap-1">
+              <Award className="h-4 w-4 text-indigo-500" />
+              Explanation & Rationales
+            </h3>
+            <div className="space-y-2">
+              <Label htmlFor="explanation" className="text-xs font-medium text-slate-600">Detailed Explanation (Optional)</Label>
+              <textarea
+                id="explanation"
+                className="flex min-h-[90px] w-full rounded-md border border-slate-200 bg-slate-50/50 px-3 py-2 text-sm shadow-sm transition-colors focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
+                value={formData.explanation || ''}
+                onChange={(e) => setFormData({ ...formData, explanation: e.target.value })}
+                placeholder="Explain the grammatical rules, keyword evidence, or logic that points to the correct answer..."
+              />
+            </div>
+          </div>
+          </div>
+          
+          {/* Cột phải */}
+          <div className="md:col-span-5 lg:col-span-4 space-y-6">
+          {/* Classification Section */}
+          <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+            <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wider">Classification & Context</h3>
+            
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="part" className="text-xs font-medium text-slate-600">Part Assignment *</Label>
+                <Select
+                  value={formData.partId ? String(formData.partId) : ''}
+                  onValueChange={(val) => setFormData({
+                    ...formData,
+                    partId: val ? Number(val) : undefined,
+                    passageId: undefined,
+                  })}
+                >
+                  <SelectTrigger id="part" className="h-9 w-full bg-slate-50/50 shadow-sm">
+                    <SelectValue placeholder="-- Select Part --" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {parts?.map((part) => (
+                      <SelectItem key={part.id} value={String(part.id)}>{part.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              
+              <div className="space-y-2">
+                <Label htmlFor="questionType" className="text-xs font-medium text-slate-600">Question Format *</Label>
+                <Select
+                  value={formData.questionTypeId ? String(formData.questionTypeId) : ''}
+                  onValueChange={(val) => setFormData({ ...formData, questionTypeId: val ? Number(val) : undefined })}
+                >
+                  <SelectTrigger id="questionType" className="h-9 w-full bg-slate-50/50 shadow-sm">
+                    <SelectValue placeholder="-- Select Question Type --" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {questionTypes?.map((qt) => (
+                      <SelectItem key={qt.id} value={String(qt.id)}>{qt.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
 
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="difficulty" className="text-xs font-medium text-slate-600">Difficulty *</Label>
+                <Select
+                  value={formData.difficulty || 'medium'}
+                  onValueChange={(val) => setFormData({ ...formData, difficulty: val || 'medium' })}
+                >
+                  <SelectTrigger id="difficulty" className="h-9 w-full bg-slate-50/50 shadow-sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="easy">Easy</SelectItem>
+                    <SelectItem value="medium">Medium</SelectItem>
+                    <SelectItem value="hard">Hard</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              
+              {(() => {
+                const selectedPart = parts?.find(p => p.id === formData.partId);
+                const isGroupQuestion = selectedPart && (
+                  String(selectedPart.code || '').match(/part(3|4|6|7)/i) || 
+                  String(selectedPart.name || '').match(/part\s*(3|4|6|7)/i)
+                );
+                
+                return (
+                  <div className={`space-y-2 ${!isGroupQuestion ? 'opacity-50 pointer-events-none' : ''}`}>
+                    <Label htmlFor="passageId" className="text-xs font-medium text-slate-600">
+                      Passage Attachment
+                      {isGroupQuestion && passagesForPart.length === 0 && (
+                        <span className="ml-1 text-amber-500">(no passages for this part)</span>
+                      )}
+                    </Label>
+                    <Select
+                      value={formData.passageId || ''}
+                      onValueChange={(val) => setFormData({ ...formData, passageId: !val || val === 'none' ? undefined : val })}
+                      disabled={!isGroupQuestion}
+                    >
+                      <SelectTrigger id="passageId" className="h-9 w-full bg-slate-50/50 shadow-sm">
+                        <SelectValue placeholder="-- No Passage --" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">-- No Passage --</SelectItem>
+                        {/* Bug 2 fix: only show passages belonging to the selected part */}
+                        {passagesForPart.map((p) => {
+                          let label = p.id.substring(0, 8);
+                          if (p.content) {
+                            const text = p.content.replace(/<[^>]+>/g, '').trim();
+                            label = text.length > 30 ? text.substring(0, 30) + '...' : text;
+                          } else if (p.audioUrl) {
+                            label = 'Audio: ' + p.audioUrl.split('/').pop();
+                          }
+                          return <SelectItem key={p.id} value={p.id}>{label}</SelectItem>;
+                        })}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
           {/* Taxonomy Labels — Bug 1 fix */}
           <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
             <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
@@ -474,27 +525,9 @@ export function QuestionFormSheet({ open, onOpenChange, editingItem, onSubmit, p
               </div>
             </div>
           </div>
-
-          {/* Explanation Section */}
-          <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
-            <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wider flex items-center gap-1">
-              <Award className="h-4 w-4 text-indigo-500" />
-              Explanation & Rationales
-            </h3>
-            <div className="space-y-2">
-              <Label htmlFor="explanation" className="text-xs font-medium text-slate-600">Detailed Explanation (Optional)</Label>
-              <textarea
-                id="explanation"
-                className="flex min-h-[90px] w-full rounded-md border border-slate-200 bg-slate-50/50 px-3 py-2 text-sm shadow-sm transition-colors focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
-                value={formData.explanation || ''}
-                onChange={(e) => setFormData({ ...formData, explanation: e.target.value })}
-                placeholder="Explain the grammatical rules, keyword evidence, or logic that points to the correct answer..."
-              />
-            </div>
           </div>
 
-          {/* Action buttons */}
-          <div className="pt-4 border-t flex justify-end gap-3">
+          <div className="col-span-full pt-4 border-t flex justify-end gap-3">
             <Button 
               type="button" 
               variant="outline" 
@@ -512,7 +545,7 @@ export function QuestionFormSheet({ open, onOpenChange, editingItem, onSubmit, p
             </Button>
           </div>
         </form>
-      </SheetContent>
-    </Sheet>
+      </ContentWrapper>
+    </Wrapper>
   );
 }

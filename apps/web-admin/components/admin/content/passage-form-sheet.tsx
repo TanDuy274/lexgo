@@ -11,6 +11,13 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Passage } from './passages-table';
 import { DirectUploadZone } from './direct-upload-zone';
 import { FileText, FileAudio, ImageIcon, Trash2, Headphones } from 'lucide-react';
@@ -77,7 +84,7 @@ export function PassageFormSheet({ open, onOpenChange, editingItem, onSubmit, pa
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="data-[side=right]:sm:max-w-2xl overflow-y-auto w-full border-l border-slate-200 bg-slate-50/95 backdrop-blur-md">
+      <SheetContent style={{ maxWidth: 'min(960px, 95vw)' }} className="data-[side=right]:sm:max-w-4xl overflow-y-auto w-full border-l border-slate-200 bg-slate-50/95 backdrop-blur-md">
         <SheetHeader className="border-b pb-4 mb-6">
           <div className="flex items-center gap-2">
             <div className="h-8 w-8 rounded-lg bg-gradient-to-tr from-indigo-500 to-indigo-600 flex items-center justify-center text-white shadow-md">
@@ -92,46 +99,9 @@ export function PassageFormSheet({ open, onOpenChange, editingItem, onSubmit, pa
           </div>
         </SheetHeader>
         
-        <form onSubmit={handleSubmit} className="space-y-6">
-          {/* Taxonomy Controls */}
-          <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
-            <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wider">Classification</h3>
-            
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="part" className="text-xs font-medium text-slate-600">Part Assignment *</Label>
-                <select
-                  id="part"
-                  required
-                  value={formData.partId || ''}
-                  onChange={(e) => setFormData({ ...formData, partId: parseInt(e.target.value) })}
-                  className="flex h-9 w-full rounded-md border border-slate-200 bg-slate-50/50 px-3 py-1 text-sm shadow-sm transition-colors focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
-                >
-                  <option value="">-- Select Part --</option>
-                  {parts?.map((part) => (
-                    <option key={part.id} value={part.id}>{part.name}</option>
-                  ))}
-                </select>
-              </div>
-              
-              <div className="space-y-2">
-                <Label htmlFor="typeId" className="text-xs font-medium text-slate-600">Passage Format *</Label>
-                <select
-                  id="typeId"
-                  required
-                  value={formData.typeId || ''}
-                  onChange={(e) => setFormData({ ...formData, typeId: parseInt(e.target.value) })}
-                  className="flex h-9 w-full rounded-md border border-slate-200 bg-slate-50/50 px-3 py-1 text-sm shadow-sm transition-colors focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
-                >
-                  <option value="">-- Select Type --</option>
-                  {passageTypes?.map((type) => (
-                    <option key={type.id} value={type.id}>{type.name}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          </div>
-
+        <form onSubmit={handleSubmit} className="flex flex-col md:grid md:grid-cols-12 gap-6">
+          {/* Cột trái */}
+          <div className="md:col-span-7 lg:col-span-8 space-y-6">
           {/* Texts Section */}
           <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
             <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wider">Content & Transcripts</h3>
@@ -159,7 +129,6 @@ Woman: I'd like to ask about the conference room booking..."
               />
             </div>
           </div>
-
           {/* Media Attachments Section */}
           <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
             <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wider">Media Attachments</h3>
@@ -230,9 +199,55 @@ Woman: I'd like to ask about the conference room booking..."
               )}
             </div>
           </div>
+          </div>
+          
+          {/* Cột phải */}
+          <div className="md:col-span-5 lg:col-span-4 space-y-6">
+          {/* Taxonomy Controls */}
+          <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+            <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wider">Classification</h3>
+            
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="part" className="text-xs font-medium text-slate-600">Part Assignment *</Label>
+                <Select
+                  value={formData.partId ? String(formData.partId) : ''}
+                  onValueChange={(val) => setFormData({ ...formData, partId: val ? parseInt(val) : undefined })}
+                  required
+                >
+                  <SelectTrigger id="part" className="h-9 w-full bg-slate-50/50 shadow-sm">
+                    <SelectValue placeholder="-- Select Part --" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {parts?.map((part) => (
+                      <SelectItem key={part.id} value={String(part.id)}>{part.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              
+              <div className="space-y-2">
+                <Label htmlFor="typeId" className="text-xs font-medium text-slate-600">Passage Format *</Label>
+                <Select
+                  value={formData.typeId ? String(formData.typeId) : ''}
+                  onValueChange={(val) => setFormData({ ...formData, typeId: val ? parseInt(val) : undefined })}
+                  required
+                >
+                  <SelectTrigger id="typeId" className="h-9 w-full bg-slate-50/50 shadow-sm">
+                    <SelectValue placeholder="-- Select Type --" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {passageTypes?.map((type) => (
+                      <SelectItem key={type.id} value={String(type.id)}>{type.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </div>
+          </div>
 
-          {/* Action buttons */}
-          <div className="pt-4 border-t flex justify-end gap-3">
+          <div className="col-span-full pt-4 border-t flex justify-end gap-3">
             <Button 
               type="button" 
               variant="outline" 

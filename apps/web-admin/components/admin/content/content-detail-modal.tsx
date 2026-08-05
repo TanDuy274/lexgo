@@ -19,7 +19,7 @@ import {
   ClipboardList,
   BarChart2,
 } from 'lucide-react';
-
+import { ReviewStatusBadge, DifficultyBadge, TestStatusBadge } from './badges';
 // ─── Shared helpers ───────────────────────────────────────────────
 
 function SectionCard({ title, icon, children }: { title: string; icon: React.ReactNode; children: React.ReactNode }) {
@@ -44,12 +44,6 @@ function Field({ label, value }: { label: string; value?: React.ReactNode }) {
   );
 }
 
-function StatusBadge({ value, map }: { value?: string; map: Record<string, string> }) {
-  if (!value) return <span className="text-slate-400 text-sm">—</span>;
-  const cls = map[value] ?? 'bg-slate-100 text-slate-600 border-slate-200';
-  return <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border ${cls}`}>{value}</span>;
-}
-
 function TagList({ items }: { items: { id: number; name: string }[] }) {
   if (!items?.length) return <span className="text-slate-400 text-sm italic">None</span>;
   return (
@@ -66,17 +60,6 @@ function TagList({ items }: { items: { id: number; name: string }[] }) {
 // ─── Question Detail ──────────────────────────────────────────────
 
 function QuestionDetail({ item }: { item: any }) {
-  const reviewMap = {
-    approved: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    rejected: 'bg-rose-50 text-rose-700 border-rose-200',
-    pending: 'bg-amber-50 text-amber-700 border-amber-200',
-  };
-  const diffMap = {
-    easy: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    medium: 'bg-amber-50 text-amber-700 border-amber-200',
-    hard: 'bg-rose-50 text-rose-700 border-rose-200',
-  };
-
   const choices: any[] = item.choices ?? [];
   const correctChoice = choices.find((c: any) => c.isCorrect);
 
@@ -86,8 +69,8 @@ function QuestionDetail({ item }: { item: any }) {
         <div className="grid grid-cols-2 gap-4">
           <Field label="Part" value={item.part?.name ?? `Part ${item.partId ?? '—'}`} />
           <Field label="Question Type" value={item.questionType?.name ?? '—'} />
-          <Field label="Difficulty" value={<StatusBadge value={item.difficulty} map={diffMap} />} />
-          <Field label="Review Status" value={<StatusBadge value={item.reviewStatus ?? item.status} map={reviewMap} />} />
+          <Field label="Difficulty" value={<DifficultyBadge value={item.difficulty} />} />
+          <Field label="Review Status" value={<ReviewStatusBadge status={item.reviewStatus ?? item.status} />} />
         </div>
         {item.passage && (
           <Field
@@ -219,11 +202,6 @@ function PassageDetail({ item }: { item: any }) {
 // ─── Test Detail ──────────────────────────────────────────────────
 
 function TestDetail({ item }: { item: any }) {
-  const statusMap = {
-    draft: 'bg-slate-100 text-slate-600 border-slate-200',
-    published: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    archived: 'bg-rose-50 text-rose-700 border-rose-200',
-  };
   const typeMap: Record<string, string> = {
     full_test: 'Full Test',
     mini_test: 'Mini Test',
@@ -237,7 +215,7 @@ function TestDetail({ item }: { item: any }) {
       <SectionCard title="Specification" icon={<ClipboardList className="h-3.5 w-3.5 text-indigo-500" />}>
         <div className="grid grid-cols-2 gap-4">
           <Field label="Type" value={<span className="font-semibold">{typeMap[item.type] ?? item.type}</span>} />
-          <Field label="Status" value={<StatusBadge value={item.status} map={statusMap} />} />
+          <Field label="Status" value={<TestStatusBadge status={item.status} />} />
           <Field label="Duration" value={item.durationMinutes ? `${item.durationMinutes} min` : '—'} />
           <Field label="Total Questions" value={item.totalQuestions ?? questions.length} />
           <Field label="Exam" value={item.exam?.name ?? `Exam ${item.examId}`} />

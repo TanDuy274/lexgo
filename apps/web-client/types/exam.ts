@@ -4,6 +4,7 @@ export type QuestionData = {
   content: string;
   options: { id?: string; k: string; t: string }[];
   correct: string;
+  explanation?: string;
 };
 
 export type QuestionGroup = {

@@ -1,4 +1,12 @@
-import { Controller, Post, Body, UseGuards, Req, Get, Param } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Body,
+  UseGuards,
+  Req,
+  Get,
+  Param,
+} from '@nestjs/common';
 import { UattemptsService } from './attempts.service';
 import { SubmitAttemptDto } from './dto/submit-attempt.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -13,6 +21,12 @@ export class UattemptsController {
     console.log('Received submit payload:', JSON.stringify(dto, null, 2));
     const userId = req.user.sub;
     return this.uattemptsService.submitAttempt(dto, userId);
+  }
+  @UseGuards(JwtAuthGuard)
+  @Get()
+  async getAttempts(@Req() req: any) {
+    const userId = req.user.sub;
+    return this.uattemptsService.getUserAttempts(userId);
   }
 
   @UseGuards(JwtAuthGuard)

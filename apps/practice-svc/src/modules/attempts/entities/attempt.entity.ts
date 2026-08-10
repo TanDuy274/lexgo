@@ -20,6 +20,9 @@ export class Attempt {
   @Column({ length: 20 })
   mode!: string;
 
+  @Column({ length: 100, nullable: true })
+  scope!: string;
+
   @Column({ name: 'time_limit_seconds', nullable: true })
   timeLimitSeconds!: number;
 

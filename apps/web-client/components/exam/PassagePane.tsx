@@ -5,10 +5,12 @@ export function PassagePane({
   g,
   isPractice,
   answers,
+  isReview,
 }: {
   g: QuestionGroup;
   isPractice: boolean;
   answers: Record<number, string>;
+  isReview?: boolean;
 }) {
   return (
     <div className="flex-1 overflow-y-auto">
@@ -32,7 +34,7 @@ export function PassagePane({
       <div className="space-y-6">
         {(g.partCode === "part_5" || g.partCode === "P5") &&
           g.questions.map((qd) => {
-            const revealed = isPractice && answers[qd.n] != null;
+            const revealed = isPractice && (isReview || answers[qd.n] != null);
             return (
               <div key={qd.id}>
                 {/* <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -59,7 +61,7 @@ export function PassagePane({
                     ))}
                   </p>
                 )}
-                {revealed && (
+                {revealed && qd.explanation && (
                   <div className="mt-4 rounded-xl border bg-linear-to-br from-primary/5 to-accent/5 p-4">
                     <div className="mb-2 flex items-center gap-2">
                       <div className="grid h-7 w-7 place-items-center rounded-lg bg-primary text-primary-foreground">
@@ -69,13 +71,15 @@ export function PassagePane({
                         AI giải thích
                       </div>
                     </div>
-                    <p className="text-sm leading-relaxed text-foreground/90">
-                      Đáp án đúng:{" "}
-                      <span className="font-semibold text-success">
-                        {qd.correct}
-                      </span>
-                      .
-                    </p>
+                    <div className="text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap">
+                      <div className="mb-1">
+                        Đáp án đúng:{" "}
+                        <span className="font-semibold text-success">
+                          {qd.correct}
+                        </span>
+                      </div>
+                      {qd.explanation}
+                    </div>
                   </div>
                 )}
               </div>

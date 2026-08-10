@@ -43,6 +43,7 @@ export default function ExamRoom({
 
   const mode = searchParams.get("mode") || "exam";
   const scope = searchParams.get("scope") || "full";
+  const attemptId = searchParams.get("attemptId");
 
   const [groups, setGroups] = useState<QuestionGroup[]>(sampleGroups);
   const [examInfo, setExamInfo] = useState<any>(null);
@@ -50,10 +51,11 @@ export default function ExamRoom({
 
   const [current, setCurrent] = useState(0);
   const [answers, setAnswers] = useState<Record<number, string>>({});
+  const [isReview, setIsReview] = useState(false);
   const [flagged, setFlagged] = useState<Set<number>>(new Set());
   const [phase, setPhase] = useState<
     "main_intro" | "part_direction" | "question"
-  >("main_intro");
+  >(mode === "review" ? "question" : "main_intro");
   const [playing, setPlaying] = useState(false);
 
   // Dialog states
@@ -93,8 +95,8 @@ export default function ExamRoom({
     } else if (phase === "part_direction") {
       setPhase("question");
     } else if (phase === "question") {
-      // Auto move to next listening part
-      if (g.section === "L" && current < totalGroups - 1) {
+      // Auto move to next listening part (only in non-review mode)
+      if (!isReview && g.section === "L" && current < totalGroups - 1) {
         const nextG = groups[current + 1];
         setCurrent(current + 1);
         if (nextG.partCode !== g.partCode) {
@@ -141,6 +143,24 @@ export default function ExamRoom({
       try {
         const { apiFetch } = await import("@/lib/api");
         const res = await apiFetch(`/api/content-svc/tests/${examId}`);
+
+        let loadedAnswers: Record<number, string> = {};
+        if (mode === "review" && attemptId) {
+          setIsReview(true);
+          const attemptRes = await apiFetch(
+            `/api/practice-svc/attempts/${attemptId}`,
+          );
+          if (attemptRes.ok) {
+            const attemptData = await attemptRes.json();
+            if (attemptData.answers) {
+              // attemptData.answers contains { questionId, answerText }
+              // we will map it after generating questions
+              (attemptData.answers as any[]).forEach((ans) => {
+                loadedAnswers[ans.questionId] = ans.answerText;
+              });
+            }
+          }
+        }
         if (res.ok) {
           const testData = await res.json();
           if (testData.exam) {
@@ -150,7 +170,35 @@ export default function ExamRoom({
             const newGroups: QuestionGroup[] = [];
             let currentGroupId: string | null = null;
 
-            testData.questions.forEach((q: any, i: number) => {
+            // Lọc câu hỏi dựa trên scope
+            const filteredQuestions = testData.questions.filter((q: any) => {
+              if (scope === "full" || scope === "all") return true;
+
+              const isL =
+                q.part?.skill === "listening" ||
+                (q.part?.name || "").includes("1") ||
+                (q.part?.name || "").includes("2") ||
+                (q.part?.name || "").includes("3") ||
+                (q.part?.name || "").includes("4");
+
+              if (scope === "listening" && isL) return true;
+              if (scope === "reading" && !isL) return true;
+
+              if (scope.startsWith("parts-")) {
+                const selectedPartsStr = scope.replace("parts-", "");
+                const selectedPartsList = selectedPartsStr.split("_");
+                const partMatch = (q.part?.code || q.part?.name || "").match(
+                  /\d+/,
+                );
+                if (partMatch) {
+                  return selectedPartsList.includes(`part${partMatch[0]}`);
+                }
+              }
+
+              return false;
+            });
+
+            filteredQuestions.forEach((q: any, i: number) => {
               const isL =
                 q.part?.skill === "listening" ||
                 (q.part?.name || "").includes("1") ||
@@ -165,9 +213,11 @@ export default function ExamRoom({
               const qContent =
                 q.content?.replace(/!\[.*?\]\((.*?)\)/g, "").trim() || "";
 
+              const qn = q.orderNo || i + 1;
+
               const qData: QuestionData = {
                 id: q.id,
-                n: q.orderNo || i + 1,
+                n: qn,
                 content: qContent,
                 options: (q.choices || []).map((c: any) => ({
                   id: c.id,
@@ -175,7 +225,12 @@ export default function ExamRoom({
                   t: c.content,
                 })),
                 correct: correctChoice?.label || "A",
+                explanation: q.explanation,
               };
+
+              if (loadedAnswers[q.id]) {
+                setAnswers((prev) => ({ ...prev, [qn]: loadedAnswers[q.id] }));
+              }
 
               const groupId = q.passage?.id || q.id;
 
@@ -299,7 +354,7 @@ export default function ExamRoom({
   }
 
   const answeredCount = Object.keys(answers).length;
-  const isPractice = mode === "practice";
+  const isPractice = mode === "practice" || mode === "review";
 
   const formatTime = (time: number) => {
     if (isNaN(time)) return "0:00";
@@ -308,8 +363,11 @@ export default function ExamRoom({
     return `${minutes}:${seconds.toString().padStart(2, "0")}`;
   };
 
-  const select = (qd: QuestionData) => (k: string) =>
-    setAnswers((a) => ({ ...a, [qd.n]: k }));
+  const select = (qd: QuestionData) => (k: string) => {
+    if (!isReview) {
+      setAnswers((a) => ({ ...a, [qd.n]: k }));
+    }
+  };
 
   const toggleFlag = (nVal: number) => {
     setFlagged((f) => {
@@ -338,7 +396,13 @@ export default function ExamRoom({
             variant="ghost"
             size="icon"
             className="shrink-0 text-muted-foreground hover:text-foreground"
-            onClick={() => setConfirmExit(true)}
+            onClick={() => {
+              if (isReview) {
+                router.back();
+              } else {
+                setConfirmExit(true);
+              }
+            }}
           >
             <X className="h-5 w-5" />
           </Button>
@@ -357,8 +421,14 @@ export default function ExamRoom({
           <div className="hidden items-center gap-1.5 rounded-full border bg-muted/40 px-3 py-1 text-sm font-medium sm:flex">
             <Clock className="h-4 w-4 text-primary" />
             <span className="tabular-nums">
-              {Math.floor(timeLeft / 60)}:
-              {(timeLeft % 60).toString().padStart(2, "0")}
+              {isReview ? (
+                "Hoàn thành"
+              ) : (
+                <>
+                  {Math.floor(timeLeft / 60)}:
+                  {(timeLeft % 60).toString().padStart(2, "0")}
+                </>
+              )}
             </span>
           </div>
           {/* Question grid toggle */}
@@ -388,9 +458,11 @@ export default function ExamRoom({
               </div>
             </SheetContent>
           </Sheet>
-          <Button size="sm" onClick={() => setConfirmSubmit(true)}>
-            Nộp bài
-          </Button>
+          {!isReview && (
+            <Button size="sm" onClick={() => setConfirmSubmit(true)}>
+              Nộp bài
+            </Button>
+          )}
         </div>
       </header>
 
@@ -471,11 +543,25 @@ export default function ExamRoom({
                 timeRef={timeRef}
                 progressRef={progressRef}
                 showSkipButton={false}
+                onSeek={
+                  isReview
+                    ? (percent) => {
+                        if (audioRef.current) {
+                          audioRef.current.currentTime =
+                            percent * (audioRef.current.duration || 0);
+                        }
+                      }
+                    : undefined
+                }
               />
             )}
 
-            {/* Left Pane Component */}
-            <PassagePane g={g} isPractice={isPractice} answers={answers} />
+            <PassagePane
+              g={g}
+              isPractice={isPractice}
+              answers={answers}
+              isReview={isReview}
+            />
           </section>
 
           {/* RIGHT (middle in 3-col): Answers */}
@@ -485,6 +571,7 @@ export default function ExamRoom({
               isPractice={isPractice}
               answers={answers}
               select={select}
+              isReview={isReview}
             />
 
             <div className="mt-5 flex items-center justify-between gap-2 border-t pt-4">
@@ -512,16 +599,18 @@ export default function ExamRoom({
         </div>
       )}
 
-      <ExamDialogs
-        confirmExit={confirmExit}
-        setConfirmExit={setConfirmExit}
-        confirmSubmit={confirmSubmit}
-        setConfirmSubmit={setConfirmSubmit}
-        answeredCount={answeredCount}
-        total={total}
-        onSubmit={handleSubmitTest}
-        isSubmitting={isSubmitting}
-      />
+      {!isReview && (
+        <ExamDialogs
+          confirmExit={confirmExit}
+          setConfirmExit={setConfirmExit}
+          confirmSubmit={confirmSubmit}
+          setConfirmSubmit={setConfirmSubmit}
+          answeredCount={answeredCount}
+          total={total}
+          onSubmit={handleSubmitTest}
+          isSubmitting={isSubmitting}
+        />
+      )}
     </div>
   );
 }

@@ -24,6 +24,28 @@ export default function ResultPage() {
           throw new Error("Không thể tải kết quả");
         }
         const json = await res.json();
+
+        // Fetch test details to get total questions based on scope
+        try {
+          const testRes = await apiFetch(
+            `/api/content-svc/tests/${json.attempt.testId}?scope=${json.attempt.scope || "full"}`,
+          );
+          if (testRes.ok) {
+            const testJson = await testRes.json();
+            const totalQuestions =
+              testJson.parts?.reduce(
+                (acc: number, p: any) => acc + (p.questions?.length || 0),
+                0,
+              ) || 0;
+            json.totalQuestions = totalQuestions;
+          }
+        } catch (e) {
+          console.error(
+            "Failed to fetch test details for total questions count",
+            e,
+          );
+        }
+
         setData(json);
       } catch (err: any) {
         setError(err.message || "Đã có lỗi xảy ra");
@@ -31,7 +53,7 @@ export default function ResultPage() {
         setLoading(false);
       }
     };
-    
+
     if (attemptId) {
       fetchResult();
     }
@@ -63,52 +85,131 @@ export default function ResultPage() {
     <div className="container max-w-4xl py-10 mx-auto">
       <div className="text-center mb-10">
         <CheckCircle className="w-16 h-16 text-green-500 mx-auto mb-4" />
-        <h1 className="text-3xl font-bold mb-2">Chúc mừng bạn đã hoàn thành bài thi!</h1>
-        <p className="text-muted-foreground text-lg">Dưới đây là kết quả của bạn</p>
+        <h1 className="text-3xl font-bold mb-2">
+          Chúc mừng bạn đã hoàn thành bài thi!
+        </h1>
+        <p className="text-muted-foreground text-lg">
+          Dưới đây là kết quả của bạn
+        </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
-        <Card className="border-primary/20 bg-primary/5">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-center text-primary text-xl">Điểm Tổng</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-5xl font-bold text-center text-primary">{scores?.total}</p>
-            <p className="text-center text-muted-foreground mt-2">/ 990</p>
-          </CardContent>
-        </Card>
-        
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-center text-lg">Listening</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-4xl font-bold text-center">{scores?.listening}</p>
-            <p className="text-center text-muted-foreground mt-2">/ 495</p>
-          </CardContent>
-        </Card>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10 justify-center">
+        {(!data.attempt.scope || data.attempt.scope === "full") && (
+          <>
+            <Card className="border-primary/20 bg-primary/5">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-center text-primary text-xl">
+                  Điểm Tổng
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-5xl font-bold text-center text-primary">
+                  {scores?.total}
+                </p>
+                <p className="text-center text-muted-foreground mt-2">/ 990</p>
+              </CardContent>
+            </Card>
 
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-center text-lg">Reading</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-4xl font-bold text-center">{scores?.reading}</p>
-            <p className="text-center text-muted-foreground mt-2">/ 495</p>
-          </CardContent>
-        </Card>
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-center text-lg">Listening</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-4xl font-bold text-center">
+                  {scores?.listening}
+                </p>
+                <p className="text-center text-muted-foreground mt-2">/ 495</p>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-center text-lg">Reading</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-4xl font-bold text-center">
+                  {scores?.reading}
+                </p>
+                <p className="text-center text-muted-foreground mt-2">/ 495</p>
+              </CardContent>
+            </Card>
+          </>
+        )}
+
+        {data.attempt.scope === "listening" && (
+          <Card className="md:col-start-2 border-primary/20 bg-primary/5">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-center text-primary text-xl">
+                Điểm Listening
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-5xl font-bold text-center text-primary">
+                {scores?.listening}
+              </p>
+              <p className="text-center text-muted-foreground mt-2">/ 495</p>
+            </CardContent>
+          </Card>
+        )}
+
+        {data.attempt.scope === "reading" && (
+          <Card className="md:col-start-2 border-primary/20 bg-primary/5">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-center text-primary text-xl">
+                Điểm Reading
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-5xl font-bold text-center text-primary">
+                {scores?.reading}
+              </p>
+              <p className="text-center text-muted-foreground mt-2">/ 495</p>
+            </CardContent>
+          </Card>
+        )}
+
+        {data.attempt.scope?.startsWith("parts-") && (
+          <Card className="md:col-start-2 border-primary/20 bg-primary/5">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-center text-primary text-xl">
+                Kết quả{" "}
+                {data.attempt.scope
+                  .replace("parts-", "")
+                  .split("_")
+                  .map((p: string) => p.replace("part", "Part "))
+                  .join(", ")}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-5xl font-bold text-center text-primary">
+                {data.answers?.filter((a: any) => a.isCorrect).length || 0}
+              </p>
+              <p className="text-center text-muted-foreground mt-2">
+                / {data.totalQuestions || data.answers?.length || 0} câu
+              </p>
+            </CardContent>
+          </Card>
+        )}
       </div>
 
       <div className="flex justify-center gap-4">
-        <Button 
-          variant="outline" 
+        <Button
+          variant="outline"
           onClick={() => router.push("/practice/full-test")}
         >
           <ArrowLeft className="mr-2 h-4 w-4" /> Về danh sách đề
         </Button>
-        <Button 
-          onClick={() => router.push("/analytics")}
+        <Button
+          variant="secondary"
+          onClick={() =>
+            router.push(
+              `/exam/${data.attempt.testId}?mode=review&attemptId=${attemptId}&scope=${data.attempt.scope || "full"}`,
+            )
+          }
         >
+          Xem lại bài làm
+        </Button>
+        <Button onClick={() => router.push("/analytics")}>
           Xem phân tích chi tiết
         </Button>
       </div>

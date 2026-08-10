@@ -7,16 +7,18 @@ export function QuestionListPane({
   isPractice,
   answers,
   select,
+  isReview,
 }: {
   g: QuestionGroup;
   isPractice: boolean;
   answers: Record<number, string>;
   select: (qd: QuestionData) => (k: string) => void;
+  isReview?: boolean;
 }) {
   return (
     <div className="flex-1 space-y-8 overflow-y-auto pr-2">
       {g.questions.map((qd) => {
-        const revealed = isPractice && answers[qd.n] != null;
+        const revealed = isPractice && (isReview || answers[qd.n] != null);
         return (
           <div
             key={qd.id}
@@ -95,6 +97,7 @@ export function QuestionListPane({
 
             {/* AI explanation for part 3, 4, 6, 7 in the right pane */}
             {revealed &&
+              qd.explanation &&
               !(
                 g.partCode === "part_1" ||
                 g.partCode === "P1" ||
@@ -112,13 +115,15 @@ export function QuestionListPane({
                       AI giải thích
                     </div>
                   </div>
-                  <p className="text-sm leading-relaxed text-foreground/90">
-                    Đáp án đúng:{" "}
-                    <span className="font-semibold text-success">
-                      {qd.correct}
-                    </span>
-                    .
-                  </p>
+                  <div className="text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap">
+                    <div className="mb-1">
+                      Đáp án đúng:{" "}
+                      <span className="font-semibold text-success">
+                        {qd.correct}
+                      </span>
+                    </div>
+                    {qd.explanation}
+                  </div>
                 </div>
               )}
           </div>

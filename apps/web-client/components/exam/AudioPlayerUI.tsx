@@ -10,6 +10,7 @@ export function AudioPlayerUI({
   progressRef,
   onAudioEnded,
   showSkipButton = true,
+  onSeek,
 }: {
   playing: boolean;
   togglePlay: () => void;
@@ -19,6 +20,7 @@ export function AudioPlayerUI({
   progressRef: React.RefObject<HTMLDivElement | null>;
   onAudioEnded?: () => void;
   showSkipButton?: boolean;
+  onSeek?: (percentage: number) => void;
 }) {
   return (
     <div className="mb-4 flex items-center gap-3 rounded-xl border bg-muted/40 p-3">
@@ -39,7 +41,19 @@ export function AudioPlayerUI({
             0:00 / {durationStr}
           </span>
         </div>
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-background">
+        <div
+          className="h-2 w-full overflow-hidden rounded-full bg-primary/20 cursor-pointer"
+          onClick={(e) => {
+            if (onSeek) {
+              const rect = e.currentTarget.getBoundingClientRect();
+              const percent = Math.max(
+                0,
+                Math.min(1, (e.clientX - rect.left) / rect.width),
+              );
+              onSeek(percent);
+            }
+          }}
+        >
           <div
             ref={progressRef}
             className="h-full rounded-full bg-linear-to-r from-primary to-secondary transition-all"

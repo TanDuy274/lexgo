@@ -2,12 +2,19 @@
 
 import { useState, useEffect } from 'react';
 import { fetchApi } from '@/lib/api';
-import { Plus } from 'lucide-react';
+import { Plus, X, HelpCircle, CheckCircle2, Clock, SlidersHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { QuestionsTable, Question } from '@/components/admin/content/questions-table';
 import { QuestionFormSheet } from '@/components/admin/content/question-form-sheet';
 import { ContentDetailModal } from '@/components/admin/content/content-detail-modal';
 import { AdminPagination } from '@/components/admin/content/admin-pagination';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 export default function QuestionsPage() {
   const [questions, setQuestions] = useState<Question[]>([]);
@@ -20,14 +27,13 @@ export default function QuestionsPage() {
   const [passages, setPassages] = useState<any[]>([]);
   const [page, setPage] = useState(1);
   const [meta, setMeta] = useState<{ total: number; totalPages: number } | null>(null);
+  const [selectedPartId, setSelectedPartId] = useState<string>('all');
+  const [selectedSkill, setSelectedSkill] = useState<string>('all');
+  const [selectedDifficulty, setSelectedDifficulty] = useState<string>('all');
+  const [selectedStatus, setSelectedStatus] = useState<string>('all');
 
-  useEffect(() => {
-    loadTaxonomy();
-  }, []);
-
-  useEffect(() => {
-    loadQuestions(page);
-  }, [page]);
+  useEffect(() => { loadTaxonomy(); }, []);
+  useEffect(() => { loadQuestions(page); }, [page, selectedPartId, selectedDifficulty, selectedStatus]);
 
   const loadTaxonomy = async () => {
     try {
@@ -38,16 +44,17 @@ export default function QuestionsPage() {
       ]);
       setParts(partsData);
       setQuestionTypes(qtData);
-      setPassages(Array.isArray(pData) ? pData : pData.data || []);
-    } catch (error) {
-      console.error('Failed to load taxonomy data', error);
-    }
+      setPassages(pData?.data || pData || []);
+    } catch (e) { console.error(e); }
   };
 
   const loadQuestions = async (pageNum: number) => {
     setLoading(true);
     try {
       const params = new URLSearchParams({ page: String(pageNum), limit: '20' });
+      if (selectedPartId !== 'all') params.append('partId', selectedPartId);
+      if (selectedDifficulty !== 'all') params.append('difficulty', selectedDifficulty);
+      if (selectedStatus !== 'all') params.append('reviewStatus', selectedStatus);
       const qData = await fetchApi(`/content-svc/questions?${params.toString()}`);
       if (qData && qData.meta) {
         setQuestions(qData.data || []);
@@ -56,96 +63,124 @@ export default function QuestionsPage() {
         setQuestions(Array.isArray(qData) ? qData : qData.data || []);
         setMeta(null);
       }
-    } catch (error) {
-      console.error('Failed to load questions', error);
-    } finally {
-      setLoading(false);
-    }
+    } catch (err) { console.error(err); }
+    finally { setLoading(false); }
   };
 
-  const handleAddContent = () => {
-    setEditingQuestion(null);
-    setIsSheetOpen(true);
+  const handleAddContent = () => { setEditingQuestion(null); setIsSheetOpen(true); };
+  const handleEditQuestion = (q: Question) => { setEditingQuestion(q); setIsSheetOpen(true); };
+  const handleViewQuestion = async (q: Question) => {
+    try { setViewingQuestion(await fetchApi(`/content-svc/questions/${q.id}`)); }
+    catch { setViewingQuestion(q); }
   };
-
-  const handleEditQuestion = (question: Question) => {
-    setEditingQuestion(question);
-    setIsSheetOpen(true);
-  };
-
-  const handleViewQuestion = async (question: Question) => {
-    // Fetch the full detail with all relations for the detail modal
-    try {
-      const detail = await fetchApi(`/content-svc/questions/${question.id}`);
-      setViewingQuestion(detail);
-    } catch {
-      setViewingQuestion(question);
-    }
-  };
-
   const handleDeleteQuestion = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this question?')) return;
-    try {
-      await fetchApi(`/content-svc/questions/${id}`, { method: 'DELETE' });
-      await loadQuestions(page);
-    } catch (e) {
-      console.error(e);
-      alert('Failed to delete question.');
-    }
+    if (!confirm('Delete this question?')) return;
+    try { await fetchApi(`/content-svc/questions/${id}`, { method: 'DELETE' }); await loadQuestions(page); }
+    catch { alert('Failed to delete question.'); }
   };
-
   const handleReviewQuestion = async (id: string, action: 'approve' | 'reject', comment?: string) => {
-    // Backend DTO: { status: 'approved' | 'rejected', reason?: string }
-    const status = action === 'approve' ? 'approved' : 'rejected';
     try {
-      await fetchApi(`/content-svc/questions/${id}/review`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status, reason: comment })
-      });
+      await fetchApi(`/content-svc/questions/${id}/review`, { method: 'PATCH', body: JSON.stringify({ status: action === 'approve' ? 'approved' : 'rejected', reason: comment }) });
       await loadQuestions(page);
-    } catch (e: any) {
-      console.error(e);
-      alert(`Failed to ${action} question: ${e?.message || 'Unknown error'}`);
-    }
+    } catch (e: any) { alert(`Failed to ${action}: ${e?.message || 'Unknown error'}`); }
   };
-
   const handleSubmitQuestion = async (data: Partial<Question>) => {
     try {
-      if (editingQuestion) {
-        await fetchApi(`/content-svc/questions/${editingQuestion.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify(data)
-        });
-      } else {
-        await fetchApi('/content-svc/questions', {
-          method: 'POST',
-          body: JSON.stringify(data)
-        });
-      }
+      if (editingQuestion) await fetchApi(`/content-svc/questions/${editingQuestion.id}`, { method: 'PATCH', body: JSON.stringify(data) });
+      else await fetchApi('/content-svc/questions', { method: 'POST', body: JSON.stringify(data) });
       await loadQuestions(page);
-    } catch (e) {
-      console.error(e);
-      alert('Failed to save question.');
-      throw e;
-    }
+    } catch (e) { alert('Failed to save question.'); throw e; }
   };
 
+  const displayedQuestions = questions.filter((q) => {
+    if (selectedSkill === 'all') return true;
+    return (q as any).part?.skill?.toLowerCase() === selectedSkill.toLowerCase();
+  });
+  const totalCount = meta?.total ?? questions.length;
+  const pendingCount = questions.filter(q => (q.status || (q as any).reviewStatus) === 'pending').length;
+  const approvedCount = questions.filter(q => (q.status || (q as any).reviewStatus) === 'approved').length;
+  const hasActiveFilters = selectedPartId !== 'all' || selectedSkill !== 'all' || selectedDifficulty !== 'all' || selectedStatus !== 'all';
+
   return (
-    <div className="space-y-6 animate-in fade-in duration-500">
+    <div className="mx-auto max-w-full min-w-0 space-y-6 animate-in fade-in duration-300">
+
+      {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight">Questions Management</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Manage question bank, variants, and correct answers.</p>
+          <h2 className="text-2xl font-bold tracking-tight text-slate-900">Questions</h2>
+          <p className="mt-1 text-sm text-slate-500">Bảng questions + choices + question_revisions. Tỉ lệ đúng lấy từ attempt_answers thật.</p>
         </div>
-        <Button onClick={handleAddContent}>
-          <Plus className="mr-2 h-4 w-4" />
-          Add Question
+        <Button onClick={handleAddContent} className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm cursor-pointer h-9 px-4 text-sm rounded-lg">
+          <Plus className="mr-1.5 h-4 w-4" /> Thêm câu hỏi
         </Button>
       </div>
 
-      <QuestionsTable 
-        questions={questions} 
-        loading={loading} 
+      {/* Filters */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
+          
+          <div className="flex items-center gap-2">
+            <span className="text-sm text-slate-500">Part</span>
+            <Select value={selectedPartId} onValueChange={(v) => { setSelectedPartId(v || 'all'); setPage(1); }}>
+              <SelectTrigger className="w-44 h-9 text-sm bg-white border-slate-200 cursor-pointer shadow-sm rounded-md">
+                <SelectValue placeholder="Tất cả" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Tất cả</SelectItem>
+                {parts?.map((part) => (
+                  <SelectItem key={part.id} value={String(part.id)}>{part.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-sm text-slate-500">Độ khó</span>
+            <Select value={selectedDifficulty} onValueChange={(v) => { setSelectedDifficulty(v || 'all'); setPage(1); }}>
+              <SelectTrigger className="w-32 h-9 text-sm bg-white border-slate-200 cursor-pointer shadow-sm rounded-md">
+                <SelectValue placeholder="Tất cả" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Tất cả</SelectItem>
+                <SelectItem value="easy">Dễ</SelectItem>
+                <SelectItem value="medium">Vừa</SelectItem>
+                <SelectItem value="hard">Khó</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-sm text-slate-500">Review</span>
+            <Select value={selectedStatus} onValueChange={(v) => { setSelectedStatus(v || 'all'); setPage(1); }}>
+              <SelectTrigger className="w-32 h-9 text-sm bg-white border-slate-200 cursor-pointer shadow-sm rounded-md">
+                <SelectValue placeholder="Tất cả" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Tất cả</SelectItem>
+                <SelectItem value="pending">Chờ duyệt</SelectItem>
+                <SelectItem value="approved">Đã duyệt</SelectItem>
+                <SelectItem value="rejected">Từ chối</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          {hasActiveFilters && (
+            <button onClick={() => { setSelectedPartId('all'); setSelectedSkill('all'); setSelectedDifficulty('all'); setSelectedStatus('all'); setPage(1); }}
+              className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800 transition-colors cursor-pointer">
+              <X className="h-4 w-4" /> Clear
+            </button>
+          )}
+        </div>
+        
+        <div className="text-sm text-slate-400 font-medium shrink-0">
+          {totalCount} câu hỏi
+        </div>
+      </div>
+
+      {/* Table */}
+      <QuestionsTable
+        questions={displayedQuestions}
+        loading={loading}
         onView={handleViewQuestion}
         onEdit={handleEditQuestion}
         onDelete={handleDeleteQuestion}
@@ -153,21 +188,8 @@ export default function QuestionsPage() {
       />
       <AdminPagination page={page} totalPages={meta?.totalPages ?? 1} onPageChange={setPage} />
 
-      <QuestionFormSheet 
-        open={isSheetOpen} 
-        onOpenChange={setIsSheetOpen} 
-        editingItem={editingQuestion}
-        onSubmit={handleSubmitQuestion}
-        parts={parts}
-        questionTypes={questionTypes}
-        passages={passages}
-      />
-      <ContentDetailModal
-        open={!!viewingQuestion}
-        onOpenChange={(v) => { if (!v) setViewingQuestion(null); }}
-        type="question"
-        item={viewingQuestion}
-      />
+      <QuestionFormSheet open={isSheetOpen} onOpenChange={(open) => { setIsSheetOpen(open); if (!open) setEditingQuestion(null); }} parts={parts} questionTypes={questionTypes} editingItem={editingQuestion} />
+      <ContentDetailModal open={!!viewingQuestion} onOpenChange={(v) => { if (!v) setViewingQuestion(null); }} type="question" item={viewingQuestion} />
     </div>
   );
 }

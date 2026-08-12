@@ -9,8 +9,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { CheckCircle2, XCircle } from 'lucide-react';
-import { ReviewStatusBadge } from './badges';
+import { Pencil, Trash2 } from 'lucide-react';
 
 export type Question = {
   id: string;
@@ -20,10 +19,10 @@ export type Question = {
   partId?: number;
   difficulty?: string;
   explanation?: string;
+  audioUrl?: string;
+  imageUrl?: string;
   choices?: { label: string; content: string; isCorrect: boolean }[];
-  grammarTopicIds?: number[];
-  vocabTopicIds?: number[];
-  questionFormatIds?: number[];
+  version?: string;
 };
 
 interface QuestionsTableProps {
@@ -35,114 +34,102 @@ interface QuestionsTableProps {
   onReview?: (id: string, action: 'approve' | 'reject', comment?: string) => Promise<void>;
 }
 
-export function QuestionsTable({ questions, loading, onView, onEdit, onDelete, onReview }: QuestionsTableProps) {
+export function QuestionsTable({
+  questions,
+  loading,
+  onView,
+  onEdit,
+  onDelete,
+}: QuestionsTableProps) {
   if (loading) {
-    return <div className="p-8 text-center text-muted-foreground animate-pulse">Loading questions data...</div>;
+    return (
+      <div className="bg-white border-y border-slate-200">
+        <div className="animate-pulse h-64 bg-slate-50 flex items-center justify-center text-slate-400">Đang tải...</div>
+      </div>
+    );
   }
 
   return (
-    <div className="rounded-md border bg-white shadow-sm overflow-hidden">
-      <Table>
-        <TableHeader className="bg-muted/50">
-          <TableRow>
-            <TableHead>ID</TableHead>
-            <TableHead>Type</TableHead>
-            <TableHead>Content</TableHead>
-            <TableHead>Part ID</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead className="text-right">Actions</TableHead>
+    <div className="bg-white border-y sm:border sm:rounded-lg border-slate-200 overflow-x-auto">
+      <Table className="w-full text-sm">
+        <TableHeader className="bg-white">
+          <TableRow className="hover:bg-transparent border-b-slate-100">
+            <TableHead className="w-24 font-medium text-slate-400 text-[12px] whitespace-nowrap px-4 py-3 h-auto">ID</TableHead>
+            <TableHead className="font-medium text-slate-400 text-[12px] py-3 h-auto">CONTENT</TableHead>
+            <TableHead className="w-48 font-medium text-slate-400 text-[12px] py-3 h-auto">PART</TableHead>
+            <TableHead className="w-32 font-medium text-slate-400 text-[12px] py-3 h-auto">TYPE</TableHead>
+            <TableHead className="w-16 font-medium text-slate-400 text-[12px] py-3 h-auto text-center">VER</TableHead>
+            <TableHead className="w-20 font-medium text-slate-400 text-[12px] py-3 h-auto text-center">ĐỘ KHÓ</TableHead>
+            <TableHead className="w-12 font-medium text-slate-400 text-[12px] py-3 h-auto text-center">REVIEW</TableHead>
+            <TableHead className="w-[1%] px-2 py-3 h-auto"></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {questions.map((item) => (
-            <TableRow 
-              key={item.id} 
-              className={`hover:bg-muted/50 transition-colors ${onView ? 'cursor-pointer' : ''}`}
-              onClick={() => onView?.(item)}
-            >
-              <TableCell className="text-muted-foreground text-xs font-mono">{item.id.substring(0, 8)}...</TableCell>
-              <TableCell className="font-medium">
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
-                  {item.type || (item as any).questionType?.name || 'Unknown'}
-                </span>
-              </TableCell>
-              <TableCell className="max-w-xs truncate text-slate-600 font-medium" title={item.content}>
-                {item.content ? (
-                  <span>{item.content.replace(/<[^>]+>/g, '').substring(0, 60) + (item.content.replace(/<[^>]+>/g, '').length > 60 ? '...' : '')}</span>
-                ) : '-'}
-              </TableCell>
-              <TableCell>
-                <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-100">
-                  Part {item.partId || (item as any).part?.id || '-'}
-                </span>
-              </TableCell>
-              <TableCell>
-                <ReviewStatusBadge status={(item.status || (item as any).reviewStatus) || 'pending'} />
-              </TableCell>
-              <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
-                <div className="flex justify-end items-center gap-2">
-                  {/* Review actions: Approve / Reject (FR-11) */}
-                  {onReview && (() => {
-                    const currentStatus = item.status || (item as any).reviewStatus || 'pending';
-                    const canApprove = currentStatus !== 'approved';
-                    const canReject = currentStatus !== 'rejected';
-                    return (
-                      <>
-                        {canApprove && (
-                          <button
-                            title="Approve question"
-                            onClick={() => onReview(item.id, 'approve')}
-                            className="inline-flex items-center gap-1 text-emerald-600 hover:text-emerald-800 font-semibold cursor-pointer text-xs border border-emerald-200 hover:bg-emerald-50 px-2 py-0.5 rounded transition-colors"
-                          >
-                            <CheckCircle2 className="h-3 w-3" />
-                            Approve
-                          </button>
-                        )}
-                        {canReject && (
-                          <button
-                            title="Reject question"
-                            onClick={() => {
-                              const comment = prompt('Rejection reason (optional):');
-                              if (comment === null) return; // Cancelled
-                              onReview(item.id, 'reject', comment || undefined);
-                            }}
-                            className="inline-flex items-center gap-1 text-amber-600 hover:text-amber-800 font-semibold cursor-pointer text-xs border border-amber-200 hover:bg-amber-50 px-2 py-0.5 rounded transition-colors"
-                          >
-                            <XCircle className="h-3 w-3" />
-                            Reject
-                          </button>
-                        )}
-                      </>
-                    );
-                  })()}
+          {questions.map((item) => {
+            const partObj = (item as any).part ?? null;
+            const currentStatus = (item.status || (item as any).reviewStatus || 'pending').toLowerCase();
+            const isApproved = currentStatus === 'approved';
+            const isRejected = currentStatus === 'rejected';
 
-                  {/* Separator */}
-                  {onReview && <span className="text-slate-200">|</span>}
+            // Clean content text
+            const previewText = (item.content || '').replace(/!\[[^\]]*\]\([^)]+\)/g, '').replace(/<[^>]+>/g, '').trim() || 'Audio / Image';
 
-                  {onEdit && (
+            // Get Correct Answer
+            const correctChoice = item.choices?.find(c => c.isCorrect);
+            const correctAnswer = correctChoice ? correctChoice.label : '-';
+
+            const ver = item.version || 'v1';
+
+            return (
+              <TableRow key={item.id} className="hover:bg-slate-50 group border-b-slate-100/60 cursor-pointer" onClick={() => onView?.(item)}>
+                <TableCell className="px-4 py-3 align-top font-mono text-[13px] text-slate-400">
+                  {item.id.split('-').pop()?.substring(0, 7) || item.id}
+                </TableCell>
+                <TableCell className="py-3 align-top text-[13px] text-slate-700 font-medium max-w-[200px] md:max-w-[300px] lg:max-w-[400px] xl:max-w-[500px] truncate whitespace-normal">
+                  <div className="line-clamp-2 leading-relaxed" title={previewText}>{previewText}</div>
+                </TableCell>
+                <TableCell className="py-3 align-top text-[13px] text-slate-500">
+                  {partObj ? partObj.name : (item.partId ? `Part ${item.partId}` : '-')}
+                </TableCell>
+                <TableCell className="py-3 align-top text-[13px] text-slate-500">
+                  {item.type || 'Câu hỏi đơn'}
+                </TableCell>
+                <TableCell className="py-3 align-top text-center text-[13px] text-slate-400 font-mono">
+                  {ver}
+                </TableCell>
+                <TableCell className="py-3 align-top text-center text-[13px] text-slate-500">
+                  {item.difficulty === 'easy' ? 'Dễ' : item.difficulty === 'hard' ? 'Khó' : 'Vừa'}
+                </TableCell>
+                <TableCell className="py-3 align-top text-center">
+                  <div className={`mx-auto w-2 h-2 rounded-full ${
+                    isApproved ? 'bg-emerald-500' : isRejected ? 'bg-rose-500' : 'bg-amber-400'
+                  }`} title={currentStatus} />
+                </TableCell>
+                <TableCell className="py-3 align-top whitespace-nowrap text-right">
+                  <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                     <button
-                      onClick={() => onEdit(item)}
-                      className="text-indigo-600 hover:text-indigo-900 font-semibold cursor-pointer text-sm transition-colors"
+                      onClick={(e) => { e.stopPropagation(); onEdit?.(item); }}
+                      className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-md transition-colors"
+                      title="Sửa"
                     >
-                      Edit
+                      <Pencil className="w-3.5 h-3.5" />
                     </button>
-                  )}
-                  {onDelete && (
                     <button
-                      onClick={() => onDelete(item.id)}
-                      className="text-rose-600 hover:text-rose-900 font-semibold cursor-pointer text-sm transition-colors"
+                      onClick={(e) => { e.stopPropagation(); onDelete?.(item.id); }}
+                      className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors"
+                      title="Xoá"
                     >
-                      Delete
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
-                  )}
-                </div>
-              </TableCell>
-            </TableRow>
-          ))}
-          {questions.length === 0 && (
+                  </div>
+                </TableCell>
+              </TableRow>
+            );
+          })}
+          {questions.length === 0 && !loading && (
             <TableRow>
-              <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
-                No questions found.
+              <TableCell colSpan={9} className="h-32 text-center text-slate-400">
+                Không tìm thấy câu hỏi nào
               </TableCell>
             </TableRow>
           )}

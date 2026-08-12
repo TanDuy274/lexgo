@@ -3,19 +3,18 @@
 import { useState, useEffect, useCallback } from 'react';
 import { fetchApi } from '@/lib/api';
 import { Plus, Search, Filter } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { TestsTable, Test } from '@/components/admin/content/tests-table';
-import { TestFormSheet } from '@/components/admin/content/test-form-sheet';
 import { ContentDetailModal } from '@/components/admin/content/content-detail-modal';
 import { AdminPagination } from '@/components/admin/content/admin-pagination';
 
 export default function TestsPage() {
+  const router = useRouter();
   const [tests, setTests] = useState<Test[]>([]);
   const [exams, setExams] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [isSheetOpen, setIsSheetOpen] = useState(false);
-  const [editingTest, setEditingTest] = useState<Test | null>(null);
   const [viewingTest, setViewingTest] = useState<any>(null);
 
   // ─── Filter state ────────────────────────────────────────────────
@@ -69,13 +68,11 @@ export default function TestsPage() {
   }, [loadData]);
 
   const handleAddContent = () => {
-    setEditingTest(null);
-    setIsSheetOpen(true);
+    router.push('/dashboard/content/tests/new');
   };
 
   const handleEditTest = (test: Test) => {
-    setEditingTest(test);
-    setIsSheetOpen(true);
+    router.push(`/dashboard/content/tests/${test.id}`);
   };
 
   const handleViewTest = async (test: Test) => {
@@ -98,171 +95,31 @@ export default function TestsPage() {
     }
   };
 
-  const handleSubmitTest = async (data: Partial<Test>) => {
-    try {
-      // Strip fields that must NOT be sent to the metadata PATCH endpoint:
-      // - questionIds / questions: handled by dedicated /questions endpoints
-      // - status: handled by the /status state-machine endpoint
-      // - exam, part: populated relation objects (can be very large, cause 413)
-      const {
-        status,
-        questionIds: targetQuestionIds,
-        questions: _questions,   // full relation objects — strip to avoid 413
-        exam: _exam,
-        ...metadataData
-      } = data as any;
-
-      if (editingTest) {
-        // 1. Update metadata
-        try {
-          await fetchApi(`/content-svc/tests/${editingTest.id}`, {
-            method: 'PATCH',
-            body: JSON.stringify(metadataData)
-          });
-        } catch (metaErr: any) {
-          alert(`Failed to save test metadata: ${metaErr?.message || 'Unknown error'}`);
-          throw metaErr; // stop here
-        }
-
-        // 2. Sync status via state-machine endpoint if changed
-        if (status && status !== editingTest.status) {
-          try {
-            await fetchApi(`/content-svc/tests/${editingTest.id}/status`, {
-              method: 'PATCH',
-              body: JSON.stringify({ status })
-            });
-          } catch (statusErr: any) {
-            const msg = statusErr?.message || 'Invalid status transition.';
-            alert(`Metadata was saved, but status could not be changed: ${msg}`);
-          }
-        }
-
-        // 3. Sync question list via specialized endpoints
-        if (targetQuestionIds !== undefined) {
-          const testId = editingTest.id;
-
-          try {
-            // Fetch current question IDs from the test detail to diff accurately
-            const detail = await fetchApi(`/content-svc/tests/${testId}`);
-            const previousIds: string[] = (detail.questions || []).map((q: any) => q.id || q.questionId);
-            const nextIds: string[] = targetQuestionIds as string[];
-
-            // a) DELETE questions removed from the test
-            const toRemove = previousIds.filter((id: string) => !nextIds.includes(id));
-            for (const qid of toRemove) {
-              await fetchApi(`/content-svc/tests/${testId}/questions/${qid}`, { method: 'DELETE' });
-            }
-
-            // b) POST new questions (idempotent — skip already-present ones)
-            const toAdd = nextIds.filter((id: string) => !previousIds.includes(id));
-            if (toAdd.length > 0) {
-              await fetchApi(`/content-svc/tests/${testId}/questions`, {
-                method: 'POST',
-                body: JSON.stringify({ questionIds: toAdd })
-              });
-            }
-
-            // c) PATCH reorder to enforce the full ordered sequence
-            if (nextIds.length > 0) {
-              await fetchApi(`/content-svc/tests/${testId}/questions/reorder`, {
-                method: 'PATCH',
-                body: JSON.stringify({
-                  orders: nextIds.map((id: string, idx: number) => ({ questionId: id, orderNo: idx + 1 }))
-                })
-              });
-            }
-          } catch (syncErr: any) {
-            alert(`Metadata saved, but failed to sync test questions: ${syncErr?.message || 'Unknown error'}. Please refresh the page to verify.`);
-          }
-        }
-      } else {
-        // Create: POST metadata (questionIds go through POST /questions after creation)
-        const payload = {
-          ...metadataData,
-          examId: Number(metadataData.examId),
-          durationMinutes: Number(metadataData.durationMinutes || 120),
-        };
-        let created: any;
-        try {
-          created = await fetchApi('/content-svc/tests', {
-            method: 'POST',
-            body: JSON.stringify(payload)
-          });
-        } catch (createErr: any) {
-          alert(`Failed to create test: ${createErr?.message || 'Unknown error'}`);
-          throw createErr;
-        }
-
-        // Attach initial questions if any were pre-selected
-        if (targetQuestionIds && targetQuestionIds.length > 0) {
-          try {
-            await fetchApi(`/content-svc/tests/${created.id}/questions`, {
-              method: 'POST',
-              body: JSON.stringify({ questionIds: targetQuestionIds })
-            });
-
-            // Reorder questions to maintain part order
-            await fetchApi(`/content-svc/tests/${created.id}/questions/reorder`, {
-              method: 'PATCH',
-              body: JSON.stringify({
-                orders: targetQuestionIds.map((id: string, idx: number) => ({ questionId: id, orderNo: idx + 1 }))
-              })
-            });
-          } catch (initQsErr: any) {
-            alert(`Test created, but failed to assign initial questions: ${initQsErr?.message || 'Unknown error'}`);
-          }
-        }
-
-        // Sync status state transition after creation if not draft
-        if (status && status !== 'draft' && created?.id) {
-          try {
-            await fetchApi(`/content-svc/tests/${created.id}/status`, {
-              method: 'PATCH',
-              body: JSON.stringify({ status })
-            });
-          } catch (statusErr: any) {
-            const msg = statusErr?.message || 'Status transition failed.';
-            alert(`Test created, but status could not be changed to ${status}: ${msg}`);
-          }
-        }
-      }
-      await loadData();
-    } catch (e) {
-      console.error(e);
-      // Already alerted specifically
-    }
-  };
-
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight">Tests Management</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Manage full test structures and question assignments.
+          <h2 className="text-2xl font-bold tracking-tight text-slate-900">Tests</h2>
+          <p className="mt-1 text-sm text-slate-500">
+            Để lập từ test_questions, chỉ dùng questions đã approved.
           </p>
         </div>
-        <Button onClick={handleAddContent}>
-          <Plus className="mr-2 h-4 w-4" />
-          Create Test
+        <Button onClick={handleAddContent} className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm cursor-pointer h-9 px-4 text-sm rounded-lg">
+          <Plus className="mr-1.5 h-4 w-4" />
+          Tạo đề
         </Button>
       </div>
 
       {/* Filter Bar */}
-      <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center p-4 bg-white rounded-lg border border-slate-200 shadow-sm">
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 shrink-0">
-          <Filter className="h-3.5 w-3.5" />
-          Filters
-        </div>
-
+      <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center bg-transparent pb-2">
         {/* Exam filter */}
         <select
           value={filterExamId}
           onChange={(e) => setFilterExamId(e.target.value)}
-          className="flex h-9 rounded-md border border-slate-200 bg-slate-50/50 px-3 py-1 text-sm shadow-sm transition-colors focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
+          className="flex h-9 rounded-md border border-slate-200 bg-white px-3 py-1 text-sm shadow-sm transition-colors focus:outline-none"
         >
-          <option value="">All Exams</option>
+          <option value="">Tất cả kỳ thi</option>
           {exams.map((exam) => (
             <option key={exam.id} value={exam.id}>{exam.name}</option>
           ))}
@@ -272,21 +129,21 @@ export default function TestsPage() {
         <select
           value={filterStatus}
           onChange={(e) => setFilterStatus(e.target.value)}
-          className="flex h-9 rounded-md border border-slate-200 bg-slate-50/50 px-3 py-1 text-sm shadow-sm transition-colors focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
+          className="flex h-9 rounded-md border border-slate-200 bg-white px-3 py-1 text-sm shadow-sm transition-colors focus:outline-none"
         >
-          <option value="">All Statuses</option>
-          <option value="draft">Draft</option>
-          <option value="published">Published</option>
-          <option value="archived">Archived</option>
+          <option value="">Tất cả trạng thái</option>
+          <option value="draft">Bản nháp</option>
+          <option value="published">Đã xuất bản</option>
+          <option value="archived">Lưu trữ</option>
         </select>
 
         {/* Search */}
-        <div className="relative flex-1 min-w-0">
-          <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+        <div className="relative flex-1 min-w-0 max-w-sm">
+          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
           <Input
             type="search"
-            placeholder="Search by title..."
-            className="pl-8 h-9 text-sm bg-white"
+            placeholder="Tìm kiếm..."
+            className="pl-8 h-9 text-sm bg-white shadow-sm"
             value={filterSearch}
             onChange={(e) => setFilterSearch(e.target.value)}
           />
@@ -297,7 +154,7 @@ export default function TestsPage() {
           <Button
             variant="ghost"
             size="sm"
-            className="text-xs text-slate-500 hover:text-slate-800 shrink-0 h-9"
+            className="text-sm text-slate-500 hover:text-slate-800 shrink-0 h-9"
             onClick={() => { setFilterExamId(''); setFilterStatus(''); setFilterSearch(''); }}
           >
             Clear
@@ -315,13 +172,6 @@ export default function TestsPage() {
       />
       <AdminPagination page={page} totalPages={meta?.totalPages ?? 1} onPageChange={setPage} />
 
-      <TestFormSheet
-        open={isSheetOpen}
-        onOpenChange={setIsSheetOpen}
-        editingItem={editingTest}
-        onSubmit={handleSubmitTest}
-        exams={exams}
-      />
       <ContentDetailModal
         open={!!viewingTest}
         onOpenChange={(v) => { if (!v) setViewingTest(null); }}

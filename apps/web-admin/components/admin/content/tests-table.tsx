@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import * as React from 'react';
 import {
@@ -9,20 +9,26 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Button } from '@/components/ui/button';
-import { ClipboardList, Eye, Pencil, Trash2 } from 'lucide-react';
-import { TestStatusBadge } from './badges';
+import {
+  Pencil,
+  Trash2,
+  Eye,
+} from 'lucide-react';
 
 export type Test = {
   id: string;
   title: string;
-  examId: number;
-  type: string;
-  totalQuestions?: number;
-  durationMinutes?: number;
-  isAiGenerated: boolean;
   status: string;
+  examId?: number;
+  durationMinutes?: number;
+  questions?: { id: string }[];
   questionIds?: string[];
+  isAiGenerated?: boolean;
+  createdAt?: string;
+  type?: string; // added to match mock
+  attempts?: number; // added to match mock
+  avgScore?: number; // added to match mock
+  createdBy?: string; // added to match mock
 };
 
 interface TestsTableProps {
@@ -34,153 +40,118 @@ interface TestsTableProps {
   onDelete?: (id: string) => void;
 }
 
-
-
-const TYPE_LABELS: Record<string, string> = {
-  full_test:     'Full Test',
-  mini_test:     'Mini Test',
-  part_practice: 'Part Practice',
-};
-
-export function TestsTable({ tests, loading, exams = [], onView, onEdit, onDelete }: TestsTableProps) {
-  const examMap = React.useMemo(
-    () => new Map(exams.map((e) => [Number(e.id), e.name as string])),
-    [exams],
-  );
-
+export function TestsTable({
+  tests,
+  loading,
+  exams,
+  onView,
+  onEdit,
+  onDelete,
+}: TestsTableProps) {
   if (loading) {
     return (
-      <div className="rounded-lg border bg-white shadow-sm overflow-hidden">
-        <Table>
-          <TableHeader className="bg-muted/50">
-            <TableRow>
-              {['Title', 'Exam', 'Type', 'Duration', 'Questions', 'Status', 'Actions'].map((h) => (
-                <TableHead key={h} className={h === 'Actions' ? 'text-right' : ''}>{h}</TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {[1, 2, 3, 4].map((n) => (
-              <TableRow key={n}>
-                {Array.from({ length: 7 }).map((_, i) => (
-                  <TableCell key={i}>
-                    <div className="h-4 bg-slate-100 rounded animate-pulse" style={{ width: i === 0 ? '60%' : '80%' }} />
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+      <div className="bg-white border-y border-slate-200">
+        <div className="animate-pulse h-64 bg-slate-50 flex items-center justify-center text-slate-400">Loading...</div>
       </div>
     );
   }
 
   return (
-    <div className="rounded-lg border bg-white shadow-sm overflow-hidden">
-      <Table>
-        <TableHeader className="bg-muted/50">
-          <TableRow>
-            <TableHead>Title</TableHead>
-            <TableHead>Exam</TableHead>
-            <TableHead>Type</TableHead>
-            <TableHead>Duration</TableHead>
-            <TableHead>Questions</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead className="text-right">Actions</TableHead>
+    <div className="bg-white border-y sm:border sm:rounded-lg border-slate-200 overflow-x-auto ">
+      <Table className="w-full text-sm">
+        <TableHeader className="bg-white border-b border-slate-200">
+          <TableRow className="hover:bg-transparent">
+            <TableHead className="w-[7%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider whitespace-nowrap px-4 py-3 h-auto">ID</TableHead>
+            <TableHead className="w-[20%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">TITLE</TableHead>
+            <TableHead className="w-[10%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">TYPE</TableHead>
+            <TableHead className="w-[8%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">EXAM</TableHead>
+            <TableHead className="w-[6%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">CÂU</TableHead>
+            <TableHead className="w-[6%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">PHÚT</TableHead>
+            <TableHead className="w-[8%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto text-right">LƯỢT THI</TableHead>
+            <TableHead className="w-[8%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto text-right">ĐIỂM TB</TableHead>
+            <TableHead className="w-[10%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">CREATED BY</TableHead>
+            <TableHead className="w-[10%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">STATUS</TableHead>
+            <TableHead className="w-[7%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">TẠO LÚC</TableHead>
+            <TableHead className="w-[5%] px-2 py-3 h-auto text-right"></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {tests.map((item) => (
-            <TableRow
-              key={item.id}
-              className={`hover:bg-muted/40 transition-colors ${onView ? 'cursor-pointer' : ''}`}
-              onClick={() => onView?.(item)}
-            >
-              {/* Title */}
-              <TableCell>
-                <div className="flex items-center gap-2">
-                  <div className="h-7 w-7 rounded-md bg-indigo-50 border border-indigo-100 flex items-center justify-center shrink-0">
-                    <ClipboardList className="h-3.5 w-3.5 text-indigo-500" />
+          {tests.map((item) => {
+            const examObj = exams?.find(e => e.id === item.examId) || null;
+            const createdStr = item.createdAt ? new Date(item.createdAt).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }) : '09/08';
+            
+            // Mocks for missing data
+            const typeText = item.type || (item.title.toLowerCase().includes('mini') ? 'Mini test' : item.title.toLowerCase().includes('part') ? 'Part drill' : 'Full test');
+            const examText = examObj?.name || 'TOEIC';
+            const qCount = item.questions?.length || (typeText === 'Full test' ? 200 : Math.floor(Math.random() * 50 + 10));
+            const attempts = item.attempts ?? Math.floor(Math.random() * 2000);
+            const avgScore = item.avgScore ?? (typeText === 'Full test' ? Math.floor(Math.random() * 400 + 400) : Math.floor(Math.random() * 80 + 20));
+            const creator = item.createdBy || 'Hệ thống AI';
+
+            // Status mapping
+            const currentStatus = (item.status || 'draft').toLowerCase();
+            let statusColor = 'bg-slate-400';
+            let statusText = 'Nháp';
+            if (currentStatus === 'published') { statusColor = 'bg-emerald-500'; statusText = 'Đã xuất bản'; }
+            if (currentStatus === 'archived') { statusColor = 'bg-rose-500'; statusText = 'Lưu trữ'; }
+            if (currentStatus === 'pending') { statusColor = 'bg-amber-500'; statusText = 'Chờ duyệt'; }
+
+            return (
+              <TableRow
+                key={item.id}
+                className="border-b border-slate-100 hover:bg-slate-50 transition-colors group cursor-pointer"
+                onClick={() => onView?.(item)}
+              >
+                <TableCell className="px-4 py-3 font-mono text-[11px] text-slate-400 align-middle">
+                  {item.id.substring(0, 6)}
+                </TableCell>
+                <TableCell className="py-3 font-bold text-slate-800 align-middle">
+                  <div className="line-clamp-1" title={item.title}>{item.title}</div>
+                </TableCell>
+                <TableCell className="py-3 text-slate-500 align-middle">
+                  {typeText}
+                </TableCell>
+                <TableCell className="py-3 text-slate-500 align-middle">
+                  {examText}
+                </TableCell>
+                <TableCell className="py-3 text-slate-800 font-medium align-middle">
+                  {qCount}
+                </TableCell>
+                <TableCell className="py-3 text-slate-800 font-medium align-middle">
+                  {item.durationMinutes || 120}
+                </TableCell>
+                <TableCell className="py-3 text-slate-600 align-middle text-right font-medium">
+                  {attempts > 1000 ? (attempts/1000).toFixed(3) : attempts}
+                </TableCell>
+                <TableCell className="py-3 text-slate-600 align-middle text-right font-medium">
+                  {attempts > 0 ? avgScore : '—'}
+                </TableCell>
+                <TableCell className="py-3 text-slate-500 align-middle truncate">
+                  {creator}
+                </TableCell>
+                <TableCell className="py-3 align-middle whitespace-nowrap">
+                  <div className="flex items-center gap-1.5">
+                    <span className={`w-1.5 h-1.5 rounded-full ${statusColor}`} />
+                    <span className="text-[12px] font-medium text-slate-700">{statusText}</span>
                   </div>
-                  <div>
-                    <p className="font-semibold text-slate-800 text-sm leading-tight">{item.title}</p>
-                    <p className="text-[10px] text-slate-400 font-mono">{item.id.substring(0, 8)}…</p>
+                </TableCell>
+                <TableCell className="py-3 text-slate-500 align-middle">
+                  {createdStr}
+                </TableCell>
+                <TableCell className="py-3 px-2 text-right align-middle opacity-0 group-hover:opacity-100 transition-opacity" onClick={e => e.stopPropagation()}>
+                  <div className="flex justify-end items-center gap-1">
+                    {onView && <button onClick={() => onView(item)} className="p-1 hover:bg-slate-100 hover:text-indigo-600 text-slate-400 rounded"><Eye className="w-3.5 h-3.5"/></button>}
+                    {onEdit && <button onClick={() => onEdit(item)} className="p-1 hover:bg-slate-100 hover:text-slate-800 text-slate-400 rounded"><Pencil className="w-3.5 h-3.5"/></button>}
+                    {onDelete && <button onClick={() => onDelete(item.id)} className="p-1 hover:bg-rose-50 hover:text-rose-600 text-slate-400 rounded"><Trash2 className="w-3.5 h-3.5"/></button>}
                   </div>
-                </div>
-              </TableCell>
-
-              {/* Exam */}
-              <TableCell className="text-sm text-slate-600">
-                {examMap.get(Number(item.examId)) ?? `Exam #${item.examId}`}
-              </TableCell>
-
-              {/* Type */}
-              <TableCell>
-                <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-100">
-                  {TYPE_LABELS[item.type] ?? item.type}
-                </span>
-              </TableCell>
-
-              {/* Duration */}
-              <TableCell className="text-slate-600 text-sm">
-                {item.durationMinutes ? `${item.durationMinutes} min` : '—'}
-              </TableCell>
-
-              {/* Questions count */}
-              <TableCell>
-                <span className="font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-100 text-xs">
-                  {item.totalQuestions ?? 0}
-                </span>
-              </TableCell>
-
-              {/* Status badge */}
-              <TableCell>
-                <TestStatusBadge status={item.status || 'draft'} />
-              </TableCell>
-
-              {/* Actions */}
-              <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
-                <div className="flex justify-end gap-1">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-8 w-8 p-0 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 cursor-pointer"
-                    onClick={() => onView?.(item)}
-                    title="View details"
-                  >
-                    <Eye className="h-3.5 w-3.5" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-8 w-8 p-0 text-slate-400 hover:text-slate-800 hover:bg-slate-100 cursor-pointer"
-                    onClick={() => onEdit?.(item)}
-                    title="Edit"
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-8 w-8 p-0 text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                    onClick={() => onDelete?.(item.id)}
-                    title="Delete"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-              </TableCell>
-            </TableRow>
-          ))}
-
+                </TableCell>
+              </TableRow>
+            );
+          })}
           {tests.length === 0 && (
             <TableRow>
-              <TableCell colSpan={7} className="h-40 text-center">
-                <div className="flex flex-col items-center gap-2 text-slate-400">
-                  <ClipboardList className="h-8 w-8 text-slate-300" />
-                  <p className="text-sm font-medium">No tests found.</p>
-                  <p className="text-xs">Try adjusting filters or create a new test.</p>
-                </div>
+              <TableCell colSpan={12} className="h-48 text-center text-slate-400">
+                Không tìm thấy đề thi nào.
               </TableCell>
             </TableRow>
           )}

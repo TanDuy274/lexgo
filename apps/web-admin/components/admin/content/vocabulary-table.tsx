@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import * as React from 'react';
 import {
@@ -9,52 +9,126 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import {
+  Pencil,
+  Trash2,
+  Volume2,
+} from 'lucide-react';
 
 export type Vocabulary = {
   id: string;
   word: string;
-  meaning: string;
-  pos?: string;
   pronunciation?: string;
+  pos?: string;
+  meaningVi?: string;
+  example?: string;
+  topic?: string;
+  difficulty?: string;
+  audioUrl?: string;
+  status?: string;
 };
 
-export function VocabularyTable({ vocabulary, loading }: { vocabulary: Vocabulary[]; loading: boolean }) {
+interface VocabularyTableProps {
+  vocabulary: Vocabulary[];
+  loading: boolean;
+  onEdit?: (item: Vocabulary) => void;
+  onDelete?: (id: string) => void;
+}
+
+export function VocabularyTable({
+  vocabulary,
+  loading,
+  onEdit,
+  onDelete,
+}: VocabularyTableProps) {
   if (loading) {
-    return <div className="p-8 text-center text-muted-foreground animate-pulse">Loading vocabulary data...</div>;
+    return (
+      <div className="bg-white border-y border-slate-200">
+        <div className="animate-pulse h-64 bg-slate-50 flex items-center justify-center text-slate-400">Loading...</div>
+      </div>
+    );
   }
 
   return (
-    <div className="rounded-md border bg-white shadow-sm overflow-hidden">
-      <Table>
-        <TableHeader className="bg-muted/50">
-          <TableRow>
-            <TableHead>ID</TableHead>
-            <TableHead>Word</TableHead>
-            <TableHead>Meaning</TableHead>
-            <TableHead>Part of Speech (POS)</TableHead>
-            <TableHead>Pronunciation</TableHead>
+    <div className="bg-white border-y sm:border sm:rounded-lg border-slate-200 overflow-x-auto ">
+      <Table className="w-full text-sm">
+        <TableHeader className="bg-white border-b border-slate-200">
+          <TableRow className="hover:bg-transparent">
+            <TableHead className="w-[7%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider whitespace-nowrap px-4 py-3 h-auto">ID</TableHead>
+            <TableHead className="w-[12%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">WORD</TableHead>
+            <TableHead className="w-[12%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">PRONUNCIATION</TableHead>
+            <TableHead className="w-[8%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">POS</TableHead>
+            <TableHead className="w-[15%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">MEANING VI</TableHead>
+            <TableHead className="w-[20%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">EXAMPLE</TableHead>
+            <TableHead className="w-[8%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">TOPIC</TableHead>
+            <TableHead className="w-[7%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">ĐỘ KHÓ</TableHead>
+            <TableHead className="w-[6%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">AUDIO</TableHead>
+            <TableHead className="w-[10%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">REVIEW</TableHead>
+            <TableHead className="w-[1%] px-2 py-3 h-auto text-right"></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {vocabulary.map((item) => (
-            <TableRow key={item.id} className="hover:bg-muted/50 transition-colors">
-              <TableCell className="text-muted-foreground text-xs font-mono">{item.id.substring(0, 8)}...</TableCell>
-              <TableCell className="font-bold text-indigo-700">{item.word}</TableCell>
-              <TableCell className="text-muted-foreground">{item.meaning}</TableCell>
-              <TableCell>
-                {item.pos ? (
-                  <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-800 border border-gray-200">
-                    {item.pos}
-                  </span>
-                ) : '-'}
-              </TableCell>
-              <TableCell className="text-muted-foreground italic">{item.pronunciation || '-'}</TableCell>
-            </TableRow>
-          ))}
+          {vocabulary.map((item) => {
+            const currentStatus = (item.status || 'pending').toLowerCase();
+            let statusColor = 'bg-amber-500';
+            let statusText = 'Chờ duyệt';
+            if (currentStatus === 'approved') { statusColor = 'bg-emerald-500'; statusText = 'Đã duyệt'; }
+            if (currentStatus === 'rejected') { statusColor = 'bg-rose-500'; statusText = 'Từ chối'; }
+
+            const diffMap: any = { easy: 'Dễ', medium: 'Vừa', hard: 'Khó' };
+            const diffText = diffMap[item.difficulty || ''] || 'Vừa';
+
+            return (
+              <TableRow
+                key={item.id}
+                className="border-b border-slate-100 hover:bg-slate-50 transition-colors group"
+              >
+                <TableCell className="px-4 py-3 font-mono text-[11px] text-slate-400 align-middle">
+                  {item.id.substring(0, 6)}
+                </TableCell>
+                <TableCell className="py-3 font-medium text-slate-800 align-middle">
+                  {item.word}
+                </TableCell>
+                <TableCell className="py-3 text-slate-500 align-middle truncate font-mono text-xs">
+                  {item.pronunciation || '/-/'}
+                </TableCell>
+                <TableCell className="py-3 text-slate-500 align-middle">
+                  {item.pos || 'noun'}
+                </TableCell>
+                <TableCell className="py-3 text-slate-700 align-middle truncate">
+                  {item.meaningVi}
+                </TableCell>
+                <TableCell className="py-3 text-slate-500 align-middle truncate max-w-[200px]" title={item.example}>
+                  {item.example}
+                </TableCell>
+                <TableCell className="py-3 text-slate-600 align-middle truncate">
+                  {item.topic || 'General'}
+                </TableCell>
+                <TableCell className="py-3 text-slate-600 align-middle">
+                  {diffText}
+                </TableCell>
+                <TableCell className="py-3 align-middle text-slate-400">
+                  <Volume2 className="w-4 h-4 cursor-pointer hover:text-indigo-500 transition-colors" />
+                </TableCell>
+                <TableCell className="py-3 align-middle whitespace-nowrap">
+                  <div className="flex items-center gap-1.5">
+                    <span className={`w-1.5 h-1.5 rounded-full ${statusColor}`} />
+                    <span className="text-[12px] font-medium text-slate-700">{statusText}</span>
+                  </div>
+                </TableCell>
+                <TableCell className="py-3 px-2 text-right align-middle opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="flex justify-end items-center gap-1">
+                    {onEdit && <button onClick={() => onEdit(item)} className="p-1 hover:bg-slate-100 hover:text-slate-800 text-slate-400 rounded"><Pencil className="w-3.5 h-3.5"/></button>}
+                    {onDelete && <button onClick={() => onDelete(item.id)} className="p-1 hover:bg-rose-50 hover:text-rose-600 text-slate-400 rounded"><Trash2 className="w-3.5 h-3.5"/></button>}
+                  </div>
+                </TableCell>
+              </TableRow>
+            );
+          })}
           {vocabulary.length === 0 && (
             <TableRow>
-              <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
-                No vocabulary found.
+              <TableCell colSpan={11} className="h-48 text-center text-slate-400">
+                Không tìm thấy từ vựng nào.
               </TableCell>
             </TableRow>
           )}

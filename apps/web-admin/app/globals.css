@@ -34,14 +34,14 @@
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.769 0.188 70.08);
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar: oklch(0.17 0.01 260); /* Dark navy */
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376); /* Indigo-ish */
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar-accent: oklch(0.22 0.01 260); /* Slightly lighter navy for hover */
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(0.17 0.01 260); /* Match bg so no border is visible, or slight difference */
+  --sidebar-ring: oklch(0.439 0 0);
 }
 
 .dark {
@@ -124,5 +124,28 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+
+  /* Sleek Scrollbars */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply bg-slate-200 rounded-full dark:bg-slate-700 transition-colors;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-slate-300 dark:bg-slate-600;
+  }
+
+  /* Sidebar-specific scrollbar (since sidebar is dark) */
+  [data-sidebar="sidebar"] ::-webkit-scrollbar-thumb {
+    @apply bg-white/10;
+  }
+  [data-sidebar="sidebar"] ::-webkit-scrollbar-thumb:hover {
+    @apply bg-white/20;
   }
 }

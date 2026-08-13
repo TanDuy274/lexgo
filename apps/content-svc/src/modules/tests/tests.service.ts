@@ -45,7 +45,9 @@ export class TestsService {
     if (dto.questionIds && dto.questionIds.length > 0) {
       questions = await this.questionRepo.findBy({ id: In(dto.questionIds) });
       if (questions.length !== dto.questionIds.length) {
-        throw new BadRequestException('Một hoặc nhiều Question ID không tồn tại');
+        throw new BadRequestException(
+          'Một hoặc nhiều Question ID không tồn tại',
+        );
       }
     }
 
@@ -205,7 +207,8 @@ export class TestsService {
 
     if (dto.title !== undefined) test.title = dto.title;
     if (dto.type !== undefined) test.type = dto.type;
-    if (dto.durationMinutes !== undefined) test.durationMinutes = dto.durationMinutes;
+    if (dto.durationMinutes !== undefined)
+      test.durationMinutes = dto.durationMinutes;
 
     await this.testRepo.save(test);
     return this._findOneRaw(id);
@@ -230,17 +233,18 @@ export class TestsService {
     if (!test) throw new NotFoundException(`Test ${id} not found`);
 
     // Kiểm tra quyền publish cho content_manager
-    if (
-      status === 'published' &&
-      !this._isPrivileged(userRoles)
-    ) {
+    if (status === 'published' && !this._isPrivileged(userRoles)) {
       throw new BadRequestException('Không có quyền publish đề thi');
     }
 
     if (status === 'published') {
-      const count = await this.testQuestionRepo.count({ where: { testId: id } });
+      const count = await this.testQuestionRepo.count({
+        where: { testId: id },
+      });
       if (count === 0) {
-        throw new BadRequestException('Không thể publish đề thi rỗng (chưa có câu hỏi).');
+        throw new BadRequestException(
+          'Không thể publish đề thi rỗng (chưa có câu hỏi).',
+        );
       }
     }
 
@@ -278,11 +282,16 @@ export class TestsService {
     }
 
     // Lấy câu hỏi đã có trong đề để tránh trùng lặp
-    const existing = await this.testQuestionRepo.find({ where: { testId: id } });
+    const existing = await this.testQuestionRepo.find({
+      where: { testId: id },
+    });
     const existingIds = new Set(existing.map((tq) => tq.questionId));
 
     // Số order_no lớn nhất hiện tại
-    const maxOrder = existing.reduce((max, tq) => Math.max(max, tq.orderNo ?? 0), 0);
+    const maxOrder = existing.reduce(
+      (max, tq) => Math.max(max, tq.orderNo ?? 0),
+      0,
+    );
 
     const newPivots: TestQuestion[] = [];
     let nextOrder = maxOrder + 1;
@@ -320,7 +329,9 @@ export class TestsService {
       where: { testId: id, questionId },
     });
     if (!pivot) {
-      throw new NotFoundException(`Question ${questionId} không có trong đề thi này`);
+      throw new NotFoundException(
+        `Question ${questionId} không có trong đề thi này`,
+      );
     }
 
     await this.testQuestionRepo.delete({ testId: id, questionId });
@@ -354,7 +365,9 @@ export class TestsService {
     const test = await this.testRepo.findOne({ where: { id } });
     if (!test) throw new NotFoundException(`Test ${id} not found`);
 
-    const existing = await this.testQuestionRepo.find({ where: { testId: id } });
+    const existing = await this.testQuestionRepo.find({
+      where: { testId: id },
+    });
     const existingIds = new Set(existing.map((tq) => tq.questionId));
 
     // Kiểm tra tất cả questionId trong dto phải thuộc đề thi
@@ -436,11 +449,13 @@ export class TestsService {
       difficulty: question.difficulty,
       part: question.part,
       questionType: question.questionType,
+      translation: question.translation,
       passage: question.passage ?? null,
       choices: choices.map((c) => ({
         id: c.id,
         label: c.label,
         content: c.content,
+        translation: (c as any).translation, // in case choice translation is still needed
         // isCorrect bị ẩn với học viên
       })),
     };
@@ -457,6 +472,7 @@ export class TestsService {
         id: c.id,
         label: c.label,
         content: c.content,
+        translation: (c as any).translation,
         isCorrect: c.isCorrect, // Hiện isCorrect cho admin/content_manager
       })),
     };

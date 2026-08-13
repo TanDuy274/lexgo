@@ -6,11 +6,13 @@ export function PassagePane({
   isPractice,
   answers,
   isReview,
+  showTranslation,
 }: {
   g: QuestionGroup;
   isPractice: boolean;
   answers: Record<number, string>;
   isReview?: boolean;
+  showTranslation?: boolean;
 }) {
   return (
     <div className="flex-1 overflow-y-auto">
@@ -29,6 +31,18 @@ export function PassagePane({
           className="prose prose-sm sm:prose-base dark:prose-invert max-w-none mb-4 text-foreground"
           dangerouslySetInnerHTML={{ __html: g.passageContent }}
         />
+      )}
+
+      {showTranslation && g.passageTranslation && (
+        <div className="mb-4 rounded-xl bg-muted/50 p-4 border border-border/50">
+          <div className="text-sm font-semibold mb-2 text-primary">
+            Bản dịch:
+          </div>
+          <div
+            className="prose prose-sm sm:prose-base dark:prose-invert max-w-none text-foreground/80"
+            dangerouslySetInnerHTML={{ __html: g.passageTranslation }}
+          />
+        </div>
       )}
 
       <div className="space-y-6">
@@ -60,6 +74,11 @@ export function PassagePane({
                       </span>
                     ))}
                   </p>
+                )}
+                {showTranslation && qd.translation && (
+                  <div className="mt-2 text-sm text-muted-foreground italic whitespace-pre-wrap">
+                    {qd.translation}
+                  </div>
                 )}
                 {revealed && qd.explanation && (
                   <div className="mt-4 rounded-xl border bg-linear-to-br from-primary/5 to-accent/5 p-4">

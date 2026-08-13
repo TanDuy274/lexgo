@@ -22,6 +22,8 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
 
 import { QuestionData, QuestionGroup } from "@/types/exam";
 import { PART_DIRECTIONS, sampleGroups } from "@/constants/exam";
@@ -62,6 +64,7 @@ export default function ExamRoom({
   const [confirmExit, setConfirmExit] = useState(false);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showTranslation, setShowTranslation] = useState(false);
 
   const audioRef = useRef<HTMLAudioElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
@@ -219,10 +222,12 @@ export default function ExamRoom({
                 id: q.id,
                 n: qn,
                 content: qContent,
+                translation: q.translation,
                 options: (q.choices || []).map((c: any) => ({
                   id: c.id,
                   k: c.label || "A",
                   t: c.content,
+                  translation: c.translation,
                 })),
                 correct: correctChoice?.label || "A",
                 explanation: q.explanation,
@@ -253,6 +258,7 @@ export default function ExamRoom({
                   partCode,
                   section,
                   passageContent: passageText,
+                  passageTranslation: q.passage?.translation,
                   imageUrl,
                   audioUrl: q.passage?.audioUrl || q.audioUrl,
                   topic: "Chủ đề",
@@ -544,7 +550,7 @@ export default function ExamRoom({
                 progressRef={progressRef}
                 showSkipButton={false}
                 onSeek={
-                  isReview
+                  mode !== "exam"
                     ? (percent) => {
                         if (audioRef.current) {
                           audioRef.current.currentTime =
@@ -561,6 +567,7 @@ export default function ExamRoom({
               isPractice={isPractice}
               answers={answers}
               isReview={isReview}
+              showTranslation={showTranslation}
             />
           </section>
 
@@ -572,28 +579,47 @@ export default function ExamRoom({
               answers={answers}
               select={select}
               isReview={isReview}
+              showTranslation={showTranslation}
             />
 
             <div className="mt-5 flex items-center justify-between gap-2 border-t pt-4">
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={current === 0 || (!isDev && g?.section === "L")}
-                onClick={() => setCurrent((c) => Math.max(0, c - 1))}
-              >
-                <ChevronLeft className="mr-1 h-4 w-4" /> Câu trước
-              </Button>
-              <Button
-                size="sm"
-                disabled={
-                  current === totalGroups - 1 || (!isDev && g?.section === "L")
-                }
-                onClick={() =>
-                  setCurrent((c) => Math.min(totalGroups - 1, c + 1))
-                }
-              >
-                Câu tiếp <ChevronRight className="ml-1 h-4 w-4" />
-              </Button>
+              {isPractice && (
+                <div className="flex items-center space-x-2">
+                  <Switch
+                    id="show-translation"
+                    checked={showTranslation}
+                    onCheckedChange={setShowTranslation}
+                  />
+                  <Label
+                    htmlFor="show-translation"
+                    className="text-xs font-medium cursor-pointer"
+                  >
+                    Dịch nghĩa
+                  </Label>
+                </div>
+              )}
+              <div className="flex items-center gap-2 ml-auto">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={current === 0 || (!isDev && g?.section === "L")}
+                  onClick={() => setCurrent((c) => Math.max(0, c - 1))}
+                >
+                  <ChevronLeft className="mr-1 h-4 w-4" /> Câu trước
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={
+                    current === totalGroups - 1 ||
+                    (!isDev && g?.section === "L")
+                  }
+                  onClick={() =>
+                    setCurrent((c) => Math.min(totalGroups - 1, c + 1))
+                  }
+                >
+                  Câu tiếp <ChevronRight className="ml-1 h-4 w-4" />
+                </Button>
+              </div>
             </div>
           </section>
         </div>

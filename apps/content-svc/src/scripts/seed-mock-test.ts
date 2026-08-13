@@ -28,9 +28,14 @@ const DOWNLOAD_BASE_DIR = args[1]
 // Vì trong JSON, audioUrl = "downloads/media/1.mp3", ta cần basePath để trỏ tới thư mục scripts/scraper/downloads/media
 
 const minioEndpointRaw = process.env.MINIO_ENDPOINT || 'localhost';
-const minioUrl = minioEndpointRaw.startsWith('http') ? new URL(minioEndpointRaw) : null;
+const minioUrl = minioEndpointRaw.startsWith('http')
+  ? new URL(minioEndpointRaw)
+  : null;
 const MINIO_ENDPOINT = minioUrl ? minioUrl.hostname : minioEndpointRaw;
-const MINIO_PORT = minioUrl && minioUrl.port ? parseInt(minioUrl.port) : parseInt(process.env.MINIO_PORT || '9000');
+const MINIO_PORT =
+  minioUrl && minioUrl.port
+    ? parseInt(minioUrl.port)
+    : parseInt(process.env.MINIO_PORT || '9000');
 const MINIO_ACCESS_KEY = process.env.MINIO_ACCESS_KEY || 'toeic';
 const MINIO_SECRET_KEY = process.env.MINIO_SECRET_KEY || 'toeic_pass';
 const BUCKET_NAME = 'toeic-media';
@@ -114,13 +119,48 @@ async function bootstrapTaxonomy(dataSource: DataSource) {
 
     // 4. Khởi tạo 7 Parts
     const partDefs = [
-      { code: 'P1', name: 'Part 1 - Photographs', skill: 'listening', standardQuestionCount: 6 },
-      { code: 'P2', name: 'Part 2 - Question-Response', skill: 'listening', standardQuestionCount: 25 },
-      { code: 'P3', name: 'Part 3 - Conversations', skill: 'listening', standardQuestionCount: 39 },
-      { code: 'P4', name: 'Part 4 - Short Talks', skill: 'listening', standardQuestionCount: 30 },
-      { code: 'P5', name: 'Part 5 - Incomplete Sentences', skill: 'reading', standardQuestionCount: 30 },
-      { code: 'P6', name: 'Part 6 - Text Completion', skill: 'reading', standardQuestionCount: 16 },
-      { code: 'P7', name: 'Part 7 - Reading Comprehension', skill: 'reading', standardQuestionCount: 54 },
+      {
+        code: 'P1',
+        name: 'Part 1 - Photographs',
+        skill: 'listening',
+        standardQuestionCount: 6,
+      },
+      {
+        code: 'P2',
+        name: 'Part 2 - Question-Response',
+        skill: 'listening',
+        standardQuestionCount: 25,
+      },
+      {
+        code: 'P3',
+        name: 'Part 3 - Conversations',
+        skill: 'listening',
+        standardQuestionCount: 39,
+      },
+      {
+        code: 'P4',
+        name: 'Part 4 - Short Talks',
+        skill: 'listening',
+        standardQuestionCount: 30,
+      },
+      {
+        code: 'P5',
+        name: 'Part 5 - Incomplete Sentences',
+        skill: 'reading',
+        standardQuestionCount: 30,
+      },
+      {
+        code: 'P6',
+        name: 'Part 6 - Text Completion',
+        skill: 'reading',
+        standardQuestionCount: 16,
+      },
+      {
+        code: 'P7',
+        name: 'Part 7 - Reading Comprehension',
+        skill: 'reading',
+        standardQuestionCount: 54,
+      },
     ];
 
     const partMap = new Map<string, Part>();
@@ -232,10 +272,17 @@ async function runSeeder() {
         const minioAudioUrl = await uploadToMinio(pData.audioUrl);
         const minioImageUrl = await uploadToMinio(pData.imageUrl);
 
+        let pContent = pData.content || '';
+        let pTranslation = pData.translation || undefined;
+        if (pData.title) {
+          pContent = `**${pData.title}**\n\n${pContent}`;
+        }
+
         const passage = passageRepo.create({
           part: partEntity,
           type: pType,
-          content: pData.title,
+          content: pContent,
+          translation: pTranslation,
           audioUrl: minioAudioUrl || undefined,
           imageUrl: minioImageUrl || undefined,
         });
@@ -251,13 +298,21 @@ async function runSeeder() {
             finalContent = `![image](${qImageUrl})\n\n${finalContent}`;
           }
 
+          let finalExpl = qData.explanation || '';
+          if (qData.aiExplanation) {
+            finalExpl += finalExpl
+              ? `\n\n**AI Explanation:**\n${qData.aiExplanation}`
+              : `**AI Explanation:**\n${qData.aiExplanation}`;
+          }
+
           const question = questionRepo.create({
             part: partEntity,
             passage: passage,
             questionType: qType,
             content: finalContent,
+            translation: qData.translation || undefined,
             audioUrl: qAudioUrl || undefined,
-            explanation: qData.explanation,
+            explanation: finalExpl || undefined,
             reviewStatus: 'approved',
           });
           await questionRepo.save(question);
@@ -269,6 +324,7 @@ async function runSeeder() {
               question,
               label: cData.label,
               content: cData.content,
+              translation: undefined,
               isCorrect: cData.isCorrect,
             });
             await choiceRepo.save(choice);
@@ -287,12 +343,20 @@ async function runSeeder() {
           finalContent = `![image](${qImageUrl})\n\n${finalContent}`;
         }
 
+        let finalExpl = qData.explanation || '';
+        if (qData.aiExplanation) {
+          finalExpl += finalExpl
+            ? `\n\n**AI Explanation:**\n${qData.aiExplanation}`
+            : `**AI Explanation:**\n${qData.aiExplanation}`;
+        }
+
         const question = questionRepo.create({
           part: partEntity,
           questionType: qType,
           content: finalContent,
+          translation: qData.translation || undefined,
           audioUrl: qAudioUrl || undefined,
-          explanation: qData.explanation,
+          explanation: finalExpl || undefined,
           reviewStatus: 'approved',
         });
         await questionRepo.save(question);
@@ -304,6 +368,7 @@ async function runSeeder() {
             question,
             label: cData.label,
             content: cData.content,
+            translation: undefined,
             isCorrect: cData.isCorrect,
           });
           await choiceRepo.save(choice);
@@ -319,7 +384,9 @@ async function runSeeder() {
       await queryRunner.query(
         `INSERT INTO content_svc.test_questions (test_id, question_id, order_no) VALUES ${values} ON CONFLICT DO NOTHING`,
       );
-      await testRepo.update(newTest.id, { totalQuestions: allQuestions.length });
+      await testRepo.update(newTest.id, {
+        totalQuestions: allQuestions.length,
+      });
     }
 
     await queryRunner.commitTransaction();

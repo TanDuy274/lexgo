@@ -24,6 +24,9 @@ export class Passage {
   @Column({ type: 'text', nullable: true })
   content!: string;
 
+  @Column({ type: 'text', nullable: true })
+  translation!: string;
+
   @Column({ name: 'audio_url', type: 'text', nullable: true })
   audioUrl!: string;
 

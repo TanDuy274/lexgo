@@ -8,12 +8,14 @@ export function QuestionListPane({
   answers,
   select,
   isReview,
+  showTranslation,
 }: {
   g: QuestionGroup;
   isPractice: boolean;
   answers: Record<number, string>;
   select: (qd: QuestionData) => (k: string) => void;
   isReview?: boolean;
+  showTranslation?: boolean;
 }) {
   return (
     <div className="flex-1 space-y-8 overflow-y-auto pr-2">
@@ -25,17 +27,24 @@ export function QuestionListPane({
             className="space-y-4 border-b pb-6 last:border-0 last:pb-0"
           >
             {/* Render question content for part 3, 4, 6, 7 in the right pane */}
-            {!(
-              g.partCode === "part_1" ||
-              g.partCode === "P1" ||
-              g.partCode === "part_2" ||
-              g.partCode === "P2" ||
-              g.partCode === "part_5" ||
-              g.partCode === "P5"
-            ) && (
-              <div className="text-[15px] font-medium text-foreground">
-                <span className="mr-2 font-bold text-primary">{qd.n}.</span>
-                {qd.content}
+            {!(g.partCode === "part_5" || g.partCode === "P5") && (
+              <div className="text-[15px] font-medium text-foreground whitespace-pre-wrap">
+                {!(
+                  g.partCode === "part_1" ||
+                  g.partCode === "P1" ||
+                  g.partCode === "part_2" ||
+                  g.partCode === "P2"
+                ) && (
+                  <>
+                    <span className="mr-2 font-bold text-primary">{qd.n}.</span>
+                    {qd.content}
+                  </>
+                )}
+                {showTranslation && qd.translation && (
+                  <div className="mt-1 text-sm text-muted-foreground italic font-normal">
+                    {qd.translation}
+                  </div>
+                )}
               </div>
             )}
 
@@ -86,6 +95,11 @@ export function QuestionListPane({
                     </div>
                     <div className="min-w-0 flex-1 text-sm font-medium sm:text-base">
                       {!isPart12 && opt.t}
+                      {showTranslation && opt.translation && (
+                        <div className="mt-0.5 text-xs text-muted-foreground italic font-normal group-hover:text-primary/70 transition">
+                          {opt.translation}
+                        </div>
+                      )}
                     </div>
                     {isCorrect && (
                       <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
@@ -98,14 +112,7 @@ export function QuestionListPane({
             {/* AI explanation for part 3, 4, 6, 7 in the right pane */}
             {revealed &&
               qd.explanation &&
-              !(
-                g.partCode === "part_1" ||
-                g.partCode === "P1" ||
-                g.partCode === "part_2" ||
-                g.partCode === "P2" ||
-                g.partCode === "part_5" ||
-                g.partCode === "P5"
-              ) && (
+              !(g.partCode === "part_5" || g.partCode === "P5") && (
                 <div className="mt-4 rounded-xl border bg-linear-to-br from-primary/5 to-accent/5 p-4">
                   <div className="mb-2 flex items-center gap-2">
                     <div className="grid h-7 w-7 place-items-center rounded-lg bg-primary text-primary-foreground">

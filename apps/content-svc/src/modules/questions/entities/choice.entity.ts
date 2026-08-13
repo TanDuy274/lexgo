@@ -22,6 +22,9 @@ export class Choice {
   @Column({ type: 'text' })
   content!: string;
 
+  @Column({ type: 'text', nullable: true })
+  translation!: string;
+
   @Column({ name: 'is_correct', default: false })
   isCorrect!: boolean;
 }

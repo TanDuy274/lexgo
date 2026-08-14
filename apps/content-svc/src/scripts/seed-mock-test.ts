@@ -20,11 +20,11 @@ const args = process.argv.slice(2);
 // Truyền đường dẫn qua command line: npm run seed:mock-test <đường_dẫn_json> <đường_dẫn_thư_mục_media>
 const JSON_DATA_PATH = args[0]
   ? path.resolve(process.cwd(), args[0])
-  : path.resolve(__dirname, '../../../../data/final_test_1.json');
+  : path.resolve(__dirname, '../../../../data/final_b7f26702-bd44-489f-987e-e6f093b69895.json');
 
 const DOWNLOAD_BASE_DIR = args[1]
   ? path.resolve(process.cwd(), args[1])
-  : path.resolve(__dirname, '../../../../data/media/test_1');
+  : path.resolve(__dirname, '../../../../data/media/b7f26702-bd44-489f-987e-e6f093b69895');
 // Vì trong JSON, audioUrl = "downloads/media/1.mp3", ta cần basePath để trỏ tới thư mục scripts/scraper/downloads/media
 
 const minioEndpointRaw = process.env.MINIO_ENDPOINT || 'localhost';
@@ -244,6 +244,7 @@ async function runSeeder() {
     const passageRepo = queryRunner.manager.getRepository(Passage);
     const questionRepo = queryRunner.manager.getRepository(Question);
     const choiceRepo = queryRunner.manager.getRepository(Choice);
+    const pTypeRepo = queryRunner.manager.getRepository(PassageType);
 
     console.log(`📝 Đang khởi tạo Test: ${examData.testTitle}`);
     const newTest = testRepo.create({
@@ -278,9 +279,21 @@ async function runSeeder() {
           pContent = `**${pData.title}**\n\n${pContent}`;
         }
 
+        let currentPType: PassageType | null = pType; // fallback to article
+        if (pData.passageType) {
+          currentPType = await pTypeRepo.findOneBy({ code: pData.passageType });
+          if (!currentPType) {
+            currentPType = pTypeRepo.create({
+              code: pData.passageType,
+              name: pData.passageType, // fallback name
+            });
+            await pTypeRepo.save(currentPType);
+          }
+        }
+
         const passage = passageRepo.create({
           part: partEntity,
-          type: pType,
+          type: currentPType!,
           content: pContent,
           translation: pTranslation,
           audioUrl: minioAudioUrl || undefined,

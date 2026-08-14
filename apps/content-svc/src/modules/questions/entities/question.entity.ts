@@ -16,11 +16,16 @@ import { GrammarTopic } from '../../taxonomy/entities/grammar-topic.entity';
 import { VocabTopic } from '../../taxonomy/entities/vocab-topic.entity';
 import { QuestionFormat } from '../../taxonomy/entities/question-format.entity';
 import { Vocabulary } from '../../vocabulary/entities/vocabulary.entity';
+import { Choice } from './choice.entity';
+import { OneToMany } from 'typeorm';
 
 @Entity('questions', { schema: 'content_svc' })
 export class Question {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
+
+  @OneToMany(() => Choice, choice => choice.question)
+  choices!: Choice[];
 
   @ManyToOne(() => Passage, { nullable: true })
   @JoinColumn({ name: 'passage_id' })

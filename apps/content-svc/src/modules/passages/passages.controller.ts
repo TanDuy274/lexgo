@@ -20,12 +20,11 @@ import { Roles } from '../../common/decorators/roles.decorator';
 
 
 @Controller('passages')
-@UseGuards(JwtAuthGuard)
 export class PassagesController {
   constructor(private readonly passagesService: PassagesService) {}
 
   @Post()
-  @UseGuards(RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'content_manager')
   create(@Body() dto: CreatePassageDto) {
     return this.passagesService.create(dto);
@@ -37,6 +36,7 @@ export class PassagesController {
     @Query('typeId') typeId?: string,
     @Query() pagination?: PaginationDto,
   ) {
+    console.log('[DEBUG] PassagesController.findAll - partId:', partId, 'typeId:', typeId, 'pagination:', pagination);
     return this.passagesService.findAll(
       partId ? +partId : undefined,
       typeId ? +typeId : undefined,
@@ -50,7 +50,7 @@ export class PassagesController {
   }
 
   @Patch(':id')
-  @UseGuards(RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'content_manager')
   update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -60,7 +60,7 @@ export class PassagesController {
   }
 
   @Delete(':id')
-  @UseGuards(RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'content_manager')
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.passagesService.remove(id);

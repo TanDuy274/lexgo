@@ -56,7 +56,7 @@ export class PassagesService {
     if (partId) qb.andWhere('part.id = :partId', { partId });
     if (typeId) qb.andWhere('type.id = :typeId', { typeId });
 
-    qb.orderBy('passage.id', 'DESC').skip((page - 1) * limit).take(limit);
+    qb.orderBy('passage.createdAt', 'DESC').skip((page - 1) * limit).take(limit);
 
     const [data, total] = await qb.getManyAndCount();
     return paginate(data, total, page, limit);
@@ -72,7 +72,7 @@ export class PassagesService {
     // Lấy danh sách câu hỏi thuộc passage
     const questions = await this.questionRepo.find({
       where: { passage: { id } },
-      relations: { questionType: true, part: true },
+      relations: { questionType: true, part: true, choices: true },
       order: { createdAt: 'ASC' },
     });
 
@@ -106,14 +106,10 @@ export class PassagesService {
   async remove(id: string) {
     const passage = await this.findOne(id);
 
-    // Kiểm tra không còn câu hỏi nào reference
-    const questionCount = await this.questionRepo.count({
-      where: { passage: { id } },
-    });
-    if (questionCount > 0) {
-      throw new BadRequestException(
-        `Cannot delete passage: ${questionCount} question(s) still reference this passage.`,
-      );
+    // Xóa mềm các câu hỏi liên quan trước khi xóa passage
+    const questions = await this.questionRepo.find({ where: { passage: { id } } });
+    if (questions.length > 0) {
+      await this.questionRepo.softDelete(questions.map(q => q.id));
     }
 
     await this.passageRepo.softDelete(id);

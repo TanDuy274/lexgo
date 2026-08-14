@@ -20,10 +20,10 @@ export async function fetchApi(endpoint: string, options: RequestInit = {}): Pro
     headers.set('Content-Type', 'application/json');
   }
 
-  const config = {
+  const config: RequestInit = {
     ...options,
     headers,
-    credentials: 'include' as RequestCredentials,
+    credentials: 'include',
   };
 
   let response = await fetch(url, config);

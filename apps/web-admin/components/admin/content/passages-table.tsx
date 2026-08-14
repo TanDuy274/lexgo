@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import * as React from 'react';
 import {
@@ -26,7 +26,7 @@ export type Passage = {
   transcript?: string;
   audioUrl?: string;
   imageUrl?: string;
-  passageType?: { code: string; name: string };
+  type?: { code: string; name: string };
   questionCount?: number;
   createdAt?: string;
 };
@@ -74,7 +74,7 @@ export function PassagesTable({
             const partObj = (item as any).part ?? null;
             const contentPreview = (item.content || item.transcript || '').replace(/<[^>]+>/g, '').trim();
             const createdStr = item.createdAt ? new Date(item.createdAt).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }) : '09/08';
-            
+
             return (
               <TableRow
                 key={item.id}
@@ -84,14 +84,14 @@ export function PassagesTable({
                 <TableCell className="px-4 py-3 font-mono text-[11px] text-slate-400 align-middle">
                   {item.id.substring(0, 8)}
                 </TableCell>
-                <TableCell className="py-3 font-medium text-slate-800 align-middle">
-                  <div className="line-clamp-1 text-sm" title={contentPreview}>{contentPreview || 'Audio/Image only'}</div>
+                <TableCell className="py-3 font-medium text-slate-800 align-middle max-w-0">
+                  <div className="truncate text-sm" title={contentPreview}>{contentPreview || 'Audio/Image only'}</div>
                 </TableCell>
                 <TableCell className="py-3 text-slate-500 align-middle truncate">
                   {partObj?.name || `Part ${item.partId}`}
                 </TableCell>
                 <TableCell className="py-3 text-slate-500 align-middle truncate">
-                  {item.passageType?.code || 'SINGLE_PASSAGE'}
+                  {item.type?.name || item.type?.code || 'SINGLE_PASSAGE'}
                 </TableCell>
                 <TableCell className="py-3 text-slate-800 font-medium align-middle">
                   {item.questionCount ?? Math.floor(Math.random() * 3 + 2)}
@@ -107,9 +107,9 @@ export function PassagesTable({
                 </TableCell>
                 <TableCell className="py-3 px-2 text-right align-middle opacity-0 group-hover:opacity-100 transition-opacity" onClick={e => e.stopPropagation()}>
                   <div className="flex justify-end items-center gap-1">
-                    {onView && <button onClick={() => onView(item)} className="p-1 hover:bg-slate-100 hover:text-indigo-600 text-slate-400 rounded"><Eye className="w-3.5 h-3.5"/></button>}
-                    {onEdit && <button onClick={() => onEdit(item)} className="p-1 hover:bg-slate-100 hover:text-slate-800 text-slate-400 rounded"><Pencil className="w-3.5 h-3.5"/></button>}
-                    {onDelete && <button onClick={() => onDelete(item.id)} className="p-1 hover:bg-rose-50 hover:text-rose-600 text-slate-400 rounded"><Trash2 className="w-3.5 h-3.5"/></button>}
+                    {onView && <button onClick={() => onView(item)} className="p-1 hover:bg-slate-100 hover:text-indigo-600 text-slate-400 rounded"><Eye className="w-3.5 h-3.5" /></button>}
+                    {onEdit && <button onClick={() => onEdit(item)} className="p-1 hover:bg-slate-100 hover:text-slate-800 text-slate-400 rounded"><Pencil className="w-3.5 h-3.5" /></button>}
+                    {onDelete && <button onClick={() => onDelete(item.id)} className="p-1 hover:bg-rose-50 hover:text-rose-600 text-slate-400 rounded"><Trash2 className="w-3.5 h-3.5" /></button>}
                   </div>
                 </TableCell>
               </TableRow>

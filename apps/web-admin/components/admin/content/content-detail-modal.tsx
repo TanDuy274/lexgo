@@ -97,11 +97,10 @@ function QuestionDetail({ item }: { item: any }) {
             {choices.map((c: any) => (
               <div
                 key={c.id ?? c.label}
-                className={`flex items-start gap-3 p-3 rounded-lg border text-sm transition-colors ${
-                  c.isCorrect
-                    ? 'border-emerald-200 bg-emerald-50/40'
-                    : 'border-slate-100 bg-slate-50/30'
-                }`}
+                className={`flex items-start gap-3 p-3 rounded-lg border text-sm transition-colors ${c.isCorrect
+                  ? 'border-emerald-200 bg-emerald-50/40'
+                  : 'border-slate-100 bg-slate-50/30'
+                  }`}
               >
                 <span className={`font-extrabold text-sm w-5 shrink-0 ${c.isCorrect ? 'text-emerald-600' : 'text-slate-400'}`}>
                   {c.label}
@@ -141,11 +140,57 @@ function QuestionDetail({ item }: { item: any }) {
   );
 }
 
+function SubQuestionDetail({ q }: { q: any }) {
+  const choices: any[] = q.choices ?? [];
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-2 mb-1">
+        <span className="text-xs font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded">{q.questionType?.name ?? '—'}</span>
+        <DifficultyBadge value={q.difficulty} />
+      </div>
+      <div
+        className="prose prose-sm max-w-none text-slate-800 leading-relaxed font-medium"
+        dangerouslySetInnerHTML={{ __html: q.content ?? '<em>(no content)</em>' }}
+      />
+      {choices.length > 0 && (
+        <div className="space-y-1.5 mt-2">
+          {choices.map((c: any) => (
+            <div
+              key={c.id ?? c.label}
+              className={`flex items-start gap-2 p-2 rounded-md border text-sm transition-colors ${c.isCorrect
+                ? 'border-emerald-200 bg-emerald-50/40 text-emerald-800'
+                : 'border-slate-100 bg-slate-50/30 text-slate-600'
+                }`}
+            >
+              <span className={`font-bold text-xs w-4 shrink-0 ${c.isCorrect ? 'text-emerald-600' : 'text-slate-400'}`}>
+                {c.label}
+              </span>
+              <span className="flex-1">
+                {c.content}
+              </span>
+              {c.isCorrect && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500 shrink-0 mt-0.5" />}
+            </div>
+          ))}
+        </div>
+      )}
+      {q.explanation && (
+        <div className="mt-2 bg-indigo-50/50 border border-indigo-100 rounded-md p-3">
+          <p className="text-xs font-semibold text-indigo-800 mb-1 flex items-center gap-1">
+            <Award className="h-3 w-3" />
+            Explanation
+          </p>
+          <p className="text-xs text-slate-700 leading-relaxed">{q.explanation}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Passage Detail ───────────────────────────────────────────────
 
 function PassageDetail({ item }: { item: any }) {
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 p-4">
       <SectionCard title="Classification" icon={<ClipboardList className="h-3.5 w-3.5 text-indigo-500" />}>
         <div className="grid grid-cols-2 gap-4">
           <Field label="Part" value={item.part?.name ?? `Part ${item.partId ?? '—'}`} />
@@ -164,7 +209,10 @@ function PassageDetail({ item }: { item: any }) {
 
       {item.transcript && (
         <SectionCard title="Audio Transcript" icon={<Headphones className="h-3.5 w-3.5 text-indigo-500" />}>
-          <p className="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed">{item.transcript}</p>
+          <div
+            className="prose prose-sm max-w-none text-slate-700 leading-relaxed"
+            dangerouslySetInnerHTML={{ __html: item.transcript }}
+          />
         </SectionCard>
       )}
 
@@ -192,8 +240,30 @@ function PassageDetail({ item }: { item: any }) {
         </SectionCard>
       )}
 
+      {item.questions && item.questions.length > 0 && (
+        <div className="space-y-4">
+          <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wider mt-6 border-b pb-2">
+            Questions ({item.questions.length})
+          </h3>
+          <div className="space-y-6 bg-slate-50 p-5 rounded-xl border border-slate-200">
+            {item.questions.map((q: any, i: number) => (
+              <div key={q.id} className="relative pl-4 border-l-2 border-indigo-300">
+                <div className="absolute -left-[9px] top-0 bg-indigo-500 text-white w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold shadow-sm">
+                  {i + 1}
+                </div>
+                <SubQuestionDetail q={q} />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <SectionCard title="Metadata" icon={<BarChart2 className="h-3.5 w-3.5 text-slate-400" />}>
-        <Field label="ID" value={<span className="font-mono text-xs text-slate-500">{item.id}</span>} />
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="ID" value={<span className="font-mono text-xs text-slate-500">{item.id}</span>} />
+          <Field label="Created At" value={item.createdAt ? new Date(item.createdAt).toLocaleString('vi-VN') : undefined} />
+          <Field label="Updated At" value={item.updatedAt ? new Date(item.updatedAt).toLocaleString('vi-VN') : undefined} />
+        </div>
       </SectionCard>
     </div>
   );
@@ -293,8 +363,8 @@ export function ContentDetailModal({ open, onOpenChange, type, item }: ContentDe
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="data-[side=right]:sm:max-w-2xl overflow-y-auto w-full border-l border-slate-200 bg-slate-50/95 backdrop-blur-md">
-        <SheetHeader className="border-b pb-4 mb-6">
+      <SheetContent className="overflow-y-auto sm:max-w-xl md:max-w-2xl lg:max-w-3xl w-[90vw] p-0 border-l border-slate-200">
+        <SheetHeader className="sticky top-0 z-10 bg-white/80 backdrop-blur-md border-b border-slate-100 px-6 py-4 flex flex-row items-center justify-between">
           <div className="flex items-center gap-2">
             <div className={`h-8 w-8 rounded-lg bg-gradient-to-tr ${cfg.color} flex items-center justify-center text-white shadow-md`}>
               {cfg.icon}

@@ -1,5 +1,6 @@
 'use client';
 
+import * as React from 'react';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
@@ -7,6 +8,7 @@ import { ArrowLeft, Check, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { FileUpload } from '@/components/ui/file-upload';
 import {
   Select,
   SelectContent,
@@ -14,25 +16,25 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { RichTextEditor } from '@/components/ui/rich-text-editor';
 
 const labels = ['A', 'B', 'C', 'D'] as const;
 
 type Difficulty = 'easy' | 'medium' | 'hard';
-type DraftChoice = { label: string; content: string };
+type DraftChoice = { id?: string; label: string; content: string };
 type DraftQuestion = {
+  id?: string;
   key: string;
   content: string;
-  questionTypeId: string;
   difficulty: Difficulty;
   explanation: string;
   choices: DraftChoice[];
   correct: string;
 };
 
-const newQuestion = (qTypes: any[]): DraftQuestion => ({
+const newQuestion = (): DraftQuestion => ({
   key: Math.random().toString(36).slice(2, 9),
   content: '',
-  questionTypeId: qTypes.length > 0 ? String(qTypes[0].id) : '',
   difficulty: 'medium',
   explanation: '',
   choices: labels.map((label) => ({ label, content: '' })),
@@ -41,8 +43,11 @@ const newQuestion = (qTypes: any[]): DraftQuestion => ({
 
 const defaultCount = (partCode: string) => (partCode === 'PART6' || partCode === 'Part 6' ? 4 : 3);
 
-export default function NewPassagePage() {
+export default function PassageFormPage({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter();
+  const unwrappedParams = React.use(params);
+  const passageId = unwrappedParams.id;
+  const isEditing = passageId !== 'new';
   const [step, setStep] = useState(1);
   const [loadingTaxonomy, setLoadingTaxonomy] = useState(true);
   
@@ -62,25 +67,59 @@ export default function NewPassagePage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    async function loadTaxonomy() {
+    async function loadData() {
       try {
-        const [pData, ptData, qtData] = await Promise.all([
+        const promises: Promise<any>[] = [
           fetchApi('/content-svc/taxonomy/parts').catch(() => []),
           fetchApi('/content-svc/taxonomy/passage-types').catch(() => []),
           fetchApi('/content-svc/taxonomy/question-types').catch(() => []),
-        ]);
+        ];
+        if (isEditing) {
+          promises.push(fetchApi(`/content-svc/passages/${passageId}`).catch(() => null));
+        }
+
+        const [pData, ptData, qtData, existingPassage] = await Promise.all(promises);
         setParts(pData);
         setPassageTypes(ptData);
         setQuestionTypes(qtData);
         
-        // Default selects
-        if (pData.length > 0) {
-          const firstPart = pData.find((p: any) => p.passageCount > 0) || pData[0];
-          setPartId(String(firstPart.id));
-          setQuestions(Array.from({ length: defaultCount(firstPart.name) }, () => newQuestion(qtData)));
-        }
-        if (ptData.length > 0) {
-          setTypeId(String(ptData[0].id));
+        if (isEditing && existingPassage) {
+          setPartId(String(existingPassage.part?.id || existingPassage.partId || ''));
+          setTypeId(String(existingPassage.type?.id || existingPassage.typeId || ''));
+          setContent(existingPassage.content || '');
+          setTranscript(existingPassage.transcript || '');
+          setAudioUrl(existingPassage.audioUrl || '');
+          setImageUrl(existingPassage.imageUrl || '');
+
+          if (existingPassage.questions && existingPassage.questions.length > 0) {
+            setQuestions(existingPassage.questions.map((q: any) => ({
+              id: q.id,
+              key: q.id || Math.random().toString(36).slice(2, 9),
+              content: q.content,
+              difficulty: q.difficulty || 'medium',
+              explanation: q.explanation || '',
+              choices: q.choices?.map((c: any) => ({
+                id: c.id,
+                label: c.label,
+                content: c.content
+              })) || labels.map((label) => ({ label, content: '' })),
+              correct: q.choices?.find((c: any) => c.isCorrect)?.label || 'A',
+            })));
+          } else {
+            const partName = pData.find((p: any) => p.id === existingPassage.part?.id)?.name || '';
+            setQuestions(Array.from({ length: defaultCount(partName) }, () => newQuestion()));
+          }
+        } else {
+          // Default selects for new
+          if (pData.length > 0) {
+            const allowedParts = pData.filter((p: any) => ['P3', 'P4', 'P6', 'P7'].includes(p.code));
+            const firstPart = allowedParts.length > 0 ? allowedParts[0] : pData[0];
+            setPartId(String(firstPart.id));
+            setQuestions(Array.from({ length: defaultCount(firstPart.name) }, () => newQuestion()));
+          }
+          if (ptData.length > 0) {
+            setTypeId(String(ptData[0].id));
+          }
         }
       } catch (error) {
         console.error(error);
@@ -88,8 +127,8 @@ export default function NewPassagePage() {
         setLoadingTaxonomy(false);
       }
     }
-    loadTaxonomy();
-  }, []);
+    loadData();
+  }, [isEditing, passageId]);
 
   const part = parts.find(p => String(p.id) === String(partId));
   const isListening = part?.skill?.toLowerCase() === 'listening';
@@ -105,7 +144,7 @@ export default function NewPassagePage() {
     if (Object.keys(next).length) return;
     
     setQuestions((prev) =>
-      prev.length ? prev : Array.from({ length: defaultCount(part?.name || '') }, () => newQuestion(questionTypes))
+      prev.length ? prev : Array.from({ length: defaultCount(part?.name || '') }, () => newQuestion())
     );
     setStep(2);
   };
@@ -133,30 +172,54 @@ export default function NewPassagePage() {
       if (audioUrl) passageData.audioUrl = audioUrl;
       if (imageUrl) passageData.imageUrl = imageUrl;
 
-      const newPassage = await fetchApi('/content-svc/passages', {
-        method: 'POST',
-        body: JSON.stringify(passageData),
-      });
+      let savedPassageId = passageId;
+
+      if (isEditing) {
+        await fetchApi(`/content-svc/passages/${passageId}`, {
+          method: 'PATCH',
+          body: JSON.stringify(passageData),
+        });
+      } else {
+        const newPassage = await fetchApi('/content-svc/passages', {
+          method: 'POST',
+          body: JSON.stringify(passageData),
+        });
+        savedPassageId = newPassage?.id;
+      }
+
+      // Auto-determine question type based on part
+      const selectedPart = parts.find(p => String(p.id) === String(partId));
+      const isPart6 = selectedPart?.code === 'P6';
+      const defaultQType = questionTypes.find(t => t.code === (isPart6 ? 'fill-blank' : 'group'));
 
       for (const q of questions) {
         const questionData = {
           partId: Number(partId),
-          passageId: newPassage?.id,
-          questionTypeId: Number(q.questionTypeId),
+          passageId: savedPassageId,
+          questionTypeId: Number(q.questionTypeId || defaultQType?.id),
           content: q.content,
           difficulty: q.difficulty,
           explanation: q.explanation,
           status: 'pending',
-          choices: q.choices.map((c) => ({
+          choices: q.choices.map((c: any) => ({
+            id: c.id,
             label: c.label,
             content: c.content,
             isCorrect: c.label === q.correct,
           })),
         };
-        await fetchApi('/content-svc/questions', {
-          method: 'POST',
-          body: JSON.stringify(questionData),
-        });
+
+        if (q.id) {
+          await fetchApi(`/content-svc/questions/${q.id}`, {
+            method: 'PATCH',
+            body: JSON.stringify(questionData),
+          });
+        } else {
+          await fetchApi('/content-svc/questions', {
+            method: 'POST',
+            body: JSON.stringify(questionData),
+          });
+        }
       }
 
       alert(`Đã lưu thành công passage và ${questions.length} câu hỏi vào Database!`);
@@ -176,7 +239,7 @@ export default function NewPassagePage() {
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-slate-900">Tạo passage mới</h2>
+          <h2 className="text-2xl font-bold tracking-tight text-slate-900">{isEditing ? "Chỉnh sửa passage" : "Tạo passage mới"}</h2>
           <p className="mt-1 text-sm text-slate-500">Bước 1: nội dung & media · Bước 2: bộ câu hỏi gắn với passage</p>
         </div>
         <Button variant="ghost" onClick={() => window.location.href = '/admin/dashboard/content/passages'} className="h-9 px-4 text-sm text-slate-600 hover:text-slate-900 hover:bg-slate-100">
@@ -228,15 +291,17 @@ export default function NewPassagePage() {
                       setPartId(v);
                       const selected = parts.find(p => String(p.id) === v);
                       setQuestions(
-                        Array.from({ length: defaultCount(selected?.name || '') }, () => newQuestion(questionTypes))
+                        Array.from({ length: defaultCount(selected?.name || '') }, () => newQuestion())
                       );
                     }}
                   >
                     <SelectTrigger className="w-full bg-white">
-                      <SelectValue placeholder="Chọn Part" />
-                    </SelectTrigger>
+                    <SelectValue placeholder="Chọn Part">
+                      {partId ? parts?.find(p => String(p.id) === String(partId))?.name || partId : "Chọn Part"}
+                    </SelectValue>
+                  </SelectTrigger>
                     <SelectContent>
-                      {parts.filter(p => p.passageCount > 0).map(p => (
+                      {parts.filter(p => ['P3', 'P4', 'P6', 'P7'].includes(p.code)).map(p => (
                         <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>
                       ))}
                     </SelectContent>
@@ -246,8 +311,10 @@ export default function NewPassagePage() {
                   <Label className="text-slate-700">Passage type <span className="text-rose-500">*</span></Label>
                   <Select value={typeId} onValueChange={(val) => setTypeId(val || '')}>
                     <SelectTrigger className="w-full bg-white">
-                      <SelectValue placeholder="Chọn Type" />
-                    </SelectTrigger>
+                    <SelectValue placeholder="Chọn loại passage">
+                      {typeId ? passageTypes?.find(t => String(t.id) === String(typeId))?.name || typeId : "Chọn loại passage"}
+                    </SelectValue>
+                  </SelectTrigger>
                     <SelectContent>
                       {passageTypes.map(t => (
                         <SelectItem key={t.id} value={String(t.id)}>{t.code} · {t.name}</SelectItem>
@@ -267,14 +334,14 @@ export default function NewPassagePage() {
                     <Label className="text-slate-700">Content <span className="text-rose-500">*</span></Label>
                     <span className="text-[11px] text-slate-400">Văn bản hiển thị cho học viên</span>
                   </div>
-                  <textarea
-                    rows={7}
-                    value={content}
-                    onChange={(e: any) => setContent(e.target.value)}
-                    placeholder="Attention all staff. Beginning next Monday…"
-                    className={`flex min-h-[80px] w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${errors['content'] ? 'border-rose-500 focus-visible:ring-rose-500' : ''}`}
-                  />
-                  {errors['content'] && <p className="text-xs text-rose-500 font-medium">{errors['content']}</p>}
+                  <div className={errors['content'] ? 'ring-2 ring-rose-500 ring-offset-2 rounded-md' : ''}>
+                    <RichTextEditor
+                      value={content}
+                      onChange={setContent}
+                      placeholder="Attention all staff. Beginning next Monday…"
+                    />
+                  </div>
+                  {errors['content'] && <p className="text-xs text-rose-500 font-medium mt-2">{errors['content']}</p>}
                 </div>
 
                 {isListening && (
@@ -283,14 +350,14 @@ export default function NewPassagePage() {
                       <Label className="text-slate-700">Transcript <span className="text-rose-500">*</span></Label>
                       <span className="text-[11px] text-slate-400">Bắt buộc với bài nghe</span>
                     </div>
-                    <textarea
-                      rows={4}
-                      value={transcript}
-                      onChange={(e: any) => setTranscript(e.target.value)}
-                      placeholder="W: Are we still meeting the supplier at three?…"
-                      className={`flex min-h-[80px] w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${errors['transcript'] ? 'border-rose-500 focus-visible:ring-rose-500' : ''}`}
-                    />
-                    {errors['transcript'] && <p className="text-xs text-rose-500 font-medium">{errors['transcript']}</p>}
+                    <div className={errors['transcript'] ? 'ring-2 ring-rose-500 ring-offset-2 rounded-md' : ''}>
+                      <RichTextEditor
+                        value={transcript}
+                        onChange={setTranscript}
+                        placeholder="W: Are we still meeting the supplier at three?…"
+                      />
+                    </div>
+                    {errors['transcript'] && <p className="text-xs text-rose-500 font-medium mt-2">{errors['transcript']}</p>}
                   </div>
                 )}
               </div>
@@ -306,12 +373,20 @@ export default function NewPassagePage() {
                       <Label className="text-slate-700">Audio URL</Label>
                       <span className="text-[11px] text-slate-400">Nên có</span>
                     </div>
-                    <Input
-                      value={audioUrl}
-                      onChange={(e: any) => setAudioUrl(e.target.value)}
-                      placeholder="https://.../audio.mp3"
-                      className="bg-white"
-                    />
+                    <div className="flex items-center gap-2">
+                      <Input
+                        value={audioUrl}
+                        onChange={(e) => setAudioUrl(e.target.value)}
+                        placeholder="https://..."
+                        className="flex-1 bg-white"
+                      />
+                      <FileUpload 
+                        folder="passages" 
+                        accept="audio/*" 
+                        label="Upload Audio" 
+                        onUploadComplete={(url) => setAudioUrl(url)} 
+                      />
+                    </div>
                   </div>
                 )}
                 <div className="space-y-2">
@@ -319,12 +394,20 @@ export default function NewPassagePage() {
                     <Label className="text-slate-700">Image URL</Label>
                     <span className="text-[11px] text-slate-400">Tuỳ chọn</span>
                   </div>
-                  <Input
-                    value={imageUrl}
-                    onChange={(e: any) => setImageUrl(e.target.value)}
-                    placeholder="https://.../image.png"
-                    className="bg-white"
-                  />
+                  <div className="flex items-center gap-2">
+                    <Input
+                      value={imageUrl}
+                      onChange={(e) => setImageUrl(e.target.value)}
+                      placeholder="https://..."
+                      className="flex-1 bg-white"
+                    />
+                    <FileUpload 
+                      folder="passages" 
+                      accept="image/*" 
+                      label="Upload Image" 
+                      onUploadComplete={(url) => setImageUrl(url)} 
+                    />
+                  </div>
                 </div>
               </div>
             </div>
@@ -354,31 +437,16 @@ export default function NewPassagePage() {
                 )}
               </div>
               <div className="p-5 space-y-5">
-                <div className="grid grid-cols-2 gap-5">
-                  <div className="space-y-2">
-                    <Label className="text-slate-700">Question type</Label>
-                    <Select
-                      value={q.questionTypeId}
-                      onValueChange={(val) => patch(q.key, { questionTypeId: val || '' })}
-                    >
-                      <SelectTrigger className="w-full bg-white">
-                        <SelectValue placeholder="Chọn loại" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {questionTypes.map((t) => (
-                          <SelectItem key={t.id} value={String(t.id)}>{t.name}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-2">
+                <div className="space-y-2">
                     <Label className="text-slate-700">Độ khó</Label>
                     <Select
                       value={q.difficulty}
                       onValueChange={(val) => patch(q.key, { difficulty: (val as Difficulty) || 'medium' })}
                     >
                       <SelectTrigger className="w-full bg-white">
-                        <SelectValue placeholder="Độ khó" />
+                        <SelectValue placeholder="Độ khó">
+                          {q.difficulty === 'easy' ? 'Dễ' : q.difficulty === 'hard' ? 'Khó' : 'Vừa'}
+                        </SelectValue>
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="easy">Dễ</SelectItem>
@@ -387,7 +455,6 @@ export default function NewPassagePage() {
                       </SelectContent>
                     </Select>
                   </div>
-                </div>
 
                 <div className="space-y-2">
                   <Label className="text-slate-700">Question content <span className="text-rose-500">*</span></Label>
@@ -455,7 +522,7 @@ export default function NewPassagePage() {
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-2">
             <Button
               variant="outline"
-              onClick={() => setQuestions((prev) => [...prev, newQuestion(questionTypes)])}
+              onClick={() => setQuestions((prev) => [...prev, newQuestion()])}
               className="w-full sm:w-auto bg-white hover:bg-slate-50 text-indigo-600 border-indigo-200 hover:border-indigo-300 shadow-sm"
             >
               <Plus className="mr-1.5 size-4" /> Thêm câu hỏi

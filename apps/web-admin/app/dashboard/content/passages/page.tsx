@@ -6,7 +6,6 @@ import { Plus, X } from 'lucide-react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { PassagesTable, Passage } from '@/components/admin/content/passages-table';
-import { PassageFormSheet } from '@/components/admin/content/passage-form-sheet';
 import { ContentDetailModal } from '@/components/admin/content/content-detail-modal';
 import { AdminPagination } from '@/components/admin/content/admin-pagination';
 import {
@@ -26,9 +25,6 @@ export default function PassagesPage() {
   const [parts, setParts] = useState<any[]>([]);
   const [passageTypes, setPassageTypes] = useState<any[]>([]);
 
-  const [isSheetOpen, setIsSheetOpen] = useState(false);
-  const [editingPassage, setEditingPassage] = useState<Passage | null>(null);
-
   const [page, setPage] = useState(1);
   const [meta, setMeta] = useState<{ total: number; totalPages: number } | null>(null);
   const [selectedPartId, setSelectedPartId] = useState<string>('all');
@@ -41,7 +37,7 @@ export default function PassagesPage() {
 
   useEffect(() => {
     loadPassages(page);
-  }, [page, selectedPartId, selectedSkill]);
+  }, [page, selectedPartId, selectedSkill, selectedPassageType]);
 
   const loadTaxonomy = async () => {
     try {
@@ -63,7 +59,11 @@ export default function PassagesPage() {
       if (selectedPartId && selectedPartId !== 'all') {
         params.append('partId', selectedPartId);
       }
+      if (selectedPassageType && selectedPassageType !== 'all') {
+        params.append('typeId', selectedPassageType);
+      }
       const pData = await fetchApi(`/content-svc/passages?${params.toString()}`);
+      console.log('Load Passages pData:', pData, 'with params:', params.toString());
       if (pData && pData.meta) {
         setPassages(pData.data || []);
         setMeta({ total: pData.meta.total ?? 0, totalPages: pData.meta.totalPages || 1 });
@@ -78,14 +78,8 @@ export default function PassagesPage() {
     }
   };
 
-  const handleAddContent = () => {
-    setEditingPassage(null);
-    setIsSheetOpen(true);
-  };
-
   const handleEditPassage = (passage: Passage) => {
-    setEditingPassage(passage);
-    setIsSheetOpen(true);
+    window.location.href = `/admin/dashboard/content/passages/${passage.id}`;
   };
 
   const handleViewPassage = async (passage: Passage) => {
@@ -105,27 +99,6 @@ export default function PassagesPage() {
     } catch (e) {
       console.error(e);
       alert('Failed to delete passage.');
-    }
-  };
-
-  const handleSubmitPassage = async (data: Partial<Passage>) => {
-    try {
-      if (editingPassage) {
-        await fetchApi(`/content-svc/passages/${editingPassage.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify(data)
-        });
-      } else {
-        await fetchApi('/content-svc/passages', {
-          method: 'POST',
-          body: JSON.stringify(data)
-        });
-      }
-      await loadPassages(page);
-    } catch (e) {
-      console.error(e);
-      alert('Failed to save passage.');
-      throw e;
     }
   };
 
@@ -156,12 +129,13 @@ export default function PassagesPage() {
               value={selectedSkill}
               onValueChange={(val) => {
                 setSelectedSkill(val || 'all');
-                setSelectedPartId('all'); // Reset part when skill changes
                 setPage(1);
               }}
             >
               <SelectTrigger className="w-32 h-9 bg-white border-slate-200 text-sm shadow-sm rounded-md">
-                <SelectValue placeholder="Tất cả" />
+                <SelectValue placeholder="Tất cả">
+                  {selectedSkill === 'all' ? 'Tất cả' : selectedSkill === 'listening' ? 'Listening' : 'Reading'}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Tất cả</SelectItem>
@@ -182,7 +156,9 @@ export default function PassagesPage() {
               }}
             >
               <SelectTrigger className="w-44 h-9 bg-white border-slate-200 text-sm shadow-sm rounded-md">
-                <SelectValue placeholder="Tất cả" />
+                <SelectValue placeholder="Tất cả">
+                  {selectedPartId === 'all' ? 'Tất cả' : parts?.find(p => String(p.id) === selectedPartId)?.name || selectedPartId}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Tất cả</SelectItem>
@@ -206,13 +182,15 @@ export default function PassagesPage() {
               }}
             >
               <SelectTrigger className="w-44 h-9 bg-white border-slate-200 text-sm shadow-sm rounded-md">
-                <SelectValue placeholder="Tất cả" />
+                <SelectValue placeholder="Tất cả">
+                  {selectedPassageType === 'all' ? 'Tất cả' : passageTypes?.find(t => String(t.id) === selectedPassageType)?.name || passageTypes?.find(t => String(t.id) === selectedPassageType)?.code || selectedPassageType}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Tất cả</SelectItem>
-                {passageTypes?.map((type) => (
-                  <SelectItem key={type.id} value={String(type.id)}>
-                    {type.name || type.code}
+                {passageTypes?.map((t) => (
+                  <SelectItem key={t.id} value={String(t.id)}>
+                    {t.code} · {t.name}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -241,10 +219,6 @@ export default function PassagesPage() {
             const partObj = (p as any).part;
             if (partObj?.skill?.toLowerCase() !== selectedSkill.toLowerCase()) return false;
           }
-          if (selectedPassageType !== 'all') {
-            const typeObj = (p as any).passageType;
-            if (String(typeObj?.id) !== selectedPassageType) return false;
-          }
           return true;
         });
         return (
@@ -259,14 +233,6 @@ export default function PassagesPage() {
       })()}
       <AdminPagination page={page} totalPages={meta?.totalPages ?? 1} onPageChange={setPage} />
 
-      <PassageFormSheet 
-        open={isSheetOpen} 
-        onOpenChange={setIsSheetOpen} 
-        editingItem={editingPassage} 
-        onSubmit={handleSubmitPassage}
-        parts={parts}
-        passageTypes={passageTypes}
-      />
       <ContentDetailModal
         open={!!viewingPassage}
         onOpenChange={(v) => { if (!v) setViewingPassage(null); }}

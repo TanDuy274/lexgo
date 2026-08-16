@@ -4,7 +4,7 @@ import * as React from 'react';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
-import { ArrowLeft, Check, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Check, Plus, Trash2, Edit2, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -17,44 +17,25 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { RichTextEditor } from '@/components/ui/rich-text-editor';
-
-const labels = ['A', 'B', 'C', 'D'] as const;
-
-type Difficulty = 'easy' | 'medium' | 'hard';
-type DraftChoice = { id?: string; label: string; content: string };
-type DraftQuestion = {
-  id?: string;
-  key: string;
-  content: string;
-  difficulty: Difficulty;
-  explanation: string;
-  choices: DraftChoice[];
-  correct: string;
-};
-
-const newQuestion = (): DraftQuestion => ({
-  key: Math.random().toString(36).slice(2, 9),
-  content: '',
-  difficulty: 'medium',
-  explanation: '',
-  choices: labels.map((label) => ({ label, content: '' })),
-  correct: 'A',
-});
-
-const defaultCount = (partCode: string) => (partCode === 'PART6' || partCode === 'Part 6' ? 4 : 3);
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { QuestionFormInner } from '@/components/admin/content/question-form-inner';
 
 export default function PassageFormPage({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter();
   const unwrappedParams = React.use(params);
-  const passageId = unwrappedParams.id;
-  const isEditing = passageId !== 'new';
+  const initialPassageId = unwrappedParams.id;
+  const isEditingInitial = initialPassageId !== 'new';
+  
+  const [passageId, setPassageId] = useState(isEditingInitial ? initialPassageId : '');
+  const [isEditing, setIsEditing] = useState(isEditingInitial);
+  
   const [step, setStep] = useState(1);
   const [loadingTaxonomy, setLoadingTaxonomy] = useState(true);
+  const [savingPassage, setSavingPassage] = useState(false);
   
   // Data from API
   const [parts, setParts] = useState<any[]>([]);
   const [passageTypes, setPassageTypes] = useState<any[]>([]);
-  const [questionTypes, setQuestionTypes] = useState<any[]>([]);
 
   // Form State
   const [partId, setPartId] = useState('');
@@ -63,8 +44,12 @@ export default function PassageFormPage({ params }: { params: Promise<{ id: stri
   const [transcript, setTranscript] = useState('');
   const [audioUrl, setAudioUrl] = useState('');
   const [imageUrl, setImageUrl] = useState('');
-  const [questions, setQuestions] = useState<DraftQuestion[]>([]);
+  const [questions, setQuestions] = useState<any[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  
+  // Modal State
+  const [openModal, setOpenModal] = useState(false);
+  const [editingQuestionId, setEditingQuestionId] = useState<string>('new');
 
   useEffect(() => {
     async function loadData() {
@@ -72,16 +57,14 @@ export default function PassageFormPage({ params }: { params: Promise<{ id: stri
         const promises: Promise<any>[] = [
           fetchApi('/content-svc/taxonomy/parts').catch(() => []),
           fetchApi('/content-svc/taxonomy/passage-types').catch(() => []),
-          fetchApi('/content-svc/taxonomy/question-types').catch(() => []),
         ];
         if (isEditing) {
           promises.push(fetchApi(`/content-svc/passages/${passageId}`).catch(() => null));
         }
 
-        const [pData, ptData, qtData, existingPassage] = await Promise.all(promises);
+        const [pData, ptData, existingPassage] = await Promise.all(promises);
         setParts(pData);
         setPassageTypes(ptData);
-        setQuestionTypes(qtData);
         
         if (isEditing && existingPassage) {
           setPartId(String(existingPassage.part?.id || existingPassage.partId || ''));
@@ -90,32 +73,13 @@ export default function PassageFormPage({ params }: { params: Promise<{ id: stri
           setTranscript(existingPassage.transcript || '');
           setAudioUrl(existingPassage.audioUrl || '');
           setImageUrl(existingPassage.imageUrl || '');
-
-          if (existingPassage.questions && existingPassage.questions.length > 0) {
-            setQuestions(existingPassage.questions.map((q: any) => ({
-              id: q.id,
-              key: q.id || Math.random().toString(36).slice(2, 9),
-              content: q.content,
-              difficulty: q.difficulty || 'medium',
-              explanation: q.explanation || '',
-              choices: q.choices?.map((c: any) => ({
-                id: c.id,
-                label: c.label,
-                content: c.content
-              })) || labels.map((label) => ({ label, content: '' })),
-              correct: q.choices?.find((c: any) => c.isCorrect)?.label || 'A',
-            })));
-          } else {
-            const partName = pData.find((p: any) => p.id === existingPassage.part?.id)?.name || '';
-            setQuestions(Array.from({ length: defaultCount(partName) }, () => newQuestion()));
-          }
+          setQuestions(existingPassage.questions || []);
         } else {
           // Default selects for new
           if (pData.length > 0) {
             const allowedParts = pData.filter((p: any) => ['P3', 'P4', 'P6', 'P7'].includes(p.code));
             const firstPart = allowedParts.length > 0 ? allowedParts[0] : pData[0];
             setPartId(String(firstPart.id));
-            setQuestions(Array.from({ length: defaultCount(firstPart.name) }, () => newQuestion()));
           }
           if (ptData.length > 0) {
             setTypeId(String(ptData[0].id));
@@ -133,100 +97,79 @@ export default function PassageFormPage({ params }: { params: Promise<{ id: stri
   const part = parts.find(p => String(p.id) === String(partId));
   const isListening = part?.skill?.toLowerCase() === 'listening';
 
-  const patch = (key: string, data: Partial<DraftQuestion>) =>
-    setQuestions((prev) => prev.map((q) => (q.key === key ? { ...q, ...data } : q)));
-
-  const goStep2 = () => {
+  const savePassage = async () => {
     const next: Record<string, string> = {};
     if (content.trim().length < 20) next['content'] = 'Nội dung passage tối thiểu 20 ký tự';
     if (isListening && !transcript.trim()) next['transcript'] = 'Bài nghe cần transcript';
     setErrors(next);
-    if (Object.keys(next).length) return;
+    if (Object.keys(next).length) return false;
     
-    setQuestions((prev) =>
-      prev.length ? prev : Array.from({ length: defaultCount(part?.name || '') }, () => newQuestion())
-    );
-    setStep(2);
-  };
-
-  const submit = async () => {
-    const next: Record<string, string> = {};
-    questions.forEach((q, i) => {
-      if (q.content.trim().length < 10) next[`q${i}-content`] = 'Nhập nội dung câu hỏi';
-      if (q.choices.some((c) => !c.content.trim())) next[`q${i}-choices`] = 'Cần đủ 4 phương án';
-      if (!q.explanation.trim()) next[`q${i}-exp`] = 'Cần giải thích đáp án';
-    });
-    setErrors(next);
-    if (Object.keys(next).length) {
-      alert('Còn câu hỏi chưa hợp lệ');
-      return;
-    }
-
+    setSavingPassage(true);
     try {
       const passageData: any = {
         partId: Number(partId),
         typeId: Number(typeId),
+        content: content.trim() || null,
+        transcript: transcript.trim() || null,
+        audioUrl: audioUrl.trim() || null,
+        imageUrl: imageUrl.trim() || null,
       };
-      if (content) passageData.content = content;
-      if (transcript) passageData.transcript = transcript;
-      if (audioUrl) passageData.audioUrl = audioUrl;
-      if (imageUrl) passageData.imageUrl = imageUrl;
-
-      let savedPassageId = passageId;
 
       if (isEditing) {
         await fetchApi(`/content-svc/passages/${passageId}`, {
           method: 'PATCH',
           body: JSON.stringify(passageData),
         });
+        return true;
       } else {
         const newPassage = await fetchApi('/content-svc/passages', {
           method: 'POST',
           body: JSON.stringify(passageData),
         });
-        savedPassageId = newPassage?.id;
+        setPassageId(newPassage.id);
+        setIsEditing(true);
+        // Silently update URL so refresh doesn't lose it
+        window.history.replaceState(null, '', `/admin/dashboard/content/passages/${newPassage.id}`);
+        return true;
       }
-
-      // Auto-determine question type based on part
-      const selectedPart = parts.find(p => String(p.id) === String(partId));
-      const isPart6 = selectedPart?.code === 'P6';
-      const defaultQType = questionTypes.find(t => t.code === (isPart6 ? 'fill-blank' : 'group'));
-
-      for (const q of questions) {
-        const questionData = {
-          partId: Number(partId),
-          passageId: savedPassageId,
-          questionTypeId: Number(q.questionTypeId || defaultQType?.id),
-          content: q.content,
-          difficulty: q.difficulty,
-          explanation: q.explanation,
-          status: 'pending',
-          choices: q.choices.map((c: any) => ({
-            id: c.id,
-            label: c.label,
-            content: c.content,
-            isCorrect: c.label === q.correct,
-          })),
-        };
-
-        if (q.id) {
-          await fetchApi(`/content-svc/questions/${q.id}`, {
-            method: 'PATCH',
-            body: JSON.stringify(questionData),
-          });
-        } else {
-          await fetchApi('/content-svc/questions', {
-            method: 'POST',
-            body: JSON.stringify(questionData),
-          });
-        }
-      }
-
-      alert(`Đã lưu thành công passage và ${questions.length} câu hỏi vào Database!`);
-      window.location.href = '/admin/dashboard/content/passages';
     } catch (e: any) {
-      console.error(e);
-      alert(`Có lỗi xảy ra: ${e.message}`);
+      alert(`Lỗi lưu passage: ${e.message}`);
+      return false;
+    } finally {
+      setSavingPassage(false);
+    }
+  };
+
+  const goStep2 = async () => {
+    const success = await savePassage();
+    if (success) {
+      setStep(2);
+    }
+  };
+
+  const handleQuestionSaved = (savedQuestion: any, isCreateAnother: boolean) => {
+    setQuestions(prev => {
+      const exists = prev.find(q => q.id === savedQuestion.id);
+      if (exists) {
+        return prev.map(q => q.id === savedQuestion.id ? savedQuestion : q);
+      }
+      return [...prev, savedQuestion];
+    });
+    
+    if (!isCreateAnother) {
+      setOpenModal(false);
+    } else {
+      setEditingQuestionId('new');
+    }
+  };
+
+  const deleteQuestion = async (id: string) => {
+    if (!confirm('Bạn có chắc chắn muốn xoá câu hỏi này?')) return;
+    try {
+      await fetchApi(`/content-svc/questions/${id}`, { method: 'DELETE' });
+      setQuestions(prev => prev.filter(q => q.id !== id));
+    } catch (e: any) {
+      alert('Không thể xoá: ' + e.message);
     }
   };
 
@@ -235,14 +178,14 @@ export default function PassageFormPage({ params }: { params: Promise<{ id: stri
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 animate-in fade-in duration-300 pb-10">
+    <div className="mx-auto max-w-5xl space-y-6 animate-in fade-in duration-300 pb-10">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-slate-900">{isEditing ? "Chỉnh sửa passage" : "Tạo passage mới"}</h2>
+          <h2 className="text-2xl font-bold tracking-tight text-slate-900">{isEditingInitial ? "Chỉnh sửa passage" : "Tạo passage mới"}</h2>
           <p className="mt-1 text-sm text-slate-500">Bước 1: nội dung & media · Bước 2: bộ câu hỏi gắn với passage</p>
         </div>
-        <Button variant="ghost" onClick={() => window.location.href = '/admin/dashboard/content/passages'} className="h-9 px-4 text-sm text-slate-600 hover:text-slate-900 hover:bg-slate-100">
+        <Button variant="ghost" onClick={() => router.push('/dashboard/content/passages')} className="h-9 px-4 text-sm text-slate-600 hover:text-slate-900 hover:bg-slate-100">
           <ArrowLeft className="mr-1.5 size-4" /> Quay lại
         </Button>
       </div>
@@ -286,14 +229,7 @@ export default function PassageFormPage({ params }: { params: Promise<{ id: stri
                   <Label className="text-slate-700">Part <span className="text-rose-500">*</span></Label>
                   <Select
                     value={partId}
-                    onValueChange={(val) => {
-                      const v = val || '';
-                      setPartId(v);
-                      const selected = parts.find(p => String(p.id) === v);
-                      setQuestions(
-                        Array.from({ length: defaultCount(selected?.name || '') }, () => newQuestion())
-                      );
-                    }}
+                    onValueChange={(val) => setPartId(val || '')}
                   >
                     <SelectTrigger className="w-full bg-white">
                     <SelectValue placeholder="Chọn Part">
@@ -415,129 +351,141 @@ export default function PassageFormPage({ params }: { params: Promise<{ id: stri
           </div>
           
           <div className="px-5 py-4 border-t border-slate-100 bg-slate-50/50 flex justify-end">
-            <Button onClick={goStep2} className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm">
-              Tiếp tục · Bộ câu hỏi
+            <Button onClick={goStep2} disabled={savingPassage} className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm">
+              {savingPassage && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Lưu & Tiếp tục · Bộ câu hỏi
             </Button>
           </div>
         </div>
       ) : (
-        <div className="space-y-4">
-          {questions.map((q, i) => (
-            <div key={q.key} className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-              <div className="px-5 py-3 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
-                <h3 className="font-semibold text-slate-800 text-sm">Câu {i + 1}</h3>
-                {questions.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => setQuestions((prev) => prev.filter((x) => x.key !== q.key))}
-                    className="inline-flex items-center gap-1.5 text-xs text-rose-500 hover:text-rose-700 transition-colors font-medium"
-                  >
-                    <Trash2 className="size-3.5" /> Xoá
-                  </button>
-                )}
-              </div>
-              <div className="p-5 space-y-5">
-                <div className="space-y-2">
-                    <Label className="text-slate-700">Độ khó</Label>
-                    <Select
-                      value={q.difficulty}
-                      onValueChange={(val) => patch(q.key, { difficulty: (val as Difficulty) || 'medium' })}
-                    >
-                      <SelectTrigger className="w-full bg-white">
-                        <SelectValue placeholder="Độ khó">
-                          {q.difficulty === 'easy' ? 'Dễ' : q.difficulty === 'hard' ? 'Khó' : 'Vừa'}
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="easy">Dễ</SelectItem>
-                        <SelectItem value="medium">Vừa</SelectItem>
-                        <SelectItem value="hard">Khó</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
+        <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
+            <div>
+              <h3 className="font-semibold text-slate-800">Bộ câu hỏi ({questions.length})</h3>
+              <p className="text-xs text-slate-500 mt-1">Quản lý các câu hỏi thuộc passage này.</p>
+            </div>
+            <Button
+              onClick={() => {
+                setEditingQuestionId('new');
+                setOpenModal(true);
+              }}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white text-sm h-8 px-3"
+            >
+              <Plus className="size-4 mr-1" />
+              Thêm câu hỏi
+            </Button>
+          </div>
+          <div className="p-0">
+            {questions.length === 0 ? (
+              <div className="p-10 text-center text-slate-500">Chưa có câu hỏi nào.</div>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {questions.map((q, i) => {
+                  // extract plain text from content if it's rich text (has html tags)
+                  const plainTextContent = q.content ? q.content.replace(/<[^>]+>/g, '').substring(0, 100) : 'Chưa có nội dung';
+                  const isPart6 = part?.code === 'P6';
+                  const choices = q.choices || [];
+                  const correctChoice = choices.find((c: any) => c.isCorrect);
 
-                <div className="space-y-2">
-                  <Label className="text-slate-700">Question content <span className="text-rose-500">*</span></Label>
-                  <textarea
-                    rows={2}
-                    value={q.content}
-                    onChange={(e: any) => patch(q.key, { content: e.target.value })}
-                    placeholder="What is the main purpose of the talk?"
-                    className={`flex min-h-[80px] w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${errors[`q${i}-content`] ? 'border-rose-500 focus-visible:ring-rose-500' : ''}`}
-                  />
-                  {errors[`q${i}-content`] && <p className="text-xs text-rose-500 font-medium">{errors[`q${i}-content`]}</p>}
-                </div>
-
-                {/* Choices Editor */}
-                <div className="space-y-3 pt-2">
-                  <Label className="text-slate-700">Các lựa chọn <span className="text-rose-500">*</span></Label>
-                  <div className="space-y-2.5">
-                    {q.choices.map(c => (
-                      <div key={c.label} className="flex items-center gap-3">
-                        <div className="flex items-center justify-center shrink-0">
-                          <input 
-                            type="radio" 
-                            name={`correct-${q.key}`}
-                            checked={q.correct === c.label} 
-                            onChange={() => patch(q.key, { correct: c.label })} 
-                            className="w-4 h-4 text-indigo-600 border-slate-300 focus:ring-indigo-600 cursor-pointer"
-                          />
-                        </div>
-                        <div className="flex-1 flex items-center bg-white border border-slate-200 rounded-lg overflow-hidden focus-within:ring-1 focus-within:ring-indigo-500 focus-within:border-indigo-500">
-                          <span className="px-3 py-2 bg-slate-50 border-r border-slate-200 text-xs font-bold text-slate-500 w-8 text-center shrink-0">
-                            {c.label}
+                  return (
+                    <div key={q.id} className="p-4 hover:bg-slate-50 transition-colors flex items-start justify-between group">
+                      <div className="flex-1 min-w-0 pr-4">
+                        <p className="text-sm font-medium text-slate-900 mb-1">
+                          Câu {i + 1}: {plainTextContent}
+                        </p>
+                        
+                        {!isPart6 && choices.length > 0 && (
+                          <div className="flex gap-2 text-xs text-slate-500 mb-2 mt-2">
+                            {choices.map((c: any) => (
+                              <div key={c.label} className={c.isCorrect ? "font-semibold text-emerald-600" : ""}>
+                                {c.label}. {c.content}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        
+                        {isPart6 && correctChoice && (
+                          <div className="text-xs text-slate-600 mb-2 pl-2 border-l-2 border-emerald-200">
+                            Đáp án: <span className="font-semibold text-emerald-600">{correctChoice.label} - {correctChoice.content}</span>
+                          </div>
+                        )}
+                        
+                        <div className="flex gap-2 mt-1">
+                          <span className={`text-[10px] px-2 py-0.5 rounded-full border ${
+                            q.difficulty === 'easy' ? 'bg-emerald-50 border-emerald-200 text-emerald-700' :
+                            q.difficulty === 'hard' ? 'bg-rose-50 border-rose-200 text-rose-700' :
+                            'bg-amber-50 border-amber-200 text-amber-700'
+                          }`}>
+                            {q.difficulty}
                           </span>
-                          <input
-                            type="text"
-                            value={c.content} 
-                            onChange={(e: any) => patch(q.key, {
-                              choices: q.choices.map((ch) =>
-                                ch.label === c.label ? { ...ch, content: e.target.value } : ch
-                              ),
-                            })}
-                            placeholder={`Option ${c.label}`}
-                            className="flex-1 w-full px-3 py-2 text-sm outline-none bg-transparent"
-                          />
+                          <span className="text-[10px] px-2 py-0.5 rounded-full border bg-slate-100 text-slate-600">
+                            {choices.length || 4} lựa chọn
+                          </span>
+                          {q.questionType?.name && (
+                            <span className="text-[10px] px-2 py-0.5 rounded-full border bg-indigo-50 border-indigo-100 text-indigo-600">
+                              {q.questionType.name}
+                            </span>
+                          )}
                         </div>
                       </div>
-                    ))}
-                  </div>
-                  {errors[`q${i}-choices`] && <p className="text-xs text-rose-500 font-medium">{errors[`q${i}-choices`]}</p>}
-                </div>
-
-                <div className="space-y-2 pt-2">
-                  <Label className="text-slate-700">Explanation <span className="text-rose-500">*</span></Label>
-                  <textarea
-                    rows={2}
-                    value={q.explanation}
-                    onChange={(e: any) => patch(q.key, { explanation: e.target.value })}
-                    className={`flex min-h-[80px] w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${errors[`q${i}-exp`] ? 'border-rose-500 focus-visible:ring-rose-500' : ''}`}
-                  />
-                  {errors[`q${i}-exp`] && <p className="text-xs text-rose-500 font-medium">{errors[`q${i}-exp`]}</p>}
-                </div>
+                      <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity mt-1">
+                        <Button 
+                          variant="ghost" 
+                          size="icon" 
+                          onClick={() => {
+                            setEditingQuestionId(q.id);
+                            setOpenModal(true);
+                          }}
+                          className="h-8 w-8 text-blue-600 hover:bg-blue-50"
+                        >
+                          <Edit2 className="size-4" />
+                        </Button>
+                        <Button 
+                          variant="ghost" 
+                          size="icon" 
+                          onClick={() => deleteQuestion(q.id)}
+                          className="h-8 w-8 text-rose-600 hover:bg-rose-50"
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-            </div>
-          ))}
-
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-2">
-            <Button
-              variant="outline"
-              onClick={() => setQuestions((prev) => [...prev, newQuestion()])}
-              className="w-full sm:w-auto bg-white hover:bg-slate-50 text-indigo-600 border-indigo-200 hover:border-indigo-300 shadow-sm"
-            >
-              <Plus className="mr-1.5 size-4" /> Thêm câu hỏi
+            )}
+          </div>
+          
+          <div className="px-5 py-4 border-t border-slate-100 bg-slate-50/50 flex justify-between items-center">
+            <Button variant="ghost" onClick={() => setStep(1)} className="text-slate-600 hover:bg-slate-100 h-9">
+              Quay lại chỉnh sửa Passage
             </Button>
-            <div className="flex items-center gap-3 w-full sm:w-auto">
-              <Button variant="ghost" onClick={() => setStep(1)} className="w-full sm:w-auto text-slate-600 hover:bg-slate-100">
-                Quay lại
-              </Button>
-              <Button onClick={submit} className="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm">
-                Lưu passage + {questions.length} câu
-              </Button>
-            </div>
+            <Button onClick={() => router.push('/dashboard/content/passages')} className="bg-white border-slate-300 text-slate-700 hover:bg-slate-50 shadow-sm h-9">
+              Hoàn tất
+            </Button>
           </div>
         </div>
       )}
+
+      {/* Modal for Question Form */}
+      <Dialog open={openModal} onOpenChange={setOpenModal}>
+        <DialogContent className="w-[95vw] sm:max-w-5xl p-0 overflow-y-auto max-h-[90vh] custom-scrollbar bg-slate-50">
+          <DialogTitle className="sr-only">Form tạo câu hỏi</DialogTitle>
+          <DialogDescription className="sr-only">Form tạo câu hỏi</DialogDescription>
+          {openModal && (
+            <div className="p-6">
+              <QuestionFormInner
+                questionId={editingQuestionId}
+                passageId={passageId}
+                initialPartId={partId}
+                hideHeader={true}
+                onSaved={handleQuestionSaved}
+                onCancel={() => setOpenModal(false)}
+              />
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -20,6 +20,8 @@ export class ContentProxyController {
           url: targetUrl,
           headers: { ...req.headers, host: undefined, 'content-length': undefined },
           data: Object.keys(req.body || {}).length > 0 ? req.body : undefined,
+          maxBodyLength: Infinity,
+          maxContentLength: Infinity,
         }),
       );
       res.status(response.status).send(response.data);

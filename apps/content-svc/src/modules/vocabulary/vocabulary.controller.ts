@@ -11,7 +11,7 @@ import {
   ParseUUIDPipe,
   UseGuards,
 } from '@nestjs/common';
-import { UvocabularyService } from './vocabulary.service';
+import { VocabularyService } from './vocabulary.service';
 import { CreateVocabularyDto } from './dto/create-vocabulary.dto';
 import { UpdateVocabularyDto } from './dto/update-vocabulary.dto';
 import { VocabularyFilterDto } from './dto/vocabulary-filter.dto';
@@ -21,8 +21,8 @@ import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 
 @Controller('vocabulary')
-export class UvocabularyController {
-  constructor(private readonly vocabularyService: UvocabularyService) {}
+export class VocabularyController {
+  constructor(private readonly vocabularyService: VocabularyService) {}
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)

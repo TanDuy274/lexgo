@@ -11,7 +11,7 @@ import {
   ParseUUIDPipe,
   UseGuards,
 } from '@nestjs/common';
-import { UvocabularyService } from './vocabulary.service';
+import { VocabularyService } from './vocabulary.service';
 import { CreateVocabSetDto } from './dto/create-vocab-set.dto';
 import { UpdateVocabSetDto } from './dto/update-vocab-set.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -19,7 +19,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 @Controller('vocabulary-sets')
 @UseGuards(JwtAuthGuard)
 export class VocabularySetsController {
-  constructor(private readonly vocabularyService: UvocabularyService) {}
+  constructor(private readonly vocabularyService: VocabularyService) {}
 
   @Post()
   create(@Body() dto: CreateVocabSetDto, @Req() req: any) {

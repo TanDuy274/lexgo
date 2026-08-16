@@ -1,6 +1,8 @@
 import { CheckCircle2, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { QuestionGroup, QuestionData } from "@/types/exam";
+import { useState } from "react";
+import { Switch } from "@/components/ui/switch";
 
 export function QuestionListPane({
   g,
@@ -17,6 +19,16 @@ export function QuestionListPane({
   isReview?: boolean;
   showTranslation?: boolean;
 }) {
+  const [showQTrans, setShowQTrans] = useState<Record<string, boolean>>({});
+  const [showOTrans, setShowOTrans] = useState<Record<string, boolean>>({});
+  const [showExp, setShowExp] = useState<Record<string, boolean>>({});
+
+  const isGroupCompleted = isReview || (isPractice && g.questions.length > 0 && g.questions.every(q => answers[q.n] != null));
+
+  const toggleQTrans = (id: string) => setShowQTrans(prev => ({ ...prev, [id]: !prev[id] }));
+  const toggleOTrans = (id: string) => setShowOTrans(prev => ({ ...prev, [id]: !prev[id] }));
+  const toggleExp = (id: string) => setShowExp(prev => ({ ...prev, [id]: !prev[id] }));
+
   return (
     <div className="flex-1 space-y-8 overflow-y-auto pr-2">
       {g.questions.map((qd) => {
@@ -39,11 +51,6 @@ export function QuestionListPane({
                     <span className="mr-2 font-bold text-primary">{qd.n}.</span>
                     {qd.content}
                   </>
-                )}
-                {showTranslation && qd.translation && (
-                  <div className="mt-1 text-sm text-muted-foreground italic font-normal">
-                    {qd.translation}
-                  </div>
                 )}
               </div>
             )}
@@ -95,11 +102,6 @@ export function QuestionListPane({
                     </div>
                     <div className="min-w-0 flex-1 text-sm font-medium sm:text-base">
                       {!isPart12 && opt.t}
-                      {showTranslation && opt.translation && (
-                        <div className="mt-0.5 text-xs text-muted-foreground italic font-normal group-hover:text-primary/70 transition">
-                          {opt.translation}
-                        </div>
-                      )}
                     </div>
                     {isCorrect && (
                       <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
@@ -109,30 +111,109 @@ export function QuestionListPane({
               })}
             </div>
 
-            {/* AI explanation for part 3, 4, 6, 7 in the right pane */}
-            {revealed &&
-              qd.explanation &&
-              !(g.partCode === "part_5" || g.partCode === "P5") && (
-                <div className="mt-4 rounded-xl border bg-linear-to-br from-primary/5 to-accent/5 p-4">
-                  <div className="mb-2 flex items-center gap-2">
-                    <div className="grid h-7 w-7 place-items-center rounded-lg bg-primary text-primary-foreground">
-                      <Sparkles className="h-3.5 w-3.5" />
-                    </div>
-                    <div className="text-sm font-display font-semibold">
-                      AI giải thích
-                    </div>
-                  </div>
-                  <div className="text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap">
-                    <div className="mb-1">
-                      Đáp án đúng:{" "}
-                      <span className="font-semibold text-success">
-                        {qd.correct}
-                      </span>
-                    </div>
-                    {qd.explanation}
+            {/* Toggle Switches */}
+            <div className="mt-4 flex flex-wrap items-center gap-6 border-t pt-4">
+              <div className="flex items-center space-x-2">
+                <Switch
+                  id={`qtrans-${qd.id}`}
+                  checked={showQTrans[qd.id] || false}
+                  onCheckedChange={() => toggleQTrans(qd.id)}
+                  disabled={!isGroupCompleted}
+                />
+                <label
+                  htmlFor={`qtrans-${qd.id}`}
+                  className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                >
+                  Dịch câu hỏi
+                </label>
+              </div>
+
+              <div className="flex items-center space-x-2">
+                <Switch
+                  id={`otrans-${qd.id}`}
+                  checked={showOTrans[qd.id] || false}
+                  onCheckedChange={() => toggleOTrans(qd.id)}
+                  disabled={!isGroupCompleted}
+                />
+                <label
+                  htmlFor={`otrans-${qd.id}`}
+                  className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                >
+                  Dịch đáp án
+                </label>
+              </div>
+
+              {qd.explanation && (
+                <div className="flex items-center space-x-2">
+                  <Switch
+                    id={`exp-${qd.id}`}
+                    checked={showExp[qd.id] || false}
+                    onCheckedChange={() => toggleExp(qd.id)}
+                    disabled={!isGroupCompleted}
+                  />
+                  <label
+                    htmlFor={`exp-${qd.id}`}
+                    className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                  >
+                    Giải thích
+                  </label>
+                </div>
+              )}
+            </div>
+
+            {/* Toggled Contents */}
+            <div className="space-y-4">
+              {(showTranslation || showQTrans[qd.id]) && qd.translation && (
+                <div className="rounded-lg bg-muted/30 p-3 mt-4 border">
+                  <div className="text-xs font-semibold text-primary mb-1">Dịch câu hỏi:</div>
+                  <div className="text-sm text-muted-foreground italic font-normal">
+                    {qd.translation}
                   </div>
                 </div>
               )}
+
+              {(showTranslation || showOTrans[qd.id]) && qd.options.some(o => o.translation) && (
+                <div className="rounded-lg bg-muted/30 p-3 mt-2 border">
+                  <div className="text-xs font-semibold text-primary mb-2">Dịch đáp án:</div>
+                  <div className="space-y-1.5">
+                    {qd.options.map(opt => (
+                      opt.translation ? (
+                        <div key={`trans-${opt.k}`} className="text-sm text-muted-foreground">
+                          <span className="font-semibold text-foreground/80 mr-1">{opt.k}.</span>
+                          {opt.translation}
+                        </div>
+                      ) : null
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* AI explanation for part 3, 4, 6, 7 in the right pane */}
+              {revealed &&
+                qd.explanation &&
+                !(g.partCode === "part_5" || g.partCode === "P5") &&
+                (showExp[qd.id] || showTranslation) && (
+                  <div className="mt-2 rounded-xl border bg-linear-to-br from-primary/5 to-accent/5 p-4">
+                    <div className="mb-2 flex items-center gap-2">
+                      <div className="grid h-7 w-7 place-items-center rounded-lg bg-primary text-primary-foreground">
+                        <Sparkles className="h-3.5 w-3.5" />
+                      </div>
+                      <div className="text-sm font-display font-semibold">
+                        AI giải thích
+                      </div>
+                    </div>
+                    <div className="text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap">
+                      <div className="mb-1">
+                        Đáp án đúng:{" "}
+                        <span className="font-semibold text-success">
+                          {qd.correct}
+                        </span>
+                      </div>
+                      {qd.explanation}
+                    </div>
+                  </div>
+                )}
+            </div>
           </div>
         );
       })}

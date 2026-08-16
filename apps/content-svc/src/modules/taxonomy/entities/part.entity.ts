@@ -35,4 +35,10 @@ export class Part {
 
   @Column({ name: 'direction_text', type: 'text', nullable: true })
   directionText!: string;
+
+  @Column({ name: 'example_image_url', type: 'text', nullable: true })
+  exampleImageUrl?: string;
+
+  @Column({ name: 'example_explanation', type: 'text', nullable: true })
+  exampleExplanation?: string;
 }

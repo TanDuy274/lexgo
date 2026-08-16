@@ -55,8 +55,8 @@ export class TestsService {
     const test = this.testRepo.create({
       title: dto.title,
       examId: dto.examId,
-      type: dto.type,
       durationMinutes: dto.durationMinutes,
+      difficulty: dto.difficulty || 'medium',
       totalQuestions: 0,
       status: 'draft',
       createdBy: userId,
@@ -182,6 +182,7 @@ export class TestsService {
       title: test.title,
       type: test.type,
       durationMinutes: test.durationMinutes,
+      difficulty: test.difficulty,
       totalQuestions: test.totalQuestions,
       isAiGenerated: test.isAiGenerated,
       status: test.status,
@@ -209,6 +210,7 @@ export class TestsService {
     if (dto.type !== undefined) test.type = dto.type;
     if (dto.durationMinutes !== undefined)
       test.durationMinutes = dto.durationMinutes;
+    if (dto.difficulty !== undefined) test.difficulty = dto.difficulty;
 
     await this.testRepo.save(test);
     return this._findOneRaw(id);
@@ -425,6 +427,7 @@ export class TestsService {
       title: test!.title,
       type: test!.type,
       durationMinutes: test!.durationMinutes,
+      difficulty: test!.difficulty,
       totalQuestions: test!.totalQuestions,
       isAiGenerated: test!.isAiGenerated,
       status: test!.status,

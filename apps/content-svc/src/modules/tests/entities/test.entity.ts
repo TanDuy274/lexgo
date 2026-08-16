@@ -40,6 +40,9 @@ export class Test {
   @Column({ name: 'is_ai_generated', default: false })
   isAiGenerated!: boolean;
 
+  @Column({ name: 'difficulty', type: 'varchar', length: 20, default: 'medium' })
+  difficulty!: string;
+
   @Column({
     type: 'enum',
     enum: ['draft', 'published', 'archived'],

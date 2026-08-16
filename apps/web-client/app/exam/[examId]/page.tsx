@@ -57,7 +57,7 @@ export default function ExamRoom({
   const [flagged, setFlagged] = useState<Set<number>>(new Set());
   const [phase, setPhase] = useState<
     "main_intro" | "part_direction" | "question"
-  >(mode === "review" ? "question" : "main_intro");
+  >(mode === "review" || mode === "practice" ? "question" : "main_intro");
   const [playing, setPlaying] = useState(false);
 
   // Dialog states
@@ -102,7 +102,7 @@ export default function ExamRoom({
       if (!isReview && g.section === "L" && current < totalGroups - 1) {
         const nextG = groups[current + 1];
         setCurrent(current + 1);
-        if (nextG.partCode !== g.partCode) {
+        if (nextG.partCode !== g.partCode && mode === "exam") {
           setPhase("part_direction");
         }
       }
@@ -263,6 +263,8 @@ export default function ExamRoom({
                   audioUrl: q.passage?.audioUrl || q.audioUrl,
                   topic: "Chủ đề",
                   directionText: q.part?.directionText,
+                  exampleImageUrl: q.part?.exampleImageUrl,
+                  exampleExplanation: q.part?.exampleExplanation,
                   directionAudioUrl: q.part?.directionAudioUrl,
                   questions: [qData],
                 });
@@ -338,18 +340,18 @@ export default function ExamRoom({
   };
 
   useEffect(() => {
-    if (loading) return;
+    if (loading || mode !== "exam") return;
     const interval = setInterval(() => {
       setTimeLeft((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
     return () => clearInterval(interval);
-  }, [loading]);
+  }, [loading, mode]);
 
   useEffect(() => {
-    if (timeLeft === 0 && !isSubmitting && !loading) {
+    if (mode === "exam" && timeLeft === 0 && !isSubmitting && !loading) {
       handleSubmitTest();
     }
-  }, [timeLeft, isSubmitting, loading]);
+  }, [timeLeft, isSubmitting, loading, mode]);
 
   if (loading) {
     return (
@@ -427,8 +429,10 @@ export default function ExamRoom({
           <div className="hidden items-center gap-1.5 rounded-full border bg-muted/40 px-3 py-1 text-sm font-medium sm:flex">
             <Clock className="h-4 w-4 text-primary" />
             <span className="tabular-nums">
-              {isReview ? (
+              {mode === "review" ? (
                 "Hoàn thành"
+              ) : mode === "practice" ? (
+                "Không giới hạn"
               ) : (
                 <>
                   {Math.floor(timeLeft / 60)}:
@@ -583,21 +587,7 @@ export default function ExamRoom({
             />
 
             <div className="mt-5 flex items-center justify-between gap-2 border-t pt-4">
-              {isPractice && (
-                <div className="flex items-center space-x-2">
-                  <Switch
-                    id="show-translation"
-                    checked={showTranslation}
-                    onCheckedChange={setShowTranslation}
-                  />
-                  <Label
-                    htmlFor="show-translation"
-                    className="text-xs font-medium cursor-pointer"
-                  >
-                    Dịch nghĩa
-                  </Label>
-                </div>
-              )}
+
               <div className="flex items-center gap-2 ml-auto">
                 <Button
                   variant="ghost"

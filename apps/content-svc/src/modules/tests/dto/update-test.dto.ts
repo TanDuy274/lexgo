@@ -18,4 +18,8 @@ export class UpdateTestDto {
   @IsOptional()
   @IsNumber()
   durationMinutes?: number;
+
+  @IsOptional()
+  @IsIn(['easy', 'medium', 'hard'])
+  difficulty?: string;
 }

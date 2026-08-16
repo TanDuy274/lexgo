@@ -20,5 +20,7 @@ export type QuestionGroup = {
   topic: string;
   directionText?: string;
   directionAudioUrl?: string;
+  exampleImageUrl?: string;
+  exampleExplanation?: string;
   questions: QuestionData[];
 };

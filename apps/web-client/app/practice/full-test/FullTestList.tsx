@@ -29,7 +29,9 @@ export default function FullTestList() {
             title: t.title,
             series: "ETS", // Fallback since API doesn't return series yet
             year: new Date(t.createdAt).getFullYear(),
-            difficulty: "Trung bình",
+            difficulty: t.difficulty || "medium",
+            totalQuestions: t.totalQuestions,
+            durationMinutes: t.durationMinutes,
             attempts: Math.floor(Math.random() * 5000) + 1000,
             rating: 4.8,
             isNew: true,

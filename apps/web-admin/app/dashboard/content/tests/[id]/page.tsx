@@ -40,6 +40,7 @@ export default function NewTestPage({ params }: { params: Promise<{ id: string }
   const [title, setTitle] = useState("");
   const [type, setType] = useState<"full_test" | "mini_test" | "part_practice">("mini_test");
   const [duration, setDuration] = useState("30");
+  const [difficulty, setDifficulty] = useState("medium");
   const [status, setStatus] = useState("draft");
   const [partFilter, setPartFilter] = useState("all");
   const [page, setPage] = useState(1);
@@ -74,6 +75,7 @@ export default function NewTestPage({ params }: { params: Promise<{ id: string }
         setTitle(testRes.title || '');
         setType(testRes.type || 'full_test');
         setDuration(String(testRes.durationMinutes || 30));
+        setDifficulty(testRes.difficulty || 'medium');
         setStatus(testRes.status || 'draft');
         
         const qIds = (testRes.questions || []).map((q: any) => String(q.id || q.questionId));
@@ -120,7 +122,8 @@ export default function NewTestPage({ params }: { params: Promise<{ id: string }
         examId: Number(examId),
         title: title.trim(),
         type,
-        durationMinutes: Number(duration) || 30
+        durationMinutes: Number(duration) || 30,
+        difficulty
       };
 
       if (isEditing) {
@@ -286,19 +289,36 @@ export default function NewTestPage({ params }: { params: Promise<{ id: string }
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <Label className="text-[11px] uppercase font-bold text-slate-500">Trạng thái</Label>
-                <Select value={status} onValueChange={(v) => setStatus(v || '')}>
-                  <SelectTrigger className="bg-white h-9 text-[13px] border-slate-200">
-                    <SelectValue placeholder="Chọn trạng thái">
-                      {status === 'draft' ? 'Nháp' : status === 'published' ? 'Xuất bản' : status}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="draft" label="Nháp" className="text-[13px]">Nháp</SelectItem>
-                    <SelectItem value="published" label="Xuất bản" className="text-[13px]">Xuất bản</SelectItem>
-                  </SelectContent>
-                </Select>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] uppercase font-bold text-slate-500">Độ khó</Label>
+                  <Select value={difficulty} onValueChange={(v) => setDifficulty(v || 'medium')}>
+                    <SelectTrigger className="bg-white h-9 text-[13px] border-slate-200">
+                      <SelectValue placeholder="Chọn độ khó">
+                        {difficulty === 'easy' ? 'Dễ' : difficulty === 'hard' ? 'Khó' : 'Trung bình'}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="easy" label="Dễ" className="text-[13px]">Dễ</SelectItem>
+                      <SelectItem value="medium" label="Trung bình" className="text-[13px]">Trung bình</SelectItem>
+                      <SelectItem value="hard" label="Khó" className="text-[13px]">Khó</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] uppercase font-bold text-slate-500">Trạng thái</Label>
+                  <Select value={status} onValueChange={(v) => setStatus(v || '')}>
+                    <SelectTrigger className="bg-white h-9 text-[13px] border-slate-200">
+                      <SelectValue placeholder="Chọn trạng thái">
+                        {status === 'draft' ? 'Nháp' : status === 'published' ? 'Xuất bản' : status}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="draft" label="Nháp" className="text-[13px]">Nháp</SelectItem>
+                      <SelectItem value="published" label="Xuất bản" className="text-[13px]">Xuất bản</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
             </div>
 

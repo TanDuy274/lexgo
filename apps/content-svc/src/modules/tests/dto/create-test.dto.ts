@@ -31,4 +31,9 @@ export class CreateTestDto {
   @IsArray()
   @IsUUID('all', { each: true })
   questionIds?: string[];
+
+  /** Độ khó của đề thi (optional) */
+  @IsOptional()
+  @IsIn(['easy', 'medium', 'hard'])
+  difficulty?: string;
 }

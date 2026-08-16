@@ -36,7 +36,12 @@ export function TestCard({
             {test.title}
           </div>
           <div className="mt-1 text-xs text-muted-foreground">
-            200 câu · 120 phút · {test.difficulty}
+            {test.totalQuestions || 200} câu · {test.durationMinutes || 120} phút · {
+              test.difficulty === 'easy' ? 'Dễ' :
+              test.difficulty === 'hard' ? 'Khó' :
+              test.difficulty === 'medium' ? 'Trung bình' :
+              (test.difficulty || 'Trung bình')
+            }
           </div>
           <div className="mt-3 flex items-center gap-3 text-[11px] text-muted-foreground">
             <span className="flex items-center gap-1">

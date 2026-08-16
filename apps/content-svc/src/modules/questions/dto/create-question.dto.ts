@@ -52,10 +52,20 @@ export class CreateQuestionDto {
   @IsUrl({ require_tld: false })
   audioUrl?: string;
 
+  /** URL image — đã upload lên MinIO */
+  @IsOptional()
+  @IsUrl({ require_tld: false })
+  imageUrl?: string;
+
   /** Mức độ khó */
   @IsOptional()
   @IsIn(['easy', 'medium', 'hard'])
   difficulty?: string;
+
+  /** Dịch nghĩa nội dung câu hỏi */
+  @IsOptional()
+  @IsString()
+  translation?: string;
 
   /** Giải thích đáp án */
   @IsOptional()

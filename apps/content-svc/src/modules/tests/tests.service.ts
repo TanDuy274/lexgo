@@ -55,6 +55,8 @@ export class TestsService {
     const test = this.testRepo.create({
       title: dto.title,
       examId: dto.examId,
+      type: dto.type, // fixed missing type mapping
+      skill: dto.skill,
       durationMinutes: dto.durationMinutes,
       difficulty: dto.difficulty || 'medium',
       totalQuestions: 0,
@@ -101,6 +103,9 @@ export class TestsService {
     }
     if (filter.type) {
       qb.andWhere('t.type = :type', { type: filter.type });
+    }
+    if (filter.skill) {
+      qb.andWhere('t.skill = :skill', { skill: filter.skill });
     }
     if (filter.search) {
       qb.andWhere('t.title ILIKE :search', { search: `%${filter.search}%` });
@@ -181,6 +186,7 @@ export class TestsService {
       exam: exam,
       title: test.title,
       type: test.type,
+      skill: test.skill,
       durationMinutes: test.durationMinutes,
       difficulty: test.difficulty,
       totalQuestions: test.totalQuestions,
@@ -208,6 +214,7 @@ export class TestsService {
 
     if (dto.title !== undefined) test.title = dto.title;
     if (dto.type !== undefined) test.type = dto.type;
+    if (dto.skill !== undefined) test.skill = dto.skill;
     if (dto.durationMinutes !== undefined)
       test.durationMinutes = dto.durationMinutes;
     if (dto.difficulty !== undefined) test.difficulty = dto.difficulty;
@@ -426,6 +433,7 @@ export class TestsService {
       examId: test!.examId,
       title: test!.title,
       type: test!.type,
+      skill: test!.skill,
       durationMinutes: test!.durationMinutes,
       difficulty: test!.difficulty,
       totalQuestions: test!.totalQuestions,

@@ -31,6 +31,10 @@ export class Test {
   @Column({ length: 20 })
   type!: string;
 
+  /** Kỹ năng: listening | reading | mixed */
+  @Column({ name: 'skill', type: 'varchar', length: 20, nullable: true })
+  skill!: string;
+
   @Column({ name: 'total_questions', nullable: true })
   totalQuestions!: number;
 

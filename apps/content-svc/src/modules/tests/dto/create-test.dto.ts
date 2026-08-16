@@ -21,6 +21,11 @@ export class CreateTestDto {
   @IsIn(TEST_TYPES)
   type: TestType;
 
+  /** Kỹ năng: listening | reading | mixed */
+  @IsOptional()
+  @IsIn(['listening', 'reading', 'mixed'])
+  skill?: string;
+
   /** Thời gian làm bài tính bằng phút */
   @IsOptional()
   @IsNumber()

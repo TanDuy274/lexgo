@@ -27,6 +27,7 @@ export interface TestMetadata {
   title: string;
   type: TestType;
   duration: string;
+  difficulty: string;
   status: string;
   isAiGenerated: boolean;
 }
@@ -69,7 +70,7 @@ export function TestMetadataPanel({
 }: TestMetadataPanelProps) {
   const [showSelected, setShowSelected] = useState(false);
 
-  const { examId, title, type, duration, status, isAiGenerated } = metadata;
+  const { examId, title, type, duration, difficulty, status, isAiGenerated } = metadata;
 
   const handleTypeChange = (newType: TestType) => {
     const patch: Partial<TestMetadata> = { type: newType };
@@ -227,21 +228,48 @@ export function TestMetadataPanel({
             </div>
           </div>
 
-          {/* Status */}
-          <div className="space-y-1.5">
-            <Label className="text-[11px] uppercase font-bold text-slate-500">Trạng thái</Label>
-            <Select value={status} onValueChange={(v) => onMetadataChange({ status: v || 'draft' })}>
-              <SelectTrigger className="bg-white h-9 text-[13px] border-slate-200">
-                <SelectValue placeholder="Chọn trạng thái">{statusLabel}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="draft" className="text-[13px]">Nháp</SelectItem>
-                <SelectItem value="published" className="text-[13px]">Xuất bản</SelectItem>
-                {isEditing && (
-                  <SelectItem value="archived" className="text-[13px]">Lưu trữ</SelectItem>
-                )}
-              </SelectContent>
-            </Select>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-[11px] uppercase font-bold text-slate-500">Độ khó</Label>
+              <Select value={difficulty} onValueChange={(v) => onMetadataChange({ difficulty: v || 'medium' })}>
+                <SelectTrigger className="bg-white h-9 text-[13px] border-slate-200">
+                  <SelectValue placeholder="Chọn độ khó">
+                    {difficulty === 'easy' ? 'Dễ' : difficulty === 'hard' ? 'Khó' : 'Trung bình'}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="easy" label="Dễ" className="text-[13px]">Dễ</SelectItem>
+                  <SelectItem value="medium" label="Trung bình" className="text-[13px]">Trung bình</SelectItem>
+                  <SelectItem value="hard" label="Khó" className="text-[13px]">Khó</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            
+            <div className="space-y-1.5">
+              <Label className="text-[11px] uppercase font-bold text-slate-500">
+                Trạng thái
+              </Label>
+              <Select
+                value={status}
+                onValueChange={(val) => onMetadataChange({ status: val })}
+                disabled={saving}
+              >
+                <SelectTrigger className="bg-white h-9 text-[13px] border-slate-200">
+                  <SelectValue placeholder="Chọn trạng thái">{statusLabel}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="draft" label="Nháp" className="text-[13px]">
+                    Nháp
+                  </SelectItem>
+                  <SelectItem value="published" label="Xuất bản" className="text-[13px]">
+                    Xuất bản
+                  </SelectItem>
+                  <SelectItem value="archived" label="Lưu trữ" className="text-[13px]">
+                    Lưu trữ
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
 
           {/* AI Generated */}

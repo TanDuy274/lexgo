@@ -69,6 +69,7 @@ export default function TestFormPage({ params }: { params: Promise<{ id: string 
     title: '',
     type: 'mini_test',
     duration: String(DEFAULT_DURATIONS['mini_test']),
+    difficulty: 'medium',
     status: 'draft',
     isAiGenerated: false,
   });
@@ -147,6 +148,7 @@ export default function TestFormPage({ params }: { params: Promise<{ id: string 
           title: testRes.title || '',
           type: testRes.type || 'full_test',
           duration: String(testRes.durationMinutes || DEFAULT_DURATIONS[testRes.type || 'full_test']),
+          difficulty: testRes.difficulty || 'medium',
           status: testRes.status || 'draft',
           isAiGenerated: testRes.isAiGenerated || false,
         });
@@ -175,7 +177,7 @@ export default function TestFormPage({ params }: { params: Promise<{ id: string 
 
   // ── Submit ───────────────────────────────────────────────────────────────────
   const submit = async () => {
-    const { examId, title, type, duration, status, isAiGenerated } = metadata;
+    const { examId, title, type, duration, difficulty, status, isAiGenerated } = metadata;
     if (title.trim().length < 4) return setError('Tiêu đề đề thi tối thiểu 4 ký tự');
     if (!selected.length) return setError('Chọn ít nhất 1 câu hỏi cho đề');
     if (!examId) return setError('Vui lòng chọn Exam');
@@ -187,6 +189,7 @@ export default function TestFormPage({ params }: { params: Promise<{ id: string 
       title: title.trim(),
       type,
       durationMinutes: Number(duration) || DEFAULT_DURATIONS[type],
+      difficulty,
       isAiGenerated,
     };
 

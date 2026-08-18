@@ -21,6 +21,11 @@ export class CreateTestDto {
   @IsIn(TEST_TYPES)
   type: TestType;
 
+  /** Kỹ năng: listening | reading | mixed */
+  @IsOptional()
+  @IsIn(['listening', 'reading', 'mixed'])
+  skill?: string;
+
   /** Thời gian làm bài tính bằng phút */
   @IsOptional()
   @IsNumber()
@@ -31,4 +36,9 @@ export class CreateTestDto {
   @IsArray()
   @IsUUID('all', { each: true })
   questionIds?: string[];
+
+  /** Độ khó của đề thi (optional) */
+  @IsOptional()
+  @IsIn(['easy', 'medium', 'hard'])
+  difficulty?: string;
 }

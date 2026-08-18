@@ -14,6 +14,10 @@ export class TestFilterDto extends PaginationDto {
   type?: string;
 
   @IsOptional()
+  @IsIn(['listening', 'reading', 'mixed'])
+  skill?: string;
+
+  @IsOptional()
   @IsIn(['draft', 'published', 'archived'])
   status?: string;
 

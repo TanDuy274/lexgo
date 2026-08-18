@@ -3,7 +3,9 @@ export type Test = {
   title: string;
   series: string;
   year: number;
-  difficulty: "Dễ" | "Trung bình" | "Khó";
+  totalQuestions?: number;
+  durationMinutes?: number;
+  difficulty?: "easy" | "medium" | "hard" | "Dễ" | "Trung bình" | "Khó" | string;
   attempts: number;
   rating: number;
   bestScore?: number;

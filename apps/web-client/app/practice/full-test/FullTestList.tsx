@@ -21,7 +21,9 @@ export default function FullTestList() {
   useEffect(() => {
     async function fetchTests() {
       try {
-        const res = await apiFetch("/api/content-svc/tests?type=full_test&limit=50");
+        const res = await apiFetch(
+          "/api/content-svc/tests?type=full_test&limit=50",
+        );
         if (res.ok) {
           const json = await res.json();
           const mappedTests: Test[] = (json.data || []).map((t: any) => ({
@@ -29,7 +31,9 @@ export default function FullTestList() {
             title: t.title,
             series: "ETS", // Fallback since API doesn't return series yet
             year: new Date(t.createdAt).getFullYear(),
-            difficulty: "Trung bình",
+            difficulty: t.difficulty || "medium",
+            totalQuestions: t.totalQuestions,
+            durationMinutes: t.durationMinutes,
             attempts: Math.floor(Math.random() * 5000) + 1000,
             rating: 4.8,
             isNew: true,
@@ -48,12 +52,12 @@ export default function FullTestList() {
   const filtered = tests.filter(
     (t) =>
       (series === "all" || t.series === series) &&
-      (query === "" || t.title.toLowerCase().includes(query.toLowerCase()))
+      (query === "" || t.title.toLowerCase().includes(query.toLowerCase())),
   );
 
   return (
     <AppShell>
-      <div className="mx-auto max-w-[1400px] p-4 sm:p-6 lg:p-8">
+      <div className="mx-auto max-w-350 p-4 sm:p-6 lg:p-8">
         {/* Header */}
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -70,15 +74,19 @@ export default function FullTestList() {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <Badge variant="outline" className="gap-1 border-accent/40 bg-accent/10">
-              <Sparkles className="h-3 w-3 text-accent" /> AI đề xuất ETS 2024 · Test 1
+            <Badge
+              variant="outline"
+              className="gap-1 border-accent/40 bg-accent/10"
+            >
+              <Sparkles className="h-3 w-3 text-accent" /> AI đề xuất ETS 2024 ·
+              Test 1
             </Badge>
           </div>
         </div>
 
         {/* Filters */}
         <div className="mb-5 flex flex-wrap items-center gap-2 rounded-2xl border bg-card p-3">
-          <div className="relative min-w-[220px] flex-1">
+          <div className="relative min-w-55 flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={query}
@@ -97,7 +105,7 @@ export default function FullTestList() {
                   "rounded-lg border px-3 py-1.5 text-xs font-medium transition",
                   series === s
                     ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-background hover:border-primary/40"
+                    : "border-border bg-background hover:border-primary/40",
                 )}
               >
                 {s === "all" ? "Tất cả" : s}

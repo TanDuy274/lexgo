@@ -18,6 +18,8 @@ import {
   ImageIcon,
   ClipboardList,
   BarChart2,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { ReviewStatusBadge, DifficultyBadge, TestStatusBadge } from './badges';
 
@@ -64,6 +66,15 @@ function TagList({ items }: { items: { id: number; name: string }[] }) {
       ))}
     </div>
   );
+}
+
+function stripHtml(text: string) {
+  if (!text) return '';
+  const noMarkdown = text.replace(/!\[[^\]]*\]\([^)]+\)/g, "");
+  if (typeof document === 'undefined') return noMarkdown.replace(/<[^>]+>/g, '').trim();
+  const tmp = document.createElement('div');
+  tmp.innerHTML = noMarkdown;
+  return (tmp.textContent || tmp.innerText || '').trim();
 }
 
 // ─── Question Detail ──────────────────────────────────────────────
@@ -336,6 +347,9 @@ function PassageDetail({ item }: { item: any }) {
 // ─── Test Detail ──────────────────────────────────────────────────
 
 function TestDetail({ item }: { item: any }) {
+  const [expandedId, setExpandedId] = React.useState<string | null>(null);
+  const [collapsedParts, setCollapsedParts] = React.useState<Record<number, boolean>>({});
+
   const typeMap: Record<string, string> = {
     full_test: 'Full Test',
     mini_test: 'Mini Test',
@@ -343,6 +357,15 @@ function TestDetail({ item }: { item: any }) {
   };
 
   const questions: any[] = item.questions ?? [];
+  const questionsByPart = React.useMemo(() => {
+    const grouped = new Map<number, any[]>();
+    for (const q of questions) {
+      const pId = q.part?.id ?? q.partId ?? 0;
+      if (!grouped.has(pId)) grouped.set(pId, []);
+      grouped.get(pId)!.push(q);
+    }
+    return Array.from(grouped.entries()).sort((a, b) => a[0] - b[0]);
+  }, [questions]);
 
   return (
     <div className="space-y-4">
@@ -352,6 +375,8 @@ function TestDetail({ item }: { item: any }) {
           <Field label="Status" value={<TestStatusBadge status={item.status} />} />
           <Field label="Duration" value={item.durationMinutes ? `${item.durationMinutes} min` : '—'} />
           <Field label="Total Questions" value={item.totalQuestions ?? questions.length} />
+          <Field label="Skill" value={item.skill ? item.skill.charAt(0).toUpperCase() + item.skill.slice(1) : '—'} />
+          <Field label="Difficulty" value={<DifficultyBadge value={item.difficulty} />} />
           <Field label="Exam" value={item.exam?.name ?? `Exam ${item.examId}`} />
           <Field label="AI Generated" value={item.isAiGenerated ? 'Yes' : 'No'} />
         </div>
@@ -361,21 +386,76 @@ function TestDetail({ item }: { item: any }) {
         {questions.length === 0 ? (
           <p className="text-sm text-slate-400 italic">No questions assigned yet.</p>
         ) : (
-          <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
-            {questions.map((q: any, idx: number) => (
-              <div key={q.id ?? idx} className="flex items-start gap-3 p-3 rounded-lg border border-slate-100 bg-slate-50/30 text-sm">
-                <span className="text-xs font-extrabold text-indigo-600 bg-indigo-50 rounded h-5 w-5 flex items-center justify-center border border-indigo-100 shrink-0">
-                  {q.orderNo ?? idx + 1}
-                </span>
-                <span className="flex-1 text-slate-700 line-clamp-2">
-                  {q.content
-                    ? q.content.replace(/<[^>]+>/g, '').substring(0, 100)
-                    : <span className="italic text-slate-400">(Audio/No text) – {q.id?.substring(0, 10)}...</span>
-                  }
-                </span>
-                <span className="shrink-0 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-600 border border-indigo-100">
-                  {q.part?.name ?? `P${q.partId ?? '?'}`}
-                </span>
+          <div className="space-y-6 max-h-96 overflow-y-auto pr-2 pb-4">
+            {questionsByPart.map(([pId, qs]) => (
+              <div key={pId} className="space-y-2">
+                <button 
+                  type="button"
+                  onClick={() => setCollapsedParts(prev => ({ ...prev, [pId]: !prev[pId] }))}
+                  className="w-full bg-slate-100/80 hover:bg-slate-200/50 transition-colors px-3 py-2 rounded-md border border-slate-200 sticky top-0 z-10 flex items-center justify-between backdrop-blur-md shadow-sm"
+                >
+                  <div className="flex items-center gap-2">
+                    {collapsedParts[pId] ? (
+                      <ChevronDown className="w-4 h-4 text-slate-400" />
+                    ) : (
+                      <ChevronUp className="w-4 h-4 text-slate-400" />
+                    )}
+                    <span className="text-xs font-bold text-slate-700">
+                      {qs[0]?.part?.name ?? `Part ${pId}`}
+                    </span>
+                  </div>
+                  <span className="text-[11px] font-medium text-slate-500 bg-white px-2 py-0.5 rounded border border-slate-200">
+                    {qs.length} câu
+                  </span>
+                </button>
+                {!collapsedParts[pId] && (
+                  <div className="space-y-2 pl-1 animate-in slide-in-from-top-2 duration-200">
+                    {qs.map((q: any) => {
+                    const globalIdx = questions.indexOf(q) + 1;
+                    return (
+                      <div key={q.id ?? globalIdx} className="flex flex-col gap-2 p-3 rounded-lg border border-slate-100 bg-slate-50/30 text-sm transition-colors">
+                        <div 
+                          className="flex items-start gap-3 cursor-pointer group"
+                          onClick={() => setExpandedId(expandedId === q.id ? null : q.id)}
+                        >
+                          <span className="text-xs font-extrabold text-indigo-600 bg-indigo-50 rounded h-5 w-5 flex items-center justify-center border border-indigo-100 shrink-0 shadow-sm">
+                            {q.orderNo ?? globalIdx}
+                          </span>
+                          <span className="flex-1 text-slate-700 line-clamp-2 group-hover:text-indigo-700 transition-colors" title={stripHtml(q.content)}>
+                            {stripHtml(q.content) || <span className="italic text-slate-400">(Audio/Image only) – {q.id?.substring(0, 10)}...</span>}
+                          </span>
+                          {expandedId === q.id ? (
+                            <ChevronUp className="w-4 h-4 text-slate-400 group-hover:text-indigo-600 shrink-0 mt-0.5" />
+                          ) : (
+                            <ChevronDown className="w-4 h-4 text-slate-400 group-hover:text-indigo-600 shrink-0 mt-0.5" />
+                          )}
+                        </div>
+                        
+                        {expandedId === q.id && (
+                          <div className="mt-2 pt-3 border-t border-slate-200 animate-in slide-in-from-top-2 duration-200">
+                            {q.passage && (
+                              <div className="mb-3 p-3 bg-indigo-50/50 rounded-lg border border-indigo-100">
+                                <p className="text-[11px] uppercase font-bold text-indigo-800 mb-1.5 flex items-center gap-1">
+                                  <FileText className="w-3 h-3" />
+                                  Passage Context
+                                </p>
+                                <div className="prose prose-sm max-w-none text-[12.5px] text-slate-700 line-clamp-3 leading-relaxed" dangerouslySetInnerHTML={{ __html: stripHtml(q.passage.content) }} />
+                                <div className="flex gap-3 mt-2">
+                                  {q.passage.imageUrl && <span className="text-[11px] font-medium text-slate-500 bg-white px-2 py-0.5 rounded border border-slate-200 flex items-center gap-1"><ImageIcon className="w-3 h-3 text-rose-500" /> Has Image</span>}
+                                  {q.passage.audioUrl && <span className="text-[11px] font-medium text-slate-500 bg-white px-2 py-0.5 rounded border border-slate-200 flex items-center gap-1"><Headphones className="w-3 h-3 text-blue-500" /> Has Audio</span>}
+                                </div>
+                              </div>
+                            )}
+                            <div className="bg-white p-3 rounded-lg border border-slate-100 shadow-sm">
+                              <SubQuestionDetail q={q} hideMedia={false} />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                  </div>
+                )}
               </div>
             ))}
           </div>

@@ -49,10 +49,12 @@ interface TestMetadataPanelProps {
 }
 
 function stripHtml(text: string) {
-  return text
-    .replace(/!\[[^\]]*\]\([^)]+\)/g, "")
-    .replace(/<[^>]+>/g, "")
-    .trim();
+  if (!text) return '';
+  const noMarkdown = text.replace(/!\[[^\]]*\]\([^)]+\)/g, "");
+  if (typeof document === 'undefined') return noMarkdown.replace(/<[^>]+>/g, '').trim();
+  const tmp = document.createElement('div');
+  tmp.innerHTML = noMarkdown;
+  return (tmp.textContent || tmp.innerText || '').trim();
 }
 
 export function TestMetadataPanel({
@@ -70,6 +72,7 @@ export function TestMetadataPanel({
   error,
 }: TestMetadataPanelProps) {
   const [showSelected, setShowSelected] = useState(false);
+  const [collapsedParts, setCollapsedParts] = useState<Record<number, boolean>>({});
 
   const {
     examId,
@@ -562,16 +565,35 @@ export function TestMetadataPanel({
                       key={pId}
                       className="border-b border-slate-100 last:border-0"
                     >
-                      <div className="bg-slate-50/80 px-4 py-2 border-b border-slate-100 flex items-center justify-between sticky top-0">
-                        <span className="text-[12px] font-bold text-slate-700">
-                          {partInfo?.name || `Part ${pId}`}
+                      <button
+                        type="button"
+                        onClick={() => setCollapsedParts(prev => ({ ...prev, [pId]: !prev[pId] }))}
+                        className="w-full bg-slate-50/80 hover:bg-slate-100/60 px-4 py-2 border-b border-slate-100 flex items-center justify-between sticky top-0 transition-colors"
+                      >
+                        <div className="flex items-center gap-2">
+                          {collapsedParts[pId] ? (
+                            <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                          ) : (
+                            <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                          )}
+                          <span className="text-[12px] font-bold text-slate-700">
+                            {partInfo?.name || `Part ${pId}`}
+                          </span>
+                        </div>
+                        <span 
+                          className={`text-[11px] font-medium px-2 py-0.5 rounded border ${
+                            metadata.type === 'full_test' && partInfo?.standardQuestionCount && qs.length !== partInfo.standardQuestionCount
+                              ? 'text-rose-600 bg-rose-50 border-rose-200 font-bold'
+                              : 'text-slate-500 bg-white border-slate-200'
+                          }`}
+                        >
+                          {qs.length} {metadata.type === 'full_test' && partInfo?.standardQuestionCount ? `/ ${partInfo.standardQuestionCount}` : ''} câu
                         </span>
-                        <span className="text-[11px] font-medium text-slate-500 bg-white px-2 py-0.5 rounded border border-slate-200">
-                          {qs.length} câu
-                        </span>
-                      </div>
-                      <div className="divide-y divide-slate-50">
-                        {qs.map((q, idx) => {
+                      </button>
+                      
+                      {!collapsedParts[pId] && (
+                        <div className="divide-y divide-slate-50">
+                          {qs.map((q, idx) => {
                           const preview =
                             stripHtml(q.content || q.stem || "") ||
                             "Audio / Image";
@@ -595,8 +617,9 @@ export function TestMetadataPanel({
                               </button>
                             </div>
                           );
-                        })}
-                      </div>
+                          })}
+                        </div>
+                      )}
                     </div>
                   );
                 })}

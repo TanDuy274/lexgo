@@ -46,6 +46,8 @@ export default function ExamRoom({
   const mode = searchParams.get("mode") || "exam";
   const scope = searchParams.get("scope") || "full";
   const attemptId = searchParams.get("attemptId");
+  const sourceAttemptId = searchParams.get("sourceAttemptId");
+  const filter = searchParams.get("filter");
 
   const [groups, setGroups] = useState<QuestionGroup[]>(sampleGroups);
   const [examInfo, setExamInfo] = useState<any>(null);
@@ -147,19 +149,25 @@ export default function ExamRoom({
         const { apiFetch } = await import("@/lib/api");
         const res = await apiFetch(`/api/content-svc/tests/${examId}`);
 
-        let loadedAnswers: Record<number, string> = {};
-        if (mode === "review" && attemptId) {
-          setIsReview(true);
+        let loadedAnswers: Record<string, string> = {};
+        let attemptAnswers: any[] = [];
+        
+        const targetAttemptId = attemptId || sourceAttemptId;
+        if (targetAttemptId) {
+          if (mode === "review") {
+            setIsReview(true);
+          }
           const attemptRes = await apiFetch(
-            `/api/practice-svc/attempts/${attemptId}`,
+            `/api/practice-svc/attempts/${targetAttemptId}`,
           );
           if (attemptRes.ok) {
             const attemptData = await attemptRes.json();
             if (attemptData.answers) {
-              // attemptData.answers contains { questionId, answerText }
-              // we will map it after generating questions
-              (attemptData.answers as any[]).forEach((ans) => {
-                loadedAnswers[ans.questionId] = ans.answerText;
+              attemptAnswers = attemptData.answers;
+              attemptAnswers.forEach((ans: any) => {
+                if (mode === "review") {
+                  loadedAnswers[ans.questionId] = ans.answerText;
+                }
               });
             }
           }
@@ -175,6 +183,11 @@ export default function ExamRoom({
 
             // Lọc câu hỏi dựa trên scope
             const filteredQuestions = testData.questions.filter((q: any) => {
+              if (filter === "wrong") {
+                const ans = attemptAnswers.find((a: any) => a.questionId === q.id);
+                if (ans && ans.isCorrect) return false;
+              }
+
               if (scope === "full" || scope === "all") return true;
 
               const isL =

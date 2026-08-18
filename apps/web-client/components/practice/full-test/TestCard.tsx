@@ -3,6 +3,7 @@ import { FileText, Users, Star, Play, Trophy, History } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import type { Test } from "@/types/practice";
+import { HistorySheet } from "../HistorySheet";
 
 export function TestCard({
   test,
@@ -61,14 +62,14 @@ export function TestCard({
             </div>
           )}
           <div className="mt-4 flex items-center justify-between border-t pt-3 text-xs font-medium text-primary">
-            <Link
-              href="/practice/history"
-              onClick={(e) => e.stopPropagation()}
-              className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <History className="h-3.5 w-3.5" />
-              Lịch sử
-            </Link>
+            <div onClick={(e) => e.stopPropagation()}>
+              <HistorySheet testId={test.id} testTitle={test.title}>
+                <div className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors cursor-pointer">
+                  <History className="h-3.5 w-3.5" />
+                  Lịch sử
+                </div>
+              </HistorySheet>
+            </div>
             <div className="flex items-center gap-1">
               <span>Bắt đầu</span>
               <Play className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />

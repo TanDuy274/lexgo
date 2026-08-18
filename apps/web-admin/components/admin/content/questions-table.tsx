@@ -9,7 +9,24 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Pencil, Trash2, Headphones, Image as ImageIcon } from 'lucide-react';
+import {
+  Pencil,
+  Trash2,
+  Image as ImageIcon,
+  Headphones,
+  Eye,
+} from 'lucide-react';
+
+export function stripHtml(html: string) {
+  if (!html) return '';
+  let text = html.replace(/!\[[^\]]*\]\([^)]+\)/g, '');
+  if (typeof document !== 'undefined') {
+    const tmp = document.createElement('div');
+    tmp.innerHTML = text;
+    text = tmp.textContent || tmp.innerText || '';
+  }
+  return text.replace(/<[^>]+>/g, '').trim();
+}
 
 export type Question = {
   id: string;
@@ -72,7 +89,7 @@ export function QuestionsTable({
             const isRejected = currentStatus === 'rejected';
 
             // Clean content text
-            const previewText = (item.content || '').replace(/!\[[^\]]*\]\([^)]+\)/g, '').replace(/<[^>]+>/g, '').trim() || 'Audio / Image';
+            const previewText = stripHtml(item.content || '') || 'Audio / Image';
 
             // Get Correct Answer
             // Get Correct Answer
@@ -91,7 +108,13 @@ export function QuestionsTable({
                   {partObj ? partObj.name : (item.partId ? `Part ${item.partId}` : '-')}
                 </TableCell>
                 <TableCell className="py-3 align-top text-[13px] text-slate-500">
-                  {item.type || 'Câu hỏi đơn'}
+                  {(item as any).passageId ? (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-100">
+                      Thuộc Passage
+                    </span>
+                  ) : (
+                    (item as any).questionType?.name || item.type || 'Câu hỏi đơn'
+                  )}
                 </TableCell>
                 <TableCell className="py-3 align-top text-center text-[13px] text-slate-500">
                   {item.difficulty === 'easy' ? 'Dễ' : item.difficulty === 'hard' ? 'Khó' : 'Vừa'}

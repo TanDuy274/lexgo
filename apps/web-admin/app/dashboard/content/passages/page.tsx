@@ -6,8 +6,8 @@ import { Plus, X } from 'lucide-react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { PassagesTable, Passage } from '@/components/admin/content/passages-table';
-import { ContentDetailModal } from '@/components/admin/content/content-detail-modal';
-import { AdminPagination } from '@/components/admin/content/admin-pagination';
+import { ContentDetailModal } from '@/components/admin/content/shared/content-detail-modal';
+import { AdminPagination } from '@/components/admin/content/shared/admin-pagination';
 import {
   Select,
   SelectContent,

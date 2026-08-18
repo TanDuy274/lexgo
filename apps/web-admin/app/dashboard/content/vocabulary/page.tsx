@@ -5,7 +5,7 @@ import { fetchApi } from '@/lib/api';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { VocabularyTable, Vocabulary } from '@/components/admin/content/vocabulary-table';
-import { AdminPagination } from '@/components/admin/content/admin-pagination';
+import { AdminPagination } from '@/components/admin/content/shared/admin-pagination';
 import {
   Select,
   SelectContent,

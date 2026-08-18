@@ -7,8 +7,8 @@ import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { TestsTable, Test } from '@/components/admin/content/tests-table';
-import { ContentDetailModal } from '@/components/admin/content/content-detail-modal';
-import { AdminPagination } from '@/components/admin/content/admin-pagination';
+import { ContentDetailModal } from '@/components/admin/content/shared/content-detail-modal';
+import { AdminPagination } from '@/components/admin/content/shared/admin-pagination';
 
 export default function TestsPage() {
   const router = useRouter();

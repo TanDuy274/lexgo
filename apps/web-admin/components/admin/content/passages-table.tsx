@@ -16,7 +16,7 @@ import {
   Headphones,
   Eye,
 } from 'lucide-react';
-import { PartBadge } from './badges';
+import { PartBadge } from './shared/badges';
 
 export type Passage = {
   id: string;

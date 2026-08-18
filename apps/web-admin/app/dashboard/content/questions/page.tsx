@@ -6,8 +6,8 @@ import { fetchApi } from '@/lib/api';
 import { Plus, X, HelpCircle, CheckCircle2, Clock, SlidersHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { QuestionsTable, Question } from '@/components/admin/content/questions-table';
-import { ContentDetailModal } from '@/components/admin/content/content-detail-modal';
-import { AdminPagination } from '@/components/admin/content/admin-pagination';
+import { ContentDetailModal } from '@/components/admin/content/shared/content-detail-modal';
+import { AdminPagination } from '@/components/admin/content/shared/admin-pagination';
 import {
   Select,
   SelectContent,

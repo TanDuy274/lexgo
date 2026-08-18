@@ -17,7 +17,7 @@ import { RichTextEditor } from '@/components/ui/rich-text-editor';
 import { FileUpload } from '@/components/ui/file-upload';
 import { Input } from '@/components/ui/input';
 
-import { QuestionChoicesEditor, DraftChoice } from './question-form/question-choices-editor';
+import { QuestionChoicesEditor, DraftChoice } from './question-choices-editor';
 
 const emptyChoices = (count = 4): DraftChoice[] => 
   Array.from({ length: count }, (_, i) => ({ label: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[i], content: '', isCorrect: i === 0 }));
@@ -336,7 +336,7 @@ export function QuestionFormInner({
               </div>
               <div className="space-y-2">
                 <Label className="text-slate-700">Độ khó <span className="text-rose-500">*</span></Label>
-                <Select value={difficulty} onValueChange={(val: Difficulty) => setDifficulty(val)}>
+                <Select value={difficulty} onValueChange={(val) => setDifficulty(val as Difficulty)}>
                   <SelectTrigger className="w-full bg-white">
                     <SelectValue>
                       {difficulty === 'easy' ? 'Dễ' : difficulty === 'hard' ? 'Khó' : 'Trung bình'}
@@ -351,7 +351,7 @@ export function QuestionFormInner({
               </div>
               <div className="space-y-2">
                 <Label className="text-slate-700">Trạng thái duyệt</Label>
-                <Select value={reviewStatus} onValueChange={(val: ReviewStatus) => setReviewStatus(val)}>
+                <Select value={reviewStatus} onValueChange={(val) => setReviewStatus(val as ReviewStatus)}>
                   <SelectTrigger className="w-full bg-white">
                     <SelectValue>
                       {reviewStatus === 'pending' ? 'Chờ duyệt' : reviewStatus === 'approved' ? 'Đã duyệt' : 'Từ chối'}

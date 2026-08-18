@@ -1,0 +1,224 @@
+import React from 'react';
+import { Loader2 } from 'lucide-react';
+import { Label } from '@/components/ui/label';
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import { FileUpload } from '@/components/ui/file-upload';
+import { RichTextEditor } from '@/components/ui/rich-text-editor';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+
+export interface PassageContentEditorProps {
+  parts: any[];
+  passageTypes: any[];
+  partId: string;
+  setPartId: (val: string) => void;
+  typeId: string;
+  setTypeId: (val: string) => void;
+  content: string;
+  setContent: (val: string) => void;
+  transcript: string;
+  setTranscript: (val: string) => void;
+  audioUrl: string;
+  setAudioUrl: (val: string) => void;
+  imageUrl: string;
+  setImageUrl: (val: string) => void;
+  errors: Record<string, string>;
+  isListening: boolean;
+  savingPassage: boolean;
+  onSaveAndContinue: () => void;
+}
+
+export function PassageContentEditor({
+  parts,
+  passageTypes,
+  partId,
+  setPartId,
+  typeId,
+  setTypeId,
+  content,
+  setContent,
+  transcript,
+  setTranscript,
+  audioUrl,
+  setAudioUrl,
+  imageUrl,
+  setImageUrl,
+  errors,
+  isListening,
+  savingPassage,
+  onSaveAndContinue,
+}: PassageContentEditorProps) {
+  return (
+    <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+      <div className="px-5 py-4 border-b border-slate-100 bg-slate-50/50">
+        <h3 className="font-semibold text-slate-800">Passage</h3>
+      </div>
+      <div className="p-5 space-y-8">
+        {/* Phân loại */}
+        <div>
+          <h4 className="text-sm font-semibold text-slate-700 mb-4 pb-2 border-b border-slate-100">
+            Phân loại
+          </h4>
+          <div className="grid grid-cols-2 gap-5">
+            <div className="space-y-2">
+              <Label className="text-slate-700">
+                Part <span className="text-rose-500">*</span>
+              </Label>
+              <Select value={partId} onValueChange={(val) => setPartId(val || '')}>
+                <SelectTrigger className="w-full bg-white">
+                  <SelectValue placeholder="Chọn Part">
+                    {partId ? parts?.find((p) => String(p.id) === String(partId))?.name || partId : 'Chọn Part'}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {parts
+                    .filter((p) => ['P3', 'P4', 'P6', 'P7'].includes(p.code))
+                    .map((p) => (
+                      <SelectItem key={p.id} value={String(p.id)}>
+                        {p.name}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label className="text-slate-700">
+                Passage type <span className="text-rose-500">*</span>
+              </Label>
+              <Select value={typeId} onValueChange={(val) => setTypeId(val || '')}>
+                <SelectTrigger className="w-full bg-white">
+                  <SelectValue placeholder="Chọn loại passage">
+                    {typeId ? passageTypes?.find((t) => String(t.id) === String(typeId))?.name || typeId : 'Chọn loại passage'}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {passageTypes.map((t) => (
+                    <SelectItem key={t.id} value={String(t.id)}>
+                      {t.code} · {t.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </div>
+
+        {/* Nội dung */}
+        <div>
+          <h4 className="text-sm font-semibold text-slate-700 mb-4 pb-2 border-b border-slate-100">
+            Nội dung
+          </h4>
+          <div className="space-y-5">
+            <div className="space-y-2">
+              <div className="flex items-baseline justify-between">
+                <Label className="text-slate-700">
+                  Content <span className="text-rose-500">*</span>
+                </Label>
+                <span className="text-[11px] text-slate-400">Văn bản hiển thị cho học viên</span>
+              </div>
+              <div className={errors['content'] ? 'ring-2 ring-rose-500 ring-offset-2 rounded-md' : ''}>
+                <RichTextEditor
+                  value={content}
+                  onChange={setContent}
+                  placeholder="Attention all staff. Beginning next Monday…"
+                />
+              </div>
+              {errors['content'] && (
+                <p className="text-xs text-rose-500 font-medium mt-2">{errors['content']}</p>
+              )}
+            </div>
+
+            {isListening && (
+              <div className="space-y-2">
+                <div className="flex items-baseline justify-between">
+                  <Label className="text-slate-700">
+                    Transcript <span className="text-rose-500">*</span>
+                  </Label>
+                  <span className="text-[11px] text-slate-400">Bắt buộc với bài nghe</span>
+                </div>
+                <div className={errors['transcript'] ? 'ring-2 ring-rose-500 ring-offset-2 rounded-md' : ''}>
+                  <RichTextEditor
+                    value={transcript}
+                    onChange={setTranscript}
+                    placeholder="W: Are we still meeting the supplier at three?…"
+                  />
+                </div>
+                {errors['transcript'] && (
+                  <p className="text-xs text-rose-500 font-medium mt-2">{errors['transcript']}</p>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Media */}
+        <div>
+          <h4 className="text-sm font-semibold text-slate-700 mb-4 pb-2 border-b border-slate-100">
+            Media
+          </h4>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            {isListening && (
+              <div className="space-y-2">
+                <div className="flex items-baseline justify-between">
+                  <Label className="text-slate-700">Audio URL</Label>
+                  <span className="text-[11px] text-slate-400">Nên có</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Input
+                    value={audioUrl}
+                    onChange={(e) => setAudioUrl(e.target.value)}
+                    placeholder="https://..."
+                    className="flex-1 bg-white"
+                  />
+                  <FileUpload
+                    folder="passages"
+                    accept="audio/*"
+                    label="Upload Audio"
+                    onUploadComplete={(url) => setAudioUrl(url)}
+                  />
+                </div>
+              </div>
+            )}
+            <div className="space-y-2">
+              <div className="flex items-baseline justify-between">
+                <Label className="text-slate-700">Image URL</Label>
+                <span className="text-[11px] text-slate-400">Tuỳ chọn</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Input
+                  value={imageUrl}
+                  onChange={(e) => setImageUrl(e.target.value)}
+                  placeholder="https://..."
+                  className="flex-1 bg-white"
+                />
+                <FileUpload
+                  folder="passages"
+                  accept="image/*"
+                  label="Upload Image"
+                  onUploadComplete={(url) => setImageUrl(url)}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="px-5 py-4 border-t border-slate-100 bg-slate-50/50 flex justify-end">
+        <Button
+          onClick={onSaveAndContinue}
+          disabled={savingPassage}
+          className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm"
+        >
+          {savingPassage && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          Lưu & Tiếp tục · Bộ câu hỏi
+        </Button>
+      </div>
+    </div>
+  );
+}

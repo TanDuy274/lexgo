@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter, useParams } from 'next/navigation';
-import { QuestionFormInner } from '@/components/admin/content/question-form-inner';
+import { QuestionFormInner } from '@/components/admin/content/question-form/question-form-inner';
 
 export default function QuestionFormPage() {
   const router = useRouter();

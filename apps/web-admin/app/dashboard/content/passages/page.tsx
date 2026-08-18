@@ -1,13 +1,16 @@
 'use client';
 
+'use client';
+
 import { useState, useEffect } from 'react';
 import { fetchApi } from '@/lib/api';
 import { Plus, X } from 'lucide-react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { PassagesTable, Passage } from '@/components/admin/content/passages-table';
-import { ContentDetailModal } from '@/components/admin/content/content-detail-modal';
-import { AdminPagination } from '@/components/admin/content/admin-pagination';
+import { ContentDetailModal } from '@/components/admin/content/shared/content-detail-modal';
+import { AdminPagination } from '@/components/admin/content/shared/admin-pagination';
+import { ConfirmModal } from '@/components/admin/content/shared/confirm-modal';
 import {
   Select,
   SelectContent,
@@ -20,6 +23,7 @@ export default function PassagesPage() {
   const [passages, setPassages] = useState<Passage[]>([]);
   const [loading, setLoading] = useState(true);
   const [viewingPassage, setViewingPassage] = useState<any>(null);
+  const [deletingPassageId, setDeletingPassageId] = useState<string | null>(null);
   
   // Taxonomy Data
   const [parts, setParts] = useState<any[]>([]);
@@ -91,14 +95,20 @@ export default function PassagesPage() {
     }
   };
 
-  const handleDeletePassage = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this passage?')) return;
+  const handleDeletePassage = (id: string) => {
+    setDeletingPassageId(id);
+  };
+
+  const executeDelete = async () => {
+    if (!deletingPassageId) return;
     try {
-      await fetchApi(`/content-svc/passages/${id}`, { method: 'DELETE' });
+      await fetchApi(`/content-svc/passages/${deletingPassageId}`, { method: 'DELETE' });
       await loadPassages(page);
     } catch (e) {
       console.error(e);
       alert('Failed to delete passage.');
+    } finally {
+      setDeletingPassageId(null);
     }
   };
 
@@ -238,6 +248,14 @@ export default function PassagesPage() {
         onOpenChange={(v) => { if (!v) setViewingPassage(null); }}
         type="passage"
         item={viewingPassage}
+      />
+
+      <ConfirmModal
+        open={!!deletingPassageId}
+        onOpenChange={(open) => { if (!open) setDeletingPassageId(null); }}
+        title="Xác nhận xóa"
+        description="Bạn có chắc chắn muốn xóa passage này không? Hành động này không thể hoàn tác."
+        onConfirm={executeDelete}
       />
     </div>
   );

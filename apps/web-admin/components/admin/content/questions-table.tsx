@@ -98,8 +98,8 @@ export function QuestionsTable({
                 </TableCell>
                 <TableCell className="py-3 align-middle text-slate-400">
                   <div className="flex items-center justify-center gap-1.5">
-                    {item.audioUrl ? <Headphones className="w-3.5 h-3.5" title="Có Audio" /> : <span className="text-slate-200 w-3.5">—</span>}
-                    {item.imageUrl ? <ImageIcon className="w-3.5 h-3.5" title="Có Hình ảnh" /> : <span className="text-slate-200 w-3.5">—</span>}
+                    {item.audioUrl ? <span title="Có Audio"><Headphones className="w-3.5 h-3.5" /></span> : <span className="text-slate-300">-</span>}
+                    {item.imageUrl ? <span title="Có Hình ảnh"><ImageIcon className="w-3.5 h-3.5" /></span> : <span className="text-slate-300">-</span>}
                   </div>
                 </TableCell>
                 <TableCell className="py-3 align-top text-center">

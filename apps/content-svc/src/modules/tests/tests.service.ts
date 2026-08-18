@@ -457,6 +457,7 @@ export class TestsService {
       id: question.id,
       content: question.content,
       audioUrl: question.audioUrl,
+      imageUrl: question.imageUrl,
       difficulty: question.difficulty,
       part: question.part,
       questionType: question.questionType,

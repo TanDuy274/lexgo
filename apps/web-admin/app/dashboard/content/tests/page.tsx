@@ -7,8 +7,9 @@ import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { TestsTable, Test } from '@/components/admin/content/tests-table';
-import { ContentDetailModal } from '@/components/admin/content/content-detail-modal';
-import { AdminPagination } from '@/components/admin/content/admin-pagination';
+import { ContentDetailModal } from '@/components/admin/content/shared/content-detail-modal';
+import { AdminPagination } from '@/components/admin/content/shared/admin-pagination';
+import { ConfirmModal } from '@/components/admin/content/shared/confirm-modal';
 
 export default function TestsPage() {
   const router = useRouter();
@@ -16,6 +17,7 @@ export default function TestsPage() {
   const [exams, setExams] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [viewingTest, setViewingTest] = useState<any>(null);
+  const [deletingTestId, setDeletingTestId] = useState<string | null>(null);
 
   // ─── Filter state ────────────────────────────────────────────────
   const [filterExamId, setFilterExamId] = useState<string>('');
@@ -84,14 +86,20 @@ export default function TestsPage() {
     }
   };
 
-  const handleDeleteTest = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this test?')) return;
+  const handleDeleteTest = (id: string) => {
+    setDeletingTestId(id);
+  };
+
+  const executeDelete = async () => {
+    if (!deletingTestId) return;
     try {
-      await fetchApi(`/content-svc/tests/${id}`, { method: 'DELETE' });
+      await fetchApi(`/content-svc/tests/${deletingTestId}`, { method: 'DELETE' });
       await loadData();
     } catch (e) {
       console.error(e);
       alert('Failed to delete test.');
+    } finally {
+      setDeletingTestId(null);
     }
   };
 
@@ -177,6 +185,14 @@ export default function TestsPage() {
         onOpenChange={(v) => { if (!v) setViewingTest(null); }}
         type="test"
         item={viewingTest}
+      />
+
+      <ConfirmModal
+        open={!!deletingTestId}
+        onOpenChange={(open) => { if (!open) setDeletingTestId(null); }}
+        title="Xác nhận xóa"
+        description="Bạn có chắc chắn muốn xóa bài kiểm tra này không? Hành động này không thể hoàn tác."
+        onConfirm={executeDelete}
       />
     </div>
   );

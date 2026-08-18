@@ -15,11 +15,20 @@ export class JwtAuthGuard implements CanActivate {
     const req = context.switchToHttp().getRequest<Request>();
     const authHeader = req.headers['authorization'];
 
-    if (!authHeader?.startsWith('Bearer ')) {
+    let token = '';
+    if (authHeader?.startsWith('Bearer ')) {
+      token = authHeader.slice(7);
+    } else if (req.headers.cookie) {
+      const match = req.headers.cookie.match(/(?:^|;\s*)access_token=([^;]*)/);
+      if (match) {
+        token = match[1];
+      }
+    }
+
+    if (!token) {
       throw new UnauthorizedException('Thiếu token hoặc định dạng không hợp lệ');
     }
 
-    const token = authHeader.slice(7);
     try {
       const payload = this.jwtService.verify(token, {
         publicKey: process.env.JWT_PUBLIC_KEY,

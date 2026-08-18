@@ -14,8 +14,17 @@ export class OptionalJwtAuthGuard implements CanActivate {
     const req = context.switchToHttp().getRequest<Request>();
     const authHeader = req.headers['authorization'];
 
+    let token = '';
     if (authHeader?.startsWith('Bearer ')) {
-      const token = authHeader.slice(7);
+      token = authHeader.slice(7);
+    } else if (req.headers.cookie) {
+      const match = req.headers.cookie.match(/(?:^|;\s*)access_token=([^;]*)/);
+      if (match) {
+        token = match[1];
+      }
+    }
+
+    if (token) {
       try {
         const payload = this.jwtService.verify(token, {
           publicKey: process.env.JWT_PUBLIC_KEY,

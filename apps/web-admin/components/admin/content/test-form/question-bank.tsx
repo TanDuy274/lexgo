@@ -216,8 +216,8 @@ export function QuestionBank({
             value={partId}
             onValueChange={(v) => onFiltersChange({ partId: v || 'all', page: 1 })}
           >
-            <SelectTrigger className="w-[120px] bg-white h-8 text-[12px] border-slate-200">
-              <SelectValue placeholder="Part">{partLabel}</SelectValue>
+            <SelectTrigger className="w-[180px] bg-white h-8 text-[12px] border-slate-200">
+              <div className="truncate text-left w-full"><SelectValue placeholder="Part">{partLabel}</SelectValue></div>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all" className="text-[12px]">Tất cả Part</SelectItem>

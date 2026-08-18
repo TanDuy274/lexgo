@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import * as React from 'react';
 import {
@@ -78,15 +78,19 @@ export function TestsTable({
         <TableBody>
           {tests.map((item) => {
             const examObj = exams?.find(e => e.id === item.examId) || null;
-            const createdStr = item.createdAt ? new Date(item.createdAt).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }) : '09/08';
+            const createdStr = item.createdAt ? new Date(item.createdAt).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—';
             
-            // Mocks for missing data
-            const typeText = item.type || (item.title.toLowerCase().includes('mini') ? 'Mini test' : item.title.toLowerCase().includes('part') ? 'Part drill' : 'Full test');
+            // Map type enum to readable string
+            let typeText = 'Không rõ';
+            if (item.type === 'full_test') typeText = 'Full Test';
+            else if (item.type === 'mini_test') typeText = 'Mini Test';
+            else if (item.type === 'part_practice') typeText = 'Part Practice';
+
             const examText = examObj?.name || 'TOEIC';
-            const qCount = item.questions?.length || (typeText === 'Full test' ? 200 : Math.floor(Math.random() * 50 + 10));
-            const attempts = item.attempts ?? Math.floor(Math.random() * 2000);
-            const avgScore = item.avgScore ?? (typeText === 'Full test' ? Math.floor(Math.random() * 400 + 400) : Math.floor(Math.random() * 80 + 20));
-            const creator = item.createdBy || 'Hệ thống AI';
+            const qCount = (item as any).totalQuestions ?? item.questions?.length ?? 0;
+            const attempts = item.attempts ?? 0;
+            const avgScore = item.avgScore ?? null;
+            const creator = item.isAiGenerated ? 'Hệ thống AI' : (item.createdBy || 'Admin');
 
             // Status mapping
             const currentStatus = (item.status || 'draft').toLowerCase();
@@ -94,7 +98,6 @@ export function TestsTable({
             let statusText = 'Nháp';
             if (currentStatus === 'published') { statusColor = 'bg-emerald-500'; statusText = 'Đã xuất bản'; }
             if (currentStatus === 'archived') { statusColor = 'bg-rose-500'; statusText = 'Lưu trữ'; }
-            if (currentStatus === 'pending') { statusColor = 'bg-amber-500'; statusText = 'Chờ duyệt'; }
 
             return (
               <TableRow
@@ -118,13 +121,13 @@ export function TestsTable({
                   {qCount}
                 </TableCell>
                 <TableCell className="py-3 text-slate-800 font-medium align-middle">
-                  {item.durationMinutes || 120}
+                  {item.durationMinutes || 0}
                 </TableCell>
                 <TableCell className="py-3 text-slate-600 align-middle text-right font-medium">
-                  {attempts > 1000 ? (attempts/1000).toFixed(3) : attempts}
+                  {attempts > 1000 ? (attempts/1000).toFixed(1) + 'k' : (attempts > 0 ? attempts : '—')}
                 </TableCell>
                 <TableCell className="py-3 text-slate-600 align-middle text-right font-medium">
-                  {attempts > 0 ? avgScore : '—'}
+                  {avgScore !== null ? avgScore : '—'}
                 </TableCell>
                 <TableCell className="py-3 text-slate-500 align-middle truncate">
                   {creator}

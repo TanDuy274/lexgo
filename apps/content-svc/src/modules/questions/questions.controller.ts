@@ -11,7 +11,7 @@ import {
   ParseUUIDPipe,
   UseGuards,
 } from '@nestjs/common';
-import { UquestionsService } from './questions.service';
+import { QuestionsService } from './questions.service';
 import { CreateQuestionDto } from './dto/create-question.dto';
 import { UpdateQuestionDto } from './dto/update-question.dto';
 import { QuestionFilterDto } from './dto/question-filter.dto';
@@ -22,8 +22,8 @@ import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 
 @Controller('questions')
-export class UquestionsController {
-  constructor(private readonly questionsService: UquestionsService) {}
+export class QuestionsController {
+  constructor(private readonly questionsService: QuestionsService) {}
 
   /** POST /api/questions — Tạo câu hỏi mới (admin, content_manager) */
   @Post()

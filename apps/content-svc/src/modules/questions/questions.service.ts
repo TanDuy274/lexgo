@@ -22,7 +22,7 @@ import { ReviewQuestionDto } from './dto/review-question.dto';
 import { paginate } from '../../common/dto/pagination.dto';
 
 @Injectable()
-export class UquestionsService {
+export class QuestionsService {
   constructor(
     @InjectRepository(Question)
     private readonly questionRepo: Repository<Question>,
@@ -56,50 +56,25 @@ export class UquestionsService {
     }
 
     return this.dataSource.transaction(async (em) => {
-      // Resolve relations
-      const part = await em.findOne(Part, { where: { id: dto.partId } });
-      if (!part) throw new NotFoundException(`Part ${dto.partId} not found`);
-
-      const questionType = await em.findOne(QuestionType, { where: { id: dto.questionTypeId } });
-      if (!questionType) throw new NotFoundException(`QuestionType ${dto.questionTypeId} not found`);
-
-      const passage = dto.passageId
-        ? await em.findOne(Passage, { where: { id: dto.passageId } })
-        : null;
-
-      const grammarTopics = dto.grammarTopicIds?.length
-        ? await em.findBy(GrammarTopic, { id: In(dto.grammarTopicIds) })
-        : [];
-      const vocabTopics = dto.vocabTopicIds?.length
-        ? await em.findBy(VocabTopic, { id: In(dto.vocabTopicIds) })
-        : [];
-      const questionFormats = dto.questionFormatIds?.length
-        ? await em.findBy(QuestionFormat, { id: In(dto.questionFormatIds) })
-        : [];
+      const taxonomies = await this._resolveTaxonomies(dto, em);
 
       // Save Question
       const question = em.create(Question, {
         content: dto.content,
-        part,
-        questionType,
-        passage: passage ?? undefined,
         audioUrl: dto.audioUrl,
+        imageUrl: dto.imageUrl,
         difficulty: dto.difficulty,
+        translation: dto.translation,
         explanation: dto.explanation,
         currentVersionNo: 1,
         reviewStatus: 'pending',
         isAiGenerated: false,
-        grammarTopics,
-        vocabTopics,
-        questionFormats,
+        ...taxonomies,
       });
       await em.save(question);
 
       // Save Choices
-      const choices = dto.choices.map((c) =>
-        em.create(Choice, { label: c.label, content: c.content, isCorrect: c.isCorrect, question }),
-      );
-      await em.save(choices);
+      const choices = await this._syncChoices(question, dto.choices, em);
 
       // Save initial Revision (version 1)
       await em.save(QuestionRevision, {
@@ -112,7 +87,8 @@ export class UquestionsService {
         createdBy: userId,
       });
 
-      return this._findOneWithRelations(question.id, em);
+      const savedQuestion = await this._findOneWithRelations(question.id, em);
+      return this._toAdminDto(savedQuestion, choices);
     });
   }
 
@@ -197,59 +173,28 @@ export class UquestionsService {
 
       const contentChanged =
         dto.content !== undefined || dto.choices !== undefined ||
-        dto.explanation !== undefined || dto.audioUrl !== undefined;
+        dto.explanation !== undefined || dto.audioUrl !== undefined ||
+        dto.imageUrl !== undefined || dto.translation !== undefined;
 
-      if (contentChanged) {
-        question.currentVersionNo += 1;
-      }
+      if (contentChanged) question.currentVersionNo += 1;
 
       // Update scalar fields
       if (dto.content !== undefined) question.content = dto.content;
       if (dto.audioUrl !== undefined) question.audioUrl = dto.audioUrl;
+      if (dto.imageUrl !== undefined) question.imageUrl = dto.imageUrl;
       if (dto.difficulty !== undefined) question.difficulty = dto.difficulty;
+      if (dto.translation !== undefined) question.translation = dto.translation;
       if (dto.explanation !== undefined) question.explanation = dto.explanation;
       
-      if (dto.passageId !== undefined) {
-        question.passage = dto.passageId
-          ? await em.findOne(Passage, { where: { id: dto.passageId } })
-          : null;
-      }
-
-      if (dto.partId !== undefined) {
-        question.part = await em.findOneOrFail(Part, { where: { id: dto.partId } });
-      }
-
-      if (dto.questionTypeId !== undefined) {
-        question.questionType = await em.findOneOrFail(QuestionType, { where: { id: dto.questionTypeId } });
-      }
-
-      // Update many-to-many relations
-      if (dto.grammarTopicIds !== undefined) {
-        question.grammarTopics = dto.grammarTopicIds.length
-          ? await em.findBy(GrammarTopic, { id: In(dto.grammarTopicIds) })
-          : [];
-      }
-      if (dto.vocabTopicIds !== undefined) {
-        question.vocabTopics = dto.vocabTopicIds.length
-          ? await em.findBy(VocabTopic, { id: In(dto.vocabTopicIds) })
-          : [];
-      }
-      if (dto.questionFormatIds !== undefined) {
-        question.questionFormats = dto.questionFormatIds.length
-          ? await em.findBy(QuestionFormat, { id: In(dto.questionFormatIds) })
-          : [];
-      }
+      // Update Taxonomies
+      const taxonomies = await this._resolveTaxonomies(dto, em);
+      Object.assign(question, taxonomies);
 
       await em.save(question);
 
       let finalChoices = currentChoices;
-      // Cập nhật Choices nếu có
       if (dto.choices !== undefined) {
-        await em.delete(Choice, { question: { id } });
-        const newChoices = dto.choices.map((c) =>
-          em.create(Choice, { ...c, question }),
-        );
-        finalChoices = await em.save(newChoices);
+        finalChoices = await this._syncChoices(question, dto.choices, em);
       }
 
       // Save revision for the new version
@@ -267,7 +212,9 @@ export class UquestionsService {
         });
       }
 
-      return this._findOneWithRelations(id, em);
+      const updatedQuestion = await this._findOneWithRelations(id, em);
+      const updatedChoices = await em.findBy(Choice, { question: { id } } as any);
+      return this._toAdminDto(updatedQuestion, updatedChoices);
     });
   }
 
@@ -306,6 +253,41 @@ export class UquestionsService {
   // PRIVATE HELPERS
   // ──────────────────────────────────────────────
 
+  private async _resolveTaxonomies(dto: Partial<CreateQuestionDto | UpdateQuestionDto>, em: any) {
+    const taxonomies: any = {};
+    
+    if (dto.partId !== undefined) {
+      taxonomies.part = await em.findOneOrFail(Part, { where: { id: dto.partId } });
+    }
+    if (dto.questionTypeId !== undefined) {
+      taxonomies.questionType = await em.findOneOrFail(QuestionType, { where: { id: dto.questionTypeId } });
+    }
+    if (dto.passageId !== undefined) {
+      taxonomies.passage = dto.passageId ? await em.findOne(Passage, { where: { id: dto.passageId } }) : null;
+    }
+    if (dto.grammarTopicIds !== undefined) {
+      taxonomies.grammarTopics = dto.grammarTopicIds.length ? await em.findBy(GrammarTopic, { id: In(dto.grammarTopicIds) }) : [];
+    }
+    if (dto.vocabTopicIds !== undefined) {
+      taxonomies.vocabTopics = dto.vocabTopicIds.length ? await em.findBy(VocabTopic, { id: In(dto.vocabTopicIds) }) : [];
+    }
+    if (dto.questionFormatIds !== undefined) {
+      taxonomies.questionFormats = dto.questionFormatIds.length ? await em.findBy(QuestionFormat, { id: In(dto.questionFormatIds) }) : [];
+    }
+    
+    return taxonomies;
+  }
+
+  private async _syncChoices(question: Question, choicesDto: any[], em: any) {
+    if (question.id) {
+      await em.delete(Choice, { question: { id: question.id } });
+    }
+    const newChoices = choicesDto.map((c) =>
+      em.create(Choice, { ...c, question }),
+    );
+    return em.save(newChoices);
+  }
+
   private async _findOneWithRelations(id: string, manager?: any): Promise<Question> {
     const query = {
       where: { id },
@@ -331,7 +313,9 @@ export class UquestionsService {
     return {
       id: question.id,
       content: question.content,
+      translation: question.translation,
       audioUrl: question.audioUrl,
+      imageUrl: question.imageUrl,
       difficulty: question.difficulty,
       part: question.part,
       questionType: question.questionType,

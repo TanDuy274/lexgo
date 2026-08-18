@@ -1,13 +1,13 @@
 import { Controller, Get, Query } from '@nestjs/common';
-import { UtaxonomyService } from './taxonomy.service';
+import { TaxonomyService } from './taxonomy.service';
 
 /**
  * TaxonomyController — Public endpoints để FE lấy lookup data cho dropdowns/filters.
  * Không yêu cầu authentication — ai cũng có thể đọc.
  */
 @Controller('taxonomy')
-export class UtaxonomyController {
-  constructor(private readonly taxonomyService: UtaxonomyService) {}
+export class TaxonomyController {
+  constructor(private readonly taxonomyService: TaxonomyService) {}
 
   @Get('exams')
   getExams() {

@@ -48,6 +48,9 @@ export class Question {
   @Column({ name: 'audio_url', type: 'text', nullable: true })
   audioUrl!: string;
 
+  @Column({ name: 'image_url', type: 'text', nullable: true })
+  imageUrl!: string;
+
   @Column({ length: 20, nullable: true })
   difficulty!: string;
 

@@ -10,7 +10,7 @@ import { GrammarTopic } from './entities/grammar-topic.entity';
 import { VocabTopic } from './entities/vocab-topic.entity';
 
 @Injectable()
-export class UtaxonomyService {
+export class TaxonomyService {
   constructor(
     @InjectRepository(Exam)
     private readonly examRepo: Repository<Exam>,

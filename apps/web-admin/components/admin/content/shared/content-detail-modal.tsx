@@ -20,6 +20,15 @@ import {
   BarChart2,
 } from 'lucide-react';
 import { ReviewStatusBadge, DifficultyBadge, TestStatusBadge } from './badges';
+
+function parseMarkdownImages(text: string | null | undefined, strip = false): string {
+  if (!text) return '';
+  if (strip) {
+    return text.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '');
+  }
+  return text.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<img src="$2" alt="$1" class="max-w-full h-auto rounded-md my-2 object-contain inline-block" />');
+}
+
 // ─── Shared helpers ───────────────────────────────────────────────
 
 function SectionCard({ title, icon, children }: { title: string; icon: React.ReactNode; children: React.ReactNode }) {
@@ -84,19 +93,6 @@ function QuestionDetail({ item }: { item: any }) {
         )}
       </SectionCard>
 
-      <SectionCard title="Question Text" icon={<HelpCircle className="h-3.5 w-3.5 text-indigo-500" />}>
-        <div
-          className="prose prose-sm max-w-none text-slate-700 leading-relaxed"
-          dangerouslySetInnerHTML={{ __html: item.content ?? '<em>(no content)</em>' }}
-        />
-        {item.translation && (
-          <div className="mt-3 p-3 bg-slate-50 border border-slate-100 rounded-lg text-sm text-slate-600 italic">
-            <span className="font-semibold text-slate-700 mr-2 not-italic">Dịch nghĩa:</span>
-            {item.translation}
-          </div>
-        )}
-      </SectionCard>
-
       {(item.imageUrl || item.audioUrl) && (
         <SectionCard title="Media" icon={<ImageIcon className="h-3.5 w-3.5 text-indigo-500" />}>
           <div className="space-y-4">
@@ -116,6 +112,19 @@ function QuestionDetail({ item }: { item: any }) {
           </div>
         </SectionCard>
       )}
+
+      <SectionCard title="Question Text" icon={<HelpCircle className="h-3.5 w-3.5 text-indigo-500" />}>
+        <div
+          className="prose prose-sm max-w-none text-slate-700 leading-relaxed"
+          dangerouslySetInnerHTML={{ __html: parseMarkdownImages(item.content) || '<em>(no content)</em>' }}
+        />
+        {item.translation && (
+          <div className="mt-3 p-3 bg-slate-50 border border-slate-100 rounded-lg text-sm text-slate-600 italic">
+            <span className="font-semibold text-slate-700 mr-2 not-italic">Dịch nghĩa:</span>
+            <span dangerouslySetInnerHTML={{ __html: parseMarkdownImages(item.translation) }} />
+          </div>
+        )}
+      </SectionCard>
 
       {choices.length > 0 && (
         <SectionCard title="Answer Choices" icon={<CheckCircle2 className="h-3.5 w-3.5 text-indigo-500" />}>
@@ -146,7 +155,7 @@ function QuestionDetail({ item }: { item: any }) {
         <SectionCard title="Explanation" icon={<Award className="h-3.5 w-3.5 text-indigo-500" />}>
           <div 
             className="prose prose-sm max-w-none text-sm text-slate-700 leading-relaxed" 
-            dangerouslySetInnerHTML={{ __html: item.explanation }} 
+            dangerouslySetInnerHTML={{ __html: parseMarkdownImages(item.explanation) }} 
           />
         </SectionCard>
       )}
@@ -169,7 +178,7 @@ function QuestionDetail({ item }: { item: any }) {
   );
 }
 
-function SubQuestionDetail({ q }: { q: any }) {
+function SubQuestionDetail({ q, hideMedia }: { q: any, hideMedia?: boolean }) {
   const choices: any[] = q.choices ?? [];
   return (
     <div className="space-y-2">
@@ -177,18 +186,8 @@ function SubQuestionDetail({ q }: { q: any }) {
         <span className="text-xs font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded">{q.questionType?.name ?? '—'}</span>
         <DifficultyBadge value={q.difficulty} />
       </div>
-      <div
-        className="prose prose-sm max-w-none text-slate-800 leading-relaxed font-medium"
-        dangerouslySetInnerHTML={{ __html: q.content ?? '<em>(no content)</em>' }}
-      />
-      {q.translation && (
-        <div className="mt-2 p-2 bg-slate-50 border border-slate-100 rounded-md text-xs text-slate-600 italic">
-          <span className="font-semibold text-slate-700 mr-1 not-italic">Dịch nghĩa:</span>
-          {q.translation}
-        </div>
-      )}
-      {(q.imageUrl || q.audioUrl) && (
-        <div className="space-y-2 mt-2">
+      {!hideMedia && (q.imageUrl || q.audioUrl) && (
+        <div className="space-y-2 mt-2 mb-3">
           {q.imageUrl && (
             <div className="rounded border border-slate-200 bg-slate-50 flex justify-center p-1">
               <img src={q.imageUrl} alt="Question media" className="max-h-40 object-contain" />
@@ -202,6 +201,16 @@ function SubQuestionDetail({ q }: { q: any }) {
               </audio>
             </div>
           )}
+        </div>
+      )}
+      <div
+        className="prose prose-sm max-w-none text-slate-800 leading-relaxed font-medium"
+        dangerouslySetInnerHTML={{ __html: parseMarkdownImages(q.content, hideMedia) || '<em>(no content)</em>' }}
+      />
+      {q.translation && (
+        <div className="mt-2 p-2 bg-slate-50 border border-slate-100 rounded-md text-xs text-slate-600 italic">
+          <span className="font-semibold text-slate-700 mr-1 not-italic">Dịch nghĩa:</span>
+          <span dangerouslySetInnerHTML={{ __html: parseMarkdownImages(q.translation, hideMedia) }} />
         </div>
       )}
       {choices.length > 0 && (
@@ -233,7 +242,7 @@ function SubQuestionDetail({ q }: { q: any }) {
           </p>
           <div 
             className="prose prose-sm max-w-none text-xs text-slate-700 leading-relaxed" 
-            dangerouslySetInnerHTML={{ __html: q.explanation }} 
+            dangerouslySetInnerHTML={{ __html: parseMarkdownImages(q.explanation, hideMedia) }} 
           />
         </div>
       )}
@@ -252,24 +261,6 @@ function PassageDetail({ item }: { item: any }) {
           <Field label="Type" value={item.type?.name ?? `Type ${item.typeId ?? '—'}`} />
         </div>
       </SectionCard>
-
-      {item.content && (
-        <SectionCard title="Passage Content" icon={<FileText className="h-3.5 w-3.5 text-indigo-500" />}>
-          <div
-            className="prose prose-sm max-w-none text-slate-700 leading-relaxed"
-            dangerouslySetInnerHTML={{ __html: item.content }}
-          />
-        </SectionCard>
-      )}
-
-      {item.transcript && (
-        <SectionCard title="Audio Transcript" icon={<Headphones className="h-3.5 w-3.5 text-indigo-500" />}>
-          <div
-            className="prose prose-sm max-w-none text-slate-700 leading-relaxed"
-            dangerouslySetInnerHTML={{ __html: item.transcript }}
-          />
-        </SectionCard>
-      )}
 
       {item.audioUrl && (
         <SectionCard title="Audio File" icon={<Headphones className="h-3.5 w-3.5 text-blue-500" />}>
@@ -295,6 +286,15 @@ function PassageDetail({ item }: { item: any }) {
         </SectionCard>
       )}
 
+      {item.content && (
+        <SectionCard title="Passage Content" icon={<FileText className="h-3.5 w-3.5 text-indigo-500" />}>
+          <div
+            className="prose prose-sm max-w-none text-slate-700 leading-relaxed"
+            dangerouslySetInnerHTML={{ __html: parseMarkdownImages(item.content) }}
+          />
+        </SectionCard>
+      )}
+
       {item.questions && item.questions.length > 0 && (
         <div className="space-y-4">
           <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wider mt-6 border-b pb-2">
@@ -306,11 +306,20 @@ function PassageDetail({ item }: { item: any }) {
                 <div className="absolute -left-[9px] top-0 bg-indigo-500 text-white w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold shadow-sm">
                   {i + 1}
                 </div>
-                <SubQuestionDetail q={q} />
+                <SubQuestionDetail q={q} hideMedia={true} />
               </div>
             ))}
           </div>
         </div>
+      )}
+
+      {item.transcript && (
+        <SectionCard title="Audio Transcript" icon={<FileText className="h-3.5 w-3.5 text-indigo-500" />}>
+          <div
+            className="prose prose-sm max-w-none text-slate-700 leading-relaxed"
+            dangerouslySetInnerHTML={{ __html: parseMarkdownImages(item.transcript) }}
+          />
+        </SectionCard>
       )}
 
       <SectionCard title="Metadata" icon={<BarChart2 className="h-3.5 w-3.5 text-slate-400" />}>

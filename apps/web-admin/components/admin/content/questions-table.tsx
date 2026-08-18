@@ -9,7 +9,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Pencil, Trash2 } from 'lucide-react';
+import { Pencil, Trash2, Headphones, Image as ImageIcon } from 'lucide-react';
 
 export type Question = {
   id: string;
@@ -54,14 +54,14 @@ export function QuestionsTable({
       <Table className="w-full text-sm">
         <TableHeader className="bg-white">
           <TableRow className="hover:bg-transparent border-b-slate-100">
-            <TableHead className="w-24 font-medium text-slate-400 text-[12px] whitespace-nowrap px-4 py-3 h-auto">ID</TableHead>
-            <TableHead className="font-medium text-slate-400 text-[12px] py-3 h-auto">CONTENT</TableHead>
-            <TableHead className="w-48 font-medium text-slate-400 text-[12px] py-3 h-auto">PART</TableHead>
-            <TableHead className="w-32 font-medium text-slate-400 text-[12px] py-3 h-auto">TYPE</TableHead>
-            <TableHead className="w-16 font-medium text-slate-400 text-[12px] py-3 h-auto text-center">VER</TableHead>
-            <TableHead className="w-20 font-medium text-slate-400 text-[12px] py-3 h-auto text-center">ĐỘ KHÓ</TableHead>
-            <TableHead className="w-12 font-medium text-slate-400 text-[12px] py-3 h-auto text-center">REVIEW</TableHead>
-            <TableHead className="w-[1%] px-2 py-3 h-auto"></TableHead>
+            <TableHead className="w-[8%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider whitespace-nowrap px-4 py-3 h-auto">ID</TableHead>
+            <TableHead className="w-[35%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">CONTENT</TableHead>
+            <TableHead className="w-[15%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">PART</TableHead>
+            <TableHead className="w-[12%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">TYPE</TableHead>
+            <TableHead className="w-[10%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto text-center">ĐỘ KHÓ</TableHead>
+            <TableHead className="w-[10%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto text-center">MEDIA</TableHead>
+            <TableHead className="w-[5%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto text-center">REVIEW</TableHead>
+            <TableHead className="w-[5%] px-2 py-3 h-auto"></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -75,10 +75,9 @@ export function QuestionsTable({
             const previewText = (item.content || '').replace(/!\[[^\]]*\]\([^)]+\)/g, '').replace(/<[^>]+>/g, '').trim() || 'Audio / Image';
 
             // Get Correct Answer
+            // Get Correct Answer
             const correctChoice = item.choices?.find(c => c.isCorrect);
             const correctAnswer = correctChoice ? correctChoice.label : '-';
-
-            const ver = item.version || 'v1';
 
             return (
               <TableRow key={item.id} className="hover:bg-slate-50 group border-b-slate-100/60 cursor-pointer" onClick={() => onView?.(item)}>
@@ -94,11 +93,14 @@ export function QuestionsTable({
                 <TableCell className="py-3 align-top text-[13px] text-slate-500">
                   {item.type || 'Câu hỏi đơn'}
                 </TableCell>
-                <TableCell className="py-3 align-top text-center text-[13px] text-slate-400 font-mono">
-                  {ver}
-                </TableCell>
                 <TableCell className="py-3 align-top text-center text-[13px] text-slate-500">
                   {item.difficulty === 'easy' ? 'Dễ' : item.difficulty === 'hard' ? 'Khó' : 'Vừa'}
+                </TableCell>
+                <TableCell className="py-3 align-middle text-slate-400">
+                  <div className="flex items-center justify-center gap-1.5">
+                    {item.audioUrl ? <Headphones className="w-3.5 h-3.5" title="Có Audio" /> : <span className="text-slate-200 w-3.5">—</span>}
+                    {item.imageUrl ? <ImageIcon className="w-3.5 h-3.5" title="Có Hình ảnh" /> : <span className="text-slate-200 w-3.5">—</span>}
+                  </div>
                 </TableCell>
                 <TableCell className="py-3 align-top text-center">
                   <div className={`mx-auto w-2 h-2 rounded-full ${
@@ -128,7 +130,7 @@ export function QuestionsTable({
           })}
           {questions.length === 0 && !loading && (
             <TableRow>
-              <TableCell colSpan={9} className="h-32 text-center text-slate-400">
+              <TableCell colSpan={8} className="h-32 text-center text-slate-400">
                 Không tìm thấy câu hỏi nào
               </TableCell>
             </TableRow>

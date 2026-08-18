@@ -4,10 +4,10 @@ import { ConfigModule } from '@nestjs/config';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { typeOrmConfig } from './config/typeorm.config';
-import { UquestionsModule } from './modules/questions/questions.module';
-import { UtaxonomyModule } from './modules/taxonomy/taxonomy.module';
+import { QuestionsModule } from './modules/questions/questions.module';
+import { TaxonomyModule } from './modules/taxonomy/taxonomy.module';
 import { TestsModule } from './modules/tests/tests.module';
-import { UvocabularyModule } from './modules/vocabulary/vocabulary.module';
+import { VocabularyModule } from './modules/vocabulary/vocabulary.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { UploadModule } from './modules/upload/upload.module';
 import { PassagesModule } from './modules/passages/passages.module';
@@ -19,10 +19,10 @@ import { PassagesModule } from './modules/passages/passages.module';
     AuthModule,
     UploadModule,
     PassagesModule,
-    UquestionsModule,
-    UtaxonomyModule,
+    QuestionsModule,
+    TaxonomyModule,
     TestsModule,
-    UvocabularyModule,
+    VocabularyModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -1,11 +1,11 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
 import { Plus, X, HelpCircle, CheckCircle2, Clock, SlidersHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { QuestionsTable, Question } from '@/components/admin/content/questions-table';
-import { QuestionFormSheet } from '@/components/admin/content/question-form-sheet';
 import { ContentDetailModal } from '@/components/admin/content/content-detail-modal';
 import { AdminPagination } from '@/components/admin/content/admin-pagination';
 import {
@@ -17,10 +17,9 @@ import {
 } from '@/components/ui/select';
 
 export default function QuestionsPage() {
+  const router = useRouter();
   const [questions, setQuestions] = useState<Question[]>([]);
   const [loading, setLoading] = useState(true);
-  const [isSheetOpen, setIsSheetOpen] = useState(false);
-  const [editingQuestion, setEditingQuestion] = useState<Question | null>(null);
   const [viewingQuestion, setViewingQuestion] = useState<any>(null);
   const [parts, setParts] = useState<any[]>([]);
   const [questionTypes, setQuestionTypes] = useState<any[]>([]);
@@ -67,8 +66,8 @@ export default function QuestionsPage() {
     finally { setLoading(false); }
   };
 
-  const handleAddContent = () => { setEditingQuestion(null); setIsSheetOpen(true); };
-  const handleEditQuestion = (q: Question) => { setEditingQuestion(q); setIsSheetOpen(true); };
+  const handleAddContent = () => router.push('/dashboard/content/questions/new');
+  const handleEditQuestion = (q: Question) => router.push(`/dashboard/content/questions/${q.id}`);
   const handleViewQuestion = async (q: Question) => {
     try { setViewingQuestion(await fetchApi(`/content-svc/questions/${q.id}`)); }
     catch { setViewingQuestion(q); }
@@ -84,13 +83,7 @@ export default function QuestionsPage() {
       await loadQuestions(page);
     } catch (e: any) { alert(`Failed to ${action}: ${e?.message || 'Unknown error'}`); }
   };
-  const handleSubmitQuestion = async (data: Partial<Question>) => {
-    try {
-      if (editingQuestion) await fetchApi(`/content-svc/questions/${editingQuestion.id}`, { method: 'PATCH', body: JSON.stringify(data) });
-      else await fetchApi('/content-svc/questions', { method: 'POST', body: JSON.stringify(data) });
-      await loadQuestions(page);
-    } catch (e) { alert('Failed to save question.'); throw e; }
-  };
+  // handleSubmitQuestion is removed because it's handled in the separate page
 
   const displayedQuestions = questions.filter((q) => {
     if (selectedSkill === 'all') return true;
@@ -108,7 +101,7 @@ export default function QuestionsPage() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h2 className="text-2xl font-bold tracking-tight text-slate-900">Questions</h2>
-          <p className="mt-1 text-sm text-slate-500">Bảng questions + choices + question_revisions. Tỉ lệ đúng lấy từ attempt_answers thật.</p>
+          <p className="mt-1 text-sm text-slate-500">{totalCount} bản ghi - bảng questions + choices + question_revisions. Tỉ lệ đúng lấy từ attempt_answers thật.</p>
         </div>
         <Button onClick={handleAddContent} className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm cursor-pointer h-9 px-4 text-sm rounded-lg">
           <Plus className="mr-1.5 h-4 w-4" /> Thêm câu hỏi
@@ -118,16 +111,34 @@ export default function QuestionsPage() {
       {/* Filters */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div className="flex flex-wrap items-center gap-4">
-          
+          {/* Skill Filter */}
+          <div className="flex items-center gap-2">
+            <span className="text-sm text-slate-500">Kỹ năng</span>
+            <Select value={selectedSkill} onValueChange={(v) => { setSelectedSkill(v || 'all'); setPage(1); }}>
+              <SelectTrigger className="w-32 h-9 text-sm bg-white border-slate-200 cursor-pointer shadow-sm rounded-md">
+                <SelectValue placeholder="Tất cả">
+                  {selectedSkill === 'all' ? 'Tất cả' : selectedSkill === 'listening' ? 'Listening' : 'Reading'}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Tất cả</SelectItem>
+                <SelectItem value="listening">Listening</SelectItem>
+                <SelectItem value="reading">Reading</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
           <div className="flex items-center gap-2">
             <span className="text-sm text-slate-500">Part</span>
             <Select value={selectedPartId} onValueChange={(v) => { setSelectedPartId(v || 'all'); setPage(1); }}>
               <SelectTrigger className="w-44 h-9 text-sm bg-white border-slate-200 cursor-pointer shadow-sm rounded-md">
-                <SelectValue placeholder="Tất cả" />
+                <SelectValue placeholder="Tất cả">
+                  {selectedPartId === 'all' ? 'Tất cả' : parts?.find(p => String(p.id) === selectedPartId)?.name || 'Tất cả'}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Tất cả</SelectItem>
-                {parts?.map((part) => (
+                {parts?.filter(p => selectedSkill === 'all' || p.skill?.toLowerCase() === selectedSkill.toLowerCase())?.map((part) => (
                   <SelectItem key={part.id} value={String(part.id)}>{part.name}</SelectItem>
                 ))}
               </SelectContent>
@@ -138,7 +149,11 @@ export default function QuestionsPage() {
             <span className="text-sm text-slate-500">Độ khó</span>
             <Select value={selectedDifficulty} onValueChange={(v) => { setSelectedDifficulty(v || 'all'); setPage(1); }}>
               <SelectTrigger className="w-32 h-9 text-sm bg-white border-slate-200 cursor-pointer shadow-sm rounded-md">
-                <SelectValue placeholder="Tất cả" />
+                <SelectValue placeholder="Tất cả">
+                  {selectedDifficulty === 'all' ? 'Tất cả' : 
+                   selectedDifficulty === 'easy' ? 'Dễ' : 
+                   selectedDifficulty === 'medium' ? 'Vừa' : 'Khó'}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Tất cả</SelectItem>
@@ -153,7 +168,11 @@ export default function QuestionsPage() {
             <span className="text-sm text-slate-500">Review</span>
             <Select value={selectedStatus} onValueChange={(v) => { setSelectedStatus(v || 'all'); setPage(1); }}>
               <SelectTrigger className="w-32 h-9 text-sm bg-white border-slate-200 cursor-pointer shadow-sm rounded-md">
-                <SelectValue placeholder="Tất cả" />
+                <SelectValue placeholder="Tất cả">
+                  {selectedStatus === 'all' ? 'Tất cả' : 
+                   selectedStatus === 'pending' ? 'Chờ duyệt' : 
+                   selectedStatus === 'approved' ? 'Đã duyệt' : 'Từ chối'}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Tất cả</SelectItem>
@@ -171,10 +190,6 @@ export default function QuestionsPage() {
             </button>
           )}
         </div>
-        
-        <div className="text-sm text-slate-400 font-medium shrink-0">
-          {totalCount} câu hỏi
-        </div>
       </div>
 
       {/* Table */}
@@ -188,7 +203,6 @@ export default function QuestionsPage() {
       />
       <AdminPagination page={page} totalPages={meta?.totalPages ?? 1} onPageChange={setPage} />
 
-      <QuestionFormSheet open={isSheetOpen} onOpenChange={(open) => { setIsSheetOpen(open); if (!open) setEditingQuestion(null); }} parts={parts} questionTypes={questionTypes} editingItem={editingQuestion} />
       <ContentDetailModal open={!!viewingQuestion} onOpenChange={(v) => { if (!v) setViewingQuestion(null); }} type="question" item={viewingQuestion} />
     </div>
   );

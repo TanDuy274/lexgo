@@ -89,7 +89,33 @@ function QuestionDetail({ item }: { item: any }) {
           className="prose prose-sm max-w-none text-slate-700 leading-relaxed"
           dangerouslySetInnerHTML={{ __html: item.content ?? '<em>(no content)</em>' }}
         />
+        {item.translation && (
+          <div className="mt-3 p-3 bg-slate-50 border border-slate-100 rounded-lg text-sm text-slate-600 italic">
+            <span className="font-semibold text-slate-700 mr-2 not-italic">Dịch nghĩa:</span>
+            {item.translation}
+          </div>
+        )}
       </SectionCard>
+
+      {(item.imageUrl || item.audioUrl) && (
+        <SectionCard title="Media" icon={<ImageIcon className="h-3.5 w-3.5 text-indigo-500" />}>
+          <div className="space-y-4">
+            {item.imageUrl && (
+              <div className="rounded-lg overflow-hidden border border-slate-200 bg-slate-50 flex justify-center p-2">
+                <img src={item.imageUrl} alt="Question media" className="max-h-64 object-contain" />
+              </div>
+            )}
+            {item.audioUrl && (
+              <div className="w-full">
+                <audio controls className="w-full h-10">
+                  <source src={item.audioUrl} type="audio/mpeg" />
+                  Trình duyệt của bạn không hỗ trợ thẻ audio.
+                </audio>
+              </div>
+            )}
+          </div>
+        </SectionCard>
+      )}
 
       {choices.length > 0 && (
         <SectionCard title="Answer Choices" icon={<CheckCircle2 className="h-3.5 w-3.5 text-indigo-500" />}>
@@ -118,7 +144,10 @@ function QuestionDetail({ item }: { item: any }) {
 
       {item.explanation && (
         <SectionCard title="Explanation" icon={<Award className="h-3.5 w-3.5 text-indigo-500" />}>
-          <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">{item.explanation}</p>
+          <div 
+            className="prose prose-sm max-w-none text-sm text-slate-700 leading-relaxed" 
+            dangerouslySetInnerHTML={{ __html: item.explanation }} 
+          />
         </SectionCard>
       )}
 
@@ -152,6 +181,29 @@ function SubQuestionDetail({ q }: { q: any }) {
         className="prose prose-sm max-w-none text-slate-800 leading-relaxed font-medium"
         dangerouslySetInnerHTML={{ __html: q.content ?? '<em>(no content)</em>' }}
       />
+      {q.translation && (
+        <div className="mt-2 p-2 bg-slate-50 border border-slate-100 rounded-md text-xs text-slate-600 italic">
+          <span className="font-semibold text-slate-700 mr-1 not-italic">Dịch nghĩa:</span>
+          {q.translation}
+        </div>
+      )}
+      {(q.imageUrl || q.audioUrl) && (
+        <div className="space-y-2 mt-2">
+          {q.imageUrl && (
+            <div className="rounded border border-slate-200 bg-slate-50 flex justify-center p-1">
+              <img src={q.imageUrl} alt="Question media" className="max-h-40 object-contain" />
+            </div>
+          )}
+          {q.audioUrl && (
+            <div className="w-full">
+              <audio controls className="w-full h-8">
+                <source src={q.audioUrl} type="audio/mpeg" />
+                Trình duyệt của bạn không hỗ trợ thẻ audio.
+              </audio>
+            </div>
+          )}
+        </div>
+      )}
       {choices.length > 0 && (
         <div className="space-y-1.5 mt-2">
           {choices.map((c: any) => (
@@ -179,7 +231,10 @@ function SubQuestionDetail({ q }: { q: any }) {
             <Award className="h-3 w-3" />
             Explanation
           </p>
-          <p className="text-xs text-slate-700 leading-relaxed">{q.explanation}</p>
+          <div 
+            className="prose prose-sm max-w-none text-xs text-slate-700 leading-relaxed" 
+            dangerouslySetInnerHTML={{ __html: q.explanation }} 
+          />
         </div>
       )}
     </div>

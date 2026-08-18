@@ -17,7 +17,7 @@ import { UpdateVocabSetDto } from './dto/update-vocab-set.dto';
 import { paginate } from '../../common/dto/pagination.dto';
 
 @Injectable()
-export class UvocabularyService {
+export class VocabularyService {
   constructor(
     @InjectRepository(Vocabulary)
     private readonly vocabRepo: Repository<Vocabulary>,

@@ -2,6 +2,7 @@ import {
   Injectable,
   CanActivate,
   ExecutionContext,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import type { Request } from 'express';
@@ -31,8 +32,8 @@ export class OptionalJwtAuthGuard implements CanActivate {
           algorithms: ['RS256'],
         });
         (req as any).user = payload;
-      } catch {
-        // Token không hợp lệ hoặc hết hạn thì bỏ qua, coi như khách
+      } catch (error) {
+        throw new UnauthorizedException('Token đã hết hạn hoặc không hợp lệ');
       }
     }
     return true; // Luôn cho phép đi tiếp

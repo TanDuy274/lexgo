@@ -96,8 +96,15 @@ export default function PracticeHistoryPage() {
     );
   }
 
+  const totalAttempts = attempts.length;
+  const highestScore =
+    attempts.length > 0
+      ? Math.max(...attempts.map((a) => a.scores?.total || 0))
+      : 0;
+  const examCount = attempts.filter((a) => a.mode === "exam").length;
+
   return (
-    <div className="container mx-auto py-8 px-4 max-w-4xl">
+    <div className="container mx-auto py-8 px-4 max-w-5xl">
       <div className="mb-8">
         <h1 className="text-3xl font-display font-bold">Lịch sử làm bài</h1>
         <p className="text-muted-foreground mt-2">
@@ -105,19 +112,73 @@ export default function PracticeHistoryPage() {
         </p>
       </div>
 
+      {!loading && attempts.length > 0 && (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+          <Card className="bg-primary/5 border-primary/20">
+            <CardContent className="p-6 flex items-center gap-4">
+              <div className="h-12 w-12 rounded-full bg-primary/10 flex items-center justify-center text-primary">
+                <Target className="h-6 w-6" />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-muted-foreground">
+                  Tổng lượt làm bài
+                </p>
+                <h3 className="text-2xl font-bold font-display">
+                  {totalAttempts}
+                </h3>
+              </div>
+            </CardContent>
+          </Card>
+          <Card className="bg-green-500/5 border-green-500/20">
+            <CardContent className="p-6 flex items-center gap-4">
+              <div className="h-12 w-12 rounded-full bg-green-500/10 flex items-center justify-center text-green-600">
+                <CheckCircle2 className="h-6 w-6" />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-muted-foreground">
+                  Lượt thi thật (Exam)
+                </p>
+                <h3 className="text-2xl font-bold font-display text-green-700">
+                  {examCount}
+                </h3>
+              </div>
+            </CardContent>
+          </Card>
+          <Card className="bg-orange-500/5 border-orange-500/20">
+            <CardContent className="p-6 flex items-center gap-4">
+              <div className="h-12 w-12 rounded-full bg-orange-500/10 flex items-center justify-center text-orange-600">
+                <Target className="h-6 w-6" />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-muted-foreground">
+                  Điểm cao nhất
+                </p>
+                <h3 className="text-2xl font-bold font-display text-orange-700">
+                  {highestScore}
+                </h3>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
       {attempts.length === 0 ? (
-        <Card className="flex flex-col items-center justify-center py-12 text-center">
-          <Clock className="h-12 w-12 text-muted-foreground/50 mb-4" />
-          <CardTitle className="text-xl">Chưa có lịch sử làm bài</CardTitle>
-          <CardDescription className="mt-2 mb-6">
-            Bạn chưa hoàn thành bài thi hay luyện tập nào.
+        <Card className="flex flex-col items-center justify-center py-16 text-center">
+          <div className="h-20 w-20 rounded-full bg-muted/50 flex items-center justify-center mb-6">
+            <Clock className="h-10 w-10 text-muted-foreground/60" />
+          </div>
+          <CardTitle className="text-2xl font-display">
+            Chưa có lịch sử làm bài
+          </CardTitle>
+          <CardDescription className="mt-2 mb-8 text-base">
+            Bạn chưa hoàn thành bài thi hay luyện tập nào. Bắt đầu ngay hôm nay!
           </CardDescription>
-          <Button render={<Link href="/practice/full-test" />}>
-            Bắt đầu luyện thi ngay
+          <Button size="lg" render={<Link href="/practice/full-test" />}>
+            Bắt đầu luyện thi ngay <ArrowRight className="ml-2 h-4 w-4" />
           </Button>
         </Card>
       ) : (
-        <div className="grid gap-4">
+        <div className="grid gap-6">
           {attempts.map((attempt) => {
             const scopeInfo = getScopeBadgeInfo(attempt.scope);
             const totalScore = attempt.scores?.total || 0;
@@ -125,15 +186,18 @@ export default function PracticeHistoryPage() {
               ? format(new Date(attempt.submittedAt), "dd/MM/yyyy HH:mm")
               : "N/A";
 
+            const isPartPractice = attempt.scope?.startsWith("parts-");
+
             return (
               <Card
                 key={attempt.id}
                 className="overflow-hidden transition-all hover:shadow-md border-l-4"
                 style={{ borderLeftColor: "var(--primary)" }}
               >
-                <div className="flex flex-col sm:flex-row sm:items-center">
-                  <div className="flex-1 p-5">
-                    <div className="flex items-center gap-2 mb-3">
+                <div className="p-5 sm:p-6">
+                  {/* Top Header: Badges & Date */}
+                  <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
+                    <div className="flex flex-wrap items-center gap-2">
                       <Badge variant="outline" className={scopeInfo.color}>
                         {scopeInfo.badgeIcon} {scopeInfo.label}
                       </Badge>
@@ -153,63 +217,92 @@ export default function PracticeHistoryPage() {
                         </Badge>
                       )}
                     </div>
-
-                    <h3 className="text-xl font-display font-semibold mb-1 flex items-center text-foreground">
-                      {scopeInfo.icon} {scopeInfo.label}
-                    </h3>
-                    <div className="text-sm text-muted-foreground mb-3">
-                      Mã đề:{" "}
-                      <span className="font-mono bg-muted px-1.5 py-0.5 rounded text-xs">
-                        {attempt.testId?.substring(0, 8)}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center text-sm font-medium text-muted-foreground">
-                      <span className="flex items-center bg-muted/50 px-2.5 py-1 rounded-md">
-                        <Clock className="mr-1.5 h-3.5 w-3.5" />
-                        {formattedDate}
-                      </span>
+                    <div className="flex items-center text-sm font-medium text-muted-foreground bg-muted/40 px-3 py-1.5 rounded-md">
+                      <Clock className="mr-1.5 h-3.5 w-3.5" />
+                      {formattedDate}
                     </div>
                   </div>
 
-                  <div className="bg-muted/30 p-5 border-t sm:border-t-0 sm:border-l flex flex-row sm:flex-col items-center justify-between sm:justify-center min-w-35 gap-2">
-                    <div className="text-center">
-                      <div className="text-sm font-medium text-muted-foreground uppercase tracking-wider mb-1">
-                        {attempt.scope === "listening"
-                          ? "Listening"
-                          : attempt.scope === "reading"
-                            ? "Reading"
-                            : attempt.scope?.startsWith("parts-")
-                              ? "Kết quả"
-                              : "Tổng điểm"}
-                      </div>
-                      <div className="text-3xl font-display font-bold text-primary">
-                        {attempt.scope === "listening" ? (
-                          attempt.scores?.listening
-                        ) : attempt.scope === "reading" ? (
-                          attempt.scores?.reading
-                        ) : attempt.scope?.startsWith("parts-") ? (
-                          <span className="text-2xl">
-                            {attempt.scores?.partsCorrect}{" "}
-                            <span className="text-sm text-muted-foreground font-normal">
-                              / {attempt.scores?.partsTotal}
-                            </span>
-                          </span>
-                        ) : (
-                          totalScore
-                        )}
+                  {/* Main Content: Title & Score */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+                    <div className="flex-1">
+                      <h3 className="text-2xl font-display font-semibold mb-2 flex items-center text-foreground">
+                        {scopeInfo.icon} {scopeInfo.label}
+                      </h3>
+                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <span>Mã đề:</span>
+                        <span className="font-mono bg-muted/60 px-2 py-0.5 rounded text-xs">
+                          {attempt.testId?.substring(0, 8)}
+                        </span>
                       </div>
                     </div>
+
+                    {/* Score Section */}
+                    <div className="flex items-center gap-6 bg-muted/20 px-6 py-4 rounded-xl border border-border/50">
+                      <div className="text-center">
+                        <div className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1">
+                          {isPartPractice ? "Số câu đúng" : "Tổng điểm"}
+                        </div>
+                        <div className="text-4xl font-display font-bold text-primary">
+                          {attempt.scope === "listening" ? (
+                            attempt.scores?.listening
+                          ) : attempt.scope === "reading" ? (
+                            attempt.scores?.reading
+                          ) : isPartPractice ? (
+                            <span className="text-3xl">
+                              {attempt.scores?.partsCorrect}{" "}
+                              <span className="text-lg text-muted-foreground font-normal">
+                                / {attempt.scores?.partsTotal}
+                              </span>
+                            </span>
+                          ) : (
+                            totalScore
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Footer: Buttons */}
+                  <div className="mt-6 pt-5 border-t flex flex-wrap items-center gap-3">
                     <Link
                       href={`/practice/results/${attempt.id}`}
-                      className="w-full sm:w-auto"
+                      className="flex-1 sm:flex-none"
                     >
                       <Button
                         size="sm"
                         variant="outline"
-                        className="gap-1.5 shrink-0 w-full"
+                        className="w-full sm:w-auto"
                       >
-                        Chi tiết <ArrowRight className="h-3.5 w-3.5" />
+                        Chi tiết <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+                      </Button>
+                    </Link>
+                    <Link
+                      href={`/exam/${attempt.testId}?mode=review&attemptId=${attempt.id}&scope=${attempt.scope || "full"}`}
+                      className="flex-1 sm:flex-none"
+                    >
+                      <Button size="sm" variant="secondary" className="w-full sm:w-auto">
+                        Xem lại tất cả
+                      </Button>
+                    </Link>
+                    <Link
+                      href={`/exam/${attempt.testId}?mode=review&attemptId=${attempt.id}&scope=${attempt.scope || "full"}&filter=wrong`}
+                      className="flex-1 sm:flex-none"
+                    >
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="w-full sm:w-auto border-orange-500 text-orange-500 hover:bg-orange-500/10 hover:text-orange-600"
+                      >
+                        Xem câu sai
+                      </Button>
+                    </Link>
+                    <Link
+                      href={`/exam/${attempt.testId}?mode=practice&sourceAttemptId=${attempt.id}&scope=${attempt.scope || "full"}&filter=wrong`}
+                      className="flex-1 sm:flex-none"
+                    >
+                      <Button size="sm" className="w-full sm:w-auto bg-primary hover:bg-primary/90">
+                        Làm lại câu sai
                       </Button>
                     </Link>
                   </div>

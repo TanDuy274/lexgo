@@ -192,7 +192,7 @@ export default function ResultPage() {
         )}
       </div>
 
-      <div className="flex justify-center gap-4">
+      <div className="flex flex-wrap justify-center gap-4">
         <Button
           variant="outline"
           onClick={() => router.push("/practice/full-test")}
@@ -207,10 +207,28 @@ export default function ResultPage() {
             )
           }
         >
-          Xem lại bài làm
+          Xem lại tất cả
         </Button>
-        <Button onClick={() => router.push("/analytics")}>
-          Xem phân tích chi tiết
+        <Button
+          variant="outline"
+          className="border-orange-500 text-orange-500 hover:bg-orange-500/10"
+          onClick={() =>
+            router.push(
+              `/exam/${data.attempt.testId}?mode=review&attemptId=${attemptId}&scope=${data.attempt.scope || "full"}&filter=wrong`,
+            )
+          }
+        >
+          Xem câu sai
+        </Button>
+        <Button
+          className="bg-primary hover:bg-primary/90"
+          onClick={() =>
+            router.push(
+              `/exam/${data.attempt.testId}?mode=practice&sourceAttemptId=${attemptId}&scope=${data.attempt.scope || "full"}&filter=wrong`,
+            )
+          }
+        >
+          Làm lại câu sai
         </Button>
       </div>
     </div>

@@ -1,5 +1,8 @@
-import { Sparkles } from "lucide-react";
 import { QuestionGroup } from "@/types/exam";
+import { useState } from "react";
+import { cn } from "@/lib/utils";
+import { Switch } from "@/components/ui/switch";
+import { Sparkles } from "lucide-react";
 
 export function PassagePane({
   g,
@@ -14,8 +17,13 @@ export function PassagePane({
   isReview?: boolean;
   showTranslation?: boolean;
 }) {
+  const [showPassageTrans, setShowPassageTrans] = useState(false);
+  const [showTranscript, setShowTranscript] = useState(false);
+
+  const isGroupCompleted = isReview || (isPractice && g.questions.length > 0 && g.questions.every(q => answers[q.n] != null));
+
   return (
-    <div className="flex-1 overflow-y-auto">
+    <div className="flex-1 overflow-y-auto flex flex-col">
       {g.imageUrl && (
         <div className="mb-4 flex justify-center">
           <img
@@ -31,18 +39,6 @@ export function PassagePane({
           className="prose prose-sm sm:prose-base dark:prose-invert max-w-none mb-4 text-foreground"
           dangerouslySetInnerHTML={{ __html: g.passageContent }}
         />
-      )}
-
-      {showTranslation && g.passageTranslation && (
-        <div className="mb-4 rounded-xl bg-muted/50 p-4 border border-border/50">
-          <div className="text-sm font-semibold mb-2 text-primary">
-            Bản dịch:
-          </div>
-          <div
-            className="prose prose-sm sm:prose-base dark:prose-invert max-w-none text-foreground/80"
-            dangerouslySetInnerHTML={{ __html: g.passageTranslation }}
-          />
-        </div>
       )}
 
       <div className="space-y-6">
@@ -104,6 +100,69 @@ export function PassagePane({
               </div>
             );
           })}
+      </div>
+
+      {/* Toggle Switches */}
+      <div className="mt-8 pt-4 border-t flex flex-wrap items-center gap-6">
+        {g.passageTranslation && (
+          <div className="flex items-center space-x-2">
+            <Switch
+              id="passage-trans"
+              checked={showPassageTrans}
+              onCheckedChange={setShowPassageTrans}
+              disabled={!isGroupCompleted}
+            />
+            <label
+              htmlFor="passage-trans"
+              className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+            >
+              Dịch bài đọc
+            </label>
+          </div>
+        )}
+        
+        {g.audioUrl && (
+          <div className="flex items-center space-x-2">
+            <Switch
+              id="passage-transcript"
+              checked={showTranscript}
+              onCheckedChange={setShowTranscript}
+              disabled={!isGroupCompleted}
+            />
+            <label
+              htmlFor="passage-transcript"
+              className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+            >
+              Hiển thị transcript
+            </label>
+          </div>
+        )}
+      </div>
+
+      {/* Toggled Contents */}
+      <div className="space-y-4 mt-4">
+        {(showTranslation || showPassageTrans) && g.passageTranslation && (
+          <div className="rounded-xl bg-muted/50 p-4 border border-border/50">
+            <div className="text-sm font-semibold mb-2 text-primary">
+              Bản dịch:
+            </div>
+            <div
+              className="prose prose-sm sm:prose-base dark:prose-invert max-w-none text-foreground/80"
+              dangerouslySetInnerHTML={{ __html: g.passageTranslation }}
+            />
+          </div>
+        )}
+
+        {showTranscript && g.audioUrl && (
+          <div className="rounded-xl bg-muted/50 p-4 border border-border/50">
+            <div className="text-sm font-semibold mb-2 text-primary">
+              Transcript:
+            </div>
+            <div className="text-sm text-muted-foreground italic">
+              Chưa có dữ liệu transcript trong CSDL.
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

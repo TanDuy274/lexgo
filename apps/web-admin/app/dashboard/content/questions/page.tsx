@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { QuestionsTable, Question } from '@/components/admin/content/questions-table';
 import { ContentDetailModal } from '@/components/admin/content/shared/content-detail-modal';
 import { AdminPagination } from '@/components/admin/content/shared/admin-pagination';
+import { ConfirmModal } from '@/components/admin/content/shared/confirm-modal';
 import {
   Select,
   SelectContent,
@@ -21,6 +22,7 @@ export default function QuestionsPage() {
   const [questions, setQuestions] = useState<Question[]>([]);
   const [loading, setLoading] = useState(true);
   const [viewingQuestion, setViewingQuestion] = useState<any>(null);
+  const [deletingQuestionId, setDeletingQuestionId] = useState<string | null>(null);
   const [parts, setParts] = useState<any[]>([]);
   const [questionTypes, setQuestionTypes] = useState<any[]>([]);
   const [passages, setPassages] = useState<any[]>([]);
@@ -72,10 +74,17 @@ export default function QuestionsPage() {
     try { setViewingQuestion(await fetchApi(`/content-svc/questions/${q.id}`)); }
     catch { setViewingQuestion(q); }
   };
-  const handleDeleteQuestion = async (id: string) => {
-    if (!confirm('Delete this question?')) return;
-    try { await fetchApi(`/content-svc/questions/${id}`, { method: 'DELETE' }); await loadQuestions(page); }
+  const handleDeleteQuestion = (id: string) => {
+    setDeletingQuestionId(id);
+  };
+  const executeDelete = async () => {
+    if (!deletingQuestionId) return;
+    try { 
+      await fetchApi(`/content-svc/questions/${deletingQuestionId}`, { method: 'DELETE' }); 
+      await loadQuestions(page); 
+    }
     catch { alert('Failed to delete question.'); }
+    finally { setDeletingQuestionId(null); }
   };
   const handleReviewQuestion = async (id: string, action: 'approve' | 'reject', comment?: string) => {
     try {
@@ -204,6 +213,14 @@ export default function QuestionsPage() {
       <AdminPagination page={page} totalPages={meta?.totalPages ?? 1} onPageChange={setPage} />
 
       <ContentDetailModal open={!!viewingQuestion} onOpenChange={(v) => { if (!v) setViewingQuestion(null); }} type="question" item={viewingQuestion} />
+
+      <ConfirmModal
+        open={!!deletingQuestionId}
+        onOpenChange={(open) => { if (!open) setDeletingQuestionId(null); }}
+        title="Xác nhận xóa"
+        description="Bạn có chắc chắn muốn xóa câu hỏi này không? Hành động này không thể hoàn tác."
+        onConfirm={executeDelete}
+      />
     </div>
   );
 }

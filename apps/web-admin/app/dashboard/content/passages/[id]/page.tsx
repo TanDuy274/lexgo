@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/compone
 import { QuestionFormInner } from '@/components/admin/content/question-form/question-form-inner';
 import { PassageContentEditor } from '@/components/admin/content/passage-form/passage-content-editor';
 import { PassageQuestionsList } from '@/components/admin/content/passage-form/passage-questions-list';
+import { ConfirmModal } from '@/components/admin/content/shared/confirm-modal';
 
 export default function PassageFormPage({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter();
@@ -42,6 +43,8 @@ export default function PassageFormPage({ params }: { params: Promise<{ id: stri
   // Modal State
   const [openModal, setOpenModal] = useState(false);
   const [editingQuestionId, setEditingQuestionId] = useState<string>('new');
+  const [deletingQuestionId, setDeletingQuestionId] = useState<string | null>(null);
+  const [cancelingDraft, setCancelingDraft] = useState(false);
 
   useEffect(() => {
     async function loadData() {
@@ -155,25 +158,35 @@ export default function PassageFormPage({ params }: { params: Promise<{ id: stri
     }
   };
 
-  const deleteQuestion = async (id: string) => {
-    if (!confirm('Bạn có chắc chắn muốn xoá câu hỏi này?')) return;
+  const deleteQuestion = (id: string) => {
+    setDeletingQuestionId(id);
+  };
+
+  const executeDeleteQuestion = async () => {
+    if (!deletingQuestionId) return;
     try {
-      await fetchApi(`/content-svc/questions/${id}`, { method: 'DELETE' });
-      setQuestions(prev => prev.filter(q => q.id !== id));
+      await fetchApi(`/content-svc/questions/${deletingQuestionId}`, { method: 'DELETE' });
+      setQuestions(prev => prev.filter(q => q.id !== deletingQuestionId));
     } catch (e: any) {
       alert('Không thể xoá: ' + e.message);
+    } finally {
+      setDeletingQuestionId(null);
     }
   };
 
-  const handleCancelAndDeletePassage = async () => {
+  const handleCancelAndDeletePassage = () => {
     if (!isEditingInitial && passageId) {
-      if (!confirm('Bạn có chắc chắn muốn hủy và xóa passage rác vừa tạo này?')) return;
-      try {
-        await fetchApi(`/content-svc/passages/${passageId}`, { method: 'DELETE' });
-        router.push('/dashboard/content/passages');
-      } catch (e: any) {
-        alert('Lỗi khi xóa passage: ' + e.message);
-      }
+      setCancelingDraft(true);
+    }
+  };
+
+  const executeCancelAndDeletePassage = async () => {
+    try {
+      await fetchApi(`/content-svc/passages/${passageId}`, { method: 'DELETE' });
+      router.push('/dashboard/content/passages');
+    } catch (e: any) {
+      alert('Lỗi khi xóa passage: ' + e.message);
+      setCancelingDraft(false);
     }
   };
 
@@ -259,7 +272,7 @@ export default function PassageFormPage({ params }: { params: Promise<{ id: stri
         />
       )}
 
-      {/* Modal for Question Form */}
+      {/* Modals */}
       <Dialog open={openModal} onOpenChange={setOpenModal}>
         <DialogContent className="w-[95vw] sm:max-w-5xl p-0 overflow-y-auto max-h-[90vh] custom-scrollbar bg-slate-50">
           <DialogTitle className="sr-only">Form tạo câu hỏi</DialogTitle>
@@ -278,6 +291,22 @@ export default function PassageFormPage({ params }: { params: Promise<{ id: stri
           )}
         </DialogContent>
       </Dialog>
+
+      <ConfirmModal
+        open={!!deletingQuestionId}
+        onOpenChange={(open) => { if (!open) setDeletingQuestionId(null); }}
+        title="Xác nhận xóa"
+        description="Bạn có chắc chắn muốn xoá câu hỏi này không?"
+        onConfirm={executeDeleteQuestion}
+      />
+
+      <ConfirmModal
+        open={cancelingDraft}
+        onOpenChange={setCancelingDraft}
+        title="Hủy passage"
+        description="Bạn có chắc chắn muốn hủy và xóa passage rác vừa tạo này không?"
+        onConfirm={executeCancelAndDeletePassage}
+      />
     </div>
   );
 }

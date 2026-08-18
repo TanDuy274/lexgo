@@ -1,21 +1,21 @@
-'use client';
+"use client";
 
-import * as React from 'react';
-import { useState, useMemo, useEffect, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
-import { fetchApi } from '@/lib/api';
-import { Button } from '@/components/ui/button';
+import * as React from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
+import { fetchApi } from "@/lib/api";
+import { Button } from "@/components/ui/button";
 import {
   TestMetadataPanel,
   TestMetadata,
   DEFAULT_DURATIONS,
-} from '@/components/admin/content/test-form/test-metadata-panel';
+} from "@/components/admin/content/test-form/test-metadata-panel";
 import {
   QuestionBank,
   QuestionBankFilters,
-} from '@/components/admin/content/test-form/question-bank';
-import { QuestionPreviewModal } from '@/components/admin/content/test-form/question-preview-modal';
+} from "@/components/admin/content/test-form/question-bank";
+import { QuestionPreviewModal } from "@/components/admin/content/test-form/question-preview-modal";
 
 const QUESTION_LIMIT = 200;
 
@@ -30,7 +30,10 @@ async function fetchAllApprovedQuestions(): Promise<any[]> {
   const meta = page1?.meta;
 
   if (meta && meta.totalPages > 1) {
-    const extraPages = Array.from({ length: meta.totalPages - 1 }, (_, i) => i + 2);
+    const extraPages = Array.from(
+      { length: meta.totalPages - 1 },
+      (_, i) => i + 2,
+    );
     const extras = await Promise.all(
       extraPages.map((p) =>
         fetchApi(
@@ -49,10 +52,14 @@ async function fetchAllApprovedQuestions(): Promise<any[]> {
 
 // ── Page ───────────────────────────────────────────────────────────────────────
 
-export default function TestFormPage({ params }: { params: Promise<{ id: string }> }) {
+export default function TestFormPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
   const router = useRouter();
   const unwrappedParams = React.use(params);
-  const isEditing = unwrappedParams.id !== 'new';
+  const isEditing = unwrappedParams.id !== "new";
   const testId = unwrappedParams.id;
 
   // ── Remote data ──────────────────────────────────────────────────────────────
@@ -61,17 +68,18 @@ export default function TestFormPage({ params }: { params: Promise<{ id: string 
   const [questions, setQuestions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
 
   // ── Form metadata ────────────────────────────────────────────────────────────
   const [metadata, setMetadata] = useState<TestMetadata>({
-    examId: '',
-    title: '',
-    type: 'mini_test',
-    duration: String(DEFAULT_DURATIONS['mini_test']),
-    difficulty: 'medium',
-    status: 'draft',
+    examId: "",
+    title: "",
+    type: "mini_test",
+    duration: String(DEFAULT_DURATIONS["mini_test"]),
+    difficulty: "medium",
+    status: "draft",
     isAiGenerated: false,
+    skill: "mixed",
   });
 
   const patchMetadata = useCallback((patch: Partial<TestMetadata>) => {
@@ -97,22 +105,27 @@ export default function TestFormPage({ params }: { params: Promise<{ id: string 
 
   // ── Question bank filters ────────────────────────────────────────────────────
   const [bankFilters, setBankFilters] = useState<QuestionBankFilters>({
-    skill: 'all',
-    partId: 'all',
-    difficulty: 'all',
-    search: '',
+    skill: "all",
+    partId: "all",
+    difficulty: "all",
+    search: "",
     page: 1,
   });
 
-  const patchBankFilters = useCallback((patch: Partial<QuestionBankFilters>) => {
-    setBankFilters((prev) => ({ ...prev, ...patch }));
-  }, []);
+  const patchBankFilters = useCallback(
+    (patch: Partial<QuestionBankFilters>) => {
+      setBankFilters((prev) => ({ ...prev, ...patch }));
+    },
+    [],
+  );
 
   // ── Preview Modal state ──────────────────────────────────────────────────────
   const [previewData, setPreviewData] = useState<any | null>(null);
-  const [previewType, setPreviewType] = useState<'question' | 'passage' | null>(null);
+  const [previewType, setPreviewType] = useState<"question" | "passage" | null>(
+    null,
+  );
 
-  const openPreview = useCallback((data: any, type: 'question' | 'passage') => {
+  const openPreview = useCallback((data: any, type: "question" | "passage") => {
     setPreviewData(data);
     setPreviewType(type);
   }, []);
@@ -126,40 +139,60 @@ export default function TestFormPage({ params }: { params: Promise<{ id: string 
   // ── Load data ────────────────────────────────────────────────────────────────
   useEffect(() => {
     const basePromises: Promise<any>[] = [
-      fetchApi('/content-svc/taxonomy/exams?limit=50').catch(() => ({ data: [] })),
-      fetchApi('/content-svc/taxonomy/parts').catch(() => []),
+      fetchApi("/content-svc/taxonomy/exams?limit=50").catch(() => ({
+        data: [],
+      })),
+      fetchApi("/content-svc/taxonomy/parts").catch(() => []),
       fetchAllApprovedQuestions(),
     ];
 
     if (isEditing) {
-      basePromises.push(fetchApi(`/content-svc/tests/${testId}`).catch(() => null));
+      basePromises.push(
+        fetchApi(`/content-svc/tests/${testId}`).catch(() => null),
+      );
     }
 
     Promise.all(basePromises).then(([examsRes, partsRes, qData, testRes]) => {
-      const examsData = Array.isArray(examsRes) ? examsRes : examsRes?.data || [];
-      const partsData = Array.isArray(partsRes) ? partsRes : partsRes?.data || [];
+      const examsData = Array.isArray(examsRes)
+        ? examsRes
+        : examsRes?.data || [];
+      const partsData = Array.isArray(partsRes)
+        ? partsRes
+        : partsRes?.data || [];
 
       setExams(examsData);
       setParts(partsData);
 
       if (isEditing && testRes) {
         patchMetadata({
-          examId: String(testRes.examId || testRes.exam?.id || examsData[0]?.id || ''),
-          title: testRes.title || '',
-          type: testRes.type || 'full_test',
-          duration: String(testRes.durationMinutes || DEFAULT_DURATIONS[testRes.type || 'full_test']),
-          difficulty: testRes.difficulty || 'medium',
-          status: testRes.status || 'draft',
+          examId: String(
+            testRes.examId || testRes.exam?.id || examsData[0]?.id || "",
+          ),
+          title: testRes.title || "",
+          type: testRes.type || "full_test",
+          duration: String(
+            testRes.durationMinutes ||
+              DEFAULT_DURATIONS[testRes.type || "full_test"],
+          ),
+          difficulty: testRes.difficulty || "medium",
+          status: testRes.status || "draft",
           isAiGenerated: testRes.isAiGenerated || false,
+          skill: testRes.skill || "mixed",
         });
 
-        const qIds = (testRes.questions || []).map((q: any) => String(q.id || q.questionId));
+        const qIds = (testRes.questions || []).map((q: any) =>
+          String(q.id || q.questionId),
+        );
         setSelected(qIds);
 
         // Merge questions already in the test but not in the bank (e.g. approved→pending)
         const mergedQs = [...qData];
         (testRes.questions || []).forEach((eq: any) => {
-          if (!mergedQs.find((q) => String(q.id) === String(eq.id || eq.questionId))) {
+          if (
+            !mergedQs.find(
+              (q) => String(q.id) === String(eq.id || eq.questionId),
+            )
+          ) {
             mergedQs.push(eq);
           }
         });
@@ -177,11 +210,21 @@ export default function TestFormPage({ params }: { params: Promise<{ id: string 
 
   // ── Submit ───────────────────────────────────────────────────────────────────
   const submit = async () => {
-    const { examId, title, type, duration, difficulty, status, isAiGenerated } = metadata;
-    if (title.trim().length < 4) return setError('Tiêu đề đề thi tối thiểu 4 ký tự');
-    if (!selected.length) return setError('Chọn ít nhất 1 câu hỏi cho đề');
-    if (!examId) return setError('Vui lòng chọn Exam');
-    setError('');
+    const {
+      examId,
+      title,
+      type,
+      duration,
+      difficulty,
+      status,
+      isAiGenerated,
+      skill,
+    } = metadata;
+    if (title.trim().length < 4)
+      return setError("Tiêu đề đề thi tối thiểu 4 ký tự");
+    if (!selected.length) return setError("Chọn ít nhất 1 câu hỏi cho đề");
+    if (!examId) return setError("Vui lòng chọn Exam");
+    setError("");
     setSaving(true);
 
     const metadataPayload = {
@@ -191,22 +234,23 @@ export default function TestFormPage({ params }: { params: Promise<{ id: string 
       durationMinutes: Number(duration) || DEFAULT_DURATIONS[type],
       difficulty,
       isAiGenerated,
+      skill,
     };
 
     try {
       if (isEditing) {
         await fetchApi(`/content-svc/tests/${testId}`, {
-          method: 'PATCH',
+          method: "PATCH",
           body: JSON.stringify(metadataPayload),
         });
 
         try {
           await fetchApi(`/content-svc/tests/${testId}/status`, {
-            method: 'PATCH',
+            method: "PATCH",
             body: JSON.stringify({ status }),
           });
         } catch (e) {
-          console.warn('Status sync issue:', e);
+          console.warn("Status sync issue:", e);
         }
 
         // Sync questions: remove, add, reorder
@@ -217,54 +261,65 @@ export default function TestFormPage({ params }: { params: Promise<{ id: string 
 
         const toRemove = previousIds.filter((id) => !selected.includes(id));
         for (const qid of toRemove) {
-          await fetchApi(`/content-svc/tests/${testId}/questions/${qid}`, { method: 'DELETE' });
+          await fetchApi(`/content-svc/tests/${testId}/questions/${qid}`, {
+            method: "DELETE",
+          });
         }
 
         const toAdd = selected.filter((id) => !previousIds.includes(id));
         if (toAdd.length > 0) {
           await fetchApi(`/content-svc/tests/${testId}/questions`, {
-            method: 'POST',
+            method: "POST",
             body: JSON.stringify({ questionIds: toAdd }),
           });
         }
 
         if (selected.length > 0) {
           await fetchApi(`/content-svc/tests/${testId}/questions/reorder`, {
-            method: 'PATCH',
+            method: "PATCH",
             body: JSON.stringify({
-              orders: selected.map((id, idx) => ({ questionId: id, orderNo: idx + 1 })),
+              orders: selected.map((id, idx) => ({
+                questionId: id,
+                orderNo: idx + 1,
+              })),
             }),
           });
         }
       } else {
-        const created = await fetchApi('/content-svc/tests', {
-          method: 'POST',
+        const created = await fetchApi("/content-svc/tests", {
+          method: "POST",
           body: JSON.stringify(metadataPayload),
         });
 
         if (created?.id) {
-          if (status !== 'draft') {
+          if (status !== "draft") {
             await fetchApi(`/content-svc/tests/${created.id}/status`, {
-              method: 'PATCH',
+              method: "PATCH",
               body: JSON.stringify({ status }),
             }).catch(console.error);
           }
           if (selected.length > 0) {
             await fetchApi(`/content-svc/tests/${created.id}/questions`, {
-              method: 'POST',
+              method: "POST",
               body: JSON.stringify({ questionIds: selected }),
             });
-            await fetchApi(`/content-svc/tests/${created.id}/questions/reorder`, {
-              method: 'PATCH',
-              body: JSON.stringify({
-                orders: selected.map((id, idx) => ({ questionId: id, orderNo: idx + 1 })),
-              }),
-            });
+            await fetchApi(
+              `/content-svc/tests/${created.id}/questions/reorder`,
+              {
+                method: "PATCH",
+                body: JSON.stringify({
+                  orders: selected.map((id, idx) => ({
+                    questionId: id,
+                    orderNo: idx + 1,
+                  })),
+                }),
+              },
+            );
           }
         }
       }
 
-      router.push('/dashboard/content/tests');
+      router.push("/dashboard/content/tests");
     } catch (e: any) {
       setError(`Có lỗi xảy ra: ${e.message}`);
     } finally {
@@ -274,21 +329,25 @@ export default function TestFormPage({ params }: { params: Promise<{ id: string 
 
   // ── Render ───────────────────────────────────────────────────────────────────
   if (loading) {
-    return <div className="p-10 text-center text-slate-500 animate-pulse">Đang tải dữ liệu...</div>;
+    return (
+      <div className="p-10 text-center text-slate-500 animate-pulse">
+        Đang tải dữ liệu...
+      </div>
+    );
   }
 
   return (
-    <div className="space-y-6 max-w-[1280px] mx-auto pb-10 animate-in fade-in duration-300">
+    <div className="space-y-6 max-w-7xl mx-auto pb-10 animate-in fade-in duration-300">
       {/* Header */}
       <div className="flex items-center justify-between border-b border-slate-200 pb-5">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            {isEditing ? 'Chỉnh sửa đề thi' : 'Tạo đề thi'}
+            {isEditing ? "Chỉnh sửa đề thi" : "Tạo đề thi"}
           </h1>
           <p className="text-sm text-slate-500 mt-1">
             {isEditing
-              ? 'Cập nhật thông tin và danh sách câu hỏi của đề thi'
-              : 'Khai báo thông tin đề rồi chọn câu hỏi đã duyệt từ ngân hàng'}
+              ? "Cập nhật thông tin và danh sách câu hỏi của đề thi"
+              : "Khai báo thông tin đề rồi chọn câu hỏi đã duyệt từ ngân hàng"}
           </p>
         </div>
         <Button
@@ -330,11 +389,11 @@ export default function TestFormPage({ params }: { params: Promise<{ id: string 
         />
       </div>
 
-      <QuestionPreviewModal 
-        open={!!previewData} 
-        onOpenChange={(open) => !open && setPreviewData(null)} 
-        data={previewData} 
-        type={previewType} 
+      <QuestionPreviewModal
+        open={!!previewData}
+        onOpenChange={(open) => !open && setPreviewData(null)}
+        data={previewData}
+        type={previewType}
       />
     </div>
   );

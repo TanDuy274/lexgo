@@ -12,11 +12,21 @@ export class PracticeProxyController {
     const cleanUrl = req.url.replace(/^\/practice-svc/, '');
     const targetUrl = `${process.env.PRACTICE_SVC_URL}${cleanUrl}`;
     try {
+      const headers = {
+        ...req.headers,
+        host: undefined,
+        'content-length': undefined,
+      };
+      const user = (req as any).user;
+      if (user && (user.sub || user.id)) {
+        headers['x-user-id'] = user.sub || user.id;
+      }
+
       const response = await firstValueFrom(
         this.httpService.request({
           method: req.method,
           url: targetUrl,
-          headers: { ...req.headers, host: undefined, 'content-length': undefined },
+          headers,
           data: Object.keys(req.body || {}).length > 0 ? req.body : undefined,
         }),
       );

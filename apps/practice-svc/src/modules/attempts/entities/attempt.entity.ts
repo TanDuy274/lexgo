@@ -23,6 +23,9 @@ export class Attempt {
   @Column({ length: 100, nullable: true })
   scope!: string;
 
+  @Column({ name: 'learning_path_task_id', type: 'uuid', nullable: true })
+  learningPathTaskId!: string;
+
   @Column({ name: 'time_limit_seconds', nullable: true })
   timeLimitSeconds!: number;
 

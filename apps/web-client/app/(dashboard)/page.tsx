@@ -72,8 +72,35 @@ const weakTopics = [
   { name: "Prepositions of time", part: "Part 5", err: 47, count: 22 },
 ];
 
+import { useEffect, useState } from "react";
+import { apiFetch } from "@/lib/api";
+import { LearningPath } from "@/types/learning-path";
+
 export default function Dashboard() {
   const { user } = useAuth();
+  const [learningPath, setLearningPath] = useState<LearningPath | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function fetchLearningPath() {
+      try {
+        const res = await apiFetch("/api/practice-svc/learning-paths/current");
+        if (res.ok) {
+          const text = await res.text();
+          if (text) {
+            setLearningPath(JSON.parse(text));
+          } else {
+            setLearningPath(null);
+          }
+        }
+      } catch (error) {
+        console.error("Failed to fetch learning path:", error);
+      } finally {
+        setLoading(false);
+      }
+    }
+    fetchLearningPath();
+  }, []);
 
   // Lấy tên để hiển thị (ưu tiên fullName, nếu không có thì dùng username)
   const displayName = user?.fullName || user?.username || "bạn";
@@ -345,47 +372,74 @@ export default function Dashboard() {
                   <Sparkles className="h-4 w-4 text-accent" />
                 </div>
                 <CardTitle className="font-display text-primary-foreground">
-                  Lộ trình hôm nay
+                  {loading
+                    ? "Đang tải lộ trình..."
+                    : learningPath
+                      ? (
+                          learningPath.modules.find(
+                            (m) => m.status === "in_progress",
+                          ) || learningPath.modules[0]
+                        )?.title
+                      : "Chưa có lộ trình"}
                 </CardTitle>
               </div>
-              <CardDescription className="text-primary-foreground/70">
-                AI Coach tuyển chọn từ hồ sơ lỗi của bạn
+              <CardDescription className="text-primary-foreground/70 line-clamp-2">
+                {loading
+                  ? "Vui lòng chờ AI..."
+                  : learningPath
+                    ? (
+                        learningPath.modules.find(
+                          (m) => m.status === "in_progress",
+                        ) || learningPath.modules[0]
+                      )?.description
+                    : "Vui lòng thực hiện Pretest để AI tạo lộ trình cá nhân hóa."}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-2.5">
-              {[
-                {
-                  icon: Headphones,
-                  t: "Part 3 · Short conversations",
-                  meta: "15 câu · 12 phút",
-                },
-                {
-                  icon: BookOpen,
-                  t: "Part 5 · Conditional review",
-                  meta: "10 câu + giải thích AI",
-                },
-                {
-                  icon: BarChart3,
-                  t: "Mini test Reading",
-                  meta: "Part 6+7 · 20 phút",
-                },
-              ].map((item) => (
-                <div
-                  key={item.t}
-                  className="flex items-center gap-3 rounded-xl border border-white/15 bg-white/5 p-3 backdrop-blur transition hover:bg-white/10"
-                >
-                  <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-accent/20 text-accent">
-                    <item.icon className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-medium">{item.t}</div>
-                    <div className="truncate text-[11px] text-primary-foreground/60">
-                      {item.meta}
+              {!loading &&
+                learningPath &&
+                (
+                  learningPath.modules.find(
+                    (m) => m.status === "in_progress",
+                  ) || learningPath.modules[0]
+                )?.tasks.map((task) => {
+                  let IconComponent = BookOpen;
+                  if (task.taskType === "lesson") IconComponent = BookOpen;
+                  if (task.taskType === "mini_test") IconComponent = BarChart3;
+                  if (task.taskType === "vocab_practice")
+                    IconComponent = Headphones;
+
+                  return (
+                    <div
+                      key={task.id}
+                      className="flex items-center gap-3 rounded-xl border border-white/15 bg-white/5 p-3 backdrop-blur transition hover:bg-white/10"
+                    >
+                      <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-accent/20 text-accent">
+                        <IconComponent className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-sm font-medium">
+                          {task.taskType === "lesson"
+                            ? "Bài học lý thuyết"
+                            : task.taskType === "mini_test"
+                              ? "Bài kiểm tra ngắn"
+                              : task.taskType === "full_test"
+                                ? "Thi thử toàn diện"
+                                : "Luyện từ vựng"}
+                        </div>
+                        <div className="truncate text-[11px] text-primary-foreground/60">
+                          {task.estimatedDurationMinutes} phút
+                        </div>
+                      </div>
+                      <ArrowRight className="h-4 w-4 text-primary-foreground/60" />
                     </div>
-                  </div>
-                  <ArrowRight className="h-4 w-4 text-primary-foreground/60" />
+                  );
+                })}
+              {loading && (
+                <div className="text-sm text-primary-foreground/70 animate-pulse">
+                  Đang tải danh sách bài tập...
                 </div>
-              ))}
+              )}
               <Button className="mt-2 w-full bg-accent text-accent-foreground hover:bg-accent/90">
                 <Target className="mr-1.5 h-4 w-4" /> Bắt đầu lộ trình
               </Button>

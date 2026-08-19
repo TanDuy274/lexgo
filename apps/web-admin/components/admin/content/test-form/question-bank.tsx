@@ -45,10 +45,14 @@ interface QuestionBankProps {
 }
 
 export function stripHtml(html: string) {
-  return html
-    .replace(/!\[[^\]]*\]\([^)]+\)/g, '')
-    .replace(/<[^>]+>/g, '')
-    .trim();
+  if (!html) return '';
+  let text = html.replace(/!\[[^\]]*\]\([^)]+\)/g, '');
+  if (typeof document !== 'undefined') {
+    const tmp = document.createElement('div');
+    tmp.innerHTML = text;
+    text = tmp.textContent || tmp.innerText || '';
+  }
+  return text.replace(/<[^>]+>/g, '').trim();
 }
 
 type GroupedItem =
@@ -212,8 +216,8 @@ export function QuestionBank({
             value={partId}
             onValueChange={(v) => onFiltersChange({ partId: v || 'all', page: 1 })}
           >
-            <SelectTrigger className="w-[120px] bg-white h-8 text-[12px] border-slate-200">
-              <SelectValue placeholder="Part">{partLabel}</SelectValue>
+            <SelectTrigger className="w-[180px] bg-white h-8 text-[12px] border-slate-200">
+              <div className="truncate text-left w-full"><SelectValue placeholder="Part">{partLabel}</SelectValue></div>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all" className="text-[12px]">Tất cả Part</SelectItem>
@@ -299,6 +303,7 @@ export function QuestionBank({
                     <TableCell className="text-center align-middle py-3 px-3">
                       <Checkbox
                         checked={isSelected}
+                        onCheckedChange={() => onToggle([q.id])}
                         className={`transition-colors ${
                           isSelected ? 'border-indigo-600 bg-indigo-600' : 'border-slate-300 group-hover:border-slate-400'
                         }`}
@@ -367,6 +372,7 @@ export function QuestionBank({
                       <TableCell className="text-center align-middle py-3 px-3">
                         <Checkbox
                           checked={isSelected || isPartial}
+                          onCheckedChange={() => onToggle(qIds)}
                           className={`transition-colors ${
                             isSelected ? 'border-indigo-600 bg-indigo-600' : isPartial ? 'border-indigo-400 bg-indigo-400/50' : 'border-slate-300 group-hover:border-slate-400'
                           }`}
@@ -430,7 +436,7 @@ export function QuestionBank({
                               <span className="text-[11px] font-mono text-slate-400 pt-0.5 shrink-0">
                                 {idx + 1}.
                               </span>
-                              <span className="text-[12.5px] text-slate-600 line-clamp-1">{previewQ}</span>
+                              <span className="text-[12.5px] text-slate-600 truncate max-w-[320px] block" title={previewQ}>{previewQ}</span>
                             </div>
                           </TableCell>
                           <TableCell className="py-2.5 text-center">

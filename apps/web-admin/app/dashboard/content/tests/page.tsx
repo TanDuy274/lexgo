@@ -6,6 +6,7 @@ import { Plus, Search, Filter } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { TestsTable, Test } from '@/components/admin/content/tests-table';
 import { ContentDetailModal } from '@/components/admin/content/shared/content-detail-modal';
 import { AdminPagination } from '@/components/admin/content/shared/admin-pagination';
@@ -20,8 +21,8 @@ export default function TestsPage() {
   const [deletingTestId, setDeletingTestId] = useState<string | null>(null);
 
   // ─── Filter state ────────────────────────────────────────────────
-  const [filterExamId, setFilterExamId] = useState<string>('');
-  const [filterStatus, setFilterStatus] = useState<string>('');
+  const [filterExamId, setFilterExamId] = useState<string>('all');
+  const [filterStatus, setFilterStatus] = useState<string>('all');
   const [filterSearch, setFilterSearch] = useState<string>('');
 
   const [page, setPage] = useState(1);
@@ -39,14 +40,14 @@ export default function TestsPage() {
       .catch(() => setExams([]));
   }, []);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (p: number = page) => {
     setLoading(true);
     try {
       const params = new URLSearchParams();
-      if (filterExamId) params.set('examId', filterExamId);
-      if (filterStatus) params.set('status', filterStatus);
+      if (filterExamId && filterExamId !== 'all') params.set('examId', filterExamId);
+      if (filterStatus && filterStatus !== 'all') params.set('status', filterStatus);
       if (filterSearch.trim()) params.set('search', filterSearch.trim());
-      params.set('page', page.toString());
+      params.set('page', p.toString());
       params.set('limit', '20');
 
       const qs = params.toString();
@@ -120,54 +121,74 @@ export default function TestsPage() {
       </div>
 
       {/* Filter Bar */}
-      <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center bg-transparent pb-2">
-        {/* Exam filter */}
-        <select
-          value={filterExamId}
-          onChange={(e) => setFilterExamId(e.target.value)}
-          className="flex h-9 rounded-md border border-slate-200 bg-white px-3 py-1 text-sm shadow-sm transition-colors focus:outline-none"
-        >
-          <option value="">Tất cả kỳ thi</option>
-          {exams.map((exam) => (
-            <option key={exam.id} value={exam.id}>{exam.name}</option>
-          ))}
-        </select>
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-transparent pb-2">
+        <div className="flex flex-wrap items-center gap-4">
+          {/* Exam filter */}
+          <div className="flex items-center gap-2">
+            <span className="text-sm text-slate-500">Kỳ thi</span>
+            <Select value={filterExamId} onValueChange={setFilterExamId}>
+              <SelectTrigger className="w-[160px] bg-white h-9 shadow-sm text-sm">
+                <div className="truncate text-left w-full">
+                  <SelectValue placeholder="Tất cả kỳ thi">
+                    {filterExamId === 'all' ? 'Tất cả kỳ thi' : exams.find((e) => String(e.id) === filterExamId)?.name}
+                  </SelectValue>
+                </div>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Tất cả kỳ thi</SelectItem>
+                {exams.map((exam) => (
+                  <SelectItem key={exam.id} value={String(exam.id)}>{exam.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
 
-        {/* Status filter */}
-        <select
-          value={filterStatus}
-          onChange={(e) => setFilterStatus(e.target.value)}
-          className="flex h-9 rounded-md border border-slate-200 bg-white px-3 py-1 text-sm shadow-sm transition-colors focus:outline-none"
-        >
-          <option value="">Tất cả trạng thái</option>
-          <option value="draft">Bản nháp</option>
-          <option value="published">Đã xuất bản</option>
-          <option value="archived">Lưu trữ</option>
-        </select>
-
-        {/* Search */}
-        <div className="relative flex-1 min-w-0 max-w-sm">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
-          <Input
-            type="search"
-            placeholder="Tìm kiếm..."
-            className="pl-8 h-9 text-sm bg-white shadow-sm"
-            value={filterSearch}
-            onChange={(e) => setFilterSearch(e.target.value)}
-          />
+          {/* Status filter */}
+          <div className="flex items-center gap-2">
+            <span className="text-sm text-slate-500">Trạng thái</span>
+            <Select value={filterStatus} onValueChange={setFilterStatus}>
+              <SelectTrigger className="w-[140px] bg-white h-9 shadow-sm text-sm">
+                <div className="truncate text-left w-full">
+                  <SelectValue placeholder="Tất cả trạng thái">
+                    {filterStatus === 'all' ? 'Tất cả trạng thái' : filterStatus === 'draft' ? 'Bản nháp' : filterStatus === 'published' ? 'Đã xuất bản' : 'Lưu trữ'}
+                  </SelectValue>
+                </div>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Tất cả trạng thái</SelectItem>
+                <SelectItem value="draft">Bản nháp</SelectItem>
+                <SelectItem value="published">Đã xuất bản</SelectItem>
+                <SelectItem value="archived">Lưu trữ</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </div>
 
-        {/* Clear filters */}
-        {(filterExamId || filterStatus || filterSearch) && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-sm text-slate-500 hover:text-slate-800 shrink-0 h-9"
-            onClick={() => { setFilterExamId(''); setFilterStatus(''); setFilterSearch(''); }}
-          >
-            Clear
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Search */}
+          <div className="relative w-64">
+            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
+            <Input
+              type="search"
+              placeholder="Tìm kiếm..."
+              className="pl-8 h-9 text-sm bg-white shadow-sm w-full"
+              value={filterSearch}
+              onChange={(e) => setFilterSearch(e.target.value)}
+            />
+          </div>
+
+          {/* Clear filters */}
+          {(filterExamId && filterExamId !== 'all' || filterStatus && filterStatus !== 'all' || filterSearch) && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-sm text-slate-500 hover:text-slate-800 h-9"
+              onClick={() => { setFilterExamId('all'); setFilterStatus('all'); setFilterSearch(''); }}
+            >
+              Clear
+            </Button>
+          )}
+        </div>
       </div>
 
       <TestsTable

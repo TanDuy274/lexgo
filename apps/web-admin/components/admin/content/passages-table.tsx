@@ -18,6 +18,17 @@ import {
 } from 'lucide-react';
 import { PartBadge } from './shared/badges';
 
+export function stripHtml(html: string) {
+  if (!html) return '';
+  let text = html.replace(/!\[[^\]]*\]\([^)]+\)/g, '');
+  if (typeof document !== 'undefined') {
+    const tmp = document.createElement('div');
+    tmp.innerHTML = text;
+    text = tmp.textContent || tmp.innerText || '';
+  }
+  return text.replace(/<[^>]+>/g, '').trim();
+}
+
 export type Passage = {
   id: string;
   partId?: number;
@@ -72,7 +83,7 @@ export function PassagesTable({
         <TableBody>
           {passages.map((item) => {
             const partObj = (item as any).part ?? null;
-            const contentPreview = (item.content || item.transcript || '').replace(/<[^>]+>/g, '').trim();
+            const contentPreview = stripHtml(item.content || item.transcript || '');
             const createdStr = item.createdAt ? new Date(item.createdAt).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }) : '09/08';
 
             return (

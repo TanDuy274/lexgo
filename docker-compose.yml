@@ -183,6 +183,7 @@ services:
       PORT: 3001
       DATABASE_URL: postgresql://${POSTGRES_USER:-toeic}:${POSTGRES_PASSWORD:-toeic_pass}@postgres:5432/${POSTGRES_DB:-toeic_db}?schema=user_svc  # ⚠️ TypeORM KHÔNG tự đọc ?schema= — phải khai báo "schema: 'user_svc'" trong DataSourceOptions, xem README
       REDIS_URL: redis://redis:6379    # cache refresh token / session
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-toeic}:${RABBITMQ_PASS:-toeic_pass}@rabbitmq:5672
     # ports:
     #   - "3001:3001"   # CHỈ bật tạm khi cần debug 1 instance trực tiếp — để scale
     #                     # nhiều instance qua Traefik, phải comment dòng này lại.

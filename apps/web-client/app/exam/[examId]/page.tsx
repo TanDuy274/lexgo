@@ -151,7 +151,7 @@ export default function ExamRoom({
 
         let loadedAnswers: Record<string, string> = {};
         let attemptAnswers: any[] = [];
-        
+
         const targetAttemptId = attemptId || sourceAttemptId;
         if (targetAttemptId) {
           if (mode === "review") {
@@ -184,7 +184,9 @@ export default function ExamRoom({
             // Lọc câu hỏi dựa trên scope
             const filteredQuestions = testData.questions.filter((q: any) => {
               if (filter === "wrong") {
-                const ans = attemptAnswers.find((a: any) => a.questionId === q.id);
+                const ans = attemptAnswers.find(
+                  (a: any) => a.questionId === q.id,
+                );
                 if (ans && ans.isCorrect) return false;
               }
 
@@ -538,6 +540,7 @@ export default function ExamRoom({
                 {g.topic}
               </Badge> */}
               <button
+                type="button"
                 onClick={() => toggleFlag(g.questions[0].n)}
                 className={cn(
                   "ml-auto grid h-8 w-8 place-items-center rounded-lg border transition",
@@ -550,6 +553,7 @@ export default function ExamRoom({
                 <Flag className="h-3.5 w-3.5" />
               </button>
               <button
+                type="button"
                 className="grid h-8 w-8 place-items-center rounded-lg border border-border text-muted-foreground transition hover:text-primary"
                 title="Lưu"
               >
@@ -600,7 +604,6 @@ export default function ExamRoom({
             />
 
             <div className="mt-5 flex items-center justify-between gap-2 border-t pt-4">
-
               <div className="flex items-center gap-2 ml-auto">
                 <Button
                   variant="ghost"

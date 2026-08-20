@@ -20,7 +20,7 @@ client = OpenAI(
 # ------------------------------------------------------------------
 
 class LearningPathTaskSchema(BaseModel):
-    task_type: str = Field(description="Loại task: 'lesson', 'mini_test', 'full_test', 'vocab_practice'")
+    task_type: str = Field(description="Loại task: 'full_test', 'mini_test', 'part_practice', 'vocab_practice'")
     reference_id: str = Field(description="UUID giả lập của bài học/bài test (ví dụ: 'uuid-test-123')")
     estimated_duration_minutes: int = Field(description="Thời gian dự kiến hoàn thành (phút)")
 

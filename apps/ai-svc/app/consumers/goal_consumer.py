@@ -8,8 +8,8 @@ import httpx
 
 # Models (tương tự test_prompt.py)
 class LearningPathTaskSchema(BaseModel):
-    task_type: str = Field(description="Loại task: 'lesson', 'mini_test', 'full_test', 'vocab_practice'")
-    reference_id: str = Field(description="UUID giả lập của bài học/bài test")
+    task_type: str = Field(description="Loại task: 'full_test', 'mini_test', 'part_practice', 'vocab_practice'")
+    reference_id: str = Field(description="UUID thật của bài học/bài test lấy từ DANH SÁCH CONTENT")
     estimated_duration_minutes: int = Field(description="Thời gian dự kiến hoàn thành (phút)")
 
 class LearningPathModuleSchema(BaseModel):
@@ -31,18 +31,47 @@ async def process_message(message: aio_pika.IncomingMessage):
         goal_id = body.get('data', {}).get('goalId')
         target_score = body.get('data', {}).get('targetScore', 700)
         
-        # 1. Gọi practice-svc lấy Pretest data (Mock data for now)
-        user_profile_json = json.dumps({
-            "current_score": 450,
-            "target_score": int(target_score),
-            "time_left_weeks": 4,
-            "strengths": ["Listening Part 1"],
-            "weaknesses": ["Reading Part 7"]
-        })
+        practice_svc_url = os.getenv('PRACTICE_SVC_URL', 'http://practice-svc:3003')
+        content_svc_url = os.getenv('CONTENT_SVC_URL', 'http://content-svc:3002')
 
-        available_content = "Mock Content..." # Lấy từ content-svc
+        try:
+            async with httpx.AsyncClient() as http_client:
+                # 1. Gọi practice-svc lấy Analytics
+                analytics_res = await http_client.get(f'{practice_svc_url}/attempts/internal/user/{user_id}/analytics')
+                if analytics_res.status_code == 200:
+                    analytics = analytics_res.json()
+                    current_score = analytics.get('current_score', 0)
+                    strengths = analytics.get('strengths', ['Part 1', 'Part 5'])
+                    weaknesses = analytics.get('weaknesses', ['Part 3', 'Part 7'])
+                else:
+                    current_score, strengths, weaknesses = 0, ['Part 1', 'Part 5'], ['Part 3', 'Part 7']
+                
+                user_profile_json = json.dumps({
+                    "current_score": current_score,
+                    "target_score": int(target_score),
+                    "time_left_weeks": 4, # Giả sử fix 4 tuần cho mục tiêu
+                    "strengths": strengths,
+                    "weaknesses": weaknesses
+                }, ensure_ascii=False)
 
-        system_prompt = f"Bạn là một chuyên gia luyện thi TOEIC.\nDANH SÁCH CONTENT: {available_content}\nSinh lộ trình học."
+                # 2. Gọi content-svc lấy list tests khả dụng
+                tests_res = await http_client.get(f'{content_svc_url}/tests?status=published&limit=50')
+                if tests_res.status_code == 200:
+                    tests_data = tests_res.json().get('data', [])
+                    available_content_list = []
+                    for t in tests_data:
+                        available_content_list.append(f"- [TEST - {t.get('type')}] {t.get('title')} (ID: {t.get('id')})")
+                    available_content = "\n".join(available_content_list)
+                    if not available_content:
+                        available_content = "Không có bài test nào khả dụng."
+                else:
+                    available_content = "Lỗi khi lấy danh sách content."
+
+        except Exception as e:
+            print(f"❌ Lỗi khi lấy dữ liệu cho AI: {e}", flush=True)
+            return
+
+        system_prompt = f"Bạn là một chuyên gia luyện thi TOEIC.\nDANH SÁCH CONTENT (ID thật):\n{available_content}\nTuyệt đối chỉ sử dụng ID từ danh sách trên để sinh lộ trình học."
 
         # 2. Gọi Gemini
         api_key = os.getenv("LLM_API_KEY") or os.getenv("OPENAI_API_KEY", "dummy")
@@ -70,7 +99,7 @@ async def process_message(message: aio_pika.IncomingMessage):
             payload['ai_model_version'] = 'gemini-3.6-flash'
 
             # 3. Gửi lại kết quả sang practice-svc
-            practice_svc_url = os.getenv('PRACTICE_SVC_URL', 'http://practice-svc:3003')
+
             async with httpx.AsyncClient() as http_client:
                 res = await http_client.post(f'{practice_svc_url}/learning-paths/internal', json=payload)
                 if res.status_code in [200, 201]:

@@ -23,11 +23,18 @@ export function QuestionListPane({
   const [showOTrans, setShowOTrans] = useState<Record<string, boolean>>({});
   const [showExp, setShowExp] = useState<Record<string, boolean>>({});
 
-  const isGroupCompleted = isReview || (isPractice && g.questions.length > 0 && g.questions.every(q => answers[q.n] != null));
+  const isGroupCompleted =
+    isReview ||
+    (isPractice &&
+      g.questions.length > 0 &&
+      g.questions.every((q) => answers[q.n] != null));
 
-  const toggleQTrans = (id: string) => setShowQTrans(prev => ({ ...prev, [id]: !prev[id] }));
-  const toggleOTrans = (id: string) => setShowOTrans(prev => ({ ...prev, [id]: !prev[id] }));
-  const toggleExp = (id: string) => setShowExp(prev => ({ ...prev, [id]: !prev[id] }));
+  const toggleQTrans = (id: string) =>
+    setShowQTrans((prev) => ({ ...prev, [id]: !prev[id] }));
+  const toggleOTrans = (id: string) =>
+    setShowOTrans((prev) => ({ ...prev, [id]: !prev[id] }));
+  const toggleExp = (id: string) =>
+    setShowExp((prev) => ({ ...prev, [id]: !prev[id] }));
 
   return (
     <div className="flex-1 space-y-8 overflow-y-auto pr-2">
@@ -71,6 +78,7 @@ export function QuestionListPane({
 
                 return (
                   <button
+                    type="button"
                     key={opt.k}
                     disabled={revealed}
                     onClick={() => select(qd)(opt.k)}
@@ -165,28 +173,38 @@ export function QuestionListPane({
             <div className="space-y-4">
               {(showTranslation || showQTrans[qd.id]) && qd.translation && (
                 <div className="rounded-lg bg-muted/30 p-3 mt-4 border">
-                  <div className="text-xs font-semibold text-primary mb-1">Dịch câu hỏi:</div>
+                  <div className="text-xs font-semibold text-primary mb-1">
+                    Dịch câu hỏi:
+                  </div>
                   <div className="text-sm text-muted-foreground italic font-normal">
                     {qd.translation}
                   </div>
                 </div>
               )}
 
-              {(showTranslation || showOTrans[qd.id]) && qd.options.some(o => o.translation) && (
-                <div className="rounded-lg bg-muted/30 p-3 mt-2 border">
-                  <div className="text-xs font-semibold text-primary mb-2">Dịch đáp án:</div>
-                  <div className="space-y-1.5">
-                    {qd.options.map(opt => (
-                      opt.translation ? (
-                        <div key={`trans-${opt.k}`} className="text-sm text-muted-foreground">
-                          <span className="font-semibold text-foreground/80 mr-1">{opt.k}.</span>
-                          {opt.translation}
-                        </div>
-                      ) : null
-                    ))}
+              {(showTranslation || showOTrans[qd.id]) &&
+                qd.options.some((o) => o.translation) && (
+                  <div className="rounded-lg bg-muted/30 p-3 mt-2 border">
+                    <div className="text-xs font-semibold text-primary mb-2">
+                      Dịch đáp án:
+                    </div>
+                    <div className="space-y-1.5">
+                      {qd.options.map((opt) =>
+                        opt.translation ? (
+                          <div
+                            key={`trans-${opt.k}`}
+                            className="text-sm text-muted-foreground"
+                          >
+                            <span className="font-semibold text-foreground/80 mr-1">
+                              {opt.k}.
+                            </span>
+                            {opt.translation}
+                          </div>
+                        ) : null,
+                      )}
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
 
               {/* AI explanation for part 3, 4, 6, 7 in the right pane */}
               {revealed &&

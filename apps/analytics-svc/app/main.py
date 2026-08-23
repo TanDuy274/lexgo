@@ -1,9 +1,24 @@
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
+import logging
 
 from app.core.database import Base, engine
 from app.routers import analytics
+from app.consumers.attempt_consumer import start_consumer
 
-app = FastAPI(title="Analytics Service", version="0.1.0")
+logger = logging.getLogger(__name__)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Start consumer in background
+    logger.info("Starting attempt consumer...")
+    conn = await start_consumer()
+    yield
+    # Cleanup
+    logger.info("Closing consumer connection...")
+    await conn.close()
+
+app = FastAPI(title="Analytics Service", version="0.1.0", lifespan=lifespan)
 
 # Dev only — tạo bảng trực tiếp từ model. Khi có Alembic, XÓA dòng này và dùng migration thay thế.
 Base.metadata.create_all(bind=engine)

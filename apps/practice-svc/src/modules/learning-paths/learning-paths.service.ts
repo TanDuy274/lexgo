@@ -76,4 +76,62 @@ export class LearningPathsService {
       },
     });
   }
+
+  async processAttemptSubmitted(userId: string, testId: string, score: number) {
+    const currentPath = await this.getCurrentPath(userId);
+    if (!currentPath) return;
+
+    let pathUpdated = false;
+
+    // Find in-progress module
+    const inProgressModule = currentPath.modules.find(
+      (m) => m.status === 'in_progress',
+    );
+    if (!inProgressModule) return;
+
+    // Find pending task matching the testId
+    const targetTask = inProgressModule.tasks.find(
+      (t) => t.status === 'pending' && t.referenceId === testId,
+    );
+    if (!targetTask) return;
+
+    // Mark task as completed
+    targetTask.status = 'completed';
+    targetTask.completedAt = new Date();
+    targetTask.scoreAchieved = score;
+    await this.taskRepo.save(targetTask);
+    pathUpdated = true;
+
+    // Check if module is completed
+    const allTasksCompleted = inProgressModule.tasks.every(
+      (t) => t.id === targetTask.id || t.status === 'completed',
+    );
+    if (allTasksCompleted) {
+      inProgressModule.status = 'completed';
+      await this.moduleRepo.save(inProgressModule);
+
+      // Unlock next module
+      const nextModule = currentPath.modules.find(
+        (m) => m.orderIndex === inProgressModule.orderIndex + 1,
+      );
+      if (nextModule) {
+        nextModule.status = 'in_progress';
+        await this.moduleRepo.save(nextModule);
+
+        for (const task of nextModule.tasks) {
+          if (task.isLocked) {
+            task.isLocked = false;
+            await this.taskRepo.save(task);
+          }
+        }
+      } else {
+        // No more modules, path completed
+        currentPath.status = 'completed';
+        currentPath.endDate = new Date();
+        await this.pathRepo.save(currentPath);
+      }
+    }
+
+    return pathUpdated;
+  }
 }

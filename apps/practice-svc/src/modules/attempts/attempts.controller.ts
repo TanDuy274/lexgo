@@ -30,9 +30,29 @@ export class UattemptsController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Get('analytics/dashboard')
+  async getDashboardAnalytics(@Req() req: any) {
+    const userId = req.user.sub;
+    return this.uattemptsService.getDashboardAnalytics(userId);
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Get(':id')
   async getAttempt(@Param('id') attemptId: string, @Req() req: any) {
     const userId = req.user.sub;
     return this.uattemptsService.getAttemptDetails(attemptId, userId);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('vocab/save')
+  async saveVocab(@Body() dto: { vocabId: string }, @Req() req: any) {
+    const userId = req.user.sub;
+    return this.uattemptsService.saveVocab(userId, dto.vocabId);
+  }
+
+  // Internal API for ai-svc, no JwtAuthGuard
+  @Get('internal/user/:userId/analytics')
+  async getUserAnalytics(@Param('userId') userId: string) {
+    return this.uattemptsService.getUserAnalytics(userId);
   }
 }

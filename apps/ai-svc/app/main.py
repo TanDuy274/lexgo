@@ -9,10 +9,10 @@ from app.consumers import goal_consumer
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Khởi chạy RabbitMQ Consumer ở background
-    consumer_task = asyncio.create_task(goal_consumer.main())
+    conn = await goal_consumer.start_consumer()
     yield
     # Hủy task khi app tắt
-    consumer_task.cancel()
+    await conn.close()
 
 app = FastAPI(title="AI Agent Service", version="0.1.0", lifespan=lifespan)
 

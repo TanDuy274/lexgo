@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { Flag } from "lucide-react";
@@ -16,21 +17,25 @@ export function QuestionGrid({
   onJump: (i: number) => void;
   groups: QuestionGroup[];
 }) {
-  const flatQuestions = groups.flatMap((g, gIndex) =>
-    g.questions.map((q) => ({ ...q, gIndex, partCode: g.partCode })),
-  );
-  const total = flatQuestions.length;
+  const { flatQuestions, groupedQuestions } = useMemo(() => {
+    const flatQs = groups.flatMap((g, gIndex) =>
+      g.questions.map((q) => ({ ...q, gIndex, partCode: g.partCode })),
+    );
 
-  // Group by partCode
-  const groupedQuestions = flatQuestions.reduce(
-    (acc, q) => {
-      const code = q.partCode || "part_1";
-      if (!acc[code]) acc[code] = [];
-      acc[code].push(q);
-      return acc;
-    },
-    {} as Record<string, typeof flatQuestions>,
-  );
+    const groupedQs = flatQs.reduce(
+      (acc, q) => {
+        const code = q.partCode || "part_1";
+        if (!acc[code]) acc[code] = [];
+        acc[code].push(q);
+        return acc;
+      },
+      {} as Record<string, typeof flatQs>,
+    );
+
+    return { flatQuestions: flatQs, groupedQuestions: groupedQs };
+  }, [groups]);
+
+  const total = flatQuestions.length;
 
   return (
     <div>
@@ -56,6 +61,7 @@ export function QuestionGrid({
                   const isFlagged = flagged.has(q.n);
                   return (
                     <button
+                      type="button"
                       key={q.n}
                       onClick={() => onJump(q.gIndex)}
                       className={cn(

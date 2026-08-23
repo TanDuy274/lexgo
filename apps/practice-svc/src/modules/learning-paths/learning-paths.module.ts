@@ -12,5 +12,6 @@ import { LearningPathsService } from './learning-paths.service';
   ],
   controllers: [LearningPathsController],
   providers: [LearningPathsService],
+  exports: [LearningPathsService],
 })
 export class LearningPathsModule {}

@@ -47,7 +47,7 @@ const learn = [
 const insights = [
   { title: "Phân tích năng lực", url: "/analytics", icon: BarChart3 },
   { title: "AI Coach", url: "/ai-coach", icon: Sparkles },
-  { title: "Mục tiêu", url: "/goals", icon: Target },
+  { title: "Mục tiêu", url: "/onboarding/goal-setting", icon: Target },
 ];
 
 const library = [

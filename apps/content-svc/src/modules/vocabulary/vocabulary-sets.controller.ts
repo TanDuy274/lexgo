@@ -17,16 +17,17 @@ import { UpdateVocabSetDto } from './dto/update-vocab-set.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 
 @Controller('vocabulary-sets')
-@UseGuards(JwtAuthGuard)
 export class VocabularySetsController {
   constructor(private readonly vocabularyService: VocabularyService) {}
 
   @Post()
+  @UseGuards(JwtAuthGuard)
   create(@Body() dto: CreateVocabSetDto, @Req() req: any) {
     return this.vocabularyService.createSet(dto, req.user.sub);
   }
 
   @Get()
+  @UseGuards(JwtAuthGuard)
   findAll(
     @Query('creatorMode') creatorMode?: 'me' | 'all',
     @Req() req?: any,
@@ -35,7 +36,13 @@ export class VocabularySetsController {
     return this.vocabularyService.findAllSets(userId, creatorMode);
   }
 
+  @Get('internal')
+  findAllInternal() {
+    return this.vocabularyService.findAllInternalSets();
+  }
+
   @Get(':id')
+  @UseGuards(JwtAuthGuard)
   findOne(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
     const userId = req.user?.sub;
     const roles: string[] = req.user?.roles ?? [];
@@ -43,6 +50,7 @@ export class VocabularySetsController {
   }
 
   @Patch(':id')
+  @UseGuards(JwtAuthGuard)
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateVocabSetDto,
@@ -54,6 +62,7 @@ export class VocabularySetsController {
   }
 
   @Delete(':id')
+  @UseGuards(JwtAuthGuard)
   remove(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
     const userId = req.user.sub;
     const roles: string[] = req.user.roles ?? [];
@@ -61,6 +70,7 @@ export class VocabularySetsController {
   }
 
   @Post(':id/words')
+  @UseGuards(JwtAuthGuard)
   addWords(
     @Param('id', ParseUUIDPipe) id: string,
     @Body('vocabularyIds') vocabIds: string[],
@@ -72,6 +82,7 @@ export class VocabularySetsController {
   }
 
   @Delete(':id/words/:vid')
+  @UseGuards(JwtAuthGuard)
   removeWord(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('vid', ParseUUIDPipe) vocabId: string,

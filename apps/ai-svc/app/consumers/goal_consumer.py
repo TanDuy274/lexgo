@@ -33,45 +33,65 @@ async def process_message(message: aio_pika.IncomingMessage):
         
         practice_svc_url = os.getenv('PRACTICE_SVC_URL', 'http://practice-svc:3003')
         content_svc_url = os.getenv('CONTENT_SVC_URL', 'http://content-svc:3002')
+        analytics_svc_url = os.getenv('ANALYTICS_SVC_URL', 'http://analytics-svc:8000')
 
         try:
             async with httpx.AsyncClient() as http_client:
-                # 1. Gọi practice-svc lấy Analytics
-                analytics_res = await http_client.get(f'{practice_svc_url}/attempts/internal/user/{user_id}/analytics')
+                # 1. Gọi analytics-svc lấy Analytics
+                analytics_res = await http_client.get(f'{analytics_svc_url}/users/{user_id}/dashboard-analytics')
                 if analytics_res.status_code == 200:
-                    analytics = analytics_res.json()
-                    current_score = analytics.get('current_score', 0)
-                    strengths = analytics.get('strengths', ['Part 1', 'Part 5'])
-                    weaknesses = analytics.get('weaknesses', ['Part 3', 'Part 7'])
+                    analytics_data = analytics_res.json()
+                    grammar = analytics_data.get('grammar_weaknesses', [])
+                    pacing = analytics_data.get('pacing_weaknesses', [])
+                    difficulty_stats = analytics_data.get('difficulty_stats', {})
+                    current_score, predicted_score, strengths, weaknesses, grammar_weaknesses, pacing_weaknesses = (
+                        analytics_data.get('current_score', 0),
+                        analytics_data.get('predicted_score', 0),
+                        analytics_data.get('strengths', []),
+                        analytics_data.get('weaknesses', []),
+                        grammar,
+                        pacing
+                    )
                 else:
-                    current_score, strengths, weaknesses = 0, ['Part 1', 'Part 5'], ['Part 3', 'Part 7']
+                    current_score, predicted_score, strengths, weaknesses, grammar_weaknesses, pacing_weaknesses, difficulty_stats = 0, 0, ['Part 1', 'Part 5'], ['Part 3', 'Part 7'], [], [], {}
                 
                 user_profile_json = json.dumps({
                     "current_score": current_score,
+                    "predicted_score": predicted_score,
                     "target_score": int(target_score),
                     "time_left_weeks": 4, # Giả sử fix 4 tuần cho mục tiêu
                     "strengths": strengths,
-                    "weaknesses": weaknesses
+                    "weaknesses": weaknesses,
+                    "grammar_weaknesses": grammar_weaknesses,
+                    "pacing_weaknesses": pacing_weaknesses,
+                    "difficulty_stats": difficulty_stats
                 }, ensure_ascii=False)
 
                 # 2. Gọi content-svc lấy list tests khả dụng
                 tests_res = await http_client.get(f'{content_svc_url}/tests?status=published&limit=50')
+                available_content_list = []
+                
                 if tests_res.status_code == 200:
                     tests_data = tests_res.json().get('data', [])
-                    available_content_list = []
                     for t in tests_data:
                         available_content_list.append(f"- [TEST - {t.get('type')}] {t.get('title')} (ID: {t.get('id')})")
-                    available_content = "\n".join(available_content_list)
-                    if not available_content:
-                        available_content = "Không có bài test nào khả dụng."
-                else:
-                    available_content = "Lỗi khi lấy danh sách content."
+                
+                # 3. Gọi content-svc lấy list vocabulary sets
+                vocab_res = await http_client.get(f'{content_svc_url}/vocabulary-sets/internal')
+                if vocab_res.status_code == 200:
+                    vocab_data = vocab_res.json()
+                    for v in vocab_data:
+                        available_content_list.append(f"- [VOCAB] {v.get('name')} (ID: {v.get('id')})")
+
+                available_content = "\n".join(available_content_list)
+                if not available_content:
+                    available_content = "Không có bài test hay bộ từ vựng nào khả dụng."
 
         except Exception as e:
             print(f"❌ Lỗi khi lấy dữ liệu cho AI: {e}", flush=True)
             return
 
-        system_prompt = f"Bạn là một chuyên gia luyện thi TOEIC.\nDANH SÁCH CONTENT (ID thật):\n{available_content}\nTuyệt đối chỉ sử dụng ID từ danh sách trên để sinh lộ trình học."
+        system_prompt = f"Bạn là một chuyên gia luyện thi TOEIC.\nDANH SÁCH CONTENT (ID thật):\n{available_content}\n\nHƯỚNG DẪN ĐẶC BIÊT:\n1. Tuyệt đối chỉ sử dụng ID từ danh sách trên để sinh lộ trình học.\n2. Nếu người dùng có `grammar_weaknesses` (vd: Từ loại, Thì động từ), hãy ĐẶC BIỆT chú trọng tạo các task `part_practice` hoặc đề xuất chặng học tập trung vào chủ điểm ngữ pháp đó.\n3. Nếu người dùng có `pacing_weaknesses` (làm bài quá chậm ở Part 7, Part 6), HÃY TẠO RIÊNG một chặng học tập trung vào 'Tốc độ làm bài' hoặc ghi chú cho người học.\n4. Hãy dựa vào tỉ lệ % accuracy trong `strengths`, `weaknesses` và đặc biệt là `difficulty_stats` (nhóm câu Dễ, Trung bình, Khó) để phân tích mức độ ưu tiên. Nếu học viên sai nhiều câu Khó nhưng đúng câu Dễ, hãy đưa ra lời khuyên phù hợp."
 
         # 2. Gọi Gemini
         api_key = os.getenv("LLM_API_KEY") or os.getenv("OPENAI_API_KEY", "dummy")
@@ -110,7 +130,7 @@ async def process_message(message: aio_pika.IncomingMessage):
         except Exception as e:
             print(f"❌ Lỗi AI Consumer: {e}", flush=True)
 
-async def main():
+async def start_consumer():
     connection = await aio_pika.connect_robust(os.getenv("RABBITMQ_URL", "amqp://localhost/"))
     channel = await connection.channel()
     
@@ -119,11 +139,14 @@ async def main():
     print("🐇 Đang lắng nghe RabbitMQ trên queue 'ai_tasks_queue'...", flush=True)
 
     await queue.consume(process_message)
+    return connection
 
+async def main():
+    conn = await start_consumer()
     try:
         await asyncio.Future()
     finally:
-        await connection.close()
+        await conn.close()
 
 if __name__ == "__main__":
     asyncio.run(main())

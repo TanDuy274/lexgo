@@ -28,3 +28,174 @@ def get_score_predictions(user_id: uuid.UUID, db: Session = Depends(get_db)):
         .order_by(ScorePrediction.predicted_at.desc())
         .all()
     )
+
+
+@router.get("/{user_id}/dashboard-analytics")
+def get_dashboard_analytics(user_id: uuid.UUID, db: Session = Depends(get_db)):
+    """
+    Returns analytics data expected by practice-svc and ai-svc.
+    Format: { current_score, predicted_score, strengths, weaknesses }
+    """
+    # Lấy 3 lần dự đoán gần nhất để tính Moving Average
+    recent_preds = (
+        db.query(ScorePrediction)
+        .filter(ScorePrediction.user_id == user_id)
+        .order_by(ScorePrediction.predicted_at.desc())
+        .limit(3)
+        .all()
+    )
+
+    current_score = 0
+    predicted_score = 0
+    if len(recent_preds) > 0:
+        current_score = recent_preds[0].predicted_scores.get('total', 0)
+        
+        # Lấy điểm cao nhất trong 3 bài gần nhất làm điểm dự đoán
+        predicted_score = max(p.predicted_scores.get('total', 0) for p in recent_preds)
+
+    # Lấy dữ liệu cho biểu đồ 7 ngày gần nhất
+    import datetime
+    seven_days_ago = datetime.datetime.utcnow() - datetime.timedelta(days=7)
+    progress_preds = (
+        db.query(ScorePrediction)
+        .filter(ScorePrediction.user_id == user_id, ScorePrediction.predicted_at >= seven_days_ago)
+        .order_by(ScorePrediction.predicted_at.asc())
+        .all()
+    )
+
+    progress_data = []
+    # Khởi tạo dữ liệu cơ bản cho biểu đồ nếu không có
+    if not progress_preds:
+        progress_data = [
+            {"d": "T2", "score": 0},
+            {"d": "T3", "score": 0},
+            {"d": "T4", "score": 0},
+            {"d": "T5", "score": 0},
+            {"d": "T6", "score": 0},
+            {"d": "T7", "score": 0},
+            {"d": "CN", "score": 0}
+        ]
+    else:
+        # Group theo ngày và lấy điểm cao nhất hoặc mới nhất của ngày đó
+        from collections import defaultdict
+        daily_scores = defaultdict(int)
+        for p in progress_preds:
+            # Lấy thứ trong tuần (0=Monday, 6=Sunday)
+            day_idx = p.predicted_at.weekday()
+            days_map = {0: "T2", 1: "T3", 2: "T4", 3: "T5", 4: "T6", 5: "T7", 6: "CN"}
+            day_str = days_map.get(day_idx, "N/A")
+            score = p.predicted_scores.get('total', 0)
+            # Lấy điểm cao nhất trong ngày thay vì điểm bị ghi đè bởi lần nộp cuối
+            if day_str not in daily_scores or score > daily_scores[day_str]:
+                daily_scores[day_str] = score
+            
+        # Sắp xếp lại theo đúng thứ tự 7 ngày qua
+        for i in range(6, -1, -1):
+            date = datetime.datetime.utcnow() - datetime.timedelta(days=i)
+            day_idx = date.weekday()
+            days_map = {0: "T2", 1: "T3", 2: "T4", 3: "T5", 4: "T6", 5: "T7", 6: "CN"}
+            day_str = days_map.get(day_idx, "N/A")
+            # Nếu ngày đó có điểm thì lấy, không thì kế thừa điểm ngày gần nhất trước đó
+            score = daily_scores.get(day_str)
+            if score is None:
+                # Tìm điểm gần nhất
+                score = 0
+                if progress_data:
+                    score = progress_data[-1]["score"]
+            progress_data.append({"d": day_str, "score": score})
+
+
+    # Lấy toàn bộ UserSkillStat của user
+    user_stats = (
+        db.query(UserSkillStat)
+        .filter(UserSkillStat.user_id == user_id)
+        .order_by(UserSkillStat.accuracy.desc())
+        .all()
+    )
+
+    strengths = []
+    weaknesses = []
+    pacing_weaknesses = []
+    
+    # Phân tách part stats, grammar stats, và difficulty stats
+    part_stats = [s for s in user_stats if s.grammar_topic_id is None and s.vocab_topic_id is None and s.difficulty is None]
+    grammar_stats = [s for s in user_stats if s.grammar_topic_id is not None]
+    difficulty_stats_raw = [s for s in user_stats if s.difficulty is not None]
+
+    strengths = []
+    weaknesses = []
+    
+    if len(part_stats) > 0:
+        # Lọc những part có làm ít nhất 5 câu để đánh giá chính xác hơn
+        valid_stats = [s for s in part_stats if s.total_attempts >= 5]
+        if len(valid_stats) == 0:
+            valid_stats = part_stats # fallback nếu chưa làm đủ
+            
+        # Tính Pacing Weaknesses
+        for s in valid_stats:
+            avg_time = (s.total_time_spent or 0) / s.total_attempts if s.total_attempts > 0 else 0
+            # Ngưỡng thời gian chuẩn (tham khảo)
+            # Part 1-4: Listening (không tính pacing vì theo audio)
+            if s.part_id in [5, 6]:
+                if avg_time > 30: # Chuẩn Part 5, 6 là ~30s/câu
+                    pacing_weaknesses.append(f"Part {s.part_id} (Chậm: {avg_time:.1f}s/câu)")
+            elif s.part_id == 7:
+                if avg_time > 60: # Chuẩn Part 7 là ~54s/câu, cho mốc 60s
+                    pacing_weaknesses.append(f"Part 7 (Chậm: {avg_time:.1f}s/câu)")
+
+        # Top 2 cao nhất
+        strengths = [f"Part {s.part_id} ({float(s.accuracy or 0):.1f}%)" for s in valid_stats[:2]]
+        
+        # Top 2 thấp nhất (đảo ngược mảng)
+        if len(valid_stats) > 2:
+            weaknesses = [f"Part {s.part_id} ({float(s.accuracy or 0):.1f}%)" for s in reversed(valid_stats[-2:])]
+        else:
+            weaknesses = [f"Part {s.part_id} ({float(s.accuracy or 0):.1f}%)" for s in reversed(valid_stats)]
+            # Nếu chỉ có 1-2 part, thì weaknesses = strengths, filter out
+            weaknesses = [w for w in weaknesses if w not in strengths]
+
+    # --- Lấy Top 2 Grammar Weaknesses ---
+    grammar_weaknesses = []
+    if len(grammar_stats) > 0:
+        # Sắp xếp grammar theo accuracy (thấp nhất lên đầu)
+        sorted_grammar = sorted(grammar_stats, key=lambda x: (x.accuracy or 0, -x.total_attempts))
+        top_weak_grammar = sorted_grammar[:2]
+        
+        # Fetch tên ngữ pháp từ content_svc
+        try:
+            from sqlalchemy import text
+            topic_ids = [s.grammar_topic_id for s in top_weak_grammar]
+            if topic_ids:
+                topic_ids_str = ",".join(map(str, topic_ids))
+                res = db.execute(text(f"SELECT id, name FROM content_svc.grammar_topics WHERE id IN ({topic_ids_str})")).fetchall()
+                names_map = {row[0]: row[1] for row in res}
+                
+                for s in top_weak_grammar:
+                    name = names_map.get(s.grammar_topic_id, f"Topic {s.grammar_topic_id}")
+                    grammar_weaknesses.append(f"{name} ({float(s.accuracy or 0):.1f}%)")
+        except Exception as e:
+            print("Error fetching grammar topic names:", e)
+            pass
+
+    # --- Lấy Difficulty Stats ---
+    difficulty_stats = {}
+    for ds in difficulty_stats_raw:
+        diff_str = str(ds.difficulty).lower()
+        if diff_str not in difficulty_stats:
+            difficulty_stats[diff_str] = {'total_attempts': 0, 'total_correct': 0}
+        difficulty_stats[diff_str]['total_attempts'] += ds.total_attempts
+        difficulty_stats[diff_str]['total_correct'] += ds.total_correct
+        
+    for k, v in difficulty_stats.items():
+        v['accuracy'] = round((v['total_correct'] / v['total_attempts'] * 100), 2) if v['total_attempts'] > 0 else 0
+
+    return {
+        "current_score": current_score,
+        "predicted_score": predicted_score,
+        "strengths": strengths,
+        "weaknesses": weaknesses,
+        "grammar_weaknesses": grammar_weaknesses,
+        "pacing_weaknesses": pacing_weaknesses,
+        "progress_data": progress_data,
+        "difficulty_stats": difficulty_stats
+    }

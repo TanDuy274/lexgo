@@ -182,6 +182,14 @@ export class VocabularyService {
     return qb.getMany();
   }
 
+  async findAllInternalSets() {
+    // Only return system sets for AI to use
+    return this.setRepo.createQueryBuilder('s')
+      .where('s.createdBy IS NULL')
+      .orderBy('s.name', 'ASC')
+      .getMany();
+  }
+
   async findOneSet(id: string, userId?: string, userRoles: string[] = []) {
     const set = await this.setRepo.findOne({
       where: { id },

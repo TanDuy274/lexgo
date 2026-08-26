@@ -43,7 +43,8 @@ export function QuestionListPane({
         return (
           <div
             key={qd.id}
-            className="space-y-4 border-b pb-6 last:border-0 last:pb-0"
+            data-question-id={qd.id}
+            className="question-container space-y-4 border-b pb-6 last:border-0 last:pb-0"
           >
             {/* Render question content for part 3, 4, 6, 7 in the right pane */}
             {!(g.partCode === "part_5" || g.partCode === "P5") && (

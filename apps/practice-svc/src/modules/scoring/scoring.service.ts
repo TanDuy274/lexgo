@@ -48,21 +48,40 @@ export class UscoringService {
     const questionIds = answers.map((a) => a.questionId);
 
     // Fetch correct choices and their skills from content_svc
-    let correctAnswersMap: Record<string, { choiceId: string; skill: string }> = {};
+    let correctAnswersMap: Record<string, { choiceId: string; skill: string; partNum?: number; grammarTopicId?: number; vocabTopicId?: number; difficulty?: string }> = {};
     try {
       const correctAnswersRaw = await this.dataSource.query(
-        `SELECT c.question_id, c.id as choice_id, p.skill 
+        `SELECT c.question_id, 
+                c.id as choice_id, 
+                p.skill, 
+                p.name as part_name,
+                MIN(qgt.topic_id) as grammar_topic_id,
+                MIN(qvt.topic_id) as vocab_topic_id,
+                q.difficulty
          FROM content_svc.choices c 
          JOIN content_svc.questions q ON q.id = c.question_id 
          JOIN content_svc.parts p ON p.id = q.part_id 
-         WHERE c.question_id = ANY($1) AND c.is_correct = true`,
+         LEFT JOIN content_svc.question_grammar_topics qgt ON qgt.question_id = q.id
+         LEFT JOIN content_svc.question_vocab_topics qvt ON qvt.question_id = q.id
+         WHERE c.question_id = ANY($1) AND c.is_correct = true
+         GROUP BY c.question_id, c.id, p.skill, p.name, q.difficulty`,
         [questionIds],
       );
 
       correctAnswersRaw.forEach((row: any) => {
+        let pNum: number | undefined = undefined;
+        if (row.part_name) {
+          const match = row.part_name.match(/Part (\d+)/);
+          if (match) pNum = parseInt(match[1], 10);
+        }
+        
         correctAnswersMap[row.question_id] = {
           choiceId: row.choice_id,
           skill: row.skill,
+          partNum: pNum,
+          grammarTopicId: row.grammar_topic_id,
+          vocabTopicId: row.vocab_topic_id,
+          difficulty: row.difficulty,
         };
       });
     } catch (error) {
@@ -157,12 +176,29 @@ export class UscoringService {
 
     this.logger.log(`Scoring completed for attempt ${attemptId}: L=${listeningCorrect}, R=${readingCorrect}, Scaled=${scores.totalScaled}`);
     
+    // Attach correct details to the answers array
+    const detailedAnswers = answersToUpdate.map(ans => {
+      const correctData = correctAnswersMap[ans.questionId];
+      return {
+        questionId: ans.questionId,
+        selectedChoiceId: ans.selectedChoiceId,
+        answerText: ans.answerText,
+        isCorrect: ans.isCorrect,
+        partId: correctData?.partNum,
+        grammarTopicId: correctData?.grammarTopicId,
+        vocabTopicId: correctData?.vocabTopicId,
+        difficulty: correctData?.difficulty,
+        timeSpentSeconds: ans.timeSpentSeconds,
+      };
+    });
+    
     return {
       raw: {
         listening: listeningCorrect,
         reading: readingCorrect,
       },
-      scaled: scores
+      scaled: scores,
+      detailedAnswers
     };
   }
 

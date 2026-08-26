@@ -73,6 +73,7 @@ export default function ExamRoom({
   const timeRef = useRef<HTMLSpanElement>(null);
   const [durationStr, setDurationStr] = useState("0:00");
   const [timeLeft, setTimeLeft] = useState(120 * 60);
+  const [questionTime, setQuestionTime] = useState<Record<string, number>>({});
 
   const isDev = process.env.NODE_ENV === "development";
   const g = groups[current];
@@ -110,7 +111,56 @@ export default function ExamRoom({
       }
     }
   };
+  useEffect(() => {
+    if (mode === "review") return;
 
+    let lastTime = Date.now();
+    let visibleQuestions = new Set<string>();
+
+    const interval = setInterval(() => {
+      const now = Date.now();
+      const delta = (now - lastTime) / 1000;
+      lastTime = now;
+
+      if (visibleQuestions.size > 0 && phase === "question") {
+        setQuestionTime((prev) => {
+          const next = { ...prev };
+          visibleQuestions.forEach((id) => {
+            // Split the delta time evenly among all visible questions
+            next[id] = (next[id] || 0) + delta / visibleQuestions.size;
+          });
+          return next;
+        });
+      }
+    }, 1000);
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          const id = entry.target.getAttribute("data-question-id");
+          if (!id) return;
+          if (entry.isIntersecting) {
+            visibleQuestions.add(id);
+          } else {
+            visibleQuestions.delete(id);
+          }
+        });
+      },
+      { threshold: 0.5 }
+    );
+
+    // Give React a moment to render the new question containers
+    setTimeout(() => {
+      document.querySelectorAll(".question-container").forEach((el) => {
+        observer.observe(el);
+      });
+    }, 100);
+
+    return () => {
+      clearInterval(interval);
+      observer.disconnect();
+    };
+  }, [current, phase, mode]);
   useEffect(() => {
     if (audioRef.current) {
       audioRef.current.pause();
@@ -317,6 +367,7 @@ export default function ExamRoom({
           questionId: qData?.id,
           selectedChoiceId: selectedChoice?.id,
           answerText: k,
+          timeSpent: qData?.id ? Math.round(questionTime[qData.id] || 0) : 0,
         };
       });
 
@@ -325,7 +376,7 @@ export default function ExamRoom({
         mode,
         scope,
         answers: formattedAnswers,
-        // You might want to calculate total time spent here
+        totalTimeSpent: (120 * 60) - timeLeft,
         submittedAt: new Date().toISOString(),
       };
 

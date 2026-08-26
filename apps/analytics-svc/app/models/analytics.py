@@ -20,8 +20,10 @@ class UserSkillStat(Base):
     part_id = Column(Integer, nullable=False)
     grammar_topic_id = Column(Integer, nullable=True)
     vocab_topic_id = Column(Integer, nullable=True)
+    difficulty = Column(String(20), nullable=True)
     total_attempts = Column(Integer, default=0)
     total_correct = Column(Integer, default=0)
+    total_time_spent = Column(Integer, default=0)
     accuracy = Column(Numeric(5, 2))
     last_updated = Column(TIMESTAMP(timezone=False), server_default=func.now(), onupdate=func.now())
 

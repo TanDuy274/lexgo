@@ -218,30 +218,30 @@ export default function Dashboard() {
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           label="Streak học tập"
-          value="12 ngày"
-          hint="+3 so với tuần trước"
+          value={`${analytics?.streak ?? 0} ngày`}
+          hint="Học đều đặn để giữ streak"
           icon={<TrendingUp className="h-4 w-4" />}
           tone="success"
         />
         <StatCard
           label="Câu đã làm tuần này"
-          value="284"
+          value={`${analytics?.questionsDoneThisWeek ?? 0}`}
           hint="Mục tiêu 350"
           icon={<CheckCircle2 className="h-4 w-4" />}
-          progress={81}
+          progress={Math.min(100, Math.round(((analytics?.questionsDoneThisWeek ?? 0) / 350) * 100))}
         />
         <StatCard
           label="Thời gian học"
-          value="8h 42m"
-          hint="Trung bình 1h 15m/ngày"
+          value={analytics?.studyTimeStr || "0h 0m"}
+          hint="Tổng thời gian làm bài"
           icon={<Clock className="h-4 w-4" />}
         />
         <StatCard
-          label="Từ vựng mới"
-          value="47"
-          hint="34 đã ghi nhớ"
+          label="Từ vựng cần ôn tập"
+          value={`${analytics?.vocabReviewCount ?? 0}`}
+          hint="Đến hạn Spaced Repetition"
           icon={<BookOpen className="h-4 w-4" />}
-          progress={72}
+          progress={100}
         />
       </section>
 
@@ -264,7 +264,7 @@ export default function Dashboard() {
           <CardContent>
             <div className="min-h-0 min-w-0">
               <ResponsiveContainer width="100%" aspect={2.5}>
-                <LineChart data={progressData}>
+                <LineChart data={analytics?.progressData || progressData}>
                   <defs>
                     <linearGradient id="lineFill" x1="0" y1="0" x2="1" y2="0">
                       <stop offset="0%" stopColor="var(--color-primary)" />

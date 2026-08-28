@@ -5,6 +5,7 @@ import { fetchApi } from '@/lib/api';
 import { Plus, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Checkbox } from '@/components/ui/checkbox';
 import { VocabularyTable, Vocabulary } from '@/components/admin/content/vocabulary-table';
 import { AdminPagination } from '@/components/admin/content/shared/admin-pagination';
 import {
@@ -16,6 +17,7 @@ import {
 } from '@/components/ui/select';
 import { VocabularyForm } from '@/components/admin/content/vocabulary-form';
 import { ConfirmModal } from '@/components/admin/content/shared/confirm-modal';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
 
 export function VocabularyWordsTab() {
   const [vocabulary, setVocabulary] = useState<Vocabulary[]>([]);
@@ -35,9 +37,19 @@ export function VocabularyWordsTab() {
   const [editingItem, setEditingItem] = useState<Vocabulary | undefined>(undefined);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [addToSetModalOpen, setAddToSetModalOpen] = useState(false);
+  const [availableSets, setAvailableSets] = useState<any[]>([]);
+  const [selectedSetId, setSelectedSetId] = useState<string>('');
+  const [isAddingToSet, setIsAddingToSet] = useState(false);
+
   useEffect(() => {
     fetchApi('/content-svc/taxonomy/vocab-topics').then(res => {
       setTopics(Array.isArray(res) ? res : res.data || []);
+    }).catch(console.error);
+
+    fetchApi('/content-svc/vocabulary-sets').then(res => {
+      setAvailableSets(Array.isArray(res) ? res : res.data || []);
     }).catch(console.error);
   }, []);
 
@@ -95,6 +107,40 @@ export function VocabularyWordsTab() {
       alert('Không thể xóa từ vựng này.');
     } finally {
       setDeletingId(null);
+    }
+  };
+
+  const handleSelectWord = (id: string, checked: boolean) => {
+    setSelectedIds(prev => 
+      checked ? [...prev, id] : prev.filter(selectedId => selectedId !== id)
+    );
+  };
+
+  const handleSelectAll = (checked: boolean) => {
+    if (checked) {
+      setSelectedIds(vocabulary.map(v => v.id));
+    } else {
+      setSelectedIds([]);
+    }
+  };
+
+  const handleAddToSet = async () => {
+    if (!selectedSetId || selectedIds.length === 0) return;
+    setIsAddingToSet(true);
+    try {
+      await fetchApi(`/content-svc/vocabulary-sets/${selectedSetId}/words`, {
+        method: 'POST',
+        body: JSON.stringify({ vocabularyIds: selectedIds }),
+      });
+      setAddToSetModalOpen(false);
+      setSelectedIds([]);
+      setSelectedSetId('');
+      alert(`Đã thêm thành công ${selectedIds.length} từ vựng vào bộ!`);
+    } catch (error) {
+      console.error(error);
+      alert('Có lỗi xảy ra khi thêm vào bộ từ vựng.');
+    } finally {
+      setIsAddingToSet(false);
     }
   };
 
@@ -233,11 +279,41 @@ export function VocabularyWordsTab() {
         </div>
       </div>
 
+      {selectedIds.length > 0 && (
+        <div className="bg-indigo-50 border border-indigo-100 rounded-lg p-3 flex items-center justify-between animate-in slide-in-from-top-2">
+          <div className="flex items-center gap-3">
+            <span className="text-sm font-medium text-indigo-800">
+              Đã chọn <strong>{selectedIds.length}</strong> từ vựng
+            </span>
+          </div>
+          <div className="flex gap-2">
+            <Button 
+              size="sm" 
+              variant="outline" 
+              onClick={() => setSelectedIds([])}
+              className="h-8 text-slate-600 border-slate-300 hover:bg-slate-100"
+            >
+              Hủy bỏ
+            </Button>
+            <Button 
+              size="sm" 
+              onClick={() => setAddToSetModalOpen(true)}
+              className="h-8 bg-indigo-600 hover:bg-indigo-700 text-white"
+            >
+              <Plus className="mr-1.5 h-3.5 w-3.5" /> Thêm vào bộ từ vựng
+            </Button>
+          </div>
+        </div>
+      )}
+
       <VocabularyTable 
         vocabulary={vocabulary} 
         loading={loading} 
         onEdit={handleEdit} 
         onDelete={handleDelete} 
+        selectedIds={selectedIds}
+        onSelect={handleSelectWord}
+        onSelectAll={handleSelectAll}
       />
       <AdminPagination page={page} totalPages={meta?.totalPages ?? 1} onPageChange={setPage} />
 
@@ -255,6 +331,60 @@ export function VocabularyWordsTab() {
         description="Bạn có chắc chắn muốn xóa từ vựng này không? Hành động này không thể hoàn tác."
         onConfirm={executeDelete}
       />
+
+      <Dialog open={addToSetModalOpen} onOpenChange={setAddToSetModalOpen}>
+        <DialogContent className="sm:max-w-md w-full bg-white p-0 overflow-hidden rounded-xl border-slate-200">
+          <DialogHeader className="px-6 py-4 border-b border-slate-100 bg-slate-50/50">
+            <DialogTitle className="text-xl font-semibold text-slate-800">
+              Thêm vào Bộ từ vựng
+            </DialogTitle>
+            <DialogDescription className="text-slate-500 text-sm mt-1">
+              Thêm {selectedIds.length} từ vựng đã chọn vào một bộ từ vựng có sẵn.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="px-6 py-5 space-y-4">
+            <div className="space-y-2">
+              <span className="text-sm font-medium text-slate-700">Chọn bộ từ vựng <span className="text-red-500">*</span></span>
+              <Select value={selectedSetId} onValueChange={setSelectedSetId}>
+                <SelectTrigger className="w-full border-slate-200 focus:ring-indigo-500">
+                  <SelectValue placeholder="-- Chọn bộ từ vựng --">
+                    {(val) => {
+                      if (!val) return '-- Chọn bộ từ vựng --';
+                      const setObj = availableSets.find(s => String(s.id) === String(val));
+                      return setObj ? setObj.name : val;
+                    }}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {availableSets.map(s => (
+                    <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <DialogFooter className="px-6 py-4 border-t border-slate-100 bg-slate-50/50">
+            <Button 
+              type="button" 
+              variant="outline" 
+              onClick={() => setAddToSetModalOpen(false)}
+              className="border-slate-200 hover:bg-slate-100 text-slate-600"
+            >
+              Hủy
+            </Button>
+            <Button 
+              type="button" 
+              onClick={handleAddToSet}
+              disabled={isAddingToSet || !selectedSetId}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm px-6"
+            >
+              {isAddingToSet ? 'Đang thêm...' : 'Xác nhận Thêm'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

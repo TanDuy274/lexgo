@@ -14,6 +14,7 @@ import {
   Trash2,
   Volume2,
 } from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
 
 export type Vocabulary = {
   id: string;
@@ -36,6 +37,9 @@ interface VocabularyTableProps {
   loading: boolean;
   onEdit?: (item: Vocabulary) => void;
   onDelete?: (id: string) => void;
+  selectedIds?: string[];
+  onSelect?: (id: string, checked: boolean) => void;
+  onSelectAll?: (checked: boolean) => void;
 }
 
 export function VocabularyTable({
@@ -43,7 +47,13 @@ export function VocabularyTable({
   loading,
   onEdit,
   onDelete,
+  selectedIds = [],
+  onSelect,
+  onSelectAll,
 }: VocabularyTableProps) {
+  const allSelected = vocabulary.length > 0 && selectedIds.length === vocabulary.length;
+  const someSelected = selectedIds.length > 0 && selectedIds.length < vocabulary.length;
+
   if (loading) {
     return (
       <div className="bg-white border-y border-slate-200">
@@ -57,6 +67,13 @@ export function VocabularyTable({
       <Table className="w-full text-sm">
         <TableHeader className="bg-white border-b border-slate-200">
           <TableRow className="hover:bg-transparent">
+            <TableHead className="w-[3%] px-4 py-3 h-auto">
+              <Checkbox 
+                checked={allSelected ? true : someSelected ? "indeterminate" : false} 
+                onCheckedChange={(checked) => onSelectAll?.(!!checked)}
+                className="border-slate-300"
+              />
+            </TableHead>
             <TableHead className="w-[7%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider whitespace-nowrap px-4 py-3 h-auto">ID</TableHead>
             <TableHead className="w-[12%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">WORD</TableHead>
             <TableHead className="w-[12%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">PRONUNCIATION</TableHead>
@@ -81,11 +98,20 @@ export function VocabularyTable({
             const diffMap: any = { easy: 'Dễ', medium: 'Vừa', hard: 'Khó' };
             const diffText = diffMap[item.difficulty || ''] || 'Vừa';
 
+            const isSelected = selectedIds.includes(item.id);
+
             return (
               <TableRow
                 key={item.id}
-                className="border-b border-slate-100 hover:bg-slate-50 transition-colors group"
+                className={`border-b border-slate-100 hover:bg-slate-50 transition-colors group ${isSelected ? 'bg-indigo-50/30' : ''}`}
               >
+                <TableCell className="px-4 py-3 align-middle">
+                  <Checkbox 
+                    checked={isSelected}
+                    onCheckedChange={(checked) => onSelect?.(item.id, !!checked)}
+                    className="border-slate-300"
+                  />
+                </TableCell>
                 <TableCell className="px-4 py-3 font-mono text-[11px] text-slate-400 align-middle">
                   {item.id.substring(0, 6)}
                 </TableCell>
@@ -137,7 +163,7 @@ export function VocabularyTable({
           })}
           {vocabulary.length === 0 && (
             <TableRow>
-              <TableCell colSpan={11} className="h-48 text-center text-slate-400">
+              <TableCell colSpan={12} className="h-48 text-center text-slate-400">
                 Không tìm thấy từ vựng nào.
               </TableCell>
             </TableRow>

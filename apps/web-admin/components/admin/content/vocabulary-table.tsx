@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import * as React from 'react';
 import {
@@ -20,12 +20,15 @@ export type Vocabulary = {
   word: string;
   pronunciation?: string;
   pos?: string;
+  partOfSpeech?: string;
   meaningVi?: string;
   example?: string;
+  exampleSentence?: string;
   topic?: string;
   difficulty?: string;
   audioUrl?: string;
-  status?: string;
+  reviewStatus?: string;
+  isAiGenerated?: boolean;
 };
 
 interface VocabularyTableProps {
@@ -69,7 +72,7 @@ export function VocabularyTable({
         </TableHeader>
         <TableBody>
           {vocabulary.map((item) => {
-            const currentStatus = (item.status || 'pending').toLowerCase();
+            const currentStatus = (item.reviewStatus || 'pending').toLowerCase();
             let statusColor = 'bg-amber-500';
             let statusText = 'Chờ duyệt';
             if (currentStatus === 'approved') { statusColor = 'bg-emerald-500'; statusText = 'Đã duyệt'; }
@@ -87,22 +90,29 @@ export function VocabularyTable({
                   {item.id.substring(0, 6)}
                 </TableCell>
                 <TableCell className="py-3 font-medium text-slate-800 align-middle">
-                  {item.word}
+                  <div className="flex items-center gap-1.5">
+                    {item.word}
+                    {item.isAiGenerated && (
+                      <span title="Tạo bởi AI" className="text-indigo-500 bg-indigo-50 p-0.5 rounded">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><line x1="8" y1="16" x2="8" y2="16"/><line x1="16" y1="16" x2="16" y2="16"/></svg>
+                      </span>
+                    )}
+                  </div>
                 </TableCell>
                 <TableCell className="py-3 text-slate-500 align-middle truncate font-mono text-xs">
                   {item.pronunciation || '/-/'}
                 </TableCell>
                 <TableCell className="py-3 text-slate-500 align-middle">
-                  {item.pos || 'noun'}
+                  {item.partOfSpeech || item.pos || 'noun'}
                 </TableCell>
                 <TableCell className="py-3 text-slate-700 align-middle truncate">
                   {item.meaningVi}
                 </TableCell>
-                <TableCell className="py-3 text-slate-500 align-middle truncate max-w-[200px]" title={item.example}>
-                  {item.example}
+                <TableCell className="py-3 text-slate-500 align-middle truncate max-w-[200px]" title={item.exampleSentence || item.example}>
+                  {item.exampleSentence || item.example}
                 </TableCell>
                 <TableCell className="py-3 text-slate-600 align-middle truncate">
-                  {item.topic || 'General'}
+                  {((item.topic as any)?.name) || (typeof item.topic === 'string' ? item.topic : 'General')}
                 </TableCell>
                 <TableCell className="py-3 text-slate-600 align-middle">
                   {diffText}

@@ -159,22 +159,29 @@ export function DirectUploadZone({
           </div>
         ) : (
           <div className="w-full">
-            <div className="flex items-center justify-between bg-background p-3 rounded-md border">
-              <div className="flex items-center space-x-3 overflow-hidden">
-                {file.type.startsWith('audio/') ? (
-                  <FileAudio className="w-8 h-8 text-blue-500 shrink-0" />
-                ) : (
-                  <FileImage className="w-8 h-8 text-green-500 shrink-0" />
-                )}
-                <div className="truncate">
-                  <p className="text-sm font-medium truncate">{file.name}</p>
-                  <p className="text-xs text-muted-foreground">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
+            <div className="flex flex-col bg-background p-3 rounded-md border gap-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-3 overflow-hidden">
+                  {file.type.startsWith('audio/') ? (
+                    <FileAudio className="w-8 h-8 text-blue-500 shrink-0" />
+                  ) : (
+                    <FileImage className="w-8 h-8 text-green-500 shrink-0" />
+                  )}
+                  <div className="truncate">
+                    <p className="text-sm font-medium truncate">{file.name}</p>
+                    <p className="text-xs text-muted-foreground">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
+                  </div>
                 </div>
+                {!isUploading && (
+                  <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); removeFile(); }} className="shrink-0 text-destructive">
+                    <X className="w-4 h-4" />
+                  </Button>
+                )}
               </div>
-              {!isUploading && (
-                <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); removeFile(); }} className="shrink-0 text-destructive">
-                  <X className="w-4 h-4" />
-                </Button>
+              {file.type.startsWith('audio/') && (
+                <div className="w-full" onClick={(e) => e.stopPropagation()}>
+                  <audio controls src={URL.createObjectURL(file)} className="w-full h-8" />
+                </div>
               )}
             </div>
             

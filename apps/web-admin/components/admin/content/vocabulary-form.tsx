@@ -1,0 +1,581 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { fetchApi } from "@/lib/api";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { ConfirmModal } from "@/components/admin/content/shared/confirm-modal";
+import { DirectUploadZone } from "@/components/admin/content/shared/direct-upload-zone";
+import { Wand2, Keyboard as KeyboardIcon } from "lucide-react";
+import { IPAKeyboard } from "@/components/admin/content/shared/ipa-keyboard";
+
+interface VocabularyFormProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  initialData?: any;
+  onSuccess: () => void;
+}
+
+export function VocabularyForm({
+  open,
+  onOpenChange,
+  initialData,
+  onSuccess,
+}: VocabularyFormProps) {
+  const [loading, setLoading] = useState(false);
+  const [isLookingUp, setIsLookingUp] = useState(false);
+  const [lastLookedUpWord, setLastLookedUpWord] = useState("");
+  const [dictionaryError, setDictionaryError] = useState<string | null>(null);
+  const [showIPA, setShowIPA] = useState(false);
+  const [topics, setTopics] = useState<any[]>([]);
+  const [formData, setFormData] = useState({
+    word: "",
+    language: "en",
+    partOfSpeech: "noun",
+    pronunciation: "",
+    meaningVi: "",
+    meaningEn: "",
+    exampleSentence: "",
+    topicId: "",
+    difficulty: "medium",
+    audioUrl: "",
+  });
+
+  useEffect(() => {
+    if (open) {
+      loadTopics();
+      setShowIPA(false);
+      if (initialData) {
+        setFormData({
+          word: initialData.word || "",
+          language: initialData.language || "en",
+          partOfSpeech: initialData.partOfSpeech || "noun",
+          pronunciation: initialData.pronunciation || "",
+          meaningVi: initialData.meaningVi || "",
+          meaningEn: initialData.meaningEn || "",
+          exampleSentence: initialData.exampleSentence || "",
+          topicId: initialData.topic?.id
+            ? String(initialData.topic.id)
+            : initialData.topicId
+              ? String(initialData.topicId)
+              : "",
+          difficulty: initialData.difficulty || "medium",
+          audioUrl: initialData.audioUrl || "",
+        });
+      } else {
+        setFormData({
+          word: "",
+          language: "en",
+          partOfSpeech: "noun",
+          pronunciation: "",
+          meaningVi: "",
+          meaningEn: "",
+          exampleSentence: "",
+          topicId: "",
+          difficulty: "medium",
+          audioUrl: "",
+        });
+        setLastLookedUpWord("");
+      }
+    }
+  }, [open, initialData]);
+
+  const loadTopics = async () => {
+    try {
+      const res = await fetchApi("/content-svc/taxonomy/vocab-topics");
+      setTopics(Array.isArray(res) ? res : res.data || []);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleChange = (field: string, value: string) => {
+    setFormData((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const handleWordLookup = async (force: boolean = false) => {
+    const currentWord = formData.word.trim();
+    if (!currentWord) return;
+    if (!force && currentWord === lastLookedUpWord) return;
+
+    try {
+      setIsLookingUp(true);
+      const res = await fetch(
+        `/admin/api/dictionary?word=${encodeURIComponent(currentWord)}`,
+      );
+      if (!res.ok) {
+        if (force)
+          setDictionaryError("Không tìm thấy từ này trong từ điển tự động!");
+        setLastLookedUpWord(currentWord);
+        return; // silently fail and let admin type manually
+      }
+
+      const data = await res.json();
+      const entry = Array.isArray(data) ? data[0] : data;
+
+      let pronunciation = entry.phonetic || "";
+      if (!pronunciation && entry.phonetics && entry.phonetics.length > 0) {
+        const ph = entry.phonetics.find((p: any) => p.text);
+        if (ph) pronunciation = ph.text;
+      }
+
+      let audioUrl = "";
+      if (entry.phonetics && entry.phonetics.length > 0) {
+        const ph = entry.phonetics.find((p: any) => p.audio);
+        if (ph) audioUrl = ph.audio;
+      }
+
+      let partOfSpeech = "";
+      let meaningEn = "";
+      let exampleSentence = "";
+
+      if (entry.meanings && entry.meanings.length > 0) {
+        const meaning = entry.meanings[0];
+        partOfSpeech = meaning.partOfSpeech || "";
+
+        if (meaning.definitions && meaning.definitions.length > 0) {
+          meaningEn = meaning.definitions[0].definition || "";
+          exampleSentence = meaning.definitions[0].example || "";
+        }
+      }
+
+      setFormData((prev) => ({
+        ...prev,
+        pronunciation:
+          force || !prev.pronunciation ? pronunciation : prev.pronunciation,
+        audioUrl: force || !prev.audioUrl ? audioUrl : prev.audioUrl,
+        partOfSpeech:
+          prev.partOfSpeech === "noun" && partOfSpeech
+            ? partOfSpeech
+            : prev.partOfSpeech,
+        meaningEn: force || !prev.meaningEn ? meaningEn : prev.meaningEn,
+        exampleSentence:
+          force || !prev.exampleSentence
+            ? exampleSentence
+            : prev.exampleSentence,
+      }));
+      setLastLookedUpWord(currentWord);
+    } catch (e) {
+      console.error("Dictionary API Error:", e);
+      if (force)
+        setDictionaryError(
+          "Lỗi kết nối đến từ điển! Hãy xem Console để biết chi tiết.",
+        );
+    } finally {
+      setIsLookingUp(false);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      const payload = { ...formData };
+
+      if (!payload.topicId) {
+        setDictionaryError("Vui lòng chọn chủ đề (Topic).");
+        setLoading(false);
+        return;
+      }
+      (payload as any).topicId = Number(payload.topicId);
+
+      if (!payload.audioUrl) {
+        delete (payload as any).audioUrl;
+      }
+
+      let res;
+      if (initialData?.id) {
+        res = await fetchApi(`/content-svc/vocabulary/${initialData.id}`, {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        });
+      } else {
+        res = await fetchApi("/content-svc/vocabulary", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+      }
+
+      if (res && res.id) {
+        onSuccess();
+        onOpenChange(false);
+      } else {
+        setDictionaryError("Lưu không thành công!");
+      }
+    } catch (error) {
+      console.error(error);
+      setDictionaryError("Có lỗi xảy ra khi lưu từ vựng.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <>
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="sm:max-w-4xl w-full bg-white p-0 overflow-hidden rounded-xl border-slate-200">
+          <DialogHeader className="px-6 py-4 border-b border-slate-100 bg-slate-50/50">
+            <DialogTitle className="text-xl font-semibold text-slate-800">
+              {initialData ? "Chỉnh sửa từ vựng" : "Thêm từ vựng mới"}
+            </DialogTitle>
+            <DialogDescription className="text-slate-500 text-sm mt-1">
+              Điền thông tin chi tiết cho từ vựng. Bạn có thể dùng tính năng Tự
+              động điền để tra cứu nhanh.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleSubmit}>
+            <div className="px-6 py-5 max-h-[75vh] overflow-y-auto">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {/* Left Column */}
+                <div className="space-y-5">
+                  <div className="space-y-2 relative">
+                    <Label className="text-slate-700 font-medium">
+                      Từ vựng (Word) <span className="text-red-500">*</span>
+                    </Label>
+                    <div className="relative">
+                      <Input
+                        value={formData.word}
+                        onChange={(e) => handleChange("word", e.target.value)}
+                        onBlur={() => handleWordLookup(false)}
+                        placeholder="e.g. Apple"
+                        className="pr-10 border-slate-200 focus-visible:ring-indigo-500"
+                      />
+                      {isLookingUp && (
+                        <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center text-indigo-500">
+                          <Wand2 className="w-4 h-4 animate-spin" />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label className="text-slate-700 font-medium">
+                      Loại từ (Part of Speech)
+                    </Label>
+                    <Select
+                      value={formData.partOfSpeech}
+                      onValueChange={(v) => handleChange("partOfSpeech", v)}
+                    >
+                      <SelectTrigger className="border-slate-200 focus:ring-indigo-500">
+                        <SelectValue placeholder="Chọn loại từ">
+                          {(val) => {
+                            const labels: Record<string, string> = {
+                              noun: "Danh từ (Noun)",
+                              verb: "Động từ (Verb)",
+                              adj: "Tính từ (Adjective)",
+                              adv: "Trạng từ (Adverb)",
+                              prep: "Giới từ (Preposition)",
+                              conj: "Liên từ (Conjunction)",
+                              pron: "Đại từ (Pronoun)",
+                            };
+                            return val
+                              ? labels[val as string] || val
+                              : "Chọn loại từ";
+                          }}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="noun">Danh từ (Noun)</SelectItem>
+                        <SelectItem value="verb">Động từ (Verb)</SelectItem>
+                        <SelectItem value="adj">Tính từ (Adjective)</SelectItem>
+                        <SelectItem value="adv">Trạng từ (Adverb)</SelectItem>
+                        <SelectItem value="prep">
+                          Giới từ (Preposition)
+                        </SelectItem>
+                        <SelectItem value="conj">
+                          Liên từ (Conjunction)
+                        </SelectItem>
+                        <SelectItem value="pron">Đại từ (Pronoun)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-2 relative">
+                    <div className="flex items-center justify-between">
+                      <Label className="text-slate-700 font-medium">
+                        Phiên âm (Pronunciation)
+                      </Label>
+                      <div className="flex gap-1">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-6 px-2 text-xs text-slate-500 gap-1 hover:text-indigo-600"
+                          onClick={() => handleWordLookup(true)}
+                          disabled={isLookingUp || !formData.word.trim()}
+                        >
+                          <Wand2
+                            className={`w-3.5 h-3.5 ${isLookingUp ? "animate-spin" : ""}`}
+                          />{" "}
+                          Tự động điền
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-6 px-2 text-xs text-slate-500 gap-1 hover:text-indigo-600"
+                          onClick={() => setShowIPA(!showIPA)}
+                        >
+                          <KeyboardIcon className="w-3.5 h-3.5" /> Bàn phím IPA
+                        </Button>
+                      </div>
+                    </div>
+                    <Input
+                      value={formData.pronunciation}
+                      onChange={(e) =>
+                        handleChange("pronunciation", e.target.value)
+                      }
+                      placeholder="e.g. /ˈæp.əl/"
+                      className="border-slate-200 focus-visible:ring-indigo-500"
+                    />
+                    {showIPA && (
+                      <div className="absolute top-full left-0 w-full z-50 mt-1 shadow-lg border border-slate-200 rounded-lg bg-white">
+                        <div className="flex justify-between items-center px-3 py-2 border-b border-slate-100 bg-slate-50 rounded-t-lg">
+                          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                            Bảng ký hiệu ngữ âm quốc tế (IPA)
+                          </span>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-5 px-1 text-slate-400 hover:text-slate-700"
+                            onClick={() => setShowIPA(false)}
+                          >
+                            Đóng
+                          </Button>
+                        </div>
+                        <div className="p-1 pb-2">
+                          <IPAKeyboard
+                            inputName="pronunciation"
+                            value={formData.pronunciation}
+                            onChange={(input) =>
+                              handleChange("pronunciation", input)
+                            }
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label className="text-slate-700 font-medium">
+                      Ngôn ngữ (Language)
+                    </Label>
+                    <Select
+                      value={formData.language}
+                      onValueChange={(v) => handleChange("language", v)}
+                    >
+                      <SelectTrigger className="border-slate-200 focus:ring-indigo-500">
+                        <SelectValue placeholder="Chọn ngôn ngữ">
+                          {(val) => {
+                            const labels: Record<string, string> = {
+                              en: "Tiếng Anh",
+                              vi: "Tiếng Việt",
+                              ja: "Tiếng Nhật",
+                            };
+                            return val
+                              ? labels[val as string] || val
+                              : "Chọn ngôn ngữ";
+                          }}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="en">Tiếng Anh</SelectItem>
+                        <SelectItem value="vi">Tiếng Việt</SelectItem>
+                        <SelectItem value="ja">Tiếng Nhật</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label className="text-slate-700 font-medium">
+                      Audio (Phát âm)
+                    </Label>
+                    <DirectUploadZone
+                      bucket="lexgo-audio"
+                      folder="vocabulary"
+                      accept="audio/*"
+                      onUploadSuccess={(url) => handleChange("audioUrl", url)}
+                      onUploadError={(err) => setDictionaryError(err)}
+                    />
+                    <Input
+                      className="mt-2 text-xs text-slate-500 border-slate-200 focus-visible:ring-indigo-500"
+                      placeholder="Hoặc dán URL audio..."
+                      value={formData.audioUrl}
+                      onChange={(e) => handleChange("audioUrl", e.target.value)}
+                    />
+                    {formData.audioUrl && (
+                      <div className="flex items-center gap-2 mt-2">
+                        <audio
+                          controls
+                          src={formData.audioUrl}
+                          className="h-8 w-full max-w-full"
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Right Column */}
+                <div className="space-y-5">
+                  <div className="space-y-2">
+                    <Label className="text-slate-700 font-medium">
+                      Chủ đề (Topic)
+                    </Label>
+                    <Select
+                      value={formData.topicId}
+                      onValueChange={(v) => handleChange("topicId", v)}
+                    >
+                      <SelectTrigger className="border-slate-200 focus:ring-indigo-500">
+                        <SelectValue placeholder="Chọn chủ đề">
+                          {(val) => {
+                            const topic = topics.find(
+                              (t) => String(t.id) === String(val),
+                            );
+                            return topic
+                              ? topic.name
+                              : val
+                                ? val
+                                : "Chọn chủ đề";
+                          }}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {topics.map((t) => (
+                          <SelectItem key={t.id} value={String(t.id)}>
+                            {t.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label className="text-slate-700 font-medium">
+                      Độ khó (Difficulty)
+                    </Label>
+                    <Select
+                      value={formData.difficulty}
+                      onValueChange={(v) => handleChange("difficulty", v)}
+                    >
+                      <SelectTrigger className="border-slate-200 focus:ring-indigo-500">
+                        <SelectValue placeholder="Chọn độ khó">
+                          {(val) => {
+                            const labels: Record<string, string> = {
+                              easy: "Dễ (Easy)",
+                              medium: "Trung bình (Medium)",
+                              hard: "Khó (Hard)",
+                            };
+                            return val
+                              ? labels[val as string] || val
+                              : "Chọn độ khó";
+                          }}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="easy">Dễ (Easy)</SelectItem>
+                        <SelectItem value="medium">
+                          Trung bình (Medium)
+                        </SelectItem>
+                        <SelectItem value="hard">Khó (Hard)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label className="text-slate-700 font-medium">
+                      Nghĩa Tiếng Việt <span className="text-red-500">*</span>
+                    </Label>
+                    <Input
+                      value={formData.meaningVi}
+                      onChange={(e) =>
+                        handleChange("meaningVi", e.target.value)
+                      }
+                      placeholder="e.g. Quả táo"
+                      className="border-slate-200 focus-visible:ring-indigo-500"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label className="text-slate-700 font-medium">
+                      Nghĩa Tiếng Anh (English Meaning)
+                    </Label>
+                    <Input
+                      value={formData.meaningEn}
+                      onChange={(e) =>
+                        handleChange("meaningEn", e.target.value)
+                      }
+                      placeholder="e.g. A round fruit..."
+                      className="border-slate-200 focus-visible:ring-indigo-500"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label className="text-slate-700 font-medium">
+                      Câu ví dụ (Example Sentence)
+                    </Label>
+                    <textarea
+                      className="w-full flex min-h-[120px] rounded-md border border-slate-200 bg-transparent px-3 py-2 text-sm shadow-sm placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+                      value={formData.exampleSentence}
+                      onChange={(e) =>
+                        handleChange("exampleSentence", e.target.value)
+                      }
+                      placeholder="e.g. I eat an apple every day."
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <DialogFooter className="px-6 py-4 m-1 border-t border-slate-100 bg-slate-50/50">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => onOpenChange(false)}
+                className="border-slate-200 hover:bg-slate-100 text-slate-600"
+              >
+                Hủy
+              </Button>
+              <Button
+                type="submit"
+                disabled={loading}
+                className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm px-6"
+              >
+                {loading ? "Đang lưu..." : "Lưu từ vựng"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+      <ConfirmModal
+        open={!!dictionaryError}
+        onOpenChange={(open) => {
+          if (!open) setDictionaryError(null);
+        }}
+        title="Thông báo"
+        description={dictionaryError || ""}
+        onConfirm={() => setDictionaryError(null)}
+        confirmText="Đóng"
+        variant="default"
+        hideCancel={true}
+      />
+    </>
+  );
+}

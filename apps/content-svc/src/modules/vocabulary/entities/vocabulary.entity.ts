@@ -42,7 +42,11 @@ export class Vocabulary {
   @JoinColumn({ name: 'topic_id' })
   topic!: VocabTopic;
 
-  @Column({ length: 20, nullable: true })
+  @Column({
+    type: 'enum',
+    enum: ['easy', 'medium', 'hard'],
+    default: 'medium',
+  })
   difficulty!: string;
 
   @Column({ name: 'is_ai_generated', default: false })

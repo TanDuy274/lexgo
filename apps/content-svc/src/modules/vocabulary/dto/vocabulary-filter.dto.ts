@@ -19,4 +19,12 @@ export class VocabularyFilterDto extends PaginationDto {
   @IsOptional()
   @IsString()
   search?: string;
+
+  @IsOptional()
+  @IsString()
+  language?: string;
+
+  @IsOptional()
+  @IsString()
+  missingAudio?: string;
 }

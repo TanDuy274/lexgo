@@ -80,6 +80,12 @@ export class VocabularyService {
         { search: `%${filter.search}%` },
       );
     }
+    if (filter.language) {
+      qb.andWhere('v.language = :lang', { lang: filter.language });
+    }
+    if (filter.missingAudio === 'true') {
+      qb.andWhere('(v.audioUrl IS NULL OR v.audioUrl = \'\')');
+    }
 
     qb.orderBy('v.word', 'ASC')
       .skip((page - 1) * limit)

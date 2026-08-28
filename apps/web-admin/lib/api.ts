@@ -87,7 +87,9 @@ export async function fetchApi(endpoint: string, options: RequestInit = {}): Pro
       // Retry original request
       response = await fetch(url, config);
     } else {
-      throw new Error('Session expired');
+      // Return a never-resolving promise to pause execution while the browser redirects,
+      // preventing React/Next.js from catching and throwing dev overlays.
+      return new Promise(() => {});
     }
   }
 

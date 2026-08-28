@@ -2,7 +2,9 @@
  * Seed script — Users data cho user-svc.
  * Chạy bằng: ts-node -r tsconfig-paths/register src/database/seeds/users.seed.ts
  */
-import 'dotenv/config';
+import * as dotenv from 'dotenv';
+import * as path from 'path';
+dotenv.config({ path: path.resolve(__dirname, '../../../.env.local') });
 import { DataSource } from 'typeorm';
 import { hash } from '@node-rs/argon2';
 

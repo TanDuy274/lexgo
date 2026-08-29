@@ -80,6 +80,12 @@ export class VocabularyService {
         { search: `%${filter.search}%` },
       );
     }
+    if (filter.language) {
+      qb.andWhere('v.language = :lang', { lang: filter.language });
+    }
+    if (filter.missingAudio === 'true') {
+      qb.andWhere('(v.audioUrl IS NULL OR v.audioUrl = \'\')');
+    }
 
     qb.orderBy('v.word', 'ASC')
       .skip((page - 1) * limit)
@@ -239,7 +245,7 @@ export class VocabularyService {
   async addWordsToSet(id: string, vocabIds: string[], userId: string, userRoles: string[] = []) {
     const set = await this.setRepo.findOne({
       where: { id },
-      relations: { vocabularies: true },
+      select: { id: true, createdBy: true },
     });
     if (!set) throw new NotFoundException(`VocabularySet ${id} not found`);
 
@@ -253,21 +259,32 @@ export class VocabularyService {
       throw new BadRequestException('Một hoặc nhiều Vocabulary ID không tồn tại');
     }
 
-    // Merge tránh trùng lặp
-    const existingIds = new Set(set.vocabularies.map((v) => v.id));
-    wordsToAdd.forEach((w) => {
-      if (!existingIds.has(w.id)) {
-        set.vocabularies.push(w);
-      }
-    });
+    // Lọc ra các ID chưa tồn tại trong bộ để thêm vào (tránh lỗi duplicate)
+    const setWithExisting = await this.setRepo
+      .createQueryBuilder('set')
+      .leftJoin('set.vocabularies', 'vocab', 'vocab.id IN (:...vocabIds)', { vocabIds })
+      .select(['set.id', 'vocab.id'])
+      .where('set.id = :id', { id })
+      .getOne();
 
-    return this.setRepo.save(set);
+    const existingIds = new Set(setWithExisting?.vocabularies?.map(v => v.id) || []);
+    const newVocabIds = vocabIds.filter(vId => !existingIds.has(vId));
+
+    if (newVocabIds.length > 0) {
+      await this.setRepo
+        .createQueryBuilder()
+        .relation(VocabularySet, 'vocabularies')
+        .of(id)
+        .add(newVocabIds);
+    }
+
+    return { success: true, message: `Đã thêm ${newVocabIds.length} từ vựng mới vào bộ` };
   }
 
   async removeWordFromSet(id: string, vocabId: string, userId: string, userRoles: string[] = []) {
     const set = await this.setRepo.findOne({
       where: { id },
-      relations: { vocabularies: true },
+      select: { id: true, createdBy: true },
     });
     if (!set) throw new NotFoundException(`VocabularySet ${id} not found`);
 
@@ -276,13 +293,12 @@ export class VocabularyService {
       throw new ForbiddenException('Bạn không có quyền quản lý bộ từ vựng này');
     }
 
-    const lengthBefore = set.vocabularies.length;
-    set.vocabularies = set.vocabularies.filter((v) => v.id !== vocabId);
+    await this.setRepo
+      .createQueryBuilder()
+      .relation(VocabularySet, 'vocabularies')
+      .of(id)
+      .remove(vocabId);
 
-    if (set.vocabularies.length === lengthBefore) {
-      throw new NotFoundException(`Từ vựng ${vocabId} không nằm trong bộ từ vựng này`);
-    }
-
-    return this.setRepo.save(set);
+    return { success: true, message: 'Đã xóa từ vựng khỏi bộ' };
   }
 }

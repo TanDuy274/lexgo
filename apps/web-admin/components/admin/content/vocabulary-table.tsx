@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import * as React from 'react';
 import {
@@ -14,18 +14,22 @@ import {
   Trash2,
   Volume2,
 } from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
 
 export type Vocabulary = {
   id: string;
   word: string;
   pronunciation?: string;
   pos?: string;
+  partOfSpeech?: string;
   meaningVi?: string;
   example?: string;
+  exampleSentence?: string;
   topic?: string;
   difficulty?: string;
   audioUrl?: string;
-  status?: string;
+  reviewStatus?: string;
+  isAiGenerated?: boolean;
 };
 
 interface VocabularyTableProps {
@@ -33,6 +37,9 @@ interface VocabularyTableProps {
   loading: boolean;
   onEdit?: (item: Vocabulary) => void;
   onDelete?: (id: string) => void;
+  selectedIds?: string[];
+  onSelect?: (id: string, checked: boolean) => void;
+  onSelectAll?: (checked: boolean) => void;
 }
 
 export function VocabularyTable({
@@ -40,7 +47,13 @@ export function VocabularyTable({
   loading,
   onEdit,
   onDelete,
+  selectedIds = [],
+  onSelect,
+  onSelectAll,
 }: VocabularyTableProps) {
+  const allSelected = vocabulary.length > 0 && selectedIds.length === vocabulary.length;
+  const someSelected = selectedIds.length > 0 && selectedIds.length < vocabulary.length;
+
   if (loading) {
     return (
       <div className="bg-white border-y border-slate-200">
@@ -54,6 +67,13 @@ export function VocabularyTable({
       <Table className="w-full text-sm">
         <TableHeader className="bg-white border-b border-slate-200">
           <TableRow className="hover:bg-transparent">
+            <TableHead className="w-[3%] px-4 py-3 h-auto">
+              <Checkbox 
+                checked={allSelected ? true : someSelected ? "indeterminate" : false} 
+                onCheckedChange={(checked) => onSelectAll?.(!!checked)}
+                className="border-slate-300"
+              />
+            </TableHead>
             <TableHead className="w-[7%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider whitespace-nowrap px-4 py-3 h-auto">ID</TableHead>
             <TableHead className="w-[12%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">WORD</TableHead>
             <TableHead className="w-[12%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">PRONUNCIATION</TableHead>
@@ -69,7 +89,7 @@ export function VocabularyTable({
         </TableHeader>
         <TableBody>
           {vocabulary.map((item) => {
-            const currentStatus = (item.status || 'pending').toLowerCase();
+            const currentStatus = (item.reviewStatus || 'pending').toLowerCase();
             let statusColor = 'bg-amber-500';
             let statusText = 'Chờ duyệt';
             if (currentStatus === 'approved') { statusColor = 'bg-emerald-500'; statusText = 'Đã duyệt'; }
@@ -78,31 +98,47 @@ export function VocabularyTable({
             const diffMap: any = { easy: 'Dễ', medium: 'Vừa', hard: 'Khó' };
             const diffText = diffMap[item.difficulty || ''] || 'Vừa';
 
+            const isSelected = selectedIds.includes(item.id);
+
             return (
               <TableRow
                 key={item.id}
-                className="border-b border-slate-100 hover:bg-slate-50 transition-colors group"
+                className={`border-b border-slate-100 hover:bg-slate-50 transition-colors group ${isSelected ? 'bg-indigo-50/30' : ''}`}
               >
+                <TableCell className="px-4 py-3 align-middle">
+                  <Checkbox 
+                    checked={isSelected}
+                    onCheckedChange={(checked) => onSelect?.(item.id, !!checked)}
+                    className="border-slate-300"
+                  />
+                </TableCell>
                 <TableCell className="px-4 py-3 font-mono text-[11px] text-slate-400 align-middle">
                   {item.id.substring(0, 6)}
                 </TableCell>
                 <TableCell className="py-3 font-medium text-slate-800 align-middle">
-                  {item.word}
+                  <div className="flex items-center gap-1.5">
+                    {item.word}
+                    {item.isAiGenerated && (
+                      <span title="Tạo bởi AI" className="text-indigo-500 bg-indigo-50 p-0.5 rounded">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><line x1="8" y1="16" x2="8" y2="16"/><line x1="16" y1="16" x2="16" y2="16"/></svg>
+                      </span>
+                    )}
+                  </div>
                 </TableCell>
                 <TableCell className="py-3 text-slate-500 align-middle truncate font-mono text-xs">
                   {item.pronunciation || '/-/'}
                 </TableCell>
                 <TableCell className="py-3 text-slate-500 align-middle">
-                  {item.pos || 'noun'}
+                  {item.partOfSpeech || item.pos || 'noun'}
                 </TableCell>
                 <TableCell className="py-3 text-slate-700 align-middle truncate">
                   {item.meaningVi}
                 </TableCell>
-                <TableCell className="py-3 text-slate-500 align-middle truncate max-w-[200px]" title={item.example}>
-                  {item.example}
+                <TableCell className="py-3 text-slate-500 align-middle truncate max-w-[200px]" title={item.exampleSentence || item.example}>
+                  {item.exampleSentence || item.example}
                 </TableCell>
                 <TableCell className="py-3 text-slate-600 align-middle truncate">
-                  {item.topic || 'General'}
+                  {((item.topic as any)?.name) || (typeof item.topic === 'string' ? item.topic : 'General')}
                 </TableCell>
                 <TableCell className="py-3 text-slate-600 align-middle">
                   {diffText}
@@ -127,7 +163,7 @@ export function VocabularyTable({
           })}
           {vocabulary.length === 0 && (
             <TableRow>
-              <TableCell colSpan={11} className="h-48 text-center text-slate-400">
+              <TableCell colSpan={12} className="h-48 text-center text-slate-400">
                 Không tìm thấy từ vựng nào.
               </TableCell>
             </TableRow>

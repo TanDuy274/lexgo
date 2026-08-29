@@ -17,6 +17,7 @@ import { UpdateVocabularyDto } from './dto/update-vocabulary.dto';
 import { VocabularyFilterDto } from './dto/vocabulary-filter.dto';
 import { ReviewVocabularyDto } from './dto/review-vocabulary.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../../common/guards/optional-jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 
@@ -32,6 +33,7 @@ export class VocabularyController {
   }
 
   @Get()
+  @UseGuards(OptionalJwtAuthGuard)
   findAll(@Query() filter: VocabularyFilterDto, @Req() req: any) {
     const roles: string[] = req.user?.roles ?? [];
     return this.vocabularyService.findAllVocab(filter, roles);

@@ -20,6 +20,7 @@ export interface ConfirmModalProps {
   confirmText?: string;
   cancelText?: string;
   variant?: 'default' | 'destructive' | 'outline' | 'secondary' | 'ghost' | 'link';
+  hideCancel?: boolean;
 }
 
 export function ConfirmModal({
@@ -31,6 +32,7 @@ export function ConfirmModal({
   confirmText = 'Xác nhận',
   cancelText = 'Hủy',
   variant = 'destructive',
+  hideCancel = false,
 }: ConfirmModalProps) {
   const [loading, setLoading] = React.useState(false);
 
@@ -52,13 +54,15 @@ export function ConfirmModal({
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
         <DialogFooter className="mt-4">
-          <Button
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-            disabled={loading}
-          >
-            {cancelText}
-          </Button>
+          {!hideCancel && (
+            <Button
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              disabled={loading}
+            >
+              {cancelText}
+            </Button>
+          )}
           <Button
             variant={variant}
             onClick={handleConfirm}

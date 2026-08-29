@@ -36,8 +36,8 @@ export class UserVocabularyProgress {
   wrongCount!: number;
 
   @Column({ name: 'next_review_at', type: 'timestamp', nullable: true })
-  nextReviewAt!: Date;
+  nextReviewAt!: Date | null;
 
   @Column({ name: 'last_reviewed_at', type: 'timestamp', nullable: true })
-  lastReviewedAt!: Date;
+  lastReviewedAt!: Date | null;
 }

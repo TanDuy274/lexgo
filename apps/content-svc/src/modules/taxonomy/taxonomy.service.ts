@@ -62,5 +62,29 @@ export class TaxonomyService {
   findAllVocabTopics() {
     return this.vocabTopicRepo.find({ order: { id: 'ASC' } });
   }
+
+  async createVocabTopic(data: { code: string; name: string; language?: string }) {
+    const topic = this.vocabTopicRepo.create({
+      code: data.code,
+      name: data.name,
+      language: data.language || 'en',
+    });
+    return this.vocabTopicRepo.save(topic);
+  }
+
+  async updateVocabTopic(id: number, data: { code?: string; name?: string; language?: string }) {
+    const topic = await this.vocabTopicRepo.findOne({ where: { id } });
+    if (!topic) throw new Error('Topic not found');
+    if (data.code) topic.code = data.code;
+    if (data.name) topic.name = data.name;
+    if (data.language) topic.language = data.language;
+    return this.vocabTopicRepo.save(topic);
+  }
+
+  async deleteVocabTopic(id: number) {
+    const topic = await this.vocabTopicRepo.findOne({ where: { id } });
+    if (!topic) throw new Error('Topic not found');
+    return this.vocabTopicRepo.remove(topic);
+  }
 }
 

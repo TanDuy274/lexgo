@@ -1,5 +1,8 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { TaxonomyService } from './taxonomy.service';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../../common/guards/roles.guard';
+import { Roles } from '../../common/decorators/roles.decorator';
 
 /**
  * TaxonomyController — Public endpoints để FE lấy lookup data cho dropdowns/filters.
@@ -42,5 +45,26 @@ export class TaxonomyController {
   @Get('vocab-topics')
   getVocabTopics() {
     return this.taxonomyService.findAllVocabTopics();
+  }
+
+  @Post('vocab-topics')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'content_manager')
+  createVocabTopic(@Body() data: { code: string; name: string; language?: string }) {
+    return this.taxonomyService.createVocabTopic(data);
+  }
+
+  @Patch('vocab-topics/:id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'content_manager')
+  updateVocabTopic(@Param('id') id: string, @Body() data: { code?: string; name?: string; language?: string }) {
+    return this.taxonomyService.updateVocabTopic(+id, data);
+  }
+
+  @Delete('vocab-topics/:id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'content_manager')
+  deleteVocabTopic(@Param('id') id: string) {
+    return this.taxonomyService.deleteVocabTopic(+id);
   }
 }

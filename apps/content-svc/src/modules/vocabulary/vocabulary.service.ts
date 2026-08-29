@@ -245,7 +245,7 @@ export class VocabularyService {
   async addWordsToSet(id: string, vocabIds: string[], userId: string, userRoles: string[] = []) {
     const set = await this.setRepo.findOne({
       where: { id },
-      select: ['id', 'createdBy'],
+      select: { id: true, createdBy: true },
     });
     if (!set) throw new NotFoundException(`VocabularySet ${id} not found`);
 
@@ -284,7 +284,7 @@ export class VocabularyService {
   async removeWordFromSet(id: string, vocabId: string, userId: string, userRoles: string[] = []) {
     const set = await this.setRepo.findOne({
       where: { id },
-      select: ['id', 'createdBy'],
+      select: { id: true, createdBy: true },
     });
     if (!set) throw new NotFoundException(`VocabularySet ${id} not found`);
 

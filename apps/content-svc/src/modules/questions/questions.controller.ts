@@ -8,14 +8,17 @@ import {
   Body,
   Query,
   Req,
+  Headers,
   ParseUUIDPipe,
   UseGuards,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { QuestionsService } from './questions.service';
 import { CreateQuestionDto } from './dto/create-question.dto';
 import { UpdateQuestionDto } from './dto/update-question.dto';
 import { QuestionFilterDto } from './dto/question-filter.dto';
 import { ReviewQuestionDto } from './dto/review-question.dto';
+import { BatchCreateQuestionDto } from './dto/batch-create-question.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../../common/guards/optional-jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -31,6 +34,22 @@ export class QuestionsController {
   @Roles('admin', 'content_manager')
   create(@Body() dto: CreateQuestionDto, @Req() req: any) {
     return this.questionsService.create(dto, req.user.sub);
+  }
+
+  /**
+   * POST /api/questions/batch — Batch insert câu hỏi từ AI service (internal call).
+   * Xác thực bằng X-Internal-Secret header thay vì JWT (ai_svc không có user context).
+   */
+  @Post('batch')
+  batchCreate(
+    @Body() dto: BatchCreateQuestionDto,
+    @Headers('x-internal-secret') secret: string,
+  ) {
+    const expected = process.env.INTERNAL_SECRET ?? 'change-me-in-env';
+    if (secret !== expected) {
+      throw new UnauthorizedException('Invalid internal secret');
+    }
+    return this.questionsService.batchCreate(dto);
   }
 
   /** GET /api/questions — List với filter (public, student thấy approved only) */

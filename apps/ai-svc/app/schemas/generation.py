@@ -1,0 +1,138 @@
+"""
+Schemas cho luồng sinh câu hỏi TOEIC bằng AI.
+
+Phân chia:
+  - GenerateQuestionRequest  : body của POST /generate/question (từ web-admin / admin trigger)
+  - ChoiceLLM / QuestionLLM / PassageWithQuestionsLLM : structured output mà LLM phải trả về
+  - GenerateJobResponse       : response trả về ngay sau khi nhận request (job_id để polling)
+  - GenerateJobStatusResponse : response của GET /generate/job/{job_id}
+"""
+from __future__ import annotations
+
+import uuid
+from typing import Optional
+
+from pydantic import BaseModel, Field
+
+
+# ---------------------------------------------------------------------------
+# 1. Request từ Admin / web-admin
+# ---------------------------------------------------------------------------
+
+class AudioGenerationConfig(BaseModel):
+    """Cấu hình sinh audio (dùng cho P2/P3/P4). Mặc định tắt."""
+    enabled: bool = False
+    tts_provider: str = "azure"   # azure | google
+    # Cho P3/P4 hội thoại nhiều giọng
+    voice_male: Optional[str] = "en-US-GuyNeural"
+    voice_female: Optional[str] = "en-US-JennyNeural"
+
+
+class ImageGenerationConfig(BaseModel):
+    """Cấu hình nguồn ảnh cho P1. Mặc định tắt."""
+    enabled: bool = False
+    mode: str = "upload"   # upload (admin tự upload) | ai (AI image gen)
+    image_url: Optional[str] = None   # Dùng khi mode='upload', admin cung cấp URL sẵn
+
+
+class GenerateQuestionRequest(BaseModel):
+    """
+    Body của POST /generate/question.
+    Admin chọn Part, độ khó, topic, số câu → AI sẽ sinh và lưu vào ngân hàng (pending).
+    """
+    exam_id: int = Field(description="ID kỳ thi (1 = TOEIC)")
+    part_id: int = Field(description="ID của Part (1-7 với TOEIC LR)")
+    part_code: str = Field(description="Mã Part để dùng trong prompt, ví dụ 'P5', 'P6', 'P7'")
+    count: int = Field(default=5, ge=1, le=20, description="Số câu hỏi cần sinh (mỗi request tối đa 20)")
+    difficulty: str = Field(default="medium", pattern="^(easy|medium|hard)$")
+    grammar_topic_ids: list[int] = Field(default=[], description="IDs của GrammarTopic muốn tập trung")
+    vocab_topic_ids: list[int] = Field(default=[], description="IDs của VocabTopic muốn tập trung")
+    question_format_ids: list[int] = Field(default=[], description="IDs của QuestionFormat (dạng bài)")
+    style_notes: Optional[str] = Field(None, description="Ghi chú phong cách thêm cho LLM (tùy chọn)")
+    audio_config: AudioGenerationConfig = Field(default_factory=AudioGenerationConfig)
+    image_config: ImageGenerationConfig = Field(default_factory=ImageGenerationConfig)
+    # Người kích hoạt — sẽ dùng để trace trong audit log
+    requested_by: Optional[uuid.UUID] = None
+
+
+# ---------------------------------------------------------------------------
+# 2. Structured Output mà LLM bắt buộc trả về
+#    Dùng response_format={"type":"json_object"} + validate bằng Pydantic
+# ---------------------------------------------------------------------------
+
+class ChoiceLLM(BaseModel):
+    """Một lựa chọn đáp án (A/B/C/D)."""
+    label: str = Field(description="Nhãn đáp án: A, B, C hoặc D")
+    content: str = Field(description="Nội dung của lựa chọn này")
+    is_correct: bool = Field(description="True nếu đây là đáp án đúng — chỉ ĐÚNG 1 choice được True")
+
+
+class QuestionLLM(BaseModel):
+    """Một câu hỏi trắc nghiệm hoàn chỉnh do LLM sinh."""
+    content: str = Field(description="Nội dung câu hỏi tiếng Anh")
+    translation: Optional[str] = Field(None, description="Dịch nghĩa tiếng Việt của nội dung câu hỏi")
+    explanation: str = Field(description="Giải thích tại sao đáp án đúng là đúng, bằng tiếng Việt")
+    difficulty: str = Field(description="easy | medium | hard")
+    choices: list[ChoiceLLM] = Field(description="Danh sách 4 lựa chọn A/B/C/D, đúng 1 cái")
+    grammar_topic_codes: list[str] = Field(
+        default=[],
+        description="Danh sách code của grammar topic liên quan, vd: ['verb_tense', 'relative_clause']",
+    )
+    vocab_topic_codes: list[str] = Field(
+        default=[],
+        description="Danh sách code của vocab topic liên quan, vd: ['business', 'travel']",
+    )
+    question_format_codes: list[str] = Field(
+        default=[],
+        description="Danh sách code của định dạng câu hỏi (question format), vd: ['main-idea', 'detail', 'grammar-tense']",
+    )
+
+
+class PassageWithQuestionsLLM(BaseModel):
+    """
+    Một passage kèm câu hỏi — dùng cho P6 (đoạn ngắn, 4 câu) và P7 (đoạn dài, 2-5 câu).
+    Với P5 (fill-in-blank không có passage chung), passage_content là rỗng.
+    """
+    passage_content: Optional[str] = Field(
+        None,
+        description="Nội dung đoạn văn/email/notice/hội thoại. Để trống với P5.",
+    )
+    passage_type_code: Optional[str] = Field(
+        None,
+        description="Loại đoạn văn: email | notice | article | advertisement | conversation | memo | report. Để trống với P5.",
+    )
+    transcript: Optional[str] = Field(
+        None,
+        description="Script hội thoại/độc thoại đầy đủ (dùng cho P2/P3/P4 — sẽ chuyển thành audio sau).",
+    )
+    questions: list[QuestionLLM] = Field(description="Danh sách câu hỏi thuộc passage này")
+
+
+class GenerationOutputLLM(BaseModel):
+    """Root object mà LLM phải trả về."""
+    items: list[PassageWithQuestionsLLM] = Field(
+        description="Danh sách các nhóm passage + câu hỏi. P5 mỗi item = 1 câu. P6/P7 mỗi item = 1 passage nhiều câu."
+    )
+
+
+# ---------------------------------------------------------------------------
+# 3. Response của endpoint generation
+# ---------------------------------------------------------------------------
+
+class GenerateJobResponse(BaseModel):
+    """Trả ngay sau POST /generate/question — client dùng job_id để polling."""
+    job_id: uuid.UUID
+    status: str = "queued"
+    message: str = "Yêu cầu sinh câu hỏi đã được xếp hàng. Dùng job_id để theo dõi tiến độ."
+
+
+class GenerateJobStatusResponse(BaseModel):
+    """Response của GET /generate/job/{job_id}."""
+    job_id: uuid.UUID
+    job_type: str
+    status: str                         # queued | processing | done | failed
+    created_at: Optional[str] = None
+    finished_at: Optional[str] = None
+    # Khi done: danh sách UUID các câu hỏi đã được tạo trong content_svc
+    created_question_ids: list[str] = Field(default=[], description="UUID câu hỏi đã lưu (khi done)")
+    error_message: Optional[str] = None

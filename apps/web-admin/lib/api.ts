@@ -97,7 +97,15 @@ export async function fetchApi(endpoint: string, options: RequestInit = {}): Pro
     let errorMessage = 'An error occurred';
     try {
       const errorData = await response.json();
-      errorMessage = errorData.message || errorMessage;
+      if (errorData.detail) {
+        if (typeof errorData.detail === 'string') {
+          errorMessage = errorData.detail;
+        } else if (Array.isArray(errorData.detail)) {
+          errorMessage = errorData.detail.map((e: any) => `${e.loc?.join('.')} ${e.msg}`).join(', ');
+        }
+      } else {
+        errorMessage = errorData.message || errorMessage;
+      }
     } catch {
       errorMessage = response.statusText;
     }

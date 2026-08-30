@@ -14,7 +14,20 @@ async def lifespan(app: FastAPI):
     # Hủy task khi app tắt
     await conn.close()
 
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+import logging
+
 app = FastAPI(title="AI Agent Service", version="0.1.0", lifespan=lifespan)
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request, exc):
+    body = await request.body()
+    logging.error(f"Validation Error: {exc.errors()}\nBody: {body.decode()}")
+    return JSONResponse(
+        status_code=422,
+        content={"detail": exc.errors()},
+    )
 
 # Dev only — tạo bảng trực tiếp từ model. Khi có Alembic, XÓA dòng này và dùng migration thay thế.
 Base.metadata.create_all(bind=engine)

@@ -4,7 +4,7 @@
 
 import { useState, useEffect } from 'react';
 import { fetchApi } from '@/lib/api';
-import { Plus, X } from 'lucide-react';
+import { Plus, X, Sparkles } from 'lucide-react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { PassagesTable, Passage } from '@/components/admin/content/passages-table';
@@ -123,9 +123,16 @@ export default function PassagesPage() {
           <h2 className="text-2xl font-bold tracking-tight text-slate-900">Passages</h2>
           <p className="mt-1 text-sm text-slate-500">{totalCount}/{totalCount} bản ghi - bảng passages (part_id, type_id, content, transcript, audio_url, image_url)</p>
         </div>
-        <Button onClick={() => window.location.href = '/admin/dashboard/content/passages/new'} className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm cursor-pointer h-9 px-4 text-sm rounded-lg">
-          <Plus className="mr-1.5 h-4 w-4" /> Thêm passage
-        </Button>
+        <div className="flex items-center gap-2">
+          <Link href="/dashboard/content/passages/generate-ai">
+            <Button variant="outline" className="h-9 px-4 text-sm rounded-lg border-violet-300 text-violet-700 hover:bg-violet-50">
+              <Sparkles className="mr-1.5 h-4 w-4" /> Sinh AI
+            </Button>
+          </Link>
+          <Button onClick={() => window.location.href = '/admin/dashboard/content/passages/new'} className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm cursor-pointer h-9 px-4 text-sm rounded-lg">
+            <Plus className="mr-1.5 h-4 w-4" /> Thêm passage
+          </Button>
+        </div>
       </div>
 
       {/* Filters */}

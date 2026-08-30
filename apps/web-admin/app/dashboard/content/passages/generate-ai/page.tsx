@@ -1,0 +1,328 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { fetchApi } from '@/lib/api';
+import { ArrowLeft, Loader2, Sparkles, AlertCircle } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Input } from '@/components/ui/input';
+import { useAiGenerate } from '@/components/admin/content/ai-generate/useAiGenerate';
+import { JobStatusCard } from '@/components/admin/content/ai-generate/JobStatusCard';
+import { TaxonomySelector } from '@/components/admin/content/ai-generate/TaxonomySelector';
+
+// Parts dành cho Passage (có đoạn văn/hội thoại)
+const PASSAGE_PART_CODES = ['P3', 'P4', 'P6', 'P7'];
+
+// Passage types phù hợp theo từng Part (từ DB thực tế)
+const PASSAGE_TYPES_BY_PART: Record<string, { id: number; name: string }[]> = {
+  P3: [{ id: 1, name: 'Đoạn hội thoại (Conversation)' }],
+  P4: [
+    { id: 8, name: 'Bài nói (Talk)' },
+    { id: 3, name: 'Bài nói độc thoại (Monologue)' },
+  ],
+  P6: [
+    { id: 4, name: 'Email / Thư tín' },
+    { id: 5, name: 'Thông báo (Notice)' },
+    { id: 6, name: 'Quảng cáo (Advertisement)' },
+    { id: 7, name: 'Biểu mẫu (Form)' },
+    { id: 9, name: 'Văn bản (Text)' },
+  ],
+  P7: [
+    { id: 2, name: 'Bài đọc (Article)' },
+    { id: 4, name: 'Email / Thư tín' },
+    { id: 5, name: 'Thông báo (Notice)' },
+    { id: 9, name: 'Văn bản (Text)' },
+  ],
+};
+
+// Số câu hỏi cố định theo chuẩn TOEIC cho P3/P4
+const FIXED_QPP: Record<string, number> = { P3: 3, P4: 3 };
+
+function toggleId(ids: number[], id: number): number[] {
+  return ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
+}
+
+export default function GeneratePassageAiPage() {
+  const router = useRouter();
+  const { loading, error, jobId, jobStatus, createdQuestionIds, handleGenerate, handleCancel, resetJob } = useAiGenerate();
+
+  // Taxonomy data
+  const [parts, setParts] = useState<any[]>([]);
+  const [grammarTopics, setGrammarTopics] = useState<any[]>([]);
+  const [vocabTopics, setVocabTopics] = useState<any[]>([]);
+  const [questionFormats, setQuestionFormats] = useState<any[]>([]);
+
+  // Taxonomy search
+  const [qfSearch, setQfSearch] = useState('');
+  const [gtSearch, setGtSearch] = useState('');
+  const [vtSearch, setVtSearch] = useState('');
+
+  // Taxonomy selections
+  const [grammarTopicIds, setGrammarTopicIds] = useState<number[]>([]);
+  const [vocabTopicIds, setVocabTopicIds] = useState<number[]>([]);
+  const [questionFormatIds, setQuestionFormatIds] = useState<number[]>([]);
+
+  // Form fields
+  const [partId, setPartId] = useState<string>('');
+  const [passageTypeId, setPassageTypeId] = useState<string>('');
+  const [count, setCount] = useState<number | string>(3); // số lượng passage
+  const [questionsPerPassage, setQuestionsPerPassage] = useState<number | string>(3);
+  const [difficulty, setDifficulty] = useState<string>('medium');
+  const [styleNotes, setStyleNotes] = useState<string>('');
+
+  useEffect(() => {
+    loadTaxonomy();
+  }, []);
+
+  // Reset passage type & qpp khi đổi part
+  useEffect(() => {
+    setPassageTypeId('');
+    const partCode = parts.find((p) => p.id.toString() === partId)?.code;
+    if (partCode && FIXED_QPP[partCode]) {
+      setQuestionsPerPassage(FIXED_QPP[partCode]);
+    } else {
+      setQuestionsPerPassage(3);
+    }
+  }, [partId]);
+
+  const loadTaxonomy = async () => {
+    try {
+      const [pData, gData, vData, qfData] = await Promise.all([
+        fetchApi('/content-svc/taxonomy/parts').catch(() => []),
+        fetchApi('/content-svc/taxonomy/grammar-topics').catch(() => []),
+        fetchApi('/content-svc/taxonomy/vocab-topics').catch(() => []),
+        fetchApi('/content-svc/taxonomy/question-formats').catch(() => []),
+      ]);
+      const filtered = (pData as any[]).filter((p: any) => PASSAGE_PART_CODES.includes(p.code));
+      setParts(filtered);
+      setGrammarTopics(gData);
+      setVocabTopics(vData);
+      setQuestionFormats(qfData);
+      // Mặc định chọn P6
+      const p6 = filtered.find((p: any) => p.code === 'P6');
+      if (p6) setPartId(p6.id.toString());
+    } catch (e) {
+      console.error('Failed to load taxonomy', e);
+    }
+  };
+
+  const isJobActive = !!jobId;
+  const selectedPart = parts.find((p) => p.id.toString() === partId);
+  const partCode = selectedPart?.code || '';
+  const availablePassageTypes = PASSAGE_TYPES_BY_PART[partCode] || [];
+  const isFixedQpp = !!FIXED_QPP[partCode];
+
+  const onSubmit = async () => {
+    if (!partId || !passageTypeId) return;
+    await handleGenerate({
+      exam_id: 1,
+      part_id: parseInt(partId),
+      part_code: partCode,
+      count: typeof count === 'number' ? count : parseInt(count as string) || 3,
+      questions_per_passage: typeof questionsPerPassage === 'number'
+        ? questionsPerPassage
+        : parseInt(questionsPerPassage as string) || 3,
+      passage_type_id: parseInt(passageTypeId),
+      difficulty,
+      grammar_topic_ids: grammarTopicIds,
+      vocab_topic_ids: vocabTopicIds,
+      question_format_ids: questionFormatIds,
+      style_notes: styleNotes || null,
+    });
+  };
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-6 animate-in fade-in duration-300 pb-20">
+      {/* Header */}
+      <div className="flex items-center gap-4">
+        <Button variant="ghost" size="icon" onClick={() => router.back()}>
+          <ArrowLeft className="h-4 w-4" />
+        </Button>
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight text-slate-900">Sinh passage bằng AI</h2>
+          <p className="mt-1 text-sm text-slate-500">
+            Tự động tạo passage + câu hỏi cho TOEIC Part 3, 4, 6, 7
+          </p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Form */}
+        <div className="lg:col-span-2 space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Cấu hình sinh</CardTitle>
+              <CardDescription>Thiết lập thông số cho LLM</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {/* Part */}
+              <div className="space-y-2">
+                <Label>Phần thi (Part)</Label>
+                <Select value={partId} onValueChange={(v) => setPartId(v || '')} disabled={loading || isJobActive}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Chọn Part">
+                      {parts.find(p => p.id.toString() === partId) 
+                        ? `${parts.find(p => p.id.toString() === partId)?.name} (${parts.find(p => p.id.toString() === partId)?.code})` 
+                        : "Chọn Part"}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {parts.map((p) => (
+                      <SelectItem key={p.id} value={p.id.toString()}>
+                        {p.name} ({p.code})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Passage Type */}
+              <div className="space-y-2">
+                <Label>Loại đoạn văn (Passage Type)</Label>
+                <Select
+                  value={passageTypeId}
+                  onValueChange={(v) => setPassageTypeId(v || '')}
+                  disabled={loading || isJobActive || !partId}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Chọn loại đoạn văn">
+                      {availablePassageTypes.find(pt => pt.id.toString() === passageTypeId)?.name || "Chọn loại đoạn văn"}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {availablePassageTypes.map((pt) => (
+                      <SelectItem key={pt.id} value={pt.id.toString()}>
+                        {pt.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                {/* Count (passages) */}
+                <div className="space-y-2">
+                  <Label>Số lượng passage</Label>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={10}
+                    value={count}
+                    onChange={(e) => setCount(e.target.value === '' ? '' : parseInt(e.target.value))}
+                    disabled={loading || isJobActive}
+                  />
+                </div>
+
+                {/* Questions per passage */}
+                <div className="space-y-2">
+                  <Label>
+                    Câu hỏi / passage
+                    {isFixedQpp && (
+                      <span className="ml-1 text-xs text-slate-400">(chuẩn TOEIC)</span>
+                    )}
+                  </Label>
+                  <Input
+                    type="number"
+                    min={2}
+                    max={5}
+                    value={questionsPerPassage}
+                    onChange={(e) =>
+                      setQuestionsPerPassage(e.target.value === '' ? '' : parseInt(e.target.value))
+                    }
+                    disabled={loading || isJobActive || isFixedQpp}
+                  />
+                </div>
+              </div>
+
+              {/* Difficulty */}
+              <div className="space-y-2">
+                <Label>Độ khó</Label>
+                <Select value={difficulty} onValueChange={setDifficulty} disabled={loading || isJobActive}>
+                  <SelectTrigger>
+                    <SelectValue>
+                      {difficulty === 'easy' ? 'Dễ' : difficulty === 'medium' ? 'Trung bình' : 'Khó'}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="easy">Dễ</SelectItem>
+                    <SelectItem value="medium">Trung bình</SelectItem>
+                    <SelectItem value="hard">Khó</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Style notes */}
+              <div className="space-y-2">
+                <Label>Ghi chú cho AI (Style Notes)</Label>
+                <textarea
+                  className="flex min-h-[80px] w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+                  placeholder="VD: Chủ đề về tuyển dụng, đặt hàng trực tuyến..."
+                  value={styleNotes}
+                  onChange={(e) => setStyleNotes(e.target.value)}
+                  disabled={loading || isJobActive}
+                  rows={3}
+                />
+              </div>
+
+              {/* Taxonomy Selectors */}
+              <TaxonomySelector
+                questionFormats={questionFormats}
+                grammarTopics={grammarTopics}
+                vocabTopics={vocabTopics}
+                selectedFormatIds={questionFormatIds}
+                selectedGrammarIds={grammarTopicIds}
+                selectedVocabIds={vocabTopicIds}
+                onToggleFormat={(id) => setQuestionFormatIds((prev) => toggleId(prev, id))}
+                onToggleGrammar={(id) => setGrammarTopicIds((prev) => toggleId(prev, id))}
+                onToggleVocab={(id) => setVocabTopicIds((prev) => toggleId(prev, id))}
+                qfSearch={qfSearch}
+                gtSearch={gtSearch}
+                vtSearch={vtSearch}
+                onQfSearchChange={setQfSearch}
+                onGtSearchChange={setGtSearch}
+                onVtSearchChange={setVtSearch}
+                disabled={loading || isJobActive}
+              />
+            </CardContent>
+            <CardFooter>
+              <Button
+                onClick={onSubmit}
+                disabled={loading || isJobActive || !partId || !passageTypeId}
+                className="w-full bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white"
+              >
+                {loading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Sparkles className="h-4 w-4 mr-2" />}
+                Bắt đầu sinh
+              </Button>
+            </CardFooter>
+          </Card>
+        </div>
+
+        {/* Right column: error + job status */}
+        <div className="space-y-6">
+          {error && (
+            <div className="relative w-full rounded-lg border border-red-200 bg-red-50 p-4 text-red-900">
+              <AlertCircle className="h-4 w-4 absolute top-4 left-4" />
+              <h5 className="mb-1 font-medium leading-none tracking-tight pl-7">Lỗi</h5>
+              <div className="text-sm pl-7">{error}</div>
+            </div>
+          )}
+
+          {jobId && (
+            <JobStatusCard
+              jobId={jobId}
+              jobStatus={jobStatus}
+              createdQuestionIds={createdQuestionIds}
+              onCancel={handleCancel}
+              onReset={resetJob}
+              onViewResult={() => router.push('/dashboard/content/passages')}
+              resultLabel="Xem passage chờ duyệt"
+            />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

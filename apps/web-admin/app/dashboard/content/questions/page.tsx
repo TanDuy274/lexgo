@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
-import { Plus, X, HelpCircle, CheckCircle2, Clock, SlidersHorizontal } from 'lucide-react';
+import { Plus, X, HelpCircle, CheckCircle2, Clock, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { QuestionsTable, Question } from '@/components/admin/content/questions-table';
 import { ContentDetailModal } from '@/components/admin/content/shared/content-detail-modal';
@@ -113,8 +113,8 @@ export default function QuestionsPage() {
           <p className="mt-1 text-sm text-slate-500">{totalCount} bản ghi - bảng questions + choices + question_revisions. Tỉ lệ đúng lấy từ attempt_answers thật.</p>
         </div>
         <div className="flex gap-2">
-          <Button onClick={() => router.push('/dashboard/content/questions/generate-ai')} variant="outline" className="border-indigo-200 text-indigo-700 hover:bg-indigo-50 shadow-sm cursor-pointer h-9 px-4 text-sm rounded-lg">
-            <SlidersHorizontal className="mr-1.5 h-4 w-4" /> Sinh bằng AI
+          <Button onClick={() => router.push('/dashboard/content/questions/generate-ai')} variant="outline" className="border-violet-300 text-violet-700 hover:bg-violet-50 shadow-sm cursor-pointer h-9 px-4 text-sm rounded-lg">
+            <Sparkles className="mr-1.5 h-4 w-4" /> Sinh AI
           </Button>
           <Button onClick={handleAddContent} className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm cursor-pointer h-9 px-4 text-sm rounded-lg">
             <Plus className="mr-1.5 h-4 w-4" /> Thêm câu hỏi

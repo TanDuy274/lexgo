@@ -311,12 +311,12 @@ async def generate_questions(
             if request.passage_format == "double":
                 part_hint = part_hint.replace(
                     "- Mỗi item gồm 1 đoạn văn đọc hiểu",
-                    "- Mỗi item BẮT BUỘC LÀ 1 BỘ ĐOẠN KÉP (Double Passage) gồm đúng 2 văn bản riêng biệt bằng Tiếng Anh nhưng có liên quan mật thiết với nhau (ví dụ: một email phàn nàn và một thư phản hồi, hoặc một bài báo và một email). Bạn phải tự kết nối nội dung của chúng thành 1 khối text duy nhất trong trường passage_content, và sử dụng tiêu đề Markdown rõ ràng bằng tiếng Anh để phân tách (ví dụ: ### Email, ### Article, ### Notice). Tuyệt đối không dùng tiếng Việt trong văn bản. Phải có ít nhất 1 câu hỏi yêu cầu kỹ năng suy luận chéo (tổng hợp thông tin từ cả 2 văn bản)."
+                    "- Mỗi item BẮT BUỘC LÀ 1 BỘ ĐOẠN KÉP (Double Passage) gồm đúng 2 văn bản riêng biệt bằng Tiếng Anh nhưng có liên quan mật thiết với nhau (ví dụ: một email phàn nàn và một thư phản hồi). Bạn phải kết nối chúng thành 1 khối text duy nhất trong trường passage_content, và sử dụng BẮT BUỘC chuỗi `<hr class=\"passage-divider\" />` để phân tách giữa 2 văn bản. Bạn vẫn nên dùng tiêu đề Markdown ở đầu mỗi văn bản (ví dụ: ### Email\\nNội dung 1\\n<hr class=\"passage-divider\" />\\n### Article\\nNội dung 2). Tuyệt đối không dùng tiếng Việt. Phải có ít nhất 1 câu hỏi yêu cầu kỹ năng suy luận chéo."
                 )
             elif request.passage_format == "triple":
                 part_hint = part_hint.replace(
                     "- Mỗi item gồm 1 đoạn văn đọc hiểu",
-                    "- Mỗi item BẮT BUỘC LÀ 1 BỘ ĐOẠN BA (Triple Passage) gồm đúng 3 văn bản riêng biệt bằng Tiếng Anh nhưng có liên quan mật thiết với nhau. Bạn phải tự kết nối nội dung của chúng thành 1 khối text duy nhất trong trường passage_content, và sử dụng tiêu đề Markdown rõ ràng bằng tiếng Anh để phân tách (ví dụ: ### Email, ### Web Page, ### Form). Tuyệt đối không dùng tiếng Việt trong văn bản. Phải có ít nhất 2 câu hỏi yêu cầu kỹ năng suy luận chéo (tổng hợp thông tin từ 2 hoặc 3 văn bản)."
+                    "- Mỗi item BẮT BUỘC LÀ 1 BỘ ĐOẠN BA (Triple Passage) gồm đúng 3 văn bản riêng biệt bằng Tiếng Anh nhưng có liên quan mật thiết với nhau. Bạn phải kết nối chúng thành 1 khối text duy nhất trong trường passage_content, và sử dụng BẮT BUỘC chuỗi `<hr class=\"passage-divider\" />` để phân tách giữa các văn bản (ví dụ: ### Email\\nNội dung 1\\n<hr class=\"passage-divider\" />\\n### Notice\\nNội dung 2\\n<hr class=\"passage-divider\" />\\n### Form\\nNội dung 3). Tuyệt đối không dùng tiếng Việt. Phải có ít nhất 2 câu hỏi yêu cầu kỹ năng suy luận chéo."
                 )
 
         system_prompt = (

@@ -58,6 +58,27 @@ export function PassageContentEditor({
   savingPassage,
   onSaveAndContinue,
 }: PassageContentEditorProps) {
+  const DIVIDER = '<hr class="passage-divider" />';
+  const contents = (content || '').split(DIVIDER);
+  const c1 = contents[0] || '';
+  const c2 = contents[1] || '';
+  const c3 = contents[2] || '';
+
+  const handleContentChange = (index: number, val: string) => {
+    const newContents = [c1, c2, c3];
+    newContents[index] = val;
+    
+    if (format === 'double') {
+      setContent([newContents[0], newContents[1]].join(DIVIDER));
+    } else if (format === 'triple') {
+      setContent([newContents[0], newContents[1], newContents[2]].join(DIVIDER));
+    } else {
+      setContent(newContents[0]);
+    }
+  };
+
+  const partCode = parts.find((p) => String(p.id) === String(partId))?.code;
+
   return (
     <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
       <div className="px-5 py-4 border-b border-slate-100 bg-slate-50/50">
@@ -144,24 +165,63 @@ export function PassageContentEditor({
             Nội dung
           </h4>
           <div className="space-y-5">
-            <div className="space-y-2">
-              <div className="flex items-baseline justify-between">
-                <Label className="text-slate-700">
-                  Content <span className="text-rose-500">*</span>
-                </Label>
-                <span className="text-[11px] text-slate-400">Văn bản hiển thị cho học viên</span>
+            {partCode !== 'P7' || format === 'single' ? (
+              <div className="space-y-2">
+                <div className="flex items-baseline justify-between">
+                  <Label className="text-slate-700">
+                    Content <span className="text-rose-500">*</span>
+                  </Label>
+                  <span className="text-[11px] text-slate-400">Văn bản hiển thị cho học viên</span>
+                </div>
+                <div className={errors['content'] ? 'ring-2 ring-rose-500 ring-offset-2 rounded-md' : ''}>
+                  <RichTextEditor
+                    value={c1}
+                    onChange={(val) => handleContentChange(0, val)}
+                    placeholder="Attention all staff. Beginning next Monday…"
+                  />
+                </div>
+                {errors['content'] && (
+                  <p className="text-xs text-rose-500 font-medium mt-2">{errors['content']}</p>
+                )}
               </div>
-              <div className={errors['content'] ? 'ring-2 ring-rose-500 ring-offset-2 rounded-md' : ''}>
-                <RichTextEditor
-                  value={content}
-                  onChange={setContent}
-                  placeholder="Attention all staff. Beginning next Monday…"
-                />
+            ) : (
+              <div className="space-y-6 bg-slate-50 p-4 rounded-lg border border-slate-100">
+                {/* Đoạn 1 */}
+                <div className="space-y-2">
+                  <div className="flex items-baseline justify-between">
+                    <Label className="text-slate-700 font-bold">Văn bản 1</Label>
+                  </div>
+                  <div className={errors['content'] ? 'ring-2 ring-rose-500 ring-offset-2 rounded-md' : ''}>
+                    <RichTextEditor value={c1} onChange={(val) => handleContentChange(0, val)} />
+                  </div>
+                </div>
+
+                {/* Đoạn 2 */}
+                <div className="space-y-2">
+                  <div className="flex items-baseline justify-between">
+                    <Label className="text-slate-700 font-bold">Văn bản 2</Label>
+                  </div>
+                  <div className={errors['content'] ? 'ring-2 ring-rose-500 ring-offset-2 rounded-md' : ''}>
+                    <RichTextEditor value={c2} onChange={(val) => handleContentChange(1, val)} />
+                  </div>
+                </div>
+
+                {/* Đoạn 3 (Nếu triple) */}
+                {format === 'triple' && (
+                  <div className="space-y-2">
+                    <div className="flex items-baseline justify-between">
+                      <Label className="text-slate-700 font-bold">Văn bản 3</Label>
+                    </div>
+                    <div className={errors['content'] ? 'ring-2 ring-rose-500 ring-offset-2 rounded-md' : ''}>
+                      <RichTextEditor value={c3} onChange={(val) => handleContentChange(2, val)} />
+                    </div>
+                  </div>
+                )}
+                {errors['content'] && (
+                  <p className="text-xs text-rose-500 font-medium mt-2">{errors['content']}</p>
+                )}
               </div>
-              {errors['content'] && (
-                <p className="text-xs text-rose-500 font-medium mt-2">{errors['content']}</p>
-              )}
-            </div>
+            )}
 
             {isListening && (
               <div className="space-y-2">

@@ -182,6 +182,15 @@ function QuestionDetail({ item }: { item: any }) {
                 />
               </div>
             )}
+            {item.passage.audioUrl && (
+              <div className="mt-2 w-full">
+                <span className="text-xs font-semibold text-slate-500 mb-1 block">Passage Audio:</span>
+                <audio controls className="w-full h-10">
+                  <source src={item.passage.audioUrl} type="audio/mpeg" />
+                  Trình duyệt của bạn không hỗ trợ thẻ audio.
+                </audio>
+              </div>
+            )}
           </div>
         </SectionCard>
       )}
@@ -531,7 +540,7 @@ function PassageDetail({ item }: { item: any }) {
                 <div className="absolute -left-[9px] top-0 bg-indigo-500 text-white w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold shadow-sm">
                   {i + 1}
                 </div>
-                <SubQuestionDetail q={q} hideMedia={true} />
+                <SubQuestionDetail q={q} hideMedia={false} />
               </div>
             ))}
           </div>

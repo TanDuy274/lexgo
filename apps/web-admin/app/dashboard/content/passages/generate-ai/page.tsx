@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { useAiGenerate } from '@/components/admin/content/ai-generate/useAiGenerate';
 import { JobStatusCard } from '@/components/admin/content/ai-generate/JobStatusCard';
 import { TaxonomySelector } from '@/components/admin/content/ai-generate/TaxonomySelector';
+import { Checkbox } from '@/components/ui/checkbox';
 
 // Parts dành cho Passage (có đoạn văn/hội thoại)
 const PASSAGE_PART_CODES = ['P3', 'P4', 'P6', 'P7'];
@@ -72,6 +73,7 @@ export default function GeneratePassageAiPage() {
   const [questionsPerPassage, setQuestionsPerPassage] = useState<number | string>(3);
   const [difficulty, setDifficulty] = useState<string>('medium');
   const [styleNotes, setStyleNotes] = useState<string>('');
+  const [audioEnabled, setAudioEnabled] = useState(true);
 
   useEffect(() => {
     loadTaxonomy();
@@ -114,6 +116,7 @@ export default function GeneratePassageAiPage() {
   const partCode = selectedPart?.code || '';
   const availablePassageTypes = PASSAGE_TYPES_BY_PART[partCode] || [];
   const isFixedQpp = !!FIXED_QPP[partCode];
+  const isListeningPart = ['P3', 'P4'].includes(partCode);
 
   const onSubmit = async () => {
     if (!partId || !passageTypeId) return;
@@ -131,6 +134,7 @@ export default function GeneratePassageAiPage() {
       vocab_topic_ids: vocabTopicIds,
       question_format_ids: questionFormatIds,
       style_notes: styleNotes || null,
+      audio_config: { enabled: audioEnabled },
     });
   };
 
@@ -253,6 +257,29 @@ export default function GeneratePassageAiPage() {
                   </SelectContent>
                 </Select>
               </div>
+
+              {/* Optional Settings */}
+              {isListeningPart && (
+                <div className="flex items-center space-x-2 pt-2 pb-2">
+                  <Checkbox
+                    id="audio-toggle"
+                    checked={audioEnabled}
+                    onCheckedChange={(checked) => setAudioEnabled(checked as boolean)}
+                    disabled={loading || isJobActive}
+                  />
+                  <div className="grid gap-1.5 leading-none">
+                    <label
+                      htmlFor="audio-toggle"
+                      className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+                    >
+                      Sinh âm thanh tự động (TTS)
+                    </label>
+                    <p className="text-xs text-slate-500">
+                      Tự động tạo file nghe bằng giọng bản xứ chuẩn.
+                    </p>
+                  </div>
+                </div>
+              )}
 
               {/* Style notes */}
               <div className="space-y-2">

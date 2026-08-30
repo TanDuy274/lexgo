@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { useAiGenerate } from '@/components/admin/content/ai-generate/useAiGenerate';
 import { JobStatusCard } from '@/components/admin/content/ai-generate/JobStatusCard';
 import { TaxonomySelector } from '@/components/admin/content/ai-generate/TaxonomySelector';
+import { Checkbox } from '@/components/ui/checkbox';
 
 // Parts dành cho Question (câu hỏi độc lập, không cần passage)
 const QUESTION_PART_CODES = ['P1', 'P2', 'P5'];
@@ -45,6 +46,7 @@ export default function GenerateQuestionAiPage() {
   const [count, setCount] = useState<number | string>(5);
   const [difficulty, setDifficulty] = useState<string>('medium');
   const [styleNotes, setStyleNotes] = useState<string>('');
+  const [audioEnabled, setAudioEnabled] = useState(true);
 
   useEffect(() => {
     loadTaxonomy();
@@ -74,6 +76,7 @@ export default function GenerateQuestionAiPage() {
 
   const isJobActive = !!jobId;
   const selectedPart = parts.find((p) => p.id.toString() === partId);
+  const isListeningPart = ['P1', 'P2'].includes(selectedPart?.code || '');
 
   const onSubmit = async () => {
     if (!partId) return;
@@ -87,6 +90,7 @@ export default function GenerateQuestionAiPage() {
       vocab_topic_ids: vocabTopicIds,
       question_format_ids: questionFormatIds,
       style_notes: styleNotes || null,
+      audio_config: { enabled: audioEnabled },
     });
   };
 
@@ -166,6 +170,29 @@ export default function GenerateQuestionAiPage() {
                   </Select>
                 </div>
               </div>
+
+              {/* Optional Settings */}
+              {isListeningPart && (
+                <div className="flex items-center space-x-2 pt-2 pb-2">
+                  <Checkbox
+                    id="audio-toggle"
+                    checked={audioEnabled}
+                    onCheckedChange={(checked) => setAudioEnabled(checked as boolean)}
+                    disabled={loading || isJobActive}
+                  />
+                  <div className="grid gap-1.5 leading-none">
+                    <label
+                      htmlFor="audio-toggle"
+                      className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+                    >
+                      Sinh âm thanh tự động (TTS)
+                    </label>
+                    <p className="text-xs text-slate-500">
+                      Tự động tạo file nghe bằng giọng bản xứ chuẩn.
+                    </p>
+                  </div>
+                </div>
+              )}
 
               {/* Style notes */}
               <div className="space-y-2">

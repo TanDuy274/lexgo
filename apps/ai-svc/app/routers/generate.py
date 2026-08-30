@@ -115,3 +115,35 @@ def get_job_status(
         created_question_ids=created_ids,
         error_message=error_msg,
     )
+
+
+# ---------------------------------------------------------------------------
+# POST /generate/job/{job_id}/cancel
+# ---------------------------------------------------------------------------
+
+@router.post("/job/{job_id}/cancel", status_code=200)
+def cancel_job(
+    job_id: uuid.UUID,
+    db: Session = Depends(get_db),
+):
+    """
+    Client yêu cầu hủy job.
+    Cập nhật status = 'cancelled' trong DB.
+    Worker nếu thấy status này sẽ dừng xử lý.
+    """
+    job = db.query(AiGenerationJob).filter(AiGenerationJob.id == job_id).first()
+    if not job:
+        raise HTTPException(status_code=404, detail=f"Không tìm thấy job {job_id}")
+
+    if job.status in ["done", "failed", "cancelled"]:
+        return {"status": "ok", "message": f"Job đã ở trạng thái {job.status}, không cần hủy."}
+
+    job.status = "cancelled"
+    job.finished_at = datetime.now(timezone.utc)
+    if not job.output_payload:
+        job.output_payload = {}
+    job.output_payload["error"] = "User cancelled the job."
+    db.commit()
+    logger.info("Job %s đã bị hủy bởi user", job_id)
+
+    return {"status": "ok", "message": "Đã yêu cầu hủy job thành công."}

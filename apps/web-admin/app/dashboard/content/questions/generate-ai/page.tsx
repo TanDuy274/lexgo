@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
-import { ArrowLeft, Loader2, Sparkles, AlertCircle, CheckCircle2, X } from 'lucide-react';
+import { ArrowLeft, Loader2, Sparkles, AlertCircle, CheckCircle2, X, XCircle, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
@@ -33,7 +33,7 @@ export default function GenerateAiPage() {
   
   // Form state
   const [partId, setPartId] = useState<string>('');
-  const [count, setCount] = useState<number>(5);
+  const [count, setCount] = useState<number | string>(5);
   const [difficulty, setDifficulty] = useState<string>('medium');
   const [styleNotes, setStyleNotes] = useState<string>('');
   
@@ -114,7 +114,7 @@ export default function GenerateAiPage() {
         exam_id: 1, // TOEIC
         part_id: parseInt(partId),
         part_code: selectedPart?.code || 'P5',
-        count: count,
+        count: typeof count === 'number' ? count : (parseInt(count) || 5),
         difficulty: difficulty,
         grammar_topic_ids: grammarTopicIds,
         vocab_topic_ids: vocabTopicIds,
@@ -137,6 +137,18 @@ export default function GenerateAiPage() {
       setJobStatus(null);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleCancel = async () => {
+    if (!jobId) return;
+    try {
+      await fetchApi(`/ai-svc/generate/job/${jobId}/cancel`, { method: 'POST' });
+      setJobStatus('cancelled');
+      setError('Đã hủy tiến trình sinh câu hỏi theo yêu cầu.');
+    } catch (e: any) {
+      console.error("Lỗi khi hủy job:", e);
+      setError(e.message || 'Lỗi khi hủy tiến trình');
     }
   };
 
@@ -193,7 +205,7 @@ export default function GenerateAiPage() {
                   type="number" 
                   min={1} max={20} 
                   value={count} 
-                  onChange={e => setCount(parseInt(e.target.value) || 1)} 
+                  onChange={e => setCount(e.target.value === '' ? '' : parseInt(e.target.value))} 
                   disabled={loading || !!jobId}
                 />
               </div>
@@ -344,6 +356,7 @@ export default function GenerateAiPage() {
                   Trạng thái công việc
                   {jobStatus === 'done' && <Badge className="bg-emerald-500">Hoàn thành</Badge>}
                   {jobStatus === 'failed' && <Badge variant="destructive">Thất bại</Badge>}
+                  {jobStatus === 'cancelled' && <Badge variant="destructive" className="bg-slate-500">Đã hủy</Badge>}
                   {['queued', 'processing'].includes(jobStatus || '') && (
                     <Badge variant="outline" className="border-indigo-300 text-indigo-700 bg-indigo-50 animate-pulse">
                       Đang xử lý
@@ -379,18 +392,39 @@ export default function GenerateAiPage() {
                   
                   <div className="flex items-center gap-3">
                     <div className={`h-8 w-8 rounded-full flex items-center justify-center ${
-                      jobStatus === 'done' ? 'bg-emerald-500 text-white' : 
-                      jobStatus === 'failed' ? 'bg-red-500 text-white' : 'bg-slate-100 text-slate-400'
+                      ['queued', 'processing'].includes(jobStatus || '') ? 'bg-slate-100 text-slate-400' : 
+                      jobStatus === 'failed' ? 'bg-red-100 text-red-600' : 
+                      jobStatus === 'cancelled' ? 'bg-slate-100 text-slate-600' : 
+                      'bg-emerald-100 text-emerald-600'
                     }`}>
-                      {jobStatus === 'done' ? <CheckCircle2 className="h-5 w-5" /> : 
-                       jobStatus === 'failed' ? <X className="h-5 w-5" /> : <CheckCircle2 className="h-5 w-5" />}
+                      {jobStatus === 'failed' ? <X className="h-5 w-5" /> : 
+                       jobStatus === 'cancelled' ? <XCircle className="h-5 w-5" /> : 
+                       <CheckCircle2 className="h-5 w-5" />}
                     </div>
                     <div>
-                      <p className="font-medium text-sm">{jobStatus === 'failed' ? 'Thất bại' : 'Hoàn thành'}</p>
-                      <p className="text-xs text-slate-500">Lưu vào cơ sở dữ liệu</p>
+                      <p className="font-medium text-sm">Hoàn tất</p>
+                      <p className="text-xs text-slate-500">Lưu kết quả vào Database</p>
                     </div>
                   </div>
                 </div>
+
+                {['queued', 'processing'].includes(jobStatus || '') && (
+                  <div className="pt-6 mt-6 flex justify-center border-t border-slate-100">
+                    <Button variant="destructive" onClick={handleCancel} className="w-full sm:w-auto">
+                      <XCircle className="h-4 w-4 mr-2" />
+                      Hủy tiến trình
+                    </Button>
+                  </div>
+                )}
+                
+                {['done', 'failed', 'cancelled'].includes(jobStatus || '') && (
+                  <div className="pt-6 mt-6 flex justify-center border-t border-slate-100">
+                    <Button variant="outline" onClick={() => setJobId(null)} className="w-full sm:w-auto">
+                      <RotateCcw className="h-4 w-4 mr-2" />
+                      Tạo tác vụ mới
+                    </Button>
+                  </div>
+                )}
 
                 {jobStatus === 'done' && createdQuestionIds.length > 0 && (
                   <div className="mt-6 p-4 bg-emerald-50 rounded-lg border border-emerald-100">

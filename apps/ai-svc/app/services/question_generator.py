@@ -20,9 +20,10 @@ Dữ liệu thực tế từ DB (đã verify qua MCP postgres tool):
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
-from typing import Optional
+from typing import Optional, Callable
 
 from app.core.llm_client import llm_client
 from app.schemas.generation import (
@@ -191,14 +192,55 @@ def _format_few_shot(examples: list[dict]) -> str:
     return "\n".join(lines)
 
 
+async def _generate_chunk(
+    system_prompt: str, 
+    user_prompt: str, 
+    part_code: str, 
+    check_cancel: Optional[Callable[[], bool]]
+) -> GenerationOutputLLM:
+    if check_cancel and check_cancel():
+        raise asyncio.CancelledError("Job cancelled by user")
+
+    last_error: Optional[Exception] = None
+    for attempt in range(1, MAX_RETRIES + 2):
+        try:
+            if check_cancel and check_cancel():
+                raise asyncio.CancelledError("Job cancelled by user")
+                
+            raw = await asyncio.to_thread(llm_client.generate_json, system_prompt, user_prompt)
+            
+            if check_cancel and check_cancel():
+                raise asyncio.CancelledError("Job cancelled by user mid-flight")
+
+            parsed = GenerationOutputLLM.model_validate_json(raw)
+            _validate_correct_answers(parsed, part_code)
+            logger.info("[_generate_chunk] Thành công sau %d lần thử", attempt)
+            return parsed
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            last_error = exc
+            logger.warning(
+                "[_generate_chunk] Lần thử %d/%d thất bại: %s",
+                attempt, MAX_RETRIES + 1, exc,
+            )
+
+    raise ValueError(f"LLM không sinh đúng format sau {MAX_RETRIES + 1} lần thử: {last_error}")
+
+
 # ---------------------------------------------------------------------------
 # Main generation function
 # ---------------------------------------------------------------------------
 
-async def generate_questions(request: GenerateQuestionRequest) -> list[dict]:
+async def generate_questions(
+    request: GenerateQuestionRequest,
+    check_cancel: Optional[Callable[[], bool]] = None
+) -> list[dict]:
     """
-    Sinh câu hỏi theo request và trả về list dict sẵn sàng batch insert vào content-svc.
-    Raise ValueError nếu LLM không trả về đúng format sau MAX_RETRIES+1 lần thử.
+    Sinh câu hỏi theo request (sử dụng Concurrent Chunking) 
+    và trả về list dict sẵn sàng batch insert vào content-svc.
+    Raise ValueError nếu LLM không trả về đúng format.
+    Raise asyncio.CancelledError nếu user hủy job.
     """
     part_code = request.part_code.upper()
     part_hint = _PART_HINTS.get(part_code, "")
@@ -213,52 +255,53 @@ async def generate_questions(request: GenerateQuestionRequest) -> list[dict]:
     topic_hint = _build_topic_hint(request.grammar_topic_ids, request.vocab_topic_ids)
     few_shot_text = _format_few_shot(few_shot_examples)
 
-    # 2. Build system prompt
+    # 2. Tính toán các lô (chunk)
     schema_json = json.dumps(GenerationOutputLLM.model_json_schema(), ensure_ascii=False)
-    system_prompt = (
-        _BASE_SYSTEM.format(
-            part_code=part_code,
-            difficulty=request.difficulty,
-            count=request.count,
-            topic_hint=topic_hint,
-            schema=schema_json,
-        )
-        + f"\n{part_hint}"
-        + few_shot_text
-    )
+    
+    CHUNK_SIZE = 5
+    total = request.count
+    chunks = []
+    while total > 0:
+        c = min(total, CHUNK_SIZE)
+        chunks.append(c)
+        total -= c
 
-    user_prompt = (
-        f"Sinh {request.count} câu hỏi TOEIC {part_code}, độ khó '{request.difficulty}'."
-    )
-    if request.style_notes:
-        user_prompt += f"\nGhi chú thêm: {request.style_notes}"
-
-    # 3. Gọi LLM với retry khi output không hợp lệ
-    llm_output: Optional[GenerationOutputLLM] = None
-    last_error: Optional[Exception] = None
-
-    for attempt in range(1, MAX_RETRIES + 2):   # thử tối đa MAX_RETRIES+1 lần
-        try:
-            raw = llm_client.generate_json(system_prompt, user_prompt)
-            parsed = GenerationOutputLLM.model_validate_json(raw)
-            _validate_correct_answers(parsed, part_code)
-            llm_output = parsed
-            logger.info("[generate_questions] Thành công sau %d lần thử (part=%s)", attempt, part_code)
-            break
-        except Exception as exc:
-            last_error = exc
-            logger.warning(
-                "[generate_questions] Lần thử %d/%d thất bại: %s",
-                attempt, MAX_RETRIES + 1, exc,
+    tasks = []
+    for c in chunks:
+        # Build prompt for each chunk
+        system_prompt = (
+            _BASE_SYSTEM.format(
+                part_code=part_code,
+                difficulty=request.difficulty,
+                count=c,
+                topic_hint=topic_hint,
+                schema=schema_json,
             )
-
-    if llm_output is None:
-        raise ValueError(
-            f"LLM không sinh đúng format sau {MAX_RETRIES + 1} lần thử: {last_error}"
+            + f"\n{part_hint}"
+            + few_shot_text
         )
 
-    # 4. Chuyển output LLM → payload cho content-svc batch insert
-    return await _build_content_svc_payload(llm_output, request)
+        user_prompt = (
+            f"Sinh {c} câu hỏi TOEIC {part_code}, độ khó '{request.difficulty}'."
+        )
+        if request.style_notes:
+            user_prompt += f"\nGhi chú thêm: {request.style_notes}"
+
+        tasks.append(_generate_chunk(system_prompt, user_prompt, part_code, check_cancel))
+
+    # 3. Gọi LLM song song (concurrent execution)
+    logger.info("[generate_questions] Bắt đầu sinh %d câu hỏi (chia làm %d chunks)", request.count, len(chunks))
+    chunk_results = await asyncio.gather(*tasks)
+
+    # 4. Gộp kết quả
+    merged_items = []
+    for r in chunk_results:
+        merged_items.extend(r.items)
+
+    merged_output = GenerationOutputLLM(items=merged_items)
+
+    # 5. Chuyển output LLM → payload cho content-svc batch insert
+    return await _build_content_svc_payload(merged_output, request)
 
 
 def _validate_correct_answers(output: GenerationOutputLLM, part_code: str) -> None:

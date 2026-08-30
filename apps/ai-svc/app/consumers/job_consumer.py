@@ -28,18 +28,26 @@ async def handle_generate_question(job: AiGenerationJob, db) -> None:
     """Xử lý job sinh câu hỏi: gọi LLM → batch insert vào content-svc."""
     request = GenerateQuestionRequest.model_validate(job.input_payload)
 
+    def check_cancel() -> bool:
+        db.refresh(job)
+        return job.status == "cancelled"
+
     # 1. Gọi LLM sinh câu hỏi
-    questions_payload = await generate_questions(request)
+    questions_payload = await generate_questions(request, check_cancel=check_cancel)
     logger.info("Job %s: LLM sinh được %d câu hỏi", job.id, len(questions_payload))
+
+    if check_cancel():
+        raise asyncio.CancelledError("Job cancelled by user before insert")
 
     # 2. Batch insert vào content-svc
     created_ids = await content_client.batch_create_questions(questions_payload)
     logger.info("Job %s: Đã insert %d câu hỏi vào content-svc", job.id, len(created_ids))
 
     # 3. Lưu kết quả
-    job.output_payload = {"created_question_ids": created_ids}
-    job.status = "done"
-    job.finished_at = datetime.now(timezone.utc)
+    if not job.status == "cancelled":
+        job.output_payload = {"created_question_ids": created_ids}
+        job.status = "done"
+        job.finished_at = datetime.now(timezone.utc)
 
 
 async def handle_message(message: aio_pika.IncomingMessage):
@@ -71,6 +79,8 @@ async def handle_message(message: aio_pika.IncomingMessage):
             db.commit()
             logger.info("Job %s hoàn thành với status='%s'", job_id, job.status)
 
+        except asyncio.CancelledError:
+            logger.info("Job %s bị hủy (Cancelled) bởi user.", job_id)
         except Exception as exc:
             logger.error("Job %s thất bại: %s", job_id, exc, exc_info=True)
             try:

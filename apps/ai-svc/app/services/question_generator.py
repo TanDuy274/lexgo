@@ -35,7 +35,16 @@ from app.services.content_client import content_client
 
 logger = logging.getLogger(__name__)
 
-MAX_RETRIES = 2
+MAX_RETRIES = 4
+
+# ---------------------------------------------------------------------------
+# Part classification
+# ---------------------------------------------------------------------------
+
+# Parts sinh passage + câu hỏi con
+PASSAGE_PARTS = {"P3", "P4", "P6", "P7"}
+# Parts sinh câu hỏi độc lập (không có passage)
+QUESTION_ONLY_PARTS = {"P1", "P2", "P5"}
 
 # ---------------------------------------------------------------------------
 # Mapping Part code → question_type_id (khớp với DB thực tế)
@@ -106,16 +115,16 @@ PART 5 — Incomplete Sentences (Điền từ vào chỗ trống trong câu đơ
 
     "P6": """\
 PART 6 — Text Completion (Hoàn thành đoạn văn):
-- Mỗi item gồm 1 đoạn văn ngắn (~150-200 từ) có 4 chỗ trống "____N____" (N=số thứ tự).
+- Mỗi item gồm 1 đoạn văn ngắn (~150-200 từ) có số chỗ trống "____N____" (N=số thứ tự) BẰNG ĐÚNG với số lượng câu hỏi được yêu cầu.
 - Đoạn văn phải là văn bản hoàn chỉnh và tự nhiên (email, notice, memo, announcement...).
-- Mỗi item có đúng 4 câu hỏi trong "questions", tương ứng lần lượt với 4 chỗ trống.
+- Số lượng câu hỏi trong "questions" phải tương ứng lần lượt với các chỗ trống.
 - passage_type_code phải là một trong: email | notice | article | advertisement | form | text.
-- Câu hỏi cuối (blank 4) thường yêu cầu chọn câu hoàn chỉnh phù hợp ngữ cảnh.
+- Câu hỏi cuối thường yêu cầu chọn câu hoàn chỉnh phù hợp ngữ cảnh (nếu có đủ số lượng câu hỏi).
 - Không cần transcript (audio = null với P6).""",
 
     "P7": """\
 PART 7 — Reading Comprehension (Đọc hiểu):
-- Mỗi item gồm 1 đoạn văn đọc hiểu (200-350 từ) + 2-4 câu hỏi đọc hiểu.
+- Mỗi item gồm 1 đoạn văn đọc hiểu (200-350 từ) và kèm theo ĐÚNG SỐ LƯỢNG CÂU HỎI ĐƯỢC YÊU CẦU.
 - Đoạn văn phải chứa đủ thông tin để trả lời các câu hỏi (không mơ hồ, không suy diễn quá).
 - passage_type_code phải là một trong: email | article | advertisement | notice | form | text.
 - Loại câu hỏi: main idea, detail, inference, vocabulary in context, purpose, not-stated.
@@ -123,7 +132,7 @@ PART 7 — Reading Comprehension (Đọc hiểu):
 
     "P3": """\
 PART 3 — Conversations (Hội thoại):
-- Mỗi item là 1 đoạn hội thoại (2-3 người, ~8-12 lượt thoại) + 3 câu hỏi đọc hiểu hội thoại.
+- Mỗi item là 1 đoạn hội thoại (2-3 người, ~8-12 lượt thoại) và kèm theo ĐÚNG SỐ LƯỢNG CÂU HỎI ĐƯỢC YÊU CẦU.
 - Toàn bộ script hội thoại ghi vào trường "transcript" (dùng để convert sang audio TTS sau).
 - Format transcript: "Man: [câu thoại]\\nWoman: [câu thoại]\\nMan: [câu thoại]..." (dùng Man/Woman).
 - passage_content=null, passage_type_code="conversation".
@@ -131,7 +140,7 @@ PART 3 — Conversations (Hội thoại):
 
     "P4": """\
 PART 4 — Short Talks (Độc thoại ngắn):
-- Mỗi item là 1 đoạn độc thoại (~100-130 từ: announcement, recorded message, advertisement) + 3 câu hỏi.
+- Mỗi item là 1 đoạn độc thoại (~100-130 từ: announcement, recorded message, advertisement) và kèm theo ĐÚNG SỐ LƯỢNG CÂU HỎI ĐƯỢC YÊU CẦU.
 - Toàn bộ script ghi vào "transcript" (dùng TTS sau).
 - Format transcript: "[nội dung nói liên tục, 1 giọng]".
 - passage_content=null, passage_type_code phải là một trong: "monologue" | "talk" | "advertisement".
@@ -220,6 +229,17 @@ async def _generate_chunk(
             raise
         except Exception as exc:
             last_error = exc
+            exc_str = str(exc).lower()
+            if "429" in exc_str or "quota" in exc_str or "rate limit" in exc_str or "resource_exhausted" in exc_str:
+                logger.warning(
+                    "[_generate_chunk] Bị Rate Limit (429) ở lần thử %d/%d, chờ 15s rồi thử lại: %s",
+                    attempt, MAX_RETRIES + 1, exc,
+                )
+                if check_cancel and check_cancel():
+                    raise asyncio.CancelledError("Job cancelled by user during rate limit wait")
+                await asyncio.sleep(15)
+                continue
+
             logger.warning(
                 "[_generate_chunk] Lần thử %d/%d thất bại: %s",
                 attempt, MAX_RETRIES + 1, exc,
@@ -257,23 +277,37 @@ async def generate_questions(
 
     # 2. Tính toán các lô (chunk)
     schema_json = json.dumps(GenerationOutputLLM.model_json_schema(), ensure_ascii=False)
-    
-    CHUNK_SIZE = 5
-    total = request.count
-    chunks = []
-    while total > 0:
-        c = min(total, CHUNK_SIZE)
-        chunks.append(c)
-        total -= c
+
+    # Chunk strategy: passage parts sinh 1 passage/chunk, question parts sinh CHUNK_SIZE câu/chunk
+    if part_code in PASSAGE_PARTS:
+        # Mỗi chunk = 1 passage (với N câu hỏi con)
+        # count = số passage cần sinh
+        qpp = request.questions_per_passage
+        chunks = [qpp] * request.count   # mỗi phần tử = số câu hỏi trong 1 passage
+    else:
+        # Question-only parts: chunk theo số câu hỏi, tối đa 5/chunk
+        CHUNK_SIZE = 5
+        total = request.count
+        chunks = []
+        while total > 0:
+            c = min(total, CHUNK_SIZE)
+            chunks.append(c)
+            total -= c
 
     tasks = []
     for c in chunks:
         # Build prompt for each chunk
+        is_passage = part_code in PASSAGE_PARTS
+        
+        # Với passage part, mỗi chunk LLM chỉ sinh 1 passage, và 'c' là số câu hỏi trong passage đó.
+        # Với question part, 'c' là số lượng câu hỏi độc lập.
+        count_str = f"1 đoạn văn (passage) kèm theo đúng {c} câu hỏi con" if is_passage else f"{c} câu hỏi độc lập"
+        
         system_prompt = (
             _BASE_SYSTEM.format(
                 part_code=part_code,
                 difficulty=request.difficulty,
-                count=c,
+                count=count_str,
                 topic_hint=topic_hint,
                 schema=schema_json,
             )
@@ -282,16 +316,29 @@ async def generate_questions(
         )
 
         user_prompt = (
-            f"Sinh {c} câu hỏi TOEIC {part_code}, độ khó '{request.difficulty}'."
+            f"Hãy sinh {count_str} cho TOEIC {part_code}, độ khó '{request.difficulty}'."
         )
+        if is_passage and request.passage_type_id:
+            pt_code = next((code for code, tid in _PASSAGE_TYPE_ID.items() if tid == request.passage_type_id), None)
+            if pt_code:
+                user_prompt += f"\n- LOẠI ĐOẠN VĂN (PASSAGE TYPE) BẮT BUỘC: {pt_code.upper()}."
+
         if request.style_notes:
             user_prompt += f"\nGhi chú thêm: {request.style_notes}"
 
         tasks.append(_generate_chunk(system_prompt, user_prompt, part_code, check_cancel))
 
-    # 3. Gọi LLM song song (concurrent execution)
+    # 3. Gọi LLM song song (concurrent execution) nhưng giới hạn concurrency để tránh Rate Limit
+    sem = asyncio.Semaphore(2)
+
+    async def _bounded_generate(t):
+        async with sem:
+            return await t
+            
+    bounded_tasks = [_bounded_generate(t) for t in tasks]
+    
     logger.info("[generate_questions] Bắt đầu sinh %d câu hỏi (chia làm %d chunks)", request.count, len(chunks))
-    chunk_results = await asyncio.gather(*tasks)
+    chunk_results = await asyncio.gather(*bounded_tasks)
 
     # 4. Gộp kết quả
     merged_items = []

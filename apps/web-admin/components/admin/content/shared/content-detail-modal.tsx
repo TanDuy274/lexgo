@@ -149,17 +149,42 @@ function QuestionDetail({ item }: { item: any }) {
             }
           />
         </div>
-        {item.passage && (
-          <Field
-            label="Linked Passage"
-            value={
-              <span className="text-indigo-600 text-xs font-mono bg-indigo-50 px-2 py-0.5 rounded">
-                {item.passage.id?.substring(0, 12)}...
-              </span>
-            }
-          />
-        )}
       </SectionCard>
+
+      {item.passage && (
+        <SectionCard
+          title="Linked Passage Context"
+          icon={<FileText className="h-3.5 w-3.5 text-indigo-500" />}
+        >
+          <div className="flex flex-col space-y-3">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-slate-500">Passage ID:</span>
+              <span className="text-indigo-600 text-xs font-mono bg-indigo-50 px-2 py-0.5 rounded">
+                {item.passage.id}
+              </span>
+            </div>
+            {item.passage.content && (
+              <div
+                className="prose prose-sm max-w-none text-slate-700 leading-relaxed whitespace-pre-wrap p-3 bg-indigo-50/50 rounded-lg border border-indigo-100"
+                dangerouslySetInnerHTML={{
+                  __html: parseMarkdownImages(item.passage.content),
+                }}
+              />
+            )}
+            {item.passage.transcript && (
+              <div className="mt-2">
+                <span className="text-xs font-semibold text-slate-500 mb-1 block">Transcript:</span>
+                <div
+                  className="prose prose-sm max-w-none text-slate-700 leading-relaxed whitespace-pre-wrap p-3 bg-blue-50/50 rounded-lg border border-blue-100"
+                  dangerouslySetInnerHTML={{
+                    __html: parseMarkdownImages(item.passage.transcript),
+                  }}
+                />
+              </div>
+            )}
+          </div>
+        </SectionCard>
+      )}
 
       {(item.imageUrl || item.audioUrl) && (
         <SectionCard
@@ -484,7 +509,7 @@ function PassageDetail({ item }: { item: any }) {
           icon={<FileText className="h-3.5 w-3.5 text-indigo-500" />}
         >
           <div
-            className="prose prose-sm max-w-none text-slate-700 leading-relaxed"
+            className="prose prose-sm max-w-none text-slate-700 leading-relaxed whitespace-pre-wrap"
             dangerouslySetInnerHTML={{
               __html: parseMarkdownImages(item.content),
             }}
@@ -519,7 +544,7 @@ function PassageDetail({ item }: { item: any }) {
           icon={<FileText className="h-3.5 w-3.5 text-indigo-500" />}
         >
           <div
-            className="prose prose-sm max-w-none text-slate-700 leading-relaxed"
+            className="prose prose-sm max-w-none text-slate-700 leading-relaxed whitespace-pre-wrap"
             dangerouslySetInnerHTML={{
               __html: parseMarkdownImages(item.transcript),
             }}
@@ -718,7 +743,7 @@ function TestDetail({ item }: { item: any }) {
                                     Passage Context
                                   </p>
                                   <div
-                                    className="prose prose-sm max-w-none text-[12.5px] text-slate-700 line-clamp-3 leading-relaxed"
+                                    className="prose prose-sm max-w-none text-[12.5px] text-slate-700 line-clamp-3 leading-relaxed whitespace-pre-wrap"
                                     dangerouslySetInnerHTML={{
                                       __html: stripHtml(q.passage.content),
                                     }}

@@ -306,7 +306,19 @@ async def generate_questions(
         # Với passage part, mỗi chunk LLM chỉ sinh 1 passage, và 'c' là số câu hỏi trong passage đó.
         # Với question part, 'c' là số lượng câu hỏi độc lập.
         count_str = f"1 đoạn văn (passage) kèm theo đúng {c} câu hỏi con" if is_passage else f"{c} câu hỏi độc lập"
-        
+        part_hint = _PART_HINTS.get(part_code, "")
+        if part_code == "P7" and hasattr(request, "passage_format"):
+            if request.passage_format == "double":
+                part_hint = part_hint.replace(
+                    "- Mỗi item gồm 1 đoạn văn đọc hiểu",
+                    "- Mỗi item BẮT BUỘC LÀ 1 BỘ ĐOẠN KÉP (Double Passage) gồm đúng 2 văn bản riêng biệt bằng Tiếng Anh nhưng có liên quan mật thiết với nhau (ví dụ: một email phàn nàn và một thư phản hồi, hoặc một bài báo và một email). Bạn phải tự kết nối nội dung của chúng thành 1 khối text duy nhất trong trường passage_content, và sử dụng tiêu đề Markdown rõ ràng bằng tiếng Anh để phân tách (ví dụ: ### Email, ### Article, ### Notice). Tuyệt đối không dùng tiếng Việt trong văn bản. Phải có ít nhất 1 câu hỏi yêu cầu kỹ năng suy luận chéo (tổng hợp thông tin từ cả 2 văn bản)."
+                )
+            elif request.passage_format == "triple":
+                part_hint = part_hint.replace(
+                    "- Mỗi item gồm 1 đoạn văn đọc hiểu",
+                    "- Mỗi item BẮT BUỘC LÀ 1 BỘ ĐOẠN BA (Triple Passage) gồm đúng 3 văn bản riêng biệt bằng Tiếng Anh nhưng có liên quan mật thiết với nhau. Bạn phải tự kết nối nội dung của chúng thành 1 khối text duy nhất trong trường passage_content, và sử dụng tiêu đề Markdown rõ ràng bằng tiếng Anh để phân tách (ví dụ: ### Email, ### Web Page, ### Form). Tuyệt đối không dùng tiếng Việt trong văn bản. Phải có ít nhất 2 câu hỏi yêu cầu kỹ năng suy luận chéo (tổng hợp thông tin từ 2 hoặc 3 văn bản)."
+                )
+
         system_prompt = (
             _BASE_SYSTEM.format(
                 part_code=part_code,

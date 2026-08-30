@@ -52,6 +52,7 @@ class GenerateQuestionRequest(BaseModel):
     # Cho passage parts (P3/P4/P6/P7)
     questions_per_passage: int = Field(default=3, ge=2, le=5, description="Số câu hỏi mỗi passage (chỉ áp dụng với P6/P7, P3/P4 cố định 3)")
     passage_type_id: Optional[int] = Field(None, description="ID của PassageType muốn sinh (nếu muốn chỉ định loại đoạn văn)")
+    passage_format: str = Field(default="single", pattern="^(single|double|triple)$", description="Định dạng Passage cho P7 (single/double/triple)")
     audio_config: AudioGenerationConfig = Field(default_factory=AudioGenerationConfig)
     image_config: ImageGenerationConfig = Field(default_factory=ImageGenerationConfig)
     # Người kích hoạt — sẽ dùng để trace trong audit log

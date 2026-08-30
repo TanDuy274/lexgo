@@ -75,6 +75,7 @@ export default function GeneratePassageAiPage() {
   const [difficulty, setDifficulty] = useState<string>('medium');
   const [styleNotes, setStyleNotes] = useState<string>('');
   const [audioEnabled, setAudioEnabled] = useState(true);
+  const [passageFormat, setPassageFormat] = useState<string>('single');
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const uploadZoneRef = useRef<DirectUploadZoneRef>(null);
 
@@ -125,7 +126,9 @@ export default function GeneratePassageAiPage() {
   const effectiveCount = imageUrl ? 1 : (typeof count === 'number' ? count : parseInt(count as string) || 3);
 
   const onSubmit = async () => {
-    if (!partId || !passageTypeId) return;
+    if (!partId) return;
+    if (partCode !== 'P7' && !passageTypeId) return;
+    
     await handleGenerate({
       exam_id: 1,
       part_id: parseInt(partId),
@@ -134,13 +137,14 @@ export default function GeneratePassageAiPage() {
       questions_per_passage: typeof questionsPerPassage === 'number'
         ? questionsPerPassage
         : parseInt(questionsPerPassage as string) || 3,
-      passage_type_id: parseInt(passageTypeId),
+      passage_type_id: passageTypeId ? parseInt(passageTypeId) : undefined,
       difficulty,
       grammar_topic_ids: grammarTopicIds,
       vocab_topic_ids: vocabTopicIds,
       question_format_ids: questionFormatIds,
       style_notes: styleNotes || null,
       audio_config: { enabled: audioEnabled },
+      passage_format: partCode === 'P7' ? passageFormat : undefined,
       image_config: imageUrl ? { enabled: true, mode: 'upload', image_url: imageUrl } : { enabled: false, mode: 'upload' },
     });
   };
@@ -191,27 +195,61 @@ export default function GeneratePassageAiPage() {
               </div>
 
               {/* Passage Type */}
-              <div className="space-y-2">
-                <Label>Loại đoạn văn (Passage Type)</Label>
-                <Select
-                  value={passageTypeId}
-                  onValueChange={(v) => setPassageTypeId(v || '')}
-                  disabled={loading || isJobActive || !partId}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Chọn loại đoạn văn">
-                      {availablePassageTypes.find(pt => pt.id.toString() === passageTypeId)?.name || "Chọn loại đoạn văn"}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {availablePassageTypes.map((pt) => (
-                      <SelectItem key={pt.id} value={pt.id.toString()}>
-                        {pt.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+              {partCode !== 'P7' && (
+                <div className="space-y-2">
+                  <Label>Loại đoạn văn (Passage Type)</Label>
+                  <Select
+                    value={passageTypeId}
+                    onValueChange={(v) => setPassageTypeId(v || '')}
+                    disabled={loading || isJobActive || !partId}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Chọn loại đoạn văn">
+                        {availablePassageTypes.find(pt => pt.id.toString() === passageTypeId)?.name || "Chọn loại đoạn văn"}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {availablePassageTypes.map((pt) => (
+                        <SelectItem key={pt.id} value={pt.id.toString()}>
+                          {pt.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+
+              {/* Passage Format (P7 only) */}
+              {partCode === 'P7' && (
+                <div className="space-y-2">
+                  <Label>Định dạng (Format)</Label>
+                  <Select
+                    value={passageFormat}
+                    onValueChange={(v) => {
+                      setPassageFormat(v);
+                      if (v === 'double' || v === 'triple') {
+                        setQuestionsPerPassage(5);
+                      } else {
+                        setQuestionsPerPassage(3);
+                      }
+                    }}
+                    disabled={loading || isJobActive}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Chọn định dạng">
+                        {passageFormat === 'single' ? 'Đoạn đơn (Single Passage)' :
+                         passageFormat === 'double' ? 'Đoạn kép (Double Passage)' :
+                         'Đoạn ba (Triple Passage)'}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="single">Đoạn đơn (Single Passage)</SelectItem>
+                      <SelectItem value="double">Đoạn kép (Double Passage)</SelectItem>
+                      <SelectItem value="triple">Đoạn ba (Triple Passage)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
 
               <div className="grid grid-cols-2 gap-4">
                 {/* Count (passages) */}
@@ -233,6 +271,9 @@ export default function GeneratePassageAiPage() {
                     Câu hỏi / passage
                     {isFixedQpp && (
                       <span className="ml-1 text-xs text-slate-400">(chuẩn TOEIC)</span>
+                    )}
+                    {partCode === 'P7' && (passageFormat === 'double' || passageFormat === 'triple') && (
+                      <span className="ml-1 text-xs text-emerald-600">(Khuyên dùng: 5)</span>
                     )}
                   </Label>
                   <Input
@@ -376,7 +417,7 @@ export default function GeneratePassageAiPage() {
             <CardFooter>
               <Button
                 onClick={onSubmit}
-                disabled={loading || isJobActive || !partId || !passageTypeId}
+                disabled={loading || isJobActive || !partId || (partCode !== 'P7' && !passageTypeId)}
                 className="w-full bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white"
               >
                 {loading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Sparkles className="h-4 w-4 mr-2" />}

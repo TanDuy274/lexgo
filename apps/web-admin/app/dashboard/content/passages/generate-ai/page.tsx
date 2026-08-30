@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
-import { ArrowLeft, Loader2, Sparkles, AlertCircle } from 'lucide-react';
+import { ArrowLeft, Loader2, Sparkles, AlertCircle, X, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
@@ -13,6 +13,7 @@ import { useAiGenerate } from '@/components/admin/content/ai-generate/useAiGener
 import { JobStatusCard } from '@/components/admin/content/ai-generate/JobStatusCard';
 import { TaxonomySelector } from '@/components/admin/content/ai-generate/TaxonomySelector';
 import { Checkbox } from '@/components/ui/checkbox';
+import { DirectUploadZone, DirectUploadZoneRef } from '@/components/admin/content/shared/direct-upload-zone';
 
 // Parts dành cho Passage (có đoạn văn/hội thoại)
 const PASSAGE_PART_CODES = ['P3', 'P4', 'P6', 'P7'];
@@ -74,6 +75,8 @@ export default function GeneratePassageAiPage() {
   const [difficulty, setDifficulty] = useState<string>('medium');
   const [styleNotes, setStyleNotes] = useState<string>('');
   const [audioEnabled, setAudioEnabled] = useState(true);
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const uploadZoneRef = useRef<DirectUploadZoneRef>(null);
 
   useEffect(() => {
     loadTaxonomy();
@@ -118,13 +121,16 @@ export default function GeneratePassageAiPage() {
   const isFixedQpp = !!FIXED_QPP[partCode];
   const isListeningPart = ['P3', 'P4'].includes(partCode);
 
+  const displayCount = imageUrl ? 1 : count;
+  const effectiveCount = imageUrl ? 1 : (typeof count === 'number' ? count : parseInt(count as string) || 3);
+
   const onSubmit = async () => {
     if (!partId || !passageTypeId) return;
     await handleGenerate({
       exam_id: 1,
       part_id: parseInt(partId),
       part_code: partCode,
-      count: typeof count === 'number' ? count : parseInt(count as string) || 3,
+      count: effectiveCount,
       questions_per_passage: typeof questionsPerPassage === 'number'
         ? questionsPerPassage
         : parseInt(questionsPerPassage as string) || 3,
@@ -135,6 +141,7 @@ export default function GeneratePassageAiPage() {
       question_format_ids: questionFormatIds,
       style_notes: styleNotes || null,
       audio_config: { enabled: audioEnabled },
+      image_config: imageUrl ? { enabled: true, mode: 'upload', image_url: imageUrl } : { enabled: false, mode: 'upload' },
     });
   };
 
@@ -209,14 +216,14 @@ export default function GeneratePassageAiPage() {
               <div className="grid grid-cols-2 gap-4">
                 {/* Count (passages) */}
                 <div className="space-y-2">
-                  <Label>Số lượng passage</Label>
+                  <Label>Số lượng passage {imageUrl && <span className="text-emerald-600 font-medium">(Khóa ở 1 do có ảnh)</span>}</Label>
                   <Input
                     type="number"
                     min={1}
                     max={10}
-                    value={count}
+                    value={displayCount}
                     onChange={(e) => setCount(e.target.value === '' ? '' : parseInt(e.target.value))}
-                    disabled={loading || isJobActive}
+                    disabled={loading || isJobActive || !!imageUrl}
                   />
                 </div>
 
@@ -240,6 +247,58 @@ export default function GeneratePassageAiPage() {
                   />
                 </div>
               </div>
+
+              {/* Image Upload - Only for P3/P4 */}
+              {isListeningPart && (
+                <div className="space-y-2">
+                  <Label>Hình ảnh đính kèm (Tùy chọn)</Label>
+                  <p className="text-xs text-slate-500 mb-2">
+                    Tải lên hình ảnh (biểu đồ, vé...). Áp dụng cho các câu hỏi Graphic của Part 3, 4. AI sẽ sinh passage và câu hỏi dựa trên nội dung ảnh.
+                  </p>
+                  {!imageUrl && (
+                    <DirectUploadZone
+                      ref={uploadZoneRef}
+                      folder="passages"
+                      accept="image/*"
+                      maxSizeMB={5}
+                      autoUpload={true}
+                      onUploadSuccess={(url) => setImageUrl(url)}
+                      onRemove={() => setImageUrl(null)}
+                    />
+                  )}
+                  {imageUrl && (
+                    <div className="mt-4 border rounded-md overflow-hidden bg-slate-50 border-emerald-200 animate-in fade-in zoom-in-95 duration-200">
+                      <div className="p-2.5 bg-emerald-50/80 text-emerald-700 text-sm font-medium border-b border-emerald-100 flex items-center justify-between">
+                        <span>Đã tải ảnh lên thành công! AI sẽ dùng ảnh này.</span>
+                        <div className="flex items-center space-x-2">
+                          <Button 
+                            variant="ghost" 
+                            size="sm" 
+                            onClick={() => {
+                              setImageUrl(null);
+                              setTimeout(() => uploadZoneRef.current?.openPicker(), 50);
+                            }} 
+                            className="h-7 px-2 text-emerald-700 hover:text-emerald-900 hover:bg-emerald-200/50"
+                          >
+                            <RefreshCw className="w-4 h-4 mr-1" /> Đổi ảnh
+                          </Button>
+                          <Button 
+                            variant="ghost" 
+                            size="sm" 
+                            onClick={() => setImageUrl(null)} 
+                            className="h-7 px-2 text-rose-600 hover:text-rose-800 hover:bg-rose-100/50"
+                          >
+                            <X className="w-4 h-4 mr-1" /> Xóa
+                          </Button>
+                        </div>
+                      </div>
+                      <div className="p-4 flex justify-center bg-white/50">
+                        <img src={imageUrl} alt="preview" className="max-h-72 w-auto object-contain rounded shadow-sm border" />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Difficulty */}
               <div className="space-y-2">

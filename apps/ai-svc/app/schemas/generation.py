@@ -66,7 +66,7 @@ class GenerateQuestionRequest(BaseModel):
 class ChoiceLLM(BaseModel):
     """Một lựa chọn đáp án (A/B/C/D)."""
     label: str = Field(description="Nhãn đáp án: A, B, C hoặc D")
-    content: str = Field(description="Nội dung của lựa chọn này")
+    content: str = Field(description="Nội dung của lựa chọn này (tuyệt đối KHÔNG ghi lại nhãn A/B/C/D ở đầu)")
     is_correct: bool = Field(description="True nếu đây là đáp án đúng — chỉ ĐÚNG 1 choice được True")
 
 

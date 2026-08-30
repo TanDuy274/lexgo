@@ -1,6 +1,11 @@
 from openai import OpenAI
+import httpx
+import base64
+import logging
 
 from app.core.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 class LLMClient:
@@ -34,14 +39,36 @@ class LLMClient:
         )
         return response.choices[0].message.content
 
-    def generate_json(self, system_prompt: str, user_prompt: str) -> str:
+    def generate_json(self, system_prompt: str, user_prompt: str, image_url: str | None = None) -> str:
         """Sinh output bắt buộc là JSON hợp lệ (dùng response_format json_object).
         Dùng cho structured output như sinh câu hỏi — kết quả parse bằng Pydantic."""
+        
+        if image_url:
+            # Thay thế localhost bằng minio để tải file từ local network trong Docker
+            internal_url = image_url.replace("localhost", "minio")
+            try:
+                response_img = httpx.get(internal_url, timeout=10.0)
+                response_img.raise_for_status()
+                base64_img = base64.b64encode(response_img.content).decode('utf-8')
+                content_type = response_img.headers.get("content-type", "image/jpeg")
+                data_uri = f"data:{content_type};base64,{base64_img}"
+                
+                user_content = [
+                    {"type": "text", "text": user_prompt},
+                    {"type": "image_url", "image_url": {"url": data_uri}}
+                ]
+            except Exception as e:
+                logger.error(f"Lỗi tải ảnh từ {internal_url}: {e}")
+                # Fallback nếu không tải được ảnh
+                user_content = user_prompt
+        else:
+            user_content = user_prompt
+            
         response = self._client.chat.completions.create(
             model=self._model,
             messages=[
                 {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
+                {"role": "user", "content": user_content},
             ],
             response_format={"type": "json_object"},
         )

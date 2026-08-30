@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
-import { ArrowLeft, Loader2, Sparkles, AlertCircle } from 'lucide-react';
+import { ArrowLeft, Loader2, Sparkles, AlertCircle, X, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
@@ -13,6 +13,7 @@ import { useAiGenerate } from '@/components/admin/content/ai-generate/useAiGener
 import { JobStatusCard } from '@/components/admin/content/ai-generate/JobStatusCard';
 import { TaxonomySelector } from '@/components/admin/content/ai-generate/TaxonomySelector';
 import { Checkbox } from '@/components/ui/checkbox';
+import { DirectUploadZone, DirectUploadZoneRef } from '@/components/admin/content/shared/direct-upload-zone';
 
 // Parts dành cho Question (câu hỏi độc lập, không cần passage)
 const QUESTION_PART_CODES = ['P1', 'P2', 'P5'];
@@ -47,6 +48,8 @@ export default function GenerateQuestionAiPage() {
   const [difficulty, setDifficulty] = useState<string>('medium');
   const [styleNotes, setStyleNotes] = useState<string>('');
   const [audioEnabled, setAudioEnabled] = useState(true);
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const uploadZoneRef = useRef<DirectUploadZoneRef>(null);
 
   useEffect(() => {
     loadTaxonomy();
@@ -77,20 +80,32 @@ export default function GenerateQuestionAiPage() {
   const isJobActive = !!jobId;
   const selectedPart = parts.find((p) => p.id.toString() === partId);
   const isListeningPart = ['P1', 'P2'].includes(selectedPart?.code || '');
+  const isImagePart = selectedPart?.code === 'P1';
+
+  // Force count to 1 if image is uploaded for P1. Otherwise let it be whatever the user types (even empty string).
+  const displayCount = (isImagePart && imageUrl) ? 1 : count;
+  const effectiveCount = (isImagePart && imageUrl) ? 1 : (typeof count === 'number' ? count : parseInt(count as string) || 5);
 
   const onSubmit = async () => {
     if (!partId) return;
+
+    if (isImagePart && !imageUrl) {
+      alert('Vui lòng tải ảnh lên trước khi sinh câu hỏi Part 1');
+      return;
+    }
+
     await handleGenerate({
       exam_id: 1,
       part_id: parseInt(partId),
       part_code: selectedPart?.code || 'P5',
-      count: typeof count === 'number' ? count : parseInt(count as string) || 5,
+      count: effectiveCount,
       difficulty,
       grammar_topic_ids: grammarTopicIds,
       vocab_topic_ids: vocabTopicIds,
       question_format_ids: questionFormatIds,
       style_notes: styleNotes || null,
       audio_config: { enabled: audioEnabled },
+      image_config: imageUrl ? { enabled: true, mode: 'upload', image_url: imageUrl } : { enabled: false, mode: 'upload' },
     });
   };
 
@@ -142,14 +157,14 @@ export default function GenerateQuestionAiPage() {
               <div className="grid grid-cols-2 gap-4">
                 {/* Count */}
                 <div className="space-y-2">
-                  <Label>Số lượng câu</Label>
+                  <Label>Số lượng câu {isImagePart && imageUrl && <span className="text-emerald-600 font-medium">(Khóa ở 1 câu/ảnh)</span>}</Label>
                   <Input
                     type="number"
                     min={1}
                     max={20}
-                    value={count}
+                    value={displayCount}
                     onChange={(e) => setCount(e.target.value === '' ? '' : parseInt(e.target.value))}
-                    disabled={loading || isJobActive}
+                    disabled={loading || isJobActive || (isImagePart && !!imageUrl)}
                   />
                 </div>
 
@@ -191,6 +206,58 @@ export default function GenerateQuestionAiPage() {
                       Tự động tạo file nghe bằng giọng bản xứ chuẩn.
                     </p>
                   </div>
+                </div>
+              )}
+
+              {/* Image Upload for Part 1 */}
+              {isImagePart && (
+                <div className="space-y-2 pt-2">
+                  <Label>Hình ảnh (Bắt buộc cho mô tả chính xác)</Label>
+                  <p className="text-xs text-slate-500 mb-2">
+                    Tải lên hình ảnh muốn AI phân tích. AI sẽ sinh ra 1 câu hỏi Part 1 mô tả bức ảnh này.
+                  </p>
+                  {!imageUrl && (
+                    <DirectUploadZone
+                      ref={uploadZoneRef}
+                      folder="questions"
+                      accept="image/*"
+                      maxSizeMB={5}
+                      autoUpload={true}
+                      onUploadSuccess={(url) => setImageUrl(url)}
+                      onRemove={() => setImageUrl(null)}
+                    />
+                  )}
+                  {imageUrl && (
+                    <div className="mt-4 border rounded-md overflow-hidden bg-slate-50 border-emerald-200 animate-in fade-in zoom-in-95 duration-200">
+                      <div className="p-2.5 bg-emerald-50/80 text-emerald-700 text-sm font-medium border-b border-emerald-100 flex items-center justify-between">
+                        <span>Đã tải ảnh lên thành công! Ảnh này sẽ được AI dùng để sinh câu hỏi.</span>
+                        <div className="flex items-center space-x-2">
+                          <Button 
+                            variant="ghost" 
+                            size="sm" 
+                            onClick={() => {
+                              setImageUrl(null);
+                              setTimeout(() => uploadZoneRef.current?.openPicker(), 50);
+                            }} 
+                            className="h-7 px-2 text-emerald-700 hover:text-emerald-900 hover:bg-emerald-200/50"
+                          >
+                            <RefreshCw className="w-4 h-4 mr-1" /> Đổi ảnh
+                          </Button>
+                          <Button 
+                            variant="ghost" 
+                            size="sm" 
+                            onClick={() => setImageUrl(null)} 
+                            className="h-7 px-2 text-rose-600 hover:text-rose-800 hover:bg-rose-100/50"
+                          >
+                            <X className="w-4 h-4 mr-1" /> Xóa
+                          </Button>
+                        </div>
+                      </div>
+                      <div className="p-4 flex justify-center bg-white/50">
+                        <img src={imageUrl} alt="preview" className="max-h-72 w-auto object-contain rounded shadow-sm border" />
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

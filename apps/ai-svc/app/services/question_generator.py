@@ -152,7 +152,8 @@ PART 2 — Question-Response (Hỏi đáp ngắn):
 - Mỗi item là 1 câu hỏi ngắn + 3 câu trả lời (A/B/C) — CHỈ 3 choices, KHÔNG phải 4.
 - Nội dung/Script câu hỏi ghi trực tiếp vào trường "content" của câu hỏi (để chuyển thành Audio sau).
 - KHÔNG dùng passage (bỏ trống passage_content, transcript, passage_type_code).
-- choices[0]=A đúng (câu trả lời đúng), B và C là nhiễu hợp lý nhưng không phù hợp.""",
+- choices[0]=A đúng (câu trả lời đúng), B và C là nhiễu hợp lý nhưng không phù hợp.
+- Tuyệt đối KHÔNG lặp lại A/B/C ở đầu trường 'content' của choices.""",
 
     "P1": """\
 PART 1 — Photographs (Mô tả ảnh):
@@ -160,7 +161,8 @@ PART 1 — Photographs (Mô tả ảnh):
 - Nội dung mô tả (script) ghi trực tiếp vào trường "content" của câu hỏi (để chuyển thành Audio sau).
 - KHÔNG dùng passage (bỏ trống passage_content, transcript, passage_type_code).
 - 4 choices: A đúng (mô tả chính xác), B/C/D nhiễu (gần đúng nhưng sai chi tiết cụ thể).
-- Câu mô tả đúng thường dùng "present continuous" (is/are + V-ing).""",
+- Câu mô tả đúng thường dùng "present continuous" (is/are + V-ing).
+- Tuyệt đối KHÔNG lặp lại A/B/C/D ở đầu trường 'content' của choices.""",
 }
 
 
@@ -206,7 +208,8 @@ async def _generate_chunk(
     system_prompt: str, 
     user_prompt: str, 
     part_code: str, 
-    check_cancel: Optional[Callable[[], bool]]
+    check_cancel: Optional[Callable[[], bool]],
+    image_url: Optional[str] = None
 ) -> GenerationOutputLLM:
     if check_cancel and check_cancel():
         raise asyncio.CancelledError("Job cancelled by user")
@@ -217,7 +220,7 @@ async def _generate_chunk(
             if check_cancel and check_cancel():
                 raise asyncio.CancelledError("Job cancelled by user")
                 
-            raw = await asyncio.to_thread(llm_client.generate_json, system_prompt, user_prompt)
+            raw = await asyncio.to_thread(llm_client.generate_json, system_prompt, user_prompt, image_url)
             
             if check_cancel and check_cancel():
                 raise asyncio.CancelledError("Job cancelled by user mid-flight")
@@ -327,7 +330,8 @@ async def generate_questions(
         if request.style_notes:
             user_prompt += f"\nGhi chú thêm: {request.style_notes}"
 
-        tasks.append(_generate_chunk(system_prompt, user_prompt, part_code, check_cancel))
+        image_url = request.image_config.image_url if request.image_config.enabled else None
+        tasks.append(_generate_chunk(system_prompt, user_prompt, part_code, check_cancel, image_url=image_url))
 
     # 3. Gọi LLM song song (concurrent execution) nhưng giới hạn concurrency để tránh Rate Limit
     sem = asyncio.Semaphore(2)
@@ -432,11 +436,19 @@ async def _build_content_svc_payload(
                 "typeId": passage_type_id,
                 "transcript": item.transcript,
                 "audioUrl": audio_url,
-                "imageUrl": None,
+                "imageUrl": request.image_config.image_url if request.image_config.enabled else None,
                 "partId": request.part_id,
             }
-
+        import random
         for q in item.questions:
+            # Shuffle choices and reassign labels to randomize correct answer position
+            if q.choices:
+                random.shuffle(q.choices)
+                labels = ['A', 'B', 'C', 'D']
+                for idx, c in enumerate(q.choices):
+                    if idx < len(labels):
+                        c.label = labels[idx]
+
             format_ids: list[int] = []
             for code in q.question_format_codes:
                 fid = await content_client.get_question_format_id_by_code(code)
@@ -453,10 +465,18 @@ async def _build_content_svc_payload(
                 if request.part_code in ["P2", "P3", "P4"] and q.content:
                     spoken_parts.append(q.content)
                     
+                # Part 1: thêm câu mào đầu
+                if request.part_code == "P1":
+                    spoken_parts.insert(0, "Look at the picture.")
+                    
                 # Part 1, 2: đọc các đáp án A, B, C, D
                 if request.part_code in ["P1", "P2"]:
                     for choice in q.choices:
-                        spoken_parts.append(f"{choice.label}. . . . {choice.content}")
+                        # Clean label just in case LLM prepends it to content despite instructions
+                        clean_content = choice.content
+                        if clean_content.startswith(f"{choice.label}. ") or clean_content.startswith(f"{choice.label}) "):
+                            clean_content = clean_content[3:]
+                        spoken_parts.append(f"{choice.label}. . . . {clean_content}")
                 
                 if spoken_parts:
                     voice = request.audio_config.voice_female or "en-US-JennyNeural"
@@ -474,6 +494,7 @@ async def _build_content_svc_payload(
                 "explanation": q.explanation,
                 "translation": q.translation,
                 "audioUrl": question_audio_url,
+                "imageUrl": request.image_config.image_url if (request.image_config.enabled and not passage_payload) else None,
                 "isAiGenerated": True,
                 "choices": [
                     {

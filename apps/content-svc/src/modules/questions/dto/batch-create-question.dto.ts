@@ -27,6 +27,11 @@ export class BatchPassageDto {
   @IsNumber()
   typeId?: number;
 
+  /** Định dạng đoạn văn (single, double, triple) - dùng cho Part 7 */
+  @IsOptional()
+  @IsString()
+  format?: string | null;
+
   /** Script hội thoại/độc thoại đầy đủ — dùng TTS ở Phase 2 (P3/P4) */
   @IsOptional()
   @IsString()

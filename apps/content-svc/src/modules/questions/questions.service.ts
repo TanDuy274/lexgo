@@ -129,6 +129,7 @@ export class QuestionsService {
               const partForPassage = await em.findOne(Part, { where: { id: item.partId } });
               const newPassage = em.create(Passage);
               newPassage.content = pData.content ?? undefined as any;
+              newPassage.format = pData.format ?? undefined as any;
               newPassage.transcript = pData.transcript ?? undefined as any;
               newPassage.audioUrl = pData.audioUrl ?? undefined as any;
               newPassage.imageUrl = pData.imageUrl ?? undefined as any;

@@ -20,6 +20,8 @@ export interface PassageContentEditorProps {
   setPartId: (val: string) => void;
   typeId: string;
   setTypeId: (val: string) => void;
+  format: string;
+  setFormat: (val: string) => void;
   content: string;
   setContent: (val: string) => void;
   transcript: string;
@@ -41,6 +43,8 @@ export function PassageContentEditor({
   setPartId,
   typeId,
   setTypeId,
+  format,
+  setFormat,
   content,
   setContent,
   transcript,
@@ -87,25 +91,50 @@ export function PassageContentEditor({
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-2">
-              <Label className="text-slate-700">
-                Passage type <span className="text-rose-500">*</span>
-              </Label>
-              <Select value={typeId} onValueChange={(val) => setTypeId(val || '')}>
-                <SelectTrigger className="w-full bg-white">
-                  <SelectValue placeholder="Chọn loại passage">
-                    {typeId ? passageTypes?.find((t) => String(t.id) === String(typeId))?.name || typeId : 'Chọn loại passage'}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {passageTypes.map((t) => (
-                    <SelectItem key={t.id} value={String(t.id)}>
-                      {t.code} · {t.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            
+            {/* Passage Type */}
+            {parts.find((p) => String(p.id) === String(partId))?.code !== 'P7' && (
+              <div className="space-y-2">
+                <Label className="text-slate-700">
+                  Passage type
+                </Label>
+                <Select value={typeId} onValueChange={(val) => setTypeId(val || '')}>
+                  <SelectTrigger className="w-full bg-white">
+                    <SelectValue placeholder="Chọn loại passage">
+                      {typeId ? passageTypes?.find((t) => String(t.id) === String(typeId))?.name || typeId : 'Chọn loại passage'}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {passageTypes.map((t) => (
+                      <SelectItem key={t.id} value={String(t.id)}>
+                        {t.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            {/* Format (only for P7) */}
+            {parts.find((p) => String(p.id) === String(partId))?.code === 'P7' && (
+              <div className="space-y-2">
+                <Label className="text-slate-700">Định dạng (Format)</Label>
+                <Select value={format} onValueChange={(val) => setFormat(val || '')}>
+                  <SelectTrigger className="w-full bg-white">
+                    <SelectValue placeholder="Chọn định dạng">
+                      {format === 'single' ? 'Đoạn đơn (Single Passage)' :
+                       format === 'double' ? 'Đoạn kép (Double Passage)' :
+                       format === 'triple' ? 'Đoạn ba (Triple Passage)' : 'Chọn định dạng'}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="single">Đoạn đơn (Single Passage)</SelectItem>
+                    <SelectItem value="double">Đoạn kép (Double Passage)</SelectItem>
+                    <SelectItem value="triple">Đoạn ba (Triple Passage)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
           </div>
         </div>
 

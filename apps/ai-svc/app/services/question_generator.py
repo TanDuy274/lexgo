@@ -431,6 +431,9 @@ async def _build_content_svc_payload(
 
         if item.passage_content or item.transcript:
             passage_type_id = _PASSAGE_TYPE_ID.get(item.passage_type_code or "", 9)  # default: "text"=9
+            if part_code == "P7" and getattr(request, "passage_format", "single") in ["double", "triple"]:
+                passage_type_id = None
+            
             passage_group_key = f"item-{item_idx}"   # unique per LLM output item
             
             audio_url = None
@@ -446,6 +449,7 @@ async def _build_content_svc_payload(
             passage_payload = {
                 "content": item.passage_content,
                 "typeId": passage_type_id,
+                "format": getattr(request, "passage_format", None) if part_code == "P7" else None,
                 "transcript": item.transcript,
                 "audioUrl": audio_url,
                 "imageUrl": request.image_config.image_url if request.image_config.enabled else None,

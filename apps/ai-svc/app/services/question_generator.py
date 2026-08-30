@@ -32,6 +32,7 @@ from app.schemas.generation import (
     PassageWithQuestionsLLM,
 )
 from app.services.content_client import content_client
+from app.services.tts_service import generate_audio_from_text, generate_audio_with_pauses, generate_dialogue_audio
 
 logger = logging.getLogger(__name__)
 
@@ -149,15 +150,15 @@ PART 4 — Short Talks (Độc thoại ngắn):
     "P2": """\
 PART 2 — Question-Response (Hỏi đáp ngắn):
 - Mỗi item là 1 câu hỏi ngắn + 3 câu trả lời (A/B/C) — CHỈ 3 choices, KHÔNG phải 4.
-- Script câu hỏi ghi vào "transcript" của passage (dùng TTS sau).
-- passage_content=null, passage_type_code="conversation".
+- Nội dung/Script câu hỏi ghi trực tiếp vào trường "content" của câu hỏi (để chuyển thành Audio sau).
+- KHÔNG dùng passage (bỏ trống passage_content, transcript, passage_type_code).
 - choices[0]=A đúng (câu trả lời đúng), B và C là nhiễu hợp lý nhưng không phù hợp.""",
 
     "P1": """\
 PART 1 — Photographs (Mô tả ảnh):
 - Mỗi item mô tả 1 bức ảnh với 4 câu tiếng Anh — chọn câu mô tả ĐÚNG nhất.
-- passage_content = mô tả ngắn bức ảnh bằng tiếng Anh (admin sẽ gắn ảnh thật sau).
-- passage_type_code = "text".
+- Nội dung mô tả (script) ghi trực tiếp vào trường "content" của câu hỏi (để chuyển thành Audio sau).
+- KHÔNG dùng passage (bỏ trống passage_content, transcript, passage_type_code).
 - 4 choices: A đúng (mô tả chính xác), B/C/D nhiễu (gần đúng nhưng sai chi tiết cụ thể).
 - Câu mô tả đúng thường dùng "present continuous" (is/are + V-ing).""",
 }
@@ -415,11 +416,22 @@ async def _build_content_svc_payload(
         if item.passage_content or item.transcript:
             passage_type_id = _PASSAGE_TYPE_ID.get(item.passage_type_code or "", 9)  # default: "text"=9
             passage_group_key = f"item-{item_idx}"   # unique per LLM output item
+            
+            audio_url = None
+            if request.audio_config.enabled and item.transcript:
+                if request.part_code == "P3":
+                    # Part 3: Hội thoại nhiều người, dùng logic parse speaker
+                    audio_url = await generate_dialogue_audio(item.transcript, folder="passages")
+                else:
+                    # Part 4 (và các part khác): Đọc bình thường 1 giọng
+                    voice = request.audio_config.voice_male or "en-US-GuyNeural"
+                    audio_url = await generate_audio_from_text(item.transcript, voice=voice, folder="passages")
+
             passage_payload = {
                 "content": item.passage_content,
                 "typeId": passage_type_id,
                 "transcript": item.transcript,
-                "audioUrl": None,   # TTS sẽ điền sau ở Phase 2
+                "audioUrl": audio_url,
                 "imageUrl": None,
                 "partId": request.part_id,
             }
@@ -433,6 +445,27 @@ async def _build_content_svc_payload(
             if not format_ids:
                 format_ids = request.question_format_ids
 
+            question_audio_url = None
+            if request.audio_config.enabled and request.part_code in ["P1", "P2", "P3", "P4"]:
+                spoken_parts = []
+                
+                # Part 2, 3, 4: đọc nội dung câu hỏi
+                if request.part_code in ["P2", "P3", "P4"] and q.content:
+                    spoken_parts.append(q.content)
+                    
+                # Part 1, 2: đọc các đáp án A, B, C, D
+                if request.part_code in ["P1", "P2"]:
+                    for choice in q.choices:
+                        spoken_parts.append(f"{choice.label}. . . . {choice.content}")
+                
+                if spoken_parts:
+                    voice = request.audio_config.voice_female or "en-US-JennyNeural"
+                    if len(spoken_parts) == 1:
+                        # Nếu chỉ đọc mỗi câu hỏi (Part 3, 4) thì không cần ghép pydub
+                        question_audio_url = await generate_audio_from_text(spoken_parts[0], voice=voice, folder="questions")
+                    else:
+                        question_audio_url = await generate_audio_with_pauses(spoken_parts, pause_ms=1500, voice=voice, folder="questions")
+
             payload: dict = {
                 "partId": request.part_id,
                 "questionTypeId": question_type_id,
@@ -440,6 +473,7 @@ async def _build_content_svc_payload(
                 "difficulty": q.difficulty or request.difficulty,
                 "explanation": q.explanation,
                 "translation": q.translation,
+                "audioUrl": question_audio_url,
                 "isAiGenerated": True,
                 "choices": [
                     {

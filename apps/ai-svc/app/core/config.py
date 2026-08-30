@@ -13,6 +13,15 @@ class Settings(BaseSettings):
     # Secret dùng để xác thực request nội bộ giữa các service
     internal_secret: str = "change-me-in-env"
 
+    # MinIO
+    minio_endpoint: str = "minio"
+    minio_port: int = 9000
+    minio_access_key: str = "toeic"
+    minio_secret_key: str = "toeic_pass"
+    minio_secure: bool = False
+    minio_bucket: str = "content"
+    minio_public_base_url: str = "http://localhost:9000"
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 

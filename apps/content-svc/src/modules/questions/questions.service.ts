@@ -163,6 +163,8 @@ export class QuestionsService {
           // 3. Tạo Question
           const question = em.create(Question);
           question.content = item.content;
+          if (item.audioUrl) question.audioUrl = item.audioUrl;
+          if (item.imageUrl) question.imageUrl = item.imageUrl;
           question.difficulty = item.difficulty as any;
           question.explanation = item.explanation as any;
           question.currentVersionNo = 1;

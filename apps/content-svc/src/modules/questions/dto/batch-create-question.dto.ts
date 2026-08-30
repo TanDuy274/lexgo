@@ -128,6 +128,16 @@ export class BatchCreateQuestionItemDto {
   @IsOptional()
   @IsString()
   passageGroupKey?: string;
+
+  /** URL audio của câu hỏi (P1, P2) */
+  @IsOptional()
+  @IsString()
+  audioUrl?: string | null;
+
+  /** URL hình ảnh của câu hỏi (P1) */
+  @IsOptional()
+  @IsString()
+  imageUrl?: string | null;
 }
 
 /** Body của POST /questions/batch */

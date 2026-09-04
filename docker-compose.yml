@@ -215,6 +215,8 @@ services:
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-toeic}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-toeic_pass}
       REDIS_URL: redis://redis:6379    # cache câu hỏi/đề thi hay truy vấn
+      # Secret dùng để xác thực request nội bộ từ ai-svc
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-lexgo-internal-secret-2026}
     # ports:
     #   - "3002:3002"   # CHỈ bật tạm khi cần debug 1 instance trực tiếp
     volumes:
@@ -305,6 +307,10 @@ services:
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-toeic}:${RABBITMQ_PASS:-toeic_pass}@rabbitmq:5672
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_PROVIDER: ${LLM_PROVIDER:-openai}
+      # URL nội bộ để ai-svc gọi content-svc (không qua api-gateway)
+      CONTENT_SVC_URL: http://content-svc:3002
+      # Secret dùng xác thực request nội bộ ai-svc ↔ content-svc
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-lexgo-internal-secret-2026}
     # ports:
     #   - "8002:8000"   # CHỈ bật tạm khi cần debug 1 instance trực tiếp
     volumes:
@@ -321,6 +327,30 @@ services:
       - "traefik.http.middlewares.ai-svc-strip.stripprefix.prefixes=/ai-svc"
       - "traefik.http.routers.ai-svc.middlewares=ai-svc-strip"
       - "traefik.http.services.ai-svc.loadbalancer.server.port=8000"
+
+  ai-consumer:
+    build:
+      context: ./apps/ai-svc
+      dockerfile: Dockerfile
+    container_name: toeic_ai_consumer
+    restart: unless-stopped
+    command: ["python", "-m", "app.consumers.job_consumer"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-toeic}:${POSTGRES_PASSWORD:-toeic_pass}@postgres:5432/${POSTGRES_DB:-toeic_db}?schema=ai_svc
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-toeic}:${RABBITMQ_PASS:-toeic_pass}@rabbitmq:5672
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-openai}
+      CONTENT_SVC_URL: http://content-svc:3002
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-lexgo-internal-secret-2026}
+    volumes:
+      - ./apps/ai-svc:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
 
 volumes:
   postgres_data:

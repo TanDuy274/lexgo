@@ -126,7 +126,7 @@ export default function TestsPage() {
           {/* Exam filter */}
           <div className="flex items-center gap-2">
             <span className="text-sm text-slate-500">Kỳ thi</span>
-            <Select value={filterExamId} onValueChange={setFilterExamId}>
+            <Select value={filterExamId} onValueChange={(v) => setFilterExamId(v || '')}>
               <SelectTrigger className="w-[160px] bg-white h-9 shadow-sm text-sm">
                 <div className="truncate text-left w-full">
                   <SelectValue placeholder="Tất cả kỳ thi">
@@ -146,7 +146,7 @@ export default function TestsPage() {
           {/* Status filter */}
           <div className="flex items-center gap-2">
             <span className="text-sm text-slate-500">Trạng thái</span>
-            <Select value={filterStatus} onValueChange={setFilterStatus}>
+            <Select value={filterStatus} onValueChange={(v) => setFilterStatus(v || '')}>
               <SelectTrigger className="w-[140px] bg-white h-9 shadow-sm text-sm">
                 <div className="truncate text-left w-full">
                   <SelectValue placeholder="Tất cả trạng thái">

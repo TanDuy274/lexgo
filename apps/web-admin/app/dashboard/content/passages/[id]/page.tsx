@@ -33,6 +33,7 @@ export default function PassageFormPage({ params }: { params: Promise<{ id: stri
   // Form State
   const [partId, setPartId] = useState('');
   const [typeId, setTypeId] = useState('');
+  const [format, setFormat] = useState('single');
   const [content, setContent] = useState('');
   const [transcript, setTranscript] = useState('');
   const [audioUrl, setAudioUrl] = useState('');
@@ -64,6 +65,7 @@ export default function PassageFormPage({ params }: { params: Promise<{ id: stri
         if (isEditing && existingPassage) {
           setPartId(String(existingPassage.part?.id || existingPassage.partId || ''));
           setTypeId(String(existingPassage.type?.id || existingPassage.typeId || ''));
+          setFormat(existingPassage.format || 'single');
           setContent(existingPassage.content || '');
           setTranscript(existingPassage.transcript || '');
           setAudioUrl(existingPassage.audioUrl || '');
@@ -103,7 +105,8 @@ export default function PassageFormPage({ params }: { params: Promise<{ id: stri
     try {
       const passageData: any = {
         partId: Number(partId),
-        typeId: Number(typeId),
+        typeId: typeId ? Number(typeId) : null,
+        format: part?.code === 'P7' ? format : null,
         content: content.trim() || null,
         transcript: transcript.trim() || null,
         audioUrl: audioUrl.trim() || null,
@@ -239,6 +242,8 @@ export default function PassageFormPage({ params }: { params: Promise<{ id: stri
           setPartId={setPartId}
           typeId={typeId}
           setTypeId={setTypeId}
+          format={format}
+          setFormat={setFormat}
           content={content}
           setContent={setContent}
           transcript={transcript}

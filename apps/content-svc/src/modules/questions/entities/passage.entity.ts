@@ -20,9 +20,12 @@ export class Passage {
   @JoinColumn({ name: 'part_id' })
   part!: Part;
 
-  @ManyToOne(() => PassageType)
+  @ManyToOne(() => PassageType, { nullable: true })
   @JoinColumn({ name: 'type_id' })
-  type!: PassageType;
+  type!: PassageType | null;
+
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  format!: string | null;
 
   @Column({ type: 'text', nullable: true })
   content!: string;

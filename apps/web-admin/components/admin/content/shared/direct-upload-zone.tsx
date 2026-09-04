@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, forwardRef, useImperativeHandle } from 'react';
 import { UploadCloud, FileAudio, FileImage, X, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { fetchApi } from '@/lib/api';
@@ -12,15 +12,23 @@ interface DirectUploadZoneProps {
   maxSizeMB?: number;
   label?: string;
   folder?: 'questions' | 'passages' | 'vocabulary' | 'avatars';
+  autoUpload?: boolean;
+  onRemove?: () => void;
 }
 
-export function DirectUploadZone({ 
+export interface DirectUploadZoneRef {
+  openPicker: () => void;
+}
+
+export const DirectUploadZone = forwardRef<DirectUploadZoneRef, DirectUploadZoneProps>(({ 
   onUploadSuccess, 
   accept = 'audio/*,image/*', 
   maxSizeMB = 10,
   label = 'Drag and drop your file here, or click to select',
-  folder = 'questions'
-}: DirectUploadZoneProps) {
+  folder = 'questions',
+  autoUpload = false,
+  onRemove
+}, ref) => {
   const [isDragging, setIsDragging] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
@@ -28,6 +36,14 @@ export function DirectUploadZone({
   const [error, setError] = useState<string | null>(null);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useImperativeHandle(ref, () => ({
+    openPicker: () => {
+      if (!isUploading && fileInputRef.current) {
+        fileInputRef.current.click();
+      }
+    }
+  }));
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -47,23 +63,26 @@ export function DirectUploadZone({
     return true;
   };
 
+  const processFile = (selectedFile: File) => {
+    if (validateFile(selectedFile)) {
+      setFile(selectedFile);
+      if (autoUpload) {
+        uploadToMinIO(selectedFile);
+      }
+    }
+  };
+
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      const selectedFile = e.dataTransfer.files[0];
-      if (validateFile(selectedFile)) {
-        setFile(selectedFile);
-      }
+      processFile(e.dataTransfer.files[0]);
     }
   };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
-      const selectedFile = e.target.files[0];
-      if (validateFile(selectedFile)) {
-        setFile(selectedFile);
-      }
+      processFile(e.target.files[0]);
     }
   };
 
@@ -74,17 +93,21 @@ export function DirectUploadZone({
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
+    if (onRemove) {
+      onRemove();
+    }
   };
 
-  const uploadToMinIO = async () => {
-    if (!file) return;
+  const uploadToMinIO = async (fileToUpload: File | null = file) => {
+    const targetFile = fileToUpload;
+    if (!targetFile) return;
     setIsUploading(true);
     setProgress(10);
     setError(null);
 
     try {
       // 1. Get Presigned URL from API Gateway
-      const presignedRes = await fetchApi(`/content-svc/upload/presigned-url?filename=${encodeURIComponent(file.name)}&contentType=${encodeURIComponent(file.type)}&folder=${folder}`);
+      const presignedRes = await fetchApi(`/content-svc/upload/presigned-url?filename=${encodeURIComponent(targetFile.name)}&contentType=${encodeURIComponent(targetFile.type)}&folder=${folder}`);
       setProgress(30);
 
       if (!presignedRes || !presignedRes.uploadUrl) {
@@ -95,7 +118,7 @@ export function DirectUploadZone({
       return new Promise<void>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         xhr.open('PUT', presignedRes.uploadUrl, true);
-        xhr.setRequestHeader('Content-Type', file.type);
+        xhr.setRequestHeader('Content-Type', targetFile.type);
 
         xhr.upload.onprogress = (e) => {
           if (e.lengthComputable) {
@@ -119,7 +142,7 @@ export function DirectUploadZone({
         };
 
         xhr.onerror = () => reject(new Error('Network error during upload'));
-        xhr.send(file);
+        xhr.send(targetFile);
       });
 
     } catch (err: any) {
@@ -200,11 +223,13 @@ export function DirectUploadZone({
 
       {error && <p className="text-sm text-destructive mt-2">{error}</p>}
       
-      {file && !isUploading && (
-        <Button onClick={uploadToMinIO} className="w-full mt-4" disabled={isUploading}>
+      {file && !isUploading && !autoUpload && (
+        <Button onClick={() => uploadToMinIO()} className="w-full mt-4" disabled={isUploading}>
           Start Upload
         </Button>
       )}
     </div>
   );
-}
+});
+
+DirectUploadZone.displayName = 'DirectUploadZone';

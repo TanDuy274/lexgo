@@ -69,7 +69,7 @@ export function VocabularyTable({
           <TableRow className="hover:bg-transparent">
             <TableHead className="w-[3%] px-4 py-3 h-auto">
               <Checkbox 
-                checked={allSelected ? true : someSelected ? "indeterminate" : false} 
+                checked={allSelected} 
                 onCheckedChange={(checked) => onSelectAll?.(!!checked)}
                 className="border-slate-300"
               />

@@ -11,6 +11,7 @@ import { QuestionType } from '../taxonomy/entities/question-type.entity';
 import { GrammarTopic } from '../taxonomy/entities/grammar-topic.entity';
 import { VocabTopic } from '../taxonomy/entities/vocab-topic.entity';
 import { QuestionFormat } from '../taxonomy/entities/question-format.entity';
+import { PassageType } from '../taxonomy/entities/passage-type.entity';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { QuestionFormat } from '../taxonomy/entities/question-format.entity';
       GrammarTopic,
       VocabTopic,
       QuestionFormat,
+      PassageType,
     ]),
   ],
   controllers: [QuestionsController],

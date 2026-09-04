@@ -19,6 +19,8 @@ import { CreateQuestionDto } from './dto/create-question.dto';
 import { UpdateQuestionDto } from './dto/update-question.dto';
 import { QuestionFilterDto } from './dto/question-filter.dto';
 import { ReviewQuestionDto } from './dto/review-question.dto';
+import { BatchCreateQuestionDto } from './dto/batch-create-question.dto';
+import { PassageType } from '../taxonomy/entities/passage-type.entity';
 import { paginate } from '../../common/dto/pagination.dto';
 
 @Injectable()
@@ -42,6 +44,8 @@ export class QuestionsService {
     private readonly vocabTopicRepo: Repository<VocabTopic>,
     @InjectRepository(QuestionFormat)
     private readonly questionFormatRepo: Repository<QuestionFormat>,
+    @InjectRepository(PassageType)
+    private readonly passageTypeRepo: Repository<PassageType>,
     private readonly dataSource: DataSource,
   ) {}
 
@@ -90,6 +94,116 @@ export class QuestionsService {
       const savedQuestion = await this._findOneWithRelations(question.id, em);
       return this._toAdminDto(savedQuestion, choices);
     });
+  }
+
+  async batchCreate(dto: BatchCreateQuestionDto, requestedBy?: string) {
+    const created: { id: string }[] = [];
+    const failed: { index: number; error: string }[] = [];
+
+    // Map: passageGroupKey → Passage entity đã tạo
+    // Dùng để share passage giữa các câu hỏi cùng nhóm (P6/P7/P3/P4)
+    const passageCache = new Map<string, Passage>();
+
+    for (let i = 0; i < dto.questions.length; i++) {
+      const item = dto.questions[i];
+      try {
+        const result = await this.dataSource.transaction(async (em) => {
+          // 1. Xử lý passage
+          let passage: Passage | null = null;
+
+          if (item.passageId) {
+            // Đã có passage_id sẵn → tìm trong DB
+            passage = await em.findOne(Passage, { where: { id: item.passageId } });
+          } else if (item.passage) {
+            const groupKey = item.passageGroupKey;
+
+            // Kiểm tra cache: nếu cùng groupKey đã tạo passage rồi thì reuse
+            if (groupKey && passageCache.has(groupKey)) {
+              passage = passageCache.get(groupKey)!;
+            } else {
+              // Tạo passage mới
+              const pData = item.passage;
+              const passageType = pData.typeId
+                ? await em.findOne(PassageType, { where: { id: pData.typeId } })
+                : null;
+              const partForPassage = await em.findOne(Part, { where: { id: item.partId } });
+              const newPassage = em.create(Passage);
+              newPassage.content = pData.content ?? undefined as any;
+              newPassage.format = pData.format ?? undefined as any;
+              newPassage.transcript = pData.transcript ?? undefined as any;
+              newPassage.audioUrl = pData.audioUrl ?? undefined as any;
+              newPassage.imageUrl = pData.imageUrl ?? undefined as any;
+              if (partForPassage) newPassage.part = partForPassage;
+              if (passageType) newPassage.type = passageType;
+              passage = await em.save(newPassage);
+              // Cache lại nếu có groupKey
+              if (groupKey) {
+                passageCache.set(groupKey, passage);
+              }
+            }
+          }
+
+          // 2. Resolve taxonomy
+          const part = await em.findOne(Part, { where: { id: item.partId } });
+          if (!part) throw new Error(`Part ${item.partId} not found`);
+          const questionType = await em.findOne(QuestionType, {
+            where: { id: item.questionTypeId },
+          });
+          if (!questionType) throw new Error(`QuestionType ${item.questionTypeId} not found`);
+
+          const grammarTopics = item.grammarTopicIds?.length
+            ? await em.findBy(GrammarTopic, { id: In(item.grammarTopicIds) })
+            : [];
+          const vocabTopics = item.vocabTopicIds?.length
+            ? await em.findBy(VocabTopic, { id: In(item.vocabTopicIds) })
+            : [];
+          const questionFormats = item.questionFormatIds?.length
+            ? await em.findBy(QuestionFormat, { id: In(item.questionFormatIds) })
+            : [];
+
+          // 3. Tạo Question
+          const question = em.create(Question);
+          question.content = item.content;
+          if (item.audioUrl) question.audioUrl = item.audioUrl;
+          if (item.imageUrl) question.imageUrl = item.imageUrl;
+          question.difficulty = item.difficulty as any;
+          question.explanation = item.explanation as any;
+          question.currentVersionNo = 1;
+          question.isAiGenerated = true;
+          question.reviewStatus = 'pending' as any;
+          question.part = part;
+          question.questionType = questionType;
+          if (passage) question.passage = passage;
+          question.grammarTopics = grammarTopics;
+          question.vocabTopics = vocabTopics;
+          question.questionFormats = questionFormats;
+          await em.save(question);
+
+          // 4. Tạo Choices
+          const choices = item.choices.map((c) =>
+            em.create(Choice, { ...c, question }),
+          );
+          await em.save(choices);
+
+          // 5. Tạo initial Revision (version 1)
+          await em.save(QuestionRevision, {
+            question,
+            versionNo: 1,
+            content: item.content,
+            explanation: item.explanation ?? undefined,
+            choicesSnapshot: item.choices,
+            createdBy: requestedBy ?? undefined,
+          });
+
+          return { id: question.id };
+        });
+        created.push(result);
+      } catch (err: any) {
+        failed.push({ index: i, error: err?.message ?? String(err) });
+      }
+    }
+
+    return { created, failed, total: dto.questions.length };
   }
 
   // ──────────────────────────────────────────────

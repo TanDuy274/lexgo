@@ -6,8 +6,14 @@ export class CreatePassageDto {
   partId: number;
 
   /** ID của PassageType (conversation, article, email...) */
+  @IsOptional()
   @IsNumber()
-  typeId: number;
+  typeId?: number;
+
+  /** Định dạng đoạn văn (single, double, triple) - dùng cho Part 7 */
+  @IsOptional()
+  @IsString()
+  format?: string;
 
   /** Nội dung bài đọc — nullable nếu chỉ có audio */
   @IsOptional()

@@ -346,7 +346,7 @@ export function VocabularyWordsTab() {
           <div className="px-6 py-5 space-y-4">
             <div className="space-y-2">
               <span className="text-sm font-medium text-slate-700">Chọn bộ từ vựng <span className="text-red-500">*</span></span>
-              <Select value={selectedSetId} onValueChange={setSelectedSetId}>
+              <Select value={selectedSetId} onValueChange={(v) => setSelectedSetId(v || '')}>
                 <SelectTrigger className="w-full border-slate-200 focus:ring-indigo-500">
                   <SelectValue placeholder="-- Chọn bộ từ vựng --">
                     {(val) => {

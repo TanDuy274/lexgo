@@ -114,7 +114,7 @@ export function VocabularyTopicForm({ open, onOpenChange, initialData, onSuccess
 
             <div className="space-y-2">
               <Label className="text-slate-700 font-medium">Ngôn ngữ</Label>
-              <Select value={formData.language} onValueChange={(v) => handleChange('language', v)}>
+              <Select value={formData.language} onValueChange={(v) => handleChange('language', v || '')}>
                 <SelectTrigger className="border-slate-200 focus:ring-indigo-500">
                   <SelectValue placeholder="Chọn ngôn ngữ">
                     {(val) => {

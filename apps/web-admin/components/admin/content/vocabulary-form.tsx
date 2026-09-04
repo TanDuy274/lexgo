@@ -271,7 +271,7 @@ export function VocabularyForm({
                     </Label>
                     <Select
                       value={formData.partOfSpeech}
-                      onValueChange={(v) => handleChange("partOfSpeech", v)}
+                      onValueChange={(v) => handleChange("partOfSpeech", v || '')}
                     >
                       <SelectTrigger className="border-slate-200 focus:ring-indigo-500">
                         <SelectValue placeholder="Chọn loại từ">
@@ -380,7 +380,7 @@ export function VocabularyForm({
                     </Label>
                     <Select
                       value={formData.language}
-                      onValueChange={(v) => handleChange("language", v)}
+                      onValueChange={(v) => handleChange("language", v || '')}
                     >
                       <SelectTrigger className="border-slate-200 focus:ring-indigo-500">
                         <SelectValue placeholder="Chọn ngôn ngữ">
@@ -409,11 +409,9 @@ export function VocabularyForm({
                       Audio (Phát âm)
                     </Label>
                     <DirectUploadZone
-                      bucket="lexgo-audio"
                       folder="vocabulary"
                       accept="audio/*"
                       onUploadSuccess={(url) => handleChange("audioUrl", url)}
-                      onUploadError={(err) => setDictionaryError(err)}
                     />
                     <Input
                       className="mt-2 text-xs text-slate-500 border-slate-200 focus-visible:ring-indigo-500"
@@ -441,7 +439,7 @@ export function VocabularyForm({
                     </Label>
                     <Select
                       value={formData.topicId}
-                      onValueChange={(v) => handleChange("topicId", v)}
+                      onValueChange={(v) => handleChange("topicId", v || '')}
                     >
                       <SelectTrigger className="border-slate-200 focus:ring-indigo-500">
                         <SelectValue placeholder="Chọn chủ đề">
@@ -473,7 +471,7 @@ export function VocabularyForm({
                     </Label>
                     <Select
                       value={formData.difficulty}
-                      onValueChange={(v) => handleChange("difficulty", v)}
+                      onValueChange={(v) => handleChange("difficulty", v || '')}
                     >
                       <SelectTrigger className="border-slate-200 focus:ring-indigo-500">
                         <SelectValue placeholder="Chọn độ khó">

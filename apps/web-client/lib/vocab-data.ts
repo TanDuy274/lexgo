@@ -14,6 +14,7 @@ export interface VocabDeck {
   description: string;
   color: string;
   words: VocabWord[];
+  createdBy?: string | null;
 }
 
 const sampleWords: VocabWord[] = [

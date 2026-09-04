@@ -12,4 +12,7 @@ export class CreateVocabSetDto {
   @IsArray()
   @IsUUID('4', { each: true })
   vocabularyIds?: string[];
+
+  @IsOptional()
+  isSystem?: boolean;
 }

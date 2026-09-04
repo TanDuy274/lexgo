@@ -15,6 +15,7 @@ import { VocabularyService } from './vocabulary.service';
 import { CreateVocabSetDto } from './dto/create-vocab-set.dto';
 import { UpdateVocabSetDto } from './dto/update-vocab-set.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../../common/guards/optional-jwt-auth.guard';
 
 @Controller('vocabulary-sets')
 export class VocabularySetsController {
@@ -23,11 +24,12 @@ export class VocabularySetsController {
   @Post()
   @UseGuards(JwtAuthGuard)
   create(@Body() dto: CreateVocabSetDto, @Req() req: any) {
-    return this.vocabularyService.createSet(dto, req.user.sub);
+    const roles: string[] = req.user?.roles ?? [];
+    return this.vocabularyService.createSet(dto, req.user.sub, roles);
   }
 
   @Get()
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(OptionalJwtAuthGuard)
   findAll(
     @Query('creatorMode') creatorMode?: 'me' | 'all',
     @Req() req?: any,
@@ -42,7 +44,7 @@ export class VocabularySetsController {
   }
 
   @Get(':id')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(OptionalJwtAuthGuard)
   findOne(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
     const userId = req.user?.sub;
     const roles: string[] = req.user?.roles ?? [];

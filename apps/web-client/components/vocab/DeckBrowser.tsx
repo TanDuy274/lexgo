@@ -1,17 +1,37 @@
 "use client";
 
-import { useState } from "react";
-import { BookOpen, Search, ChevronRight, Layers, Sparkles, Plus } from "lucide-react";
+import { useState, useEffect, useMemo } from "react";
+import { BookOpen, Search, ChevronRight, Layers, Sparkles, Plus, Loader2 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
-import { topicDecks, myDecks, type VocabDeck } from "@/lib/vocab-data";
+import { type VocabDeck } from "@/lib/vocab-data";
+import { fetchVocabularySets } from "@/lib/vocab-api";
 
 export function DeckBrowser({ onOpen }: { onOpen: (d: VocabDeck) => void }) {
   const [q, setQ] = useState("");
+  const [decks, setDecks] = useState<VocabDeck[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    async function loadDecks() {
+      try {
+        const allDecks = await fetchVocabularySets("all");
+        setDecks(allDecks);
+      } catch (error) {
+        console.error("Failed to load decks", error);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+    loadDecks();
+  }, []);
+
+  const topicDecks = useMemo(() => decks.filter(d => d.createdBy === null), [decks]);
+  const myDecks = useMemo(() => decks.filter(d => d.createdBy !== null), [decks]);
 
   return (
     <>
@@ -36,7 +56,7 @@ export function DeckBrowser({ onOpen }: { onOpen: (d: VocabDeck) => void }) {
             {[
               { l: "Chủ đề", v: topicDecks.length },
               { l: "Bộ của tôi", v: myDecks.length },
-              { l: "Đã thuộc", v: 42 },
+              { l: "Đã thuộc", v: 0 },
             ].map((k) => (
               <div
                 key={k.l}
@@ -46,7 +66,7 @@ export function DeckBrowser({ onOpen }: { onOpen: (d: VocabDeck) => void }) {
                   {k.l}
                 </div>
                 <div className="mt-0.5 font-display text-lg font-bold">
-                  {k.v}
+                  {isLoading ? "-" : k.v}
                 </div>
               </div>
             ))}
@@ -82,17 +102,29 @@ export function DeckBrowser({ onOpen }: { onOpen: (d: VocabDeck) => void }) {
           </div>
         </div>
 
-        <TabsContent value="topic" className="mt-0">
-          <DeckGrid decks={filterDecks(topicDecks, q)} onOpen={onOpen} />
+        <TabsContent value="topic" className="mt-0 min-h-[200px] relative">
+          {isLoading ? (
+            <div className="flex justify-center items-center h-48">
+              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            </div>
+          ) : (
+            <DeckGrid decks={filterDecks(topicDecks, q)} onOpen={onOpen} />
+          )}
         </TabsContent>
 
-        <TabsContent value="mine" className="mt-0 space-y-3">
+        <TabsContent value="mine" className="mt-0 space-y-3 min-h-[200px] relative">
           <div className="flex justify-end">
             <Button variant="outline" className="gap-1.5">
               <Plus className="h-4 w-4" /> Tạo bộ từ mới
             </Button>
           </div>
-          <DeckGrid decks={filterDecks(myDecks, q)} onOpen={onOpen} />
+          {isLoading ? (
+            <div className="flex justify-center items-center h-48">
+              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            </div>
+          ) : (
+            <DeckGrid decks={filterDecks(myDecks, q)} onOpen={onOpen} />
+          )}
         </TabsContent>
       </Tabs>
     </>

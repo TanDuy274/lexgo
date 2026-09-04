@@ -155,16 +155,19 @@ export class VocabularyService {
   // VOCABULARY SETS CRUD
   // ──────────────────────────────────────────────
 
-  async createSet(dto: CreateVocabSetDto, userId: string) {
+  async createSet(dto: CreateVocabSetDto, userId: string, userRoles: string[] = []) {
     let vocabularies: Vocabulary[] = [];
     if (dto.vocabularyIds && dto.vocabularyIds.length > 0) {
       vocabularies = await this.vocabRepo.findBy({ id: In(dto.vocabularyIds) });
     }
 
+    const isPrivileged = userRoles.includes('admin') || userRoles.includes('content_manager');
+    const createdBy = (isPrivileged && dto.isSystem) ? null : userId;
+
     const set = this.setRepo.create({
       name: dto.name,
       description: dto.description,
-      createdBy: userId,
+      createdBy: createdBy as any,
       vocabularies,
     });
 
@@ -184,8 +187,23 @@ export class VocabularyService {
       }
     }
 
+    qb.addSelect((subQuery) => {
+      return subQuery
+        .select('COUNT(vsi.vocabulary_id)', 'count')
+        .from('vocabulary_set_items', 'vsi')
+        .where('vsi.set_id = s.id');
+    }, 'wordCount');
+
     qb.orderBy('s.name', 'ASC');
-    return qb.getMany();
+    
+    const { entities, raw } = await qb.getRawAndEntities();
+    return entities.map((entity) => {
+      const match = raw.find((r) => r.s_id === entity.id);
+      return {
+        ...entity,
+        wordCount: match ? parseInt(match.wordCount || match.wordcount || '0', 10) : 0,
+      };
+    });
   }
 
   async findAllInternalSets() {
@@ -245,12 +263,12 @@ export class VocabularyService {
   async addWordsToSet(id: string, vocabIds: string[], userId: string, userRoles: string[] = []) {
     const set = await this.setRepo.findOne({
       where: { id },
-      select: { id: true, createdBy: true },
+      relations: { vocabularies: true },
     });
     if (!set) throw new NotFoundException(`VocabularySet ${id} not found`);
 
-    const isPrivileged = userRoles.includes('admin');
-    if (set.createdBy !== userId && !isPrivileged) {
+    const isPrivileged = userRoles.includes('admin') || userRoles.includes('content_manager');
+    if (set.createdBy !== null && set.createdBy !== userId && !isPrivileged) {
       throw new ForbiddenException('Bạn không có quyền quản lý bộ từ vựng này');
     }
 
@@ -259,45 +277,35 @@ export class VocabularyService {
       throw new BadRequestException('Một hoặc nhiều Vocabulary ID không tồn tại');
     }
 
-    // Lọc ra các ID chưa tồn tại trong bộ để thêm vào (tránh lỗi duplicate)
-    const setWithExisting = await this.setRepo
-      .createQueryBuilder('set')
-      .leftJoin('set.vocabularies', 'vocab', 'vocab.id IN (:...vocabIds)', { vocabIds })
-      .select(['set.id', 'vocab.id'])
-      .where('set.id = :id', { id })
-      .getOne();
+    const existingIds = new Set(set.vocabularies.map(v => v.id));
+    const newWords = wordsToAdd.filter(w => !existingIds.has(w.id));
 
-    const existingIds = new Set(setWithExisting?.vocabularies?.map(v => v.id) || []);
-    const newVocabIds = vocabIds.filter(vId => !existingIds.has(vId));
-
-    if (newVocabIds.length > 0) {
-      await this.setRepo
-        .createQueryBuilder()
-        .relation(VocabularySet, 'vocabularies')
-        .of(id)
-        .add(newVocabIds);
+    if (newWords.length > 0) {
+      set.vocabularies = [...set.vocabularies, ...newWords];
+      await this.setRepo.save(set);
     }
 
-    return { success: true, message: `Đã thêm ${newVocabIds.length} từ vựng mới vào bộ` };
+    return { success: true, message: `Đã thêm ${newWords.length} từ vựng mới vào bộ` };
   }
 
   async removeWordFromSet(id: string, vocabId: string, userId: string, userRoles: string[] = []) {
     const set = await this.setRepo.findOne({
       where: { id },
-      select: { id: true, createdBy: true },
+      relations: { vocabularies: true },
     });
     if (!set) throw new NotFoundException(`VocabularySet ${id} not found`);
 
-    const isPrivileged = userRoles.includes('admin');
-    if (set.createdBy !== userId && !isPrivileged) {
+    const isPrivileged = userRoles.includes('admin') || userRoles.includes('content_manager');
+    if (set.createdBy !== null && set.createdBy !== userId && !isPrivileged) {
       throw new ForbiddenException('Bạn không có quyền quản lý bộ từ vựng này');
     }
 
-    await this.setRepo
-      .createQueryBuilder()
-      .relation(VocabularySet, 'vocabularies')
-      .of(id)
-      .remove(vocabId);
+    const initialLength = set.vocabularies.length;
+    set.vocabularies = set.vocabularies.filter(v => v.id !== vocabId);
+    
+    if (set.vocabularies.length !== initialLength) {
+      await this.setRepo.save(set);
+    }
 
     return { success: true, message: 'Đã xóa từ vựng khỏi bộ' };
   }

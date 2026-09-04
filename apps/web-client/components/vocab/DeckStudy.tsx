@@ -7,6 +7,8 @@ import type { VocabDeck } from "@/lib/vocab-data";
 import { FlashcardMode, QuizMode, TypingMode } from "./StudyModes";
 
 export function DeckStudy({ deck, onBack }: { deck: VocabDeck; onBack: () => void }) {
+  const hasWords = deck.words && deck.words.length > 0;
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">
@@ -18,12 +20,17 @@ export function DeckStudy({ deck, onBack }: { deck: VocabDeck; onBack: () => voi
             {deck.title}
           </div>
           <div className="text-xs text-muted-foreground">
-            {deck.topic} · {deck.words.length} từ
+            {deck.topic} · {deck.words?.length || 0} từ
           </div>
         </div>
       </div>
 
-      <Tabs defaultValue="flashcard" className="space-y-5">
+      {!hasWords ? (
+        <div className="rounded-2xl border border-dashed p-10 text-center text-sm text-muted-foreground mt-8">
+          Bộ từ này chưa có từ vựng nào.
+        </div>
+      ) : (
+        <Tabs defaultValue="flashcard" className="space-y-5">
         <TabsList className="h-11 rounded-xl bg-muted/60 p-1">
           <TabsTrigger
             value="flashcard"
@@ -55,6 +62,7 @@ export function DeckStudy({ deck, onBack }: { deck: VocabDeck; onBack: () => voi
           <TypingMode deck={deck} />
         </TabsContent>
       </Tabs>
+      )}
     </div>
   );
 }

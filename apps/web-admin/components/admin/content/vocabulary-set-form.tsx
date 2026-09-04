@@ -54,7 +54,7 @@ export function VocabularySetForm({ open, onOpenChange, initialData, onSuccess }
       } else {
         res = await fetchApi('/content-svc/vocabulary-sets', {
           method: 'POST',
-          body: JSON.stringify(formData),
+          body: JSON.stringify({ ...formData, isSystem: true }),
         });
       }
 

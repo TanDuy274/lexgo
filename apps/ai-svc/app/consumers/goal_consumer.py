@@ -131,7 +131,16 @@ async def process_message(message: aio_pika.IncomingMessage):
             print(f"❌ Lỗi AI Consumer: {e}", flush=True)
 
 async def start_consumer():
-    connection = await aio_pika.connect_robust(os.getenv("RABBITMQ_URL", "amqp://localhost/"))
+    for _ in range(10):
+        try:
+            connection = await aio_pika.connect_robust(os.getenv("RABBITMQ_URL", "amqp://localhost/"))
+            break
+        except Exception as e:
+            print(f"RabbitMQ connection failed, retrying in 5s... ({e})", flush=True)
+            await asyncio.sleep(5)
+    else:
+        raise Exception("Failed to connect to RabbitMQ after 10 retries")
+        
     channel = await connection.channel()
     
     # NestJS emit message dưới dạng pattern (mặc định)

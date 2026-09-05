@@ -64,6 +64,11 @@ export function PassageQuestionsList({
                     <p className="text-sm font-medium text-slate-900 mb-1">
                       Câu {i + 1}: {plainTextContent}
                     </p>
+                    {q.translation && (
+                      <p className="text-[13px] text-emerald-700 italic mb-2 line-clamp-2 bg-emerald-50 p-1.5 rounded border border-emerald-100">
+                        {q.translation.replace(/<[^>]+>/g, '')}
+                      </p>
+                    )}
 
                     {!isPart6 && choices.length > 0 && (
                       <div className="flex gap-2 text-xs text-slate-500 mb-2 mt-2">

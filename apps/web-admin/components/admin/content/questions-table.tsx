@@ -106,6 +106,11 @@ export function QuestionsTable({
                 </TableCell>
                 <TableCell className="py-3 align-top text-[13px] text-slate-700 font-medium max-w-[200px] md:max-w-[300px] lg:max-w-[400px] xl:max-w-[500px] truncate whitespace-normal">
                   <div className="line-clamp-2 leading-relaxed" title={previewText}>{previewText}</div>
+                  {(item as any).translation && (
+                    <div className="line-clamp-1 mt-1 text-[12px] italic text-emerald-600 font-normal">
+                      {(item as any).translation.replace(/<[^>]+>/g, '')}
+                    </div>
+                  )}
                 </TableCell>
                 <TableCell className="py-3 align-top text-[13px] text-slate-500">
                   {partObj ? partObj.name : (item.partId ? `Part ${item.partId}` : '-')}

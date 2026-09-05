@@ -57,7 +57,7 @@ export class PassagesService {
     if (partId) qb.andWhere('part.id = :partId', { partId });
     if (typeId) qb.andWhere('type.id = :typeId', { typeId });
 
-    qb.orderBy('passage.createdAt', 'DESC').skip((page - 1) * limit).take(limit);
+    qb.orderBy('passage.createdAt', 'DESC').addOrderBy('passage.id', 'ASC').skip((page - 1) * limit).take(limit);
 
     const [data, total] = await qb.getManyAndCount();
 

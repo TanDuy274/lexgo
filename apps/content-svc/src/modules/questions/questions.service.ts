@@ -131,6 +131,7 @@ export class QuestionsService {
               newPassage.content = pData.content ?? undefined as any;
               newPassage.format = pData.format ?? undefined as any;
               newPassage.transcript = pData.transcript ?? undefined as any;
+              newPassage.translation = pData.translation ?? undefined as any;
               newPassage.audioUrl = pData.audioUrl ?? undefined as any;
               newPassage.imageUrl = pData.imageUrl ?? undefined as any;
               if (partForPassage) newPassage.part = partForPassage;
@@ -235,7 +236,7 @@ export class QuestionsService {
     if (filter.isAiGenerated !== undefined) qb.andWhere('q.is_ai_generated = :aiGen', { aiGen: filter.isAiGenerated });
     if (filter.search) qb.andWhere('q.content ILIKE :search', { search: `%${filter.search}%` });
 
-    qb.orderBy('q.created_at', 'DESC').skip((page - 1) * limit).take(limit);
+    qb.orderBy('q.created_at', 'DESC').addOrderBy('q.id', 'ASC').skip((page - 1) * limit).take(limit);
 
     const [questions, total] = await qb.getManyAndCount();
 

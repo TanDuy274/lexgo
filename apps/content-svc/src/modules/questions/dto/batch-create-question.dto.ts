@@ -42,6 +42,11 @@ export class BatchPassageDto {
   @IsString()
   audioUrl?: string | null;
 
+  /** Bản dịch tiếng Việt của passage/transcript */
+  @IsOptional()
+  @IsString()
+  translation?: string | null;
+
   /** URL ảnh (P1) */
   @IsOptional()
   @IsString()

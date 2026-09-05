@@ -26,6 +26,8 @@ export interface PassageContentEditorProps {
   setContent: (val: string) => void;
   transcript: string;
   setTranscript: (val: string) => void;
+  translation: string;
+  setTranslation: (val: string) => void;
   audioUrl: string;
   setAudioUrl: (val: string) => void;
   imageUrl: string;
@@ -52,6 +54,8 @@ export function PassageContentEditor({
   setContent,
   transcript,
   setTranscript,
+  translation,
+  setTranslation,
   audioUrl,
   setAudioUrl,
   imageUrl,
@@ -277,6 +281,25 @@ export function PassageContentEditor({
                 )}
               </div>
             )}
+            {/* Translation */}
+            <div className="space-y-2">
+              <div className="flex items-baseline justify-between">
+                <Label className="text-slate-700">
+                  Bản dịch (Translation)
+                </Label>
+                <span className="text-[11px] text-slate-400">Bản dịch tiếng Việt của nội dung/transcript</span>
+              </div>
+              <div className={errors['translation'] ? 'ring-2 ring-rose-500 ring-offset-2 rounded-md' : ''}>
+                <RichTextEditor
+                  value={translation}
+                  onChange={setTranslation}
+                  placeholder="Nhập bản dịch tiếng Việt..."
+                />
+              </div>
+              {errors['translation'] && (
+                <p className="text-xs text-rose-500 font-medium mt-2">{errors['translation']}</p>
+              )}
+            </div>
           </div>
         </div>
 

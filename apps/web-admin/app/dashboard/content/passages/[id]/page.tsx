@@ -37,6 +37,7 @@ export default function PassageFormPage({ params }: { params: Promise<{ id: stri
   const [format, setFormat] = useState('single');
   const [content, setContent] = useState('');
   const [transcript, setTranscript] = useState('');
+  const [translation, setTranslation] = useState('');
   const [audioUrl, setAudioUrl] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [questions, setQuestions] = useState<any[]>([]);
@@ -61,6 +62,12 @@ export default function PassageFormPage({ params }: { params: Promise<{ id: stri
           promises.push(fetchApi(`/content-svc/passages/${passageId}`).catch(() => null));
         }
 
+        const formatToHtml = (text: string) => {
+          if (!text) return '';
+          if (text.includes('<p>') || text.includes('<br>')) return text;
+          return text.split('\n').map(line => `<p>${line}</p>`).join('');
+        };
+
         const [pData, ptData, existingPassage] = await Promise.all(promises);
         setParts(pData);
         setPassageTypes(ptData);
@@ -69,8 +76,9 @@ export default function PassageFormPage({ params }: { params: Promise<{ id: stri
           setPartId(String(existingPassage.part?.id || existingPassage.partId || ''));
           setTypeId(String(existingPassage.type?.id || existingPassage.typeId || ''));
           setFormat(existingPassage.format || 'single');
-          setContent(existingPassage.content || '');
-          setTranscript(existingPassage.transcript || '');
+          setContent(formatToHtml(existingPassage.content || ''));
+          setTranscript(formatToHtml(existingPassage.transcript || ''));
+          setTranslation(formatToHtml(existingPassage.translation || ''));
           setAudioUrl(existingPassage.audioUrl || '');
           setImageUrl(existingPassage.imageUrl || '');
           setQuestions(existingPassage.questions || []);
@@ -114,6 +122,7 @@ export default function PassageFormPage({ params }: { params: Promise<{ id: stri
         format: part?.code === 'P7' ? format : null,
         content: content.trim() || null,
         transcript: transcript.trim() || null,
+        translation: translation.trim() || null,
         audioUrl: audioUrl.trim() || null,
         imageUrl: imageUrl.trim() || null,
       };
@@ -283,6 +292,8 @@ export default function PassageFormPage({ params }: { params: Promise<{ id: stri
           setContent={setContent}
           transcript={transcript}
           setTranscript={setTranscript}
+          translation={translation}
+          setTranslation={setTranslation}
           audioUrl={audioUrl}
           setAudioUrl={setAudioUrl}
           imageUrl={imageUrl}

@@ -76,14 +76,14 @@ export function PassagesTable({
         <TableHeader className="bg-white border-b border-slate-200">
           <TableRow className="hover:bg-transparent">
             <TableHead className="w-[8%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider whitespace-nowrap px-4 py-3 h-auto">ID</TableHead>
-            <TableHead className="w-[30%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">CONTENT</TableHead>
-            <TableHead className="w-[15%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">PART</TableHead>
-            <TableHead className="w-[15%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">TYPE</TableHead>
-            <TableHead className="w-[7%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">CÂU</TableHead>
-            <TableHead className="w-[10%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">MEDIA</TableHead>
+            <TableHead className="w-[28%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">CONTENT</TableHead>
+            <TableHead className="w-[10%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">PART</TableHead>
+            <TableHead className="w-[12%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">TYPE</TableHead>
+            <TableHead className="w-[6%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">CÂU</TableHead>
+            <TableHead className="w-[6%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">MEDIA</TableHead>
             <TableHead className="w-[5%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider text-center py-3 h-auto">STT</TableHead>
             <TableHead className="w-[10%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">TẠO LÚC</TableHead>
-            <TableHead className="w-[5%] px-2 py-3 h-auto text-right"></TableHead>
+            <TableHead className="w-[15%] px-2 py-3 h-auto text-right"></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>

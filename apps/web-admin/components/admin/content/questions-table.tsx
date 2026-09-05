@@ -75,13 +75,13 @@ export function QuestionsTable({
         <TableHeader className="bg-white">
           <TableRow className="hover:bg-transparent border-b-slate-100">
             <TableHead className="w-[8%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider whitespace-nowrap px-4 py-3 h-auto">ID</TableHead>
-            <TableHead className="w-[35%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">CONTENT</TableHead>
-            <TableHead className="w-[15%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">PART</TableHead>
-            <TableHead className="w-[12%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">TYPE</TableHead>
-            <TableHead className="w-[10%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto text-center">ĐỘ KHÓ</TableHead>
-            <TableHead className="w-[10%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto text-center">MEDIA</TableHead>
+            <TableHead className="w-[32%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">CONTENT</TableHead>
+            <TableHead className="w-[12%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">PART</TableHead>
+            <TableHead className="w-[10%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">TYPE</TableHead>
+            <TableHead className="w-[8%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto text-center">ĐỘ KHÓ</TableHead>
+            <TableHead className="w-[8%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto text-center">MEDIA</TableHead>
             <TableHead className="w-[5%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto text-center">REVIEW</TableHead>
-            <TableHead className="w-[5%] px-2 py-3 h-auto"></TableHead>
+            <TableHead className="w-[17%] px-2 py-3 h-auto"></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>

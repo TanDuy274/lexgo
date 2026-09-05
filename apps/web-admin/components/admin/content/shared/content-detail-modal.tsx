@@ -54,9 +54,14 @@ function formatExplanationHTML(text: string | null | undefined): string {
     /^([•*])\s+/g,
     '<span class="text-[#8B5CF6] font-bold mr-1">•</span> ',
   );
-  // Bold choices
   html = html.replace(/\((A|B|C|D)\)/g, "<strong>($1)</strong>");
   return html;
+}
+
+function formatToHtml(text: string | null | undefined): string {
+  if (!text) return "";
+  if (text.includes('<p>') || text.includes('<br>')) return text;
+  return text.split('\n').map(line => `<p>${line}</p>`).join('');
 }
 
 // ─── Shared helpers ───────────────────────────────────────────────
@@ -526,7 +531,7 @@ function PassageDetail({ item }: { item: any }) {
           <div
             className="prose prose-sm max-w-none text-slate-700 leading-relaxed whitespace-pre-wrap"
             dangerouslySetInnerHTML={{
-              __html: parseMarkdownImages(item.content),
+              __html: formatToHtml(parseMarkdownImages(item.content)),
             }}
           />
         </SectionCard>
@@ -561,7 +566,21 @@ function PassageDetail({ item }: { item: any }) {
           <div
             className="prose prose-sm max-w-none text-slate-700 leading-relaxed whitespace-pre-wrap"
             dangerouslySetInnerHTML={{
-              __html: parseMarkdownImages(item.transcript),
+              __html: formatToHtml(parseMarkdownImages(item.transcript)),
+            }}
+          />
+        </SectionCard>
+      )}
+
+      {item.translation && (
+        <SectionCard
+          title="Translation"
+          icon={<ListTree className="h-3.5 w-3.5 text-[#16A34A]" />}
+        >
+          <div
+            className="prose prose-sm max-w-none text-slate-700 leading-relaxed whitespace-pre-wrap p-3 bg-[#F0FDF4] border border-[#BBF7D0] rounded-lg"
+            dangerouslySetInnerHTML={{
+              __html: formatToHtml(parseMarkdownImages(item.translation)),
             }}
           />
         </SectionCard>

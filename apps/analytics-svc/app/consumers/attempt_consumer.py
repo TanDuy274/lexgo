@@ -159,7 +159,16 @@ async def handle_message(message: aio_pika.IncomingMessage):
 
 
 async def start_consumer():
-    connection = await aio_pika.connect_robust(settings.rabbitmq_url)
+    for _ in range(10):
+        try:
+            connection = await aio_pika.connect_robust(settings.rabbitmq_url)
+            break
+        except Exception as e:
+            logger.warning("RabbitMQ connection failed, retrying in 5s... (%s)", e)
+            await asyncio.sleep(5)
+    else:
+        raise Exception("Failed to connect to RabbitMQ after 10 retries")
+        
     channel = await connection.channel()
     await channel.set_qos(prefetch_count=10)
     queue = await channel.declare_queue(QUEUE_NAME, durable=True)

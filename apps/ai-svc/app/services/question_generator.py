@@ -121,7 +121,8 @@ PART 6 — Text Completion (Hoàn thành đoạn văn):
 - Số lượng câu hỏi trong "questions" phải tương ứng lần lượt với các chỗ trống.
 - passage_type_code phải là một trong: email | notice | article | advertisement | form | text.
 - Câu hỏi cuối thường yêu cầu chọn câu hoàn chỉnh phù hợp ngữ cảnh (nếu có đủ số lượng câu hỏi).
-- Không cần transcript (audio = null với P6).""",
+- Không cần transcript (audio = null với P6).
+- Trong trường `translation` của passage (nếu có), phải dịch TOÀN BỘ đoạn văn sang tiếng Việt.""",
 
     "P7": """\
 PART 7 — Reading Comprehension (Đọc hiểu):
@@ -129,15 +130,17 @@ PART 7 — Reading Comprehension (Đọc hiểu):
 - Đoạn văn phải chứa đủ thông tin để trả lời các câu hỏi (không mơ hồ, không suy diễn quá).
 - passage_type_code phải là một trong: email | article | advertisement | notice | form | text.
 - Loại câu hỏi: main idea, detail, inference, vocabulary in context, purpose, not-stated.
-- Không cần transcript (audio = null với P7).""",
+- Không cần transcript (audio = null với P7).
+- Trong trường `translation` của passage, phải dịch TOÀN BỘ đoạn văn sang tiếng Việt.""",
 
     "P3": """\
 PART 3 — Conversations (Hội thoại):
 - Mỗi item là 1 đoạn hội thoại (2-3 người, ~8-12 lượt thoại) và kèm theo ĐÚNG SỐ LƯỢNG CÂU HỎI ĐƯỢC YÊU CẦU.
 - Toàn bộ script hội thoại ghi vào trường "transcript" (dùng để convert sang audio TTS sau).
-- Format transcript: "Man: [câu thoại]\\nWoman: [câu thoại]\\nMan: [câu thoại]..." (dùng Man/Woman).
+- Format transcript: "Man: [câu thoại]\nWoman: [câu thoại]\nMan: [câu thoại]..." (dùng Man/Woman).
 - passage_content=null, passage_type_code="conversation".
-- Câu hỏi hỏi về nội dung hội thoại: điều gì đang xảy ra, người nói đề xuất gì, họ sẽ làm gì...""",
+- Câu hỏi hỏi về nội dung hội thoại: điều gì đang xảy ra, người nói đề xuất gì, họ sẽ làm gì...
+- Trong trường `translation` của passage, phải dịch TOÀN BỘ nội dung đoạn hội thoại (transcript) sang tiếng Việt.""",
 
     "P4": """\
 PART 4 — Short Talks (Độc thoại ngắn):
@@ -145,7 +148,8 @@ PART 4 — Short Talks (Độc thoại ngắn):
 - Toàn bộ script ghi vào "transcript" (dùng TTS sau).
 - Format transcript: "[nội dung nói liên tục, 1 giọng]".
 - passage_content=null, passage_type_code phải là một trong: "monologue" | "talk" | "advertisement".
-- Câu hỏi hỏi về mục đích, chi tiết, hoặc suy luận từ đoạn nói.""",
+- Câu hỏi hỏi về mục đích, chi tiết, hoặc suy luận từ đoạn nói.
+- Trong trường `translation` của passage, phải dịch TOÀN BỘ nội dung đoạn độc thoại (transcript) sang tiếng Việt.""",
 
     "P2": """\
 PART 2 — Question-Response (Hỏi đáp ngắn):
@@ -451,6 +455,7 @@ async def _build_content_svc_payload(
                 "typeId": passage_type_id,
                 "format": getattr(request, "passage_format", None) if part_code == "P7" else None,
                 "transcript": item.transcript,
+                "translation": item.translation,
                 "audioUrl": audio_url,
                 "imageUrl": request.image_config.image_url if request.image_config.enabled else None,
                 "partId": request.part_id,

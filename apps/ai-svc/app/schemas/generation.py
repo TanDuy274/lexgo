@@ -109,6 +109,10 @@ class PassageWithQuestionsLLM(BaseModel):
         None,
         description="Script hội thoại/độc thoại đầy đủ (dùng cho P2/P3/P4 — sẽ chuyển thành audio sau).",
     )
+    translation: Optional[str] = Field(
+        None,
+        description="Bản dịch tiếng Việt của toàn bộ nội dung đoạn văn (passage_content) hoặc đoạn hội thoại (transcript).",
+    )
     questions: list[QuestionLLM] = Field(description="Danh sách câu hỏi thuộc passage này")
 
 

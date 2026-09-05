@@ -86,8 +86,9 @@ QUY TẮC BẮT BUỘC:
 - Mỗi câu chỉ có ĐÚNG 1 đáp án đúng (is_correct=true), các lựa chọn còn lại là nhiễu hợp lý.
 - Ngôn ngữ câu hỏi (content): tiếng Anh chuẩn. Dịch nghĩa câu hỏi (translation): tiếng Việt.
 - Giải thích (explanation) bằng tiếng Việt phải CỰC KỲ CHI TIẾT và RÕ RÀNG. Bạn phải sử dụng dấu chấm tròn (•) hoặc dấu hoa thị (*) ở đầu mỗi ý để phân tách các ý, KHÔNG được sử dụng gạch nối ngang (-).
-- Phải có phần giải thích chi tiết vì sao đáp án đúng lại đúng (ngữ pháp/ngữ cảnh) VÀ phân tích cụ thể vì sao TỪNG đáp án sai lại sai.
-- Bạn nên làm nổi bật (in đậm) các từ khóa quan trọng hoặc đáp án bằng cách bọc chúng trong cặp dấu `**` (ví dụ: `**Đáp án đúng là (A)**`).
+- Phải có phần giải thích chi tiết vì sao đáp án đúng lại đúng (ngữ pháp/ngữ cảnh) VÀ phân tích cụ thể vì sao TỪNG đáp án sai lại sai. Giải thích phải theo đúng thứ tự (A), (B), (C), (D).
+- Bạn nên làm nổi bật (in đậm) các từ khóa quan trọng hoặc đáp án bằng cách bọc chúng trong cặp dấu `**` (ví dụ: `**Đáp án đúng là (B)**`).
+- BẠN PHẢI NGẪU NHIÊN HÓA VỊ TRÍ ĐÁP ÁN ĐÚNG. Nghĩa là đáp án đúng không được luôn nằm ở (A), mà có thể là (A), (B), (C) hoặc (D) một cách ngẫu nhiên.
 - Bối cảnh phù hợp TOEIC: văn phòng / kinh doanh / du lịch công tác.
 - Tên người trong câu hỏi: dùng tên nước ngoài (Thomas, Sarah, David, Jennifer, Michael...).
 - KHÔNG sao chép câu hỏi từ ví dụ đã cho — chỉ học phong cách và format.
@@ -112,7 +113,7 @@ PART 5 — Incomplete Sentences (Điền từ vào chỗ trống trong câu đơ
 - Trong trường `choices`, KHÔNG BAO GỒM các tiền tố "A.", "B.", "A)", "B)" vào `content`. Chỉ ghi nội dung đáp án.
 - Trong trường `translation`, hãy dịch TOÀN BỘ CÂU SAU KHI ĐÃ ĐIỀN ĐÁP ÁN ĐÚNG (không dịch câu có chứa chỗ trống).
 - Ví dụ câu hỏi: "The consultant offered an ------- assessment of the company's export potential."
-  → choices: A) objective (đúng), B) object, C) objectively, D) objection""",
+  → choices: A) object, B) objective (đúng), C) objectively, D) objection""",
 
     "P6": """\
 PART 6 — Text Completion (Hoàn thành đoạn văn):
@@ -156,7 +157,7 @@ PART 2 — Question-Response (Hỏi đáp ngắn):
 - Mỗi item là 1 câu hỏi ngắn + 3 câu trả lời (A/B/C) — CHỈ 3 choices, KHÔNG phải 4.
 - Nội dung/Script câu hỏi ghi trực tiếp vào trường "content" của câu hỏi (để chuyển thành Audio sau).
 - KHÔNG dùng passage (bỏ trống passage_content, transcript, passage_type_code).
-- choices[0]=A đúng (câu trả lời đúng), B và C là nhiễu hợp lý nhưng không phù hợp.
+- Chỉ có 1 đáp án đúng và 2 nhiễu hợp lý (vị trí đáp án đúng ngẫu nhiên trong A, B, C).
 - Tuyệt đối KHÔNG lặp lại A/B/C ở đầu trường 'content' của choices.""",
 
     "P1": """\
@@ -164,7 +165,7 @@ PART 1 — Photographs (Mô tả ảnh):
 - Mỗi item mô tả 1 bức ảnh với 4 câu tiếng Anh — chọn câu mô tả ĐÚNG nhất.
 - Nội dung mô tả (script) ghi trực tiếp vào trường "content" của câu hỏi (để chuyển thành Audio sau).
 - KHÔNG dùng passage (bỏ trống passage_content, transcript, passage_type_code).
-- 4 choices: A đúng (mô tả chính xác), B/C/D nhiễu (gần đúng nhưng sai chi tiết cụ thể).
+- 4 choices: 1 đúng (mô tả chính xác) và 3 nhiễu (vị trí đáp án đúng ngẫu nhiên).
 - Câu mô tả đúng thường dùng "present continuous" (is/are + V-ing).
 - Tuyệt đối KHÔNG lặp lại A/B/C/D ở đầu trường 'content' của choices.""",
 }
@@ -315,12 +316,12 @@ async def generate_questions(
             if request.passage_format == "double":
                 part_hint = part_hint.replace(
                     "- Mỗi item gồm 1 đoạn văn đọc hiểu",
-                    "- Mỗi item BẮT BUỘC LÀ 1 BỘ ĐOẠN KÉP (Double Passage) gồm đúng 2 văn bản riêng biệt bằng Tiếng Anh nhưng có liên quan mật thiết với nhau (ví dụ: một email phàn nàn và một thư phản hồi). Bạn phải kết nối chúng thành 1 khối text duy nhất trong trường passage_content, và sử dụng BẮT BUỘC chuỗi `<hr class=\"passage-divider\" />` để phân tách giữa 2 văn bản. Bạn vẫn nên dùng tiêu đề Markdown ở đầu mỗi văn bản (ví dụ: ### Email\\nNội dung 1\\n<hr class=\"passage-divider\" />\\n### Article\\nNội dung 2). Tuyệt đối không dùng tiếng Việt. Phải có ít nhất 1 câu hỏi yêu cầu kỹ năng suy luận chéo."
+                    "- Mỗi item BẮT BUỘC LÀ 1 BỘ ĐOẠN KÉP (Double Passage) gồm đúng 2 văn bản riêng biệt bằng Tiếng Anh nhưng có liên quan mật thiết với nhau (ví dụ: một email phàn nàn và một thư phản hồi). Bạn phải kết nối chúng thành 1 khối text duy nhất trong trường passage_content VÀ trường translation, sử dụng BẮT BUỘC chuỗi `<hr class=\"passage-divider\" />` để phân tách giữa 2 văn bản ở CẢ HAI TRƯỜNG. Bạn vẫn nên dùng tiêu đề Markdown ở đầu mỗi văn bản (ví dụ: ### Email\\nNội dung 1\\n<hr class=\"passage-divider\" />\\n### Article\\nNội dung 2). Tuyệt đối không dùng tiếng Việt trong passage_content. Phải có ít nhất 1 câu hỏi yêu cầu kỹ năng suy luận chéo."
                 )
             elif request.passage_format == "triple":
                 part_hint = part_hint.replace(
                     "- Mỗi item gồm 1 đoạn văn đọc hiểu",
-                    "- Mỗi item BẮT BUỘC LÀ 1 BỘ ĐOẠN BA (Triple Passage) gồm đúng 3 văn bản riêng biệt bằng Tiếng Anh nhưng có liên quan mật thiết với nhau. Bạn phải kết nối chúng thành 1 khối text duy nhất trong trường passage_content, và sử dụng BẮT BUỘC chuỗi `<hr class=\"passage-divider\" />` để phân tách giữa các văn bản (ví dụ: ### Email\\nNội dung 1\\n<hr class=\"passage-divider\" />\\n### Notice\\nNội dung 2\\n<hr class=\"passage-divider\" />\\n### Form\\nNội dung 3). Tuyệt đối không dùng tiếng Việt. Phải có ít nhất 2 câu hỏi yêu cầu kỹ năng suy luận chéo."
+                    "- Mỗi item BẮT BUỘC LÀ 1 BỘ ĐOẠN BA (Triple Passage) gồm đúng 3 văn bản riêng biệt bằng Tiếng Anh nhưng có liên quan mật thiết với nhau. Bạn phải kết nối chúng thành 1 khối text duy nhất trong trường passage_content VÀ trường translation, sử dụng BẮT BUỘC chuỗi `<hr class=\"passage-divider\" />` để phân tách giữa các văn bản ở CẢ HAI TRƯỜNG (ví dụ: ### Email\\nNội dung 1\\n<hr class=\"passage-divider\" />\\n### Notice\\nNội dung 2\\n<hr class=\"passage-divider\" />\\n### Form\\nNội dung 3). Tuyệt đối không dùng tiếng Việt trong passage_content. Phải có ít nhất 2 câu hỏi yêu cầu kỹ năng suy luận chéo."
                 )
 
         system_prompt = (
@@ -460,11 +461,9 @@ async def _build_content_svc_payload(
                 "imageUrl": request.image_config.image_url if request.image_config.enabled else None,
                 "partId": request.part_id,
             }
-        import random
         for q in item.questions:
-            # Shuffle choices and reassign labels to randomize correct answer position
+            # Gán nhãn A, B, C, D cho các lựa chọn (AI đã tự ngẫu nhiên hóa đáp án đúng)
             if q.choices:
-                random.shuffle(q.choices)
                 labels = ['A', 'B', 'C', 'D']
                 for idx, c in enumerate(q.choices):
                     if idx < len(labels):

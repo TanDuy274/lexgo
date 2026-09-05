@@ -34,6 +34,9 @@ export interface PassageContentEditorProps {
   isListening: boolean;
   savingPassage: boolean;
   onSaveAndContinue: () => void;
+  reviewStatus?: string;
+  setReviewStatus?: (val: string) => void;
+  isEditing?: boolean;
 }
 
 export function PassageContentEditor({
@@ -57,6 +60,9 @@ export function PassageContentEditor({
   isListening,
   savingPassage,
   onSaveAndContinue,
+  reviewStatus,
+  setReviewStatus,
+  isEditing,
 }: PassageContentEditorProps) {
   const DIVIDER = '<hr class="passage-divider" />';
   const contents = (content || '').split(DIVIDER);
@@ -136,6 +142,33 @@ export function PassageContentEditor({
               </div>
             )}
 
+            {/* Status (only when editing) */}
+            {isEditing && reviewStatus !== undefined && setReviewStatus && (
+              <div className="space-y-2">
+                <Label className="text-slate-700">Trạng thái duyệt</Label>
+                <Select value={reviewStatus} onValueChange={(val) => setReviewStatus(val)}>
+                  <SelectTrigger className="w-full bg-white">
+                    <SelectValue placeholder="Chọn trạng thái">
+                      {reviewStatus === 'pending' ? <span className="flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-amber-400" /> Chờ duyệt</span> :
+                       reviewStatus === 'approved' ? <span className="flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-emerald-500" /> Đã duyệt</span> :
+                       reviewStatus === 'rejected' ? <span className="flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-rose-500" /> Từ chối</span> : 'Chọn trạng thái'}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="pending">
+                      <span className="flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-amber-400" /> Chờ duyệt</span>
+                    </SelectItem>
+                    <SelectItem value="approved">
+                      <span className="flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-emerald-500" /> Đã duyệt</span>
+                    </SelectItem>
+                    <SelectItem value="rejected">
+                      <span className="flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-rose-500" /> Từ chối</span>
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
             {/* Format (only for P7) */}
             {parts.find((p) => String(p.id) === String(partId))?.code === 'P7' && (
               <div className="space-y-2">
@@ -165,7 +198,7 @@ export function PassageContentEditor({
             Nội dung
           </h4>
           <div className="space-y-5">
-            {partCode !== 'P7' || format === 'single' ? (
+            {!isListening && (partCode !== 'P7' || format === 'single') && (
               <div className="space-y-2">
                 <div className="flex items-baseline justify-between">
                   <Label className="text-slate-700">
@@ -184,7 +217,8 @@ export function PassageContentEditor({
                   <p className="text-xs text-rose-500 font-medium mt-2">{errors['content']}</p>
                 )}
               </div>
-            ) : (
+            )}
+            {!isListening && partCode === 'P7' && format !== 'single' && (
               <div className="space-y-6 bg-slate-50 p-4 rounded-lg border border-slate-100">
                 {/* Đoạn 1 */}
                 <div className="space-y-2">

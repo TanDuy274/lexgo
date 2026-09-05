@@ -475,6 +475,12 @@ function PassageDetail({ item }: { item: any }) {
             label="Type"
             value={item.type?.name ?? `Type ${item.typeId ?? "—"}`}
           />
+          <Field
+            label="Review Status"
+            value={
+              <ReviewStatusBadge status={item.reviewStatus ?? "approved"} />
+            }
+          />
         </div>
       </SectionCard>
 

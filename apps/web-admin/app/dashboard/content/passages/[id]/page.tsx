@@ -11,6 +11,7 @@ import { QuestionFormInner } from '@/components/admin/content/question-form/ques
 import { PassageContentEditor } from '@/components/admin/content/passage-form/passage-content-editor';
 import { PassageQuestionsList } from '@/components/admin/content/passage-form/passage-questions-list';
 import { ConfirmModal } from '@/components/admin/content/shared/confirm-modal';
+import { ReviewStatusBadge } from '@/components/admin/content/shared/badges';
 
 export default function PassageFormPage({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter();
@@ -39,6 +40,8 @@ export default function PassageFormPage({ params }: { params: Promise<{ id: stri
   const [audioUrl, setAudioUrl] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [questions, setQuestions] = useState<any[]>([]);
+  const [reviewStatus, setReviewStatus] = useState<string>('approved');
+  const [originalReviewStatus, setOriginalReviewStatus] = useState<string>('approved');
   const [errors, setErrors] = useState<Record<string, string>>({});
   
   // Modal State
@@ -71,6 +74,8 @@ export default function PassageFormPage({ params }: { params: Promise<{ id: stri
           setAudioUrl(existingPassage.audioUrl || '');
           setImageUrl(existingPassage.imageUrl || '');
           setQuestions(existingPassage.questions || []);
+          setReviewStatus(existingPassage.reviewStatus || 'approved');
+          setOriginalReviewStatus(existingPassage.reviewStatus || 'approved');
         } else {
           // Default selects for new
           if (pData.length > 0) {
@@ -96,7 +101,7 @@ export default function PassageFormPage({ params }: { params: Promise<{ id: stri
 
   const savePassage = async () => {
     const next: Record<string, string> = {};
-    if (content.trim().length < 20) next['content'] = 'Nội dung passage tối thiểu 20 ký tự';
+    if (!isListening && content.trim().length < 20) next['content'] = 'Nội dung passage tối thiểu 20 ký tự';
     if (isListening && !transcript.trim()) next['transcript'] = 'Bài nghe cần transcript';
     setErrors(next);
     if (Object.keys(next).length) return false;
@@ -118,6 +123,19 @@ export default function PassageFormPage({ params }: { params: Promise<{ id: stri
           method: 'PATCH',
           body: JSON.stringify(passageData),
         });
+        if (reviewStatus !== originalReviewStatus) {
+          try {
+            await fetchApi(`/content-svc/passages/${passageId}/review`, {
+              method: 'PATCH',
+              body: JSON.stringify({ status: reviewStatus }),
+            });
+            setOriginalReviewStatus(reviewStatus);
+          } catch (e: any) {
+            console.error('Lỗi khi cập nhật trạng thái:', e);
+            alert('Lưu passage thành công, nhưng không thể cập nhật trạng thái: ' + e.message);
+            setReviewStatus(originalReviewStatus); // Revert status on UI
+          }
+        }
         return true;
       } else {
         const newPassage = await fetchApi('/content-svc/passages', {
@@ -193,6 +211,20 @@ export default function PassageFormPage({ params }: { params: Promise<{ id: stri
     }
   };
 
+  const handleReviewPassage = async (action: 'approve' | 'reject') => {
+    try {
+      await fetchApi(`/content-svc/passages/${passageId}/review`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status: action === 'approve' ? 'approved' : 'rejected',
+        }),
+      });
+      setReviewStatus(action === 'approve' ? 'approved' : 'rejected');
+    } catch (e: any) {
+      alert(`Lỗi khi ${action === 'approve' ? 'duyệt' : 'từ chối'}: ` + e.message);
+    }
+  };
+
   if (loadingTaxonomy) {
     return <div className="p-10 text-center text-slate-500 animate-pulse">Đang tải cấu trúc dữ liệu...</div>;
   }
@@ -202,7 +234,10 @@ export default function PassageFormPage({ params }: { params: Promise<{ id: stri
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-slate-900">{isEditingInitial ? "Chỉnh sửa passage" : "Tạo passage mới"}</h2>
+          <div className="flex items-center gap-3">
+            <h2 className="text-2xl font-bold tracking-tight text-slate-900">{isEditingInitial ? "Chỉnh sửa passage" : "Tạo passage mới"}</h2>
+            {isEditingInitial && <ReviewStatusBadge status={reviewStatus} />}
+          </div>
           <p className="mt-1 text-sm text-slate-500">Bước 1: nội dung & media · Bước 2: bộ câu hỏi gắn với passage</p>
         </div>
         <Button variant="ghost" onClick={() => router.push('/dashboard/content/passages')} className="h-9 px-4 text-sm text-slate-600 hover:text-slate-900 hover:bg-slate-100">
@@ -256,6 +291,9 @@ export default function PassageFormPage({ params }: { params: Promise<{ id: stri
           isListening={!!isListening}
           savingPassage={savingPassage}
           onSaveAndContinue={goStep2}
+          reviewStatus={reviewStatus}
+          setReviewStatus={setReviewStatus}
+          isEditing={isEditing}
         />
       ) : (
         <PassageQuestionsList

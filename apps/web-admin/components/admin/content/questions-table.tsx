@@ -15,6 +15,8 @@ import {
   Image as ImageIcon,
   Headphones,
   Eye,
+  Check,
+  X,
 } from 'lucide-react';
 
 export function stripHtml(html: string) {
@@ -57,6 +59,7 @@ export function QuestionsTable({
   onView,
   onEdit,
   onDelete,
+  onReview,
 }: QuestionsTableProps) {
   if (loading) {
     return (
@@ -132,6 +135,25 @@ export function QuestionsTable({
                 </TableCell>
                 <TableCell className="py-3 align-top whitespace-nowrap text-right">
                   <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    {currentStatus === 'pending' && onReview && (
+                      <>
+                        <button
+                          onClick={(e) => { e.stopPropagation(); onReview(item.id, 'approve'); }}
+                          className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-md transition-colors"
+                          title="Duyệt"
+                        >
+                          <Check className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={(e) => { e.stopPropagation(); onReview(item.id, 'reject'); }}
+                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors"
+                          title="Từ chối"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                        <div className="w-px h-4 bg-slate-200 mx-1" />
+                      </>
+                    )}
                     <button
                       onClick={(e) => { e.stopPropagation(); onEdit?.(item); }}
                       className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-md transition-colors"

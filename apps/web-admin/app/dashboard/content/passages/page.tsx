@@ -112,6 +112,21 @@ export default function PassagesPage() {
     }
   };
 
+  const handleReviewPassage = async (id: string, action: 'approve' | 'reject', comment?: string) => {
+    try {
+      await fetchApi(`/content-svc/passages/${id}/review`, { 
+        method: 'PATCH', 
+        body: JSON.stringify({ 
+          status: action === 'approve' ? 'approved' : 'rejected', 
+          reason: comment 
+        }) 
+      });
+      await loadPassages(page);
+    } catch (e: any) { 
+      alert(`Failed to ${action} passage: ${e?.message || 'Unknown error'}`); 
+    }
+  };
+
   const totalCount = meta?.total ?? passages.length;
 
   return (
@@ -245,6 +260,7 @@ export default function PassagesPage() {
             onView={handleViewPassage}
             onEdit={handleEditPassage}
             onDelete={handleDeletePassage}
+            onReview={handleReviewPassage}
           />
         );
       })()}

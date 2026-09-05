@@ -169,6 +169,7 @@ export class QuestionsService {
           if (item.imageUrl) question.imageUrl = item.imageUrl;
           question.difficulty = item.difficulty as any;
           question.explanation = item.explanation as any;
+          question.translation = item.translation as any;
           question.currentVersionNo = 1;
           question.isAiGenerated = true;
           question.reviewStatus = 'pending' as any;

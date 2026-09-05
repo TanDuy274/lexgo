@@ -90,6 +90,11 @@ export class BatchCreateQuestionItemDto {
   @IsString()
   explanation?: string;
 
+  /** Dịch nghĩa câu hỏi bằng tiếng Việt */
+  @IsOptional()
+  @IsString()
+  translation?: string | null;
+
   /** Lựa chọn đáp án — tối thiểu 2 (P2: 3 choices), tối đa 4 */
   @IsArray()
   @ValidateNested({ each: true })

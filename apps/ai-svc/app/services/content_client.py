@@ -145,24 +145,42 @@ class ContentServiceClient:
     # Batch insert câu hỏi vào content-svc (pending, is_ai_generated=true)
     # ------------------------------------------------------------------
 
-    async def batch_create_questions(self, questions_payload: list[dict]) -> list[str]:
+    async def batch_create_questions(self, payload: dict) -> list[str]:
         """
-        Gọi POST /questions/batch trên content-svc.
-        questions_payload: list các CreateQuestionDto-compatible dict.
-        Trả về list UUID của các câu hỏi đã được tạo.
+        Gửi payload (JSON bọc GenerateQuestionRequest và list passage/questions)
+        tới content-svc /questions/batch (Internal API).
         """
         try:
-            async with httpx.AsyncClient(timeout=30) as client:
+            async with httpx.AsyncClient(timeout=60) as client:
                 resp = await client.post(
                     f"{self._base_url}/questions/batch",
-                    json={"questions": questions_payload},
+                    json=payload,
                     headers=self._headers,
                 )
                 resp.raise_for_status()
                 data = resp.json()
-                return [q["id"] for q in data.get("created", [])]
+                return data.get("createdIds", [])
+        except httpx.HTTPStatusError as e:
+            logger.error("Lỗi HTTP từ content-svc: %s %s", e.response.status_code, e.response.text)
+            raise RuntimeError(f"HTTPStatusError: {e.response.text}")
         except Exception as exc:
-            logger.error("Batch create questions thất bại: %s", exc)
+            logger.error("Không batch_create_questions được: %s", exc)
+            raise
+
+    async def update_test_audio(self, test_id: str, passages: list[dict]) -> None:
+        """
+        Gọi content-svc webhook để cập nhật kết quả ghép audio của đề thi.
+        """
+        try:
+            async with httpx.AsyncClient(timeout=30) as client:
+                resp = await client.patch(
+                    f"{self._base_url}/tests/{test_id}/audio-webhook",
+                    json={"passages": passages},
+                    headers=self._headers,
+                )
+                resp.raise_for_status()
+        except Exception as exc:
+            logger.error(f"Failed to update test audio for test {test_id}: {exc}")
             raise
 
 

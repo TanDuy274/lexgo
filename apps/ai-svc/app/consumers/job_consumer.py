@@ -14,15 +14,115 @@ import aio_pika
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models.ai import AiGenerationJob
-from app.schemas.generation import GenerateQuestionRequest
+from app.schemas.generation import GenerateQuestionRequest, GenerateTestAudioRequest
 from app.services.question_generator import generate_questions
 from app.services.content_client import content_client
+from app.services.tts_service import generate_audio_from_text, merge_audio_with_pydub
+import httpx
+import tempfile
+import os
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("job_consumer")
 
 QUEUE_NAME = "ai.generation_jobs"
 
+
+async def download_file(url: str, dest_path: str):
+    internal_url = url.replace(
+        settings.minio_public_base_url,
+        f"http://{settings.minio_endpoint}:{settings.minio_port}"
+    )
+    async with httpx.AsyncClient(timeout=30) as client:
+        resp = await client.get(internal_url)
+        resp.raise_for_status()
+        with open(dest_path, "wb") as f:
+            f.write(resp.content)
+
+async def handle_generate_test_audio(job: AiGenerationJob, db) -> None:
+    """Xử lý job ghép audio cho test."""
+    request = GenerateTestAudioRequest.model_validate(job.input_payload)
+
+    def check_cancel() -> bool:
+        db.refresh(job)
+        return job.status == "cancelled"
+
+    completed_passages = []
+
+    for p in request.passages:
+        if check_cancel():
+            raise asyncio.CancelledError("Job cancelled by user")
+        
+        try:
+            # 1. Sinh TTS cho intro_text
+            # Dùng thư viện TTS đang có (generate_audio_from_text)
+            intro_audio_url = await generate_audio_from_text(p.intro_text, voice="en-US-GuyNeural")
+            
+            # 2. Tải cả 2 file xuống thư mục tạm
+            with tempfile.TemporaryDirectory() as tmpdir:
+                intro_path = os.path.join(tmpdir, "intro.mp3")
+                orig_path = os.path.join(tmpdir, "orig.mp3")
+                
+                await download_file(intro_audio_url, intro_path)
+                await download_file(p.original_audio_url, orig_path)
+                
+                paths = [intro_path, orig_path]
+                pauses = [1500]  # Pause before original audio (after intro)
+                
+                # 3. Generate TTS for each question and append
+                import re
+                for idx, q in enumerate(p.questions):
+                    # Lược bỏ HTML khỏi câu hỏi
+                    clean_text = re.sub(r'<[^>]+>', ' ', q.content).strip()
+                    
+                    q_text = f"Number {q.order_no}. {clean_text}"
+                    q_url = await generate_audio_from_text(q_text, voice="en-US-GuyNeural")
+                    q_path = os.path.join(tmpdir, f"q_{idx}.mp3")
+                    await download_file(q_url, q_path)
+                    
+                    paths.append(q_path)
+                    if idx == 0:
+                        pauses.append(1500)  # Pause before the first question
+                    else:
+                        pauses.append(8000)  # Pause before subsequent questions
+                
+                # Thêm một khoảng lặng 8s ở cuối cùng để người dùng trả lời câu cuối
+                # Ta có thể thêm một file empty audio hoặc tự chèn, 
+                # nhưng thôi ta cứ để pydub xử lý pauses. 
+                # Hàm pydub chỉ chèn TRƯỚC mỗi file. Nên ta sẽ cần tự thêm khoảng lặng ở cuối nếu muốn.
+                # Cách đơn giản: thôi không cần thiết khoảng lặng sau câu cuối, UI có thể tự ngưng.
+                
+                # 4. Ghép audio bằng merge_audio_with_pydub
+                merged_object_key = f"tests/{request.test_id}/passages/{p.passage_id}_merged.mp3"
+                
+                merged_url = await merge_audio_with_pydub(
+                    paths=paths,
+                    object_key=merged_object_key,
+                    pauses_ms=pauses
+                )
+                
+                completed_passages.append({
+                    "passage_id": p.passage_id,
+                    "audio_url": merged_url
+                })
+        except Exception as e:
+            logger.error(f"Lỗi ghép audio passage {p.passage_id}: {e}")
+            # Rơi lại dùng audio cũ
+            completed_passages.append({
+                "passage_id": p.passage_id,
+                "audio_url": p.original_audio_url
+            })
+
+    if check_cancel():
+        raise asyncio.CancelledError("Job cancelled by user before webhook")
+
+    # Gọi webhook sang content-svc
+    await content_client.update_test_audio(request.test_id, completed_passages)
+
+    if not job.status == "cancelled":
+        job.output_payload = {"passages_processed": len(completed_passages)}
+        job.status = "done"
+        job.finished_at = datetime.now(timezone.utc)
 
 async def handle_generate_question(job: AiGenerationJob, db) -> None:
     """Xử lý job sinh câu hỏi: gọi LLM → batch insert vào content-svc."""
@@ -70,6 +170,8 @@ async def handle_message(message: aio_pika.IncomingMessage):
             # Dispatch theo job_type
             if job_type == "generate_question":
                 await handle_generate_question(job, db)
+            elif job_type == "generate_test_audio":
+                await handle_generate_test_audio(job, db)
             else:
                 logger.warning("job_type '%s' chưa được xử lý", job_type)
                 job.status = "failed"

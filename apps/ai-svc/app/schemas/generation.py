@@ -59,6 +59,21 @@ class GenerateQuestionRequest(BaseModel):
     requested_by: Optional[uuid.UUID] = None
 
 
+class QuestionToMerge(BaseModel):
+    order_no: int
+    content: str
+
+class PassageToMerge(BaseModel):
+    passage_id: str
+    intro_text: str
+    original_audio_url: str
+    questions: list[QuestionToMerge] = []
+
+class GenerateTestAudioRequest(BaseModel):
+    test_id: str
+    passages: list[PassageToMerge]
+
+
 # ---------------------------------------------------------------------------
 # 2. Structured Output mà LLM bắt buộc trả về
 #    Dùng response_format={"type":"json_object"} + validate bằng Pydantic

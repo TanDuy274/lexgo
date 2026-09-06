@@ -10,6 +10,7 @@ import { TestQuestion } from './entities/test-question.entity';
 import { Question } from '../questions/entities/question.entity';
 import { Choice } from '../questions/entities/choice.entity';
 import { Exam } from '../taxonomy/entities/exam.entity';
+import { TestPassage } from './entities/test-passage.entity';
 import { CreateTestDto } from './dto/create-test.dto';
 import { UpdateTestDto } from './dto/update-test.dto';
 import { TestFilterDto } from './dto/test-filter.dto';
@@ -23,6 +24,8 @@ export class TestsService {
     private readonly testRepo: Repository<Test>,
     @InjectRepository(TestQuestion)
     private readonly testQuestionRepo: Repository<TestQuestion>,
+    @InjectRepository(TestPassage)
+    private readonly testPassageRepo: Repository<TestPassage>,
     @InjectRepository(Question)
     private readonly questionRepo: Repository<Question>,
     @InjectRepository(Choice)
@@ -169,14 +172,32 @@ export class TestsService {
       {},
     );
 
+    // Lấy TestPassage để ghi đè audioUrl và thêm introText
+    const testPassages = await this.testPassageRepo.find({
+      where: { testId: id }
+    });
+    const tpMap = new Map<string, typeof testPassages[0]>();
+    for (const tp of testPassages) {
+      tpMap.set(tp.passageId.toString(), tp);
+    }
+
     const mappedQuestions = testQuestions.map((tq) => {
       const q = tq.question;
       const choices = choicesByQuestion[q.id] ?? [];
+      
+      const qDto: any = isPrivileged
+        ? this._toAdminQuestionDto(q, choices)
+        : this._toPublicQuestionDto(q, choices);
+        
+      if (qDto.passage && tpMap.has(qDto.passage.id)) {
+        const tp = tpMap.get(qDto.passage.id)!;
+        qDto.passage.audioUrl = tp.audioUrl || qDto.passage.audioUrl;
+        qDto.passage.introText = tp.introText;
+      }
+      
       return {
         orderNo: tq.orderNo,
-        ...(isPrivileged
-          ? this._toAdminQuestionDto(q, choices)
-          : this._toPublicQuestionDto(q, choices)),
+        ...qDto,
       };
     });
 
@@ -235,7 +256,7 @@ export class TestsService {
    */
   async changeStatus(
     id: string,
-    status: 'draft' | 'published' | 'archived',
+    status: 'draft' | 'published' | 'archived' | 'processing',
     userRoles: string[] = [],
   ) {
     const test = await this.testRepo.findOne({ where: { id } });
@@ -244,17 +265,6 @@ export class TestsService {
     // Kiểm tra quyền publish cho content_manager
     if (status === 'published' && !this._isPrivileged(userRoles)) {
       throw new BadRequestException('Không có quyền publish đề thi');
-    }
-
-    if (status === 'published') {
-      const count = await this.testQuestionRepo.count({
-        where: { testId: id },
-      });
-      if (count === 0) {
-        throw new BadRequestException(
-          'Không thể publish đề thi rỗng (chưa có câu hỏi).',
-        );
-      }
     }
 
     if (test.status === 'published' && status === 'draft') {
@@ -268,8 +278,113 @@ export class TestsService {
       );
     }
 
+    if (status === 'published') {
+      const tqs = await this.testQuestionRepo.find({
+        where: { testId: id },
+        relations: { question: { passage: { type: true } } },
+        order: { orderNo: 'ASC' },
+      });
+      
+      if (tqs.length === 0) {
+        throw new BadRequestException('Không thể publish đề thi rỗng (chưa có câu hỏi).');
+      }
+
+      // Group by passage to generate introText and trigger audio merge
+      const passageMap = new Map<string, { start: number; end: number; passage: any; questions: any[] }>();
+      for (const tq of tqs) {
+        if (!tq.question.passage?.id) continue;
+        const pid = tq.question.passage.id;
+        if (!passageMap.has(pid)) {
+          passageMap.set(pid, { start: tq.orderNo || 0, end: tq.orderNo || 0, passage: tq.question.passage, questions: [] });
+        }
+        const entry = passageMap.get(pid)!;
+        entry.start = Math.min(entry.start, tq.orderNo || 0);
+        entry.end = Math.max(entry.end, tq.orderNo || 0);
+        entry.questions.push({
+          order_no: tq.orderNo,
+          content: tq.question.content,
+        });
+      }
+
+      const passagesToMerge: any[] = [];
+      let orderIdx = 1;
+
+      await this.testPassageRepo.delete({ testId: id });
+
+      for (const [pid, data] of passageMap.entries()) {
+        const p = data.passage;
+        let typeStr = p.type?.code || 'text';
+        if (p.partId === 3) typeStr = 'conversation';
+        else if (p.partId === 4) typeStr = 'talk';
+
+        let introText = `Questions ${data.start} through ${data.end} refer to the following ${typeStr}.`;
+        if (data.start === data.end) {
+          introText = `Question ${data.start} refers to the following ${typeStr}.`;
+        }
+
+        const tp = this.testPassageRepo.create({
+          testId: id,
+          passageId: pid,
+          orderNo: orderIdx++,
+          introText,
+          audioUrl: p.audioUrl, // Temporary default to original
+        });
+        await this.testPassageRepo.save(tp);
+
+        if (p.audioUrl) {
+          passagesToMerge.push({
+            passage_id: pid,
+            intro_text: introText,
+            original_audio_url: p.audioUrl,
+            questions: data.questions,
+          });
+        }
+      }
+
+      if (passagesToMerge.length > 0) {
+        test.status = 'processing';
+        await this.testRepo.save(test);
+
+        const aiUrl = process.env.AI_SVC_URL || 'http://ai-svc:8000';
+        fetch(`${aiUrl}/generate/test-audio`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            test_id: id,
+            passages: passagesToMerge,
+          }),
+        }).catch((err) => console.error('[TestsService] Failed to trigger AI audio merge:', err));
+
+        return test;
+      }
+    }
+
     test.status = status;
     return this.testRepo.save(test);
+  }
+
+  /**
+   * Cập nhật audio sau khi ai-svc ghép xong toàn bộ test
+   */
+  async updateTestAudio(id: string, passages: { passage_id: string; audio_url: string }[]) {
+    const test = await this.testRepo.findOne({ where: { id } });
+    if (!test) throw new NotFoundException(`Test ${id} not found`);
+
+    if (passages && passages.length > 0) {
+      for (const p of passages) {
+        await this.testPassageRepo.update(
+          { testId: id, passageId: p.passage_id as any }, // casting because passage_id is uuid
+          { audioUrl: p.audio_url }
+        );
+      }
+    }
+
+    if (test.status === 'processing') {
+      test.status = 'published';
+      await this.testRepo.save(test);
+    }
+    
+    return { success: true };
   }
 
   // ──────────────────────────────────────────────

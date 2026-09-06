@@ -733,79 +733,97 @@ function TestDetail({ item }: { item: any }) {
                   </span>
                 </button>
                 {!collapsedParts[pId] && (
-                  <div className="space-y-2 pl-1 animate-in slide-in-from-top-2 duration-200">
-                    {qs.map((q: any) => {
-                      const globalIdx = questions.indexOf(q) + 1;
-                      return (
-                        <div
-                          key={q.id ?? globalIdx}
-                          className="flex flex-col gap-2 p-3 rounded-lg border border-slate-100 bg-slate-50/30 text-sm transition-colors"
-                        >
-                          <div
-                            className="flex items-start gap-3 cursor-pointer group"
-                            onClick={() =>
-                              setExpandedId(expandedId === q.id ? null : q.id)
-                            }
-                          >
-                            <span className="text-xs font-extrabold text-indigo-600 bg-indigo-50 rounded h-5 w-5 flex items-center justify-center border border-indigo-100 shrink-0 shadow-sm">
-                              {q.orderNo ?? globalIdx}
-                            </span>
-                            <span
-                              className="flex-1 text-slate-700 line-clamp-2 group-hover:text-indigo-700 transition-colors"
-                              title={stripHtml(q.content)}
-                            >
-                              {stripHtml(q.content) || (
-                                <span className="italic text-slate-400">
-                                  (Audio/Image only) – {q.id?.substring(0, 10)}
-                                  ...
-                                </span>
-                              )}
-                            </span>
-                            {expandedId === q.id ? (
-                              <ChevronUp className="w-4 h-4 text-slate-400 group-hover:text-indigo-600 shrink-0 mt-0.5" />
-                            ) : (
-                              <ChevronDown className="w-4 h-4 text-slate-400 group-hover:text-indigo-600 shrink-0 mt-0.5" />
-                            )}
-                          </div>
+                  <div className="space-y-4 pl-1 animate-in slide-in-from-top-2 duration-200">
+                    {(() => {
+                      const passagesMap = new Map<string, { passage: any; questions: any[] }>();
+                      qs.forEach((q: any) => {
+                        const passageId = q.passage?.id || `no-passage-${q.id}`;
+                        if (!passagesMap.has(passageId)) {
+                          passagesMap.set(passageId, { passage: q.passage, questions: [] });
+                        }
+                        passagesMap.get(passageId)!.questions.push(q);
+                      });
 
-                          {expandedId === q.id && (
-                            <div className="mt-2 pt-3 border-t border-slate-200 animate-in slide-in-from-top-2 duration-200">
-                              {q.passage && (
-                                <div className="mb-3 p-3 bg-indigo-50/50 rounded-lg border border-indigo-100">
-                                  <p className="text-[11px] uppercase font-bold text-indigo-800 mb-1.5 flex items-center gap-1">
-                                    <FileText className="w-3 h-3" />
-                                    Passage Context
-                                  </p>
-                                  <div
-                                    className="prose prose-sm max-w-none text-[12.5px] text-slate-700 line-clamp-3 leading-relaxed whitespace-pre-wrap"
-                                    dangerouslySetInnerHTML={{
-                                      __html: stripHtml(q.passage.content),
-                                    }}
-                                  />
-                                  <div className="flex gap-3 mt-2">
-                                    {q.passage.imageUrl && (
-                                      <span className="text-[11px] font-medium text-slate-500 bg-white px-2 py-0.5 rounded border border-slate-200 flex items-center gap-1">
-                                        <ImageIcon className="w-3 h-3 text-rose-500" />{" "}
-                                        Has Image
-                                      </span>
-                                    )}
-                                    {q.passage.audioUrl && (
-                                      <span className="text-[11px] font-medium text-slate-500 bg-white px-2 py-0.5 rounded border border-slate-200 flex items-center gap-1">
-                                        <Headphones className="w-3 h-3 text-blue-500" />{" "}
-                                        Has Audio
-                                      </span>
-                                    )}
-                                  </div>
+                      return Array.from(passagesMap.values()).map(({ passage, questions: passageQuestions }, pIdx) => (
+                        <div key={passage?.id || `no-passage-${pIdx}`} className="p-3 bg-white rounded-lg border border-slate-100 shadow-sm">
+                          {passage && (
+                            <div className="mb-4 p-3 bg-indigo-50/50 rounded-lg border border-indigo-100">
+                              <p className="text-[11px] uppercase font-bold text-indigo-800 mb-2 flex items-center justify-between gap-1">
+                                <span className="flex items-center gap-1">
+                                  <FileText className="w-3 h-3" />
+                                  Passage Context
+                                </span>
+                                {passage.audioUrl && (
+                                  <audio controls src={passage.audioUrl} className="h-7 w-48" />
+                                )}
+                              </p>
+                              {passage.introText && (
+                                <div className="text-indigo-600 font-medium italic text-[12px] mb-2 px-2 border-l-2 border-indigo-400">
+                                  {passage.introText}
                                 </div>
                               )}
-                              <div className="bg-white p-3 rounded-lg border border-slate-100 shadow-sm">
-                                <SubQuestionDetail q={q} hideMedia={false} />
-                              </div>
+                              {passage.imageUrl && (
+                                <img src={passage.imageUrl} alt="Passage" className="max-h-40 rounded mb-2 border border-slate-200" />
+                              )}
+                              {passage.content && (
+                                <div
+                                  className="prose prose-sm max-w-none text-[12.5px] text-slate-700 leading-relaxed whitespace-pre-wrap mt-2"
+                                  dangerouslySetInnerHTML={{
+                                    __html: stripHtml(passage.content),
+                                  }}
+                                />
+                              )}
                             </div>
                           )}
+                          <div className="space-y-2">
+                            {passageQuestions.map((q: any) => {
+                              const rootGlobalIdx = questions.indexOf(q) + 1; // Here 'questions' refers to the prop 'questions' array
+                              return (
+                                <div
+                                  key={q.id ?? rootGlobalIdx}
+                                  className="flex flex-col gap-2 p-3 rounded-lg border border-slate-100 bg-slate-50/30 text-sm transition-colors"
+                                >
+                                  <div
+                                    className="flex items-start gap-3 cursor-pointer group"
+                                    onClick={() =>
+                                      setExpandedId(expandedId === q.id ? null : q.id)
+                                    }
+                                  >
+                                    <span className="text-xs font-extrabold text-indigo-600 bg-indigo-50 rounded h-5 w-5 flex items-center justify-center border border-indigo-100 shrink-0 shadow-sm">
+                                      {q.orderNo ?? rootGlobalIdx}
+                                    </span>
+                                    <span
+                                      className="flex-1 text-slate-700 line-clamp-2 group-hover:text-indigo-700 transition-colors"
+                                      title={stripHtml(q.content)}
+                                    >
+                                      {stripHtml(q.content) || (
+                                        <span className="italic text-slate-400">
+                                          (Audio/Image only) – {q.id?.substring(0, 10)}
+                                          ...
+                                        </span>
+                                      )}
+                                    </span>
+                                    {expandedId === q.id ? (
+                                      <ChevronUp className="w-4 h-4 text-slate-400 group-hover:text-indigo-600 shrink-0 mt-0.5" />
+                                    ) : (
+                                      <ChevronDown className="w-4 h-4 text-slate-400 group-hover:text-indigo-600 shrink-0 mt-0.5" />
+                                    )}
+                                  </div>
+
+                                  {expandedId === q.id && (
+                                    <div className="mt-2 pt-3 border-t border-slate-200 animate-in slide-in-from-top-2 duration-200">
+                                      <div className="bg-white p-3 rounded-lg border border-slate-100 shadow-sm">
+                                        <SubQuestionDetail q={q} hideMedia={false} />
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
                         </div>
-                      );
-                    })}
+                      ));
+                    })()}
                   </div>
                 )}
               </div>

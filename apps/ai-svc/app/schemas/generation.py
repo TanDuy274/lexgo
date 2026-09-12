@@ -74,7 +74,27 @@ class GenerateTestAudioRequest(BaseModel):
     passages: list[PassageToMerge]
 
 class GenerateVocabularyRequest(BaseModel):
+    # Action type controls the flow: magic_fill, extract_from_test, generate
+    action_type: str = Field(default="magic_fill")
+    
+    # Used for magic_fill
+    word: Optional[str] = None
+    
+    # Used for extract_from_test
+    test_id: Optional[str] = None
+    part_id: Optional[int] = None # Lấy từ part cụ thể, nếu None thì lấy toàn bộ
+    
+    # Used for generate
+    topic_ids: Optional[list[int]] = None
+    count: Optional[int] = 10
+    difficulty: Optional[str] = None
+
+class VocabularyAudioItem(BaseModel):
+    id: str
     word: str
+
+class GenerateVocabularyAudioRequest(BaseModel):
+    items: list[VocabularyAudioItem]
 
 # ---------------------------------------------------------------------------
 # 2. Structured Output mà LLM bắt buộc trả về
@@ -92,6 +112,10 @@ class VocabularyLLM(BaseModel):
     topic_id: Optional[int] = None
     is_valid: bool = Field(default=True, description="False nếu từ vựng không hợp lệ hoặc không có thật")
     suggested_word: Optional[str] = Field(default=None, description="Từ vựng đúng được gợi ý nếu từ gốc bị sai chính tả")
+
+
+class GenerateVocabularyBatchLLM(BaseModel):
+    items: list[VocabularyLLM] = Field(description="Danh sách các từ vựng được sinh ra hoặc trích xuất")
 
 
 class ChoiceLLM(BaseModel):
@@ -172,5 +196,6 @@ class GenerateJobStatusResponse(BaseModel):
     created_at: Optional[str] = None
     finished_at: Optional[str] = None
     created_question_ids: list[str] = Field(default=[], description="Danh sách ID của các câu hỏi được tạo ra (nếu job_type=generate_question)")
-    vocabulary_data: Optional[dict] = Field(None, description="Dữ liệu từ vựng được sinh ra (nếu job_type=generate_vocabulary)")
+    vocabulary_data: Optional[dict] = Field(None, description="Dữ liệu từ vựng được sinh ra (nếu job_type=generate_vocabulary và action=magic_fill)")
+    vocabulary_list_data: Optional[list[dict]] = Field(None, description="Danh sách dữ liệu từ vựng (nếu job_type=generate_vocabulary và action=extract/generate)")
     error_message: Optional[str] = None

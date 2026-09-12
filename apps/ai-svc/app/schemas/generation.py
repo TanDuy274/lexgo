@@ -73,11 +73,26 @@ class GenerateTestAudioRequest(BaseModel):
     test_id: str
     passages: list[PassageToMerge]
 
+class GenerateVocabularyRequest(BaseModel):
+    word: str
 
 # ---------------------------------------------------------------------------
 # 2. Structured Output mà LLM bắt buộc trả về
 #    Dùng response_format={"type":"json_object"} + validate bằng Pydantic
 # ---------------------------------------------------------------------------
+
+class VocabularyLLM(BaseModel):
+    word: str
+    meaning_vi: str
+    meaning_en: str
+    part_of_speech: str
+    pronunciation: str
+    example_sentence: str
+    difficulty: str
+    topic_id: Optional[int] = None
+    is_valid: bool = Field(default=True, description="False nếu từ vựng không hợp lệ hoặc không có thật")
+    suggested_word: Optional[str] = Field(default=None, description="Từ vựng đúng được gợi ý nếu từ gốc bị sai chính tả")
+
 
 class ChoiceLLM(BaseModel):
     """Một lựa chọn đáp án (A/B/C/D)."""
@@ -156,6 +171,6 @@ class GenerateJobStatusResponse(BaseModel):
     status: str                         # queued | processing | done | failed
     created_at: Optional[str] = None
     finished_at: Optional[str] = None
-    # Khi done: danh sách UUID các câu hỏi đã được tạo trong content_svc
-    created_question_ids: list[str] = Field(default=[], description="UUID câu hỏi đã lưu (khi done)")
+    created_question_ids: list[str] = Field(default=[], description="Danh sách ID của các câu hỏi được tạo ra (nếu job_type=generate_question)")
+    vocabulary_data: Optional[dict] = Field(None, description="Dữ liệu từ vựng được sinh ra (nếu job_type=generate_vocabulary)")
     error_message: Optional[str] = None

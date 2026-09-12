@@ -22,6 +22,7 @@ from app.schemas.generation import (
     GenerateJobResponse,
     GenerateJobStatusResponse,
     GenerateTestAudioRequest,
+    GenerateVocabularyRequest,
 )
 
 router = APIRouter()
@@ -138,6 +139,58 @@ async def trigger_generate_test_audio(
     return GenerateJobResponse(job_id=job.id)
 
 # ---------------------------------------------------------------------------
+# POST /generate/vocabulary
+# ---------------------------------------------------------------------------
+
+@router.post("/vocabulary", response_model=GenerateJobResponse, status_code=202)
+async def trigger_generate_vocabulary(
+    payload: GenerateVocabularyRequest,
+    db: Session = Depends(get_db),
+):
+    """
+    Nhận yêu cầu sinh từ vựng bằng AI, tạo job record với status='queued',
+    publish vào RabbitMQ để xử lý bất đồng bộ.
+    """
+    job = AiGenerationJob(
+        job_type="generate_vocabulary",
+        input_payload=payload.model_dump(mode="json"),
+        status="queued",
+    )
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+
+    try:
+        connection = await aio_pika.connect_robust(settings.rabbitmq_url)
+        async with connection:
+            channel = await connection.channel()
+            await channel.declare_queue(QUEUE_NAME, durable=True)
+            message_body = json.dumps({
+                "job_id": str(job.id),
+                "job_type": "generate_vocabulary",
+            }).encode()
+            await channel.default_exchange.publish(
+                aio_pika.Message(
+                    body=message_body,
+                    delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
+                ),
+                routing_key=QUEUE_NAME,
+            )
+        logger.info("Published generate_vocabulary job %s to RabbitMQ", job.id)
+    except Exception as exc:
+        job.status = "failed"
+        job.output_payload = {"error": str(exc)}
+        db.commit()
+        logger.error("Không publish được job %s: %s", job.id, exc)
+        raise HTTPException(
+            status_code=503,
+            detail=f"Không kết nối được RabbitMQ: {exc}",
+        )
+
+    return GenerateJobResponse(job_id=job.id)
+
+
+# ---------------------------------------------------------------------------
 # GET /generate/job/{job_id}
 # ---------------------------------------------------------------------------
 
@@ -154,9 +207,11 @@ def get_job_status(
     # Lấy danh sách question IDs nếu job đã done
     created_ids: list[str] = []
     error_msg: Optional[str] = None
+    vocabulary_data: Optional[dict] = None
     if job.output_payload:
         created_ids = job.output_payload.get("created_question_ids", [])
         error_msg = job.output_payload.get("error")
+        vocabulary_data = job.output_payload.get("vocabulary_data")
 
     return GenerateJobStatusResponse(
         job_id=job.id,
@@ -166,6 +221,7 @@ def get_job_status(
         finished_at=job.finished_at.isoformat() if job.finished_at else None,
         created_question_ids=created_ids,
         error_message=error_msg,
+        vocabulary_data=vocabulary_data,
     )
 
 

@@ -14,8 +14,9 @@ import aio_pika
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models.ai import AiGenerationJob
-from app.schemas.generation import GenerateQuestionRequest, GenerateTestAudioRequest
+from app.schemas.generation import GenerateQuestionRequest, GenerateTestAudioRequest, GenerateVocabularyRequest
 from app.services.question_generator import generate_questions
+from app.services.vocabulary_generator import generate_vocabulary_data
 from app.services.content_client import content_client
 from app.services.tts_service import generate_audio_from_text, merge_audio_with_pydub
 import httpx
@@ -149,6 +150,36 @@ async def handle_generate_question(job: AiGenerationJob, db) -> None:
         job.status = "done"
         job.finished_at = datetime.now(timezone.utc)
 
+async def handle_generate_vocabulary(job: AiGenerationJob, db) -> None:
+    """Xử lý job sinh từ vựng: gọi LLM → gọi TTS → trả về payload."""
+    request = GenerateVocabularyRequest.model_validate(job.input_payload)
+
+    def check_cancel() -> bool:
+        db.refresh(job)
+        return job.status == "cancelled"
+
+    # 1. Gọi LLM sinh thông tin từ vựng
+    vocab_data = await generate_vocabulary_data(request)
+    logger.info("Job %s: Đã sinh thông tin từ vựng cho từ '%s'", job.id, request.word)
+
+    if check_cancel():
+        raise asyncio.CancelledError("Job cancelled by user before TTS")
+
+    # 2. Sinh TTS audio
+    try:
+        # TTS will automatically upload to MinIO and return the URL
+        audio_url = await generate_audio_from_text(request.word, voice="en-US-GuyNeural")
+        vocab_data["audio_url"] = audio_url
+    except Exception as e:
+        logger.error("Job %s: Lỗi sinh TTS cho từ vựng: %s", job.id, e)
+        vocab_data["audio_url"] = None
+
+    # 3. Lưu kết quả trực tiếp vào output_payload để client có thể lấy ngay
+    if not job.status == "cancelled":
+        job.output_payload = {"vocabulary_data": vocab_data}
+        job.status = "done"
+        job.finished_at = datetime.now(timezone.utc)
+
 
 async def handle_message(message: aio_pika.IncomingMessage):
     async with message.process():
@@ -172,6 +203,8 @@ async def handle_message(message: aio_pika.IncomingMessage):
                 await handle_generate_question(job, db)
             elif job_type == "generate_test_audio":
                 await handle_generate_test_audio(job, db)
+            elif job_type == "generate_vocabulary":
+                await handle_generate_vocabulary(job, db)
             else:
                 logger.warning("job_type '%s' chưa được xử lý", job_type)
                 job.status = "failed"

@@ -155,9 +155,9 @@ export class TestsService {
     const allChoices =
       questionIds.length > 0
         ? await this.choiceRepo.find({
-            where: { question: { id: In(questionIds) } },
-            relations: { question: true },
-          })
+          where: { question: { id: In(questionIds) } },
+          relations: { question: true },
+        })
         : [];
 
     const choicesByQuestion = allChoices.reduce<Record<string, Choice[]>>(
@@ -184,17 +184,17 @@ export class TestsService {
     const mappedQuestions = testQuestions.map((tq) => {
       const q = tq.question;
       const choices = choicesByQuestion[q.id] ?? [];
-      
+
       const qDto: any = isPrivileged
         ? this._toAdminQuestionDto(q, choices)
         : this._toPublicQuestionDto(q, choices);
-        
+
       if (qDto.passage && tpMap.has(qDto.passage.id)) {
         const tp = tpMap.get(qDto.passage.id)!;
         qDto.passage.audioUrl = tp.audioUrl || qDto.passage.audioUrl;
         qDto.passage.introText = tp.introText;
       }
-      
+
       return {
         orderNo: tq.orderNo,
         ...qDto,
@@ -272,19 +272,19 @@ export class TestsService {
         'Không thể đưa đề thi đã publish về lại bản nháp (draft).',
       );
     }
-    if (test.status === 'archived') {
-      throw new BadRequestException(
-        'Đề thi đã lưu trữ (archived) không thể thay đổi trạng thái.',
-      );
-    }
+    // if (test.status === 'archived') {
+    //   throw new BadRequestException(
+    //     'Đề thi đã lưu trữ (archived) không thể thay đổi trạng thái.',
+    //   );
+    // }
 
-    if (status === 'published') {
+    if (status === 'published' && test.status === 'draft') {
       const tqs = await this.testQuestionRepo.find({
         where: { testId: id },
         relations: { question: { passage: { type: true } } },
         order: { orderNo: 'ASC' },
       });
-      
+
       if (tqs.length === 0) {
         throw new BadRequestException('Không thể publish đề thi rỗng (chưa có câu hỏi).');
       }
@@ -383,7 +383,7 @@ export class TestsService {
       test.status = 'published';
       await this.testRepo.save(test);
     }
-    
+
     return { success: true };
   }
 

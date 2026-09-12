@@ -1,3 +1,5 @@
+import { toast } from "sonner";
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost';
 
 let isRefreshing = false;
@@ -109,6 +111,12 @@ export async function fetchApi(endpoint: string, options: RequestInit = {}): Pro
     } catch {
       errorMessage = response.statusText;
     }
+    
+    // Only show toast if it's not a 401 (which redirects to login usually)
+    if (response.status !== 401) {
+      toast.error(errorMessage);
+    }
+    
     throw new Error(errorMessage);
   }
 

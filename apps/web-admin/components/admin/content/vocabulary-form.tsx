@@ -22,7 +22,8 @@ import {
 } from "@/components/ui/select";
 import { ConfirmModal } from "@/components/admin/content/shared/confirm-modal";
 import { DirectUploadZone } from "@/components/admin/content/shared/direct-upload-zone";
-import { Wand2, Keyboard as KeyboardIcon } from "lucide-react";
+import { Wand2, Keyboard as KeyboardIcon, Sparkles } from "lucide-react";
+import { toast } from "sonner";
 import { IPAKeyboard } from "@/components/admin/content/shared/ipa-keyboard";
 
 interface VocabularyFormProps {
@@ -42,6 +43,8 @@ export function VocabularyForm({
   const [isLookingUp, setIsLookingUp] = useState(false);
   const [lastLookedUpWord, setLastLookedUpWord] = useState("");
   const [dictionaryError, setDictionaryError] = useState<string | null>(null);
+  const [inlineError, setInlineError] = useState<string | null>(null);
+  const [suggestion, setSuggestion] = useState<string | null>(null);
   const [showIPA, setShowIPA] = useState(false);
   const [topics, setTopics] = useState<any[]>([]);
   const [formData, setFormData] = useState({
@@ -55,6 +58,7 @@ export function VocabularyForm({
     topicId: "",
     difficulty: "medium",
     audioUrl: "",
+    reviewStatus: "approved",
   });
 
   useEffect(() => {
@@ -77,6 +81,7 @@ export function VocabularyForm({
               : "",
           difficulty: initialData.difficulty || "medium",
           audioUrl: initialData.audioUrl || "",
+          reviewStatus: initialData.reviewStatus || "approved",
         });
       } else {
         setFormData({
@@ -90,6 +95,7 @@ export function VocabularyForm({
           topicId: "",
           difficulty: "medium",
           audioUrl: "",
+          reviewStatus: "approved",
         });
         setLastLookedUpWord("");
       }
@@ -109,76 +115,72 @@ export function VocabularyForm({
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
-  const handleWordLookup = async (force: boolean = false) => {
+  const handleMagicFill = async () => {
     const currentWord = formData.word.trim();
-    if (!currentWord) return;
-    if (!force && currentWord === lastLookedUpWord) return;
+    if (!currentWord) {
+      toast.error("Vui lòng nhập từ vựng trước khi Magic Fill");
+      return;
+    }
 
     try {
       setIsLookingUp(true);
-      const res = await fetch(
-        `/admin/api/dictionary?word=${encodeURIComponent(currentWord)}`,
-      );
-      if (!res.ok) {
-        if (force)
-          setDictionaryError("Không tìm thấy từ này trong từ điển tự động!");
-        setLastLookedUpWord(currentWord);
-        return; // silently fail and let admin type manually
-      }
+      setInlineError(null);
+      setSuggestion(null);
+      
+      // 1. Trigger AI generation
+      const triggerRes = await fetchApi("/ai-svc/generate/vocabulary", {
+        method: "POST",
+        body: JSON.stringify({ word: currentWord }),
+      });
+      
+      const jobId = triggerRes.job_id;
+      if (!jobId) throw new Error("Không nhận được Job ID từ AI Service");
 
-      const data = await res.json();
-      const entry = Array.isArray(data) ? data[0] : data;
-
-      let pronunciation = entry.phonetic || "";
-      if (!pronunciation && entry.phonetics && entry.phonetics.length > 0) {
-        const ph = entry.phonetics.find((p: any) => p.text);
-        if (ph) pronunciation = ph.text;
-      }
-
-      let audioUrl = "";
-      if (entry.phonetics && entry.phonetics.length > 0) {
-        const ph = entry.phonetics.find((p: any) => p.audio);
-        if (ph) audioUrl = ph.audio;
-      }
-
-      let partOfSpeech = "";
-      let meaningEn = "";
-      let exampleSentence = "";
-
-      if (entry.meanings && entry.meanings.length > 0) {
-        const meaning = entry.meanings[0];
-        partOfSpeech = meaning.partOfSpeech || "";
-
-        if (meaning.definitions && meaning.definitions.length > 0) {
-          meaningEn = meaning.definitions[0].definition || "";
-          exampleSentence = meaning.definitions[0].example || "";
+      // 2. Poll job status
+      const pollInterval = setInterval(async () => {
+        try {
+          const statusRes = await fetchApi(`/ai-svc/generate/job/${jobId}`);
+          
+          if (statusRes.status === "done") {
+            clearInterval(pollInterval);
+            setIsLookingUp(false);
+            
+            const data = statusRes.vocabulary_data;
+            if (data) {
+              setFormData((prev) => ({
+                ...prev,
+                meaningVi: data.meaning_vi || prev.meaningVi,
+                meaningEn: data.meaning_en || prev.meaningEn,
+                partOfSpeech: data.part_of_speech || prev.partOfSpeech,
+                pronunciation: data.pronunciation || prev.pronunciation,
+                exampleSentence: data.example_sentence || prev.exampleSentence,
+                difficulty: data.difficulty || prev.difficulty,
+                audioUrl: data.audio_url || prev.audioUrl,
+                topicId: data.topic_id ? String(data.topic_id) : prev.topicId,
+              }));
+              toast.success(`Magic Fill thành công cho từ "${currentWord}"`);
+            }
+          } else if (statusRes.status === "failed") {
+            clearInterval(pollInterval);
+            setIsLookingUp(false);
+            const errMsg = statusRes.error_message || "Magic Fill thất bại";
+            const match = errMsg.match(/Có phải ý bạn là '(.*?)'/);
+            if (match) {
+              setInlineError(`Từ vựng '${currentWord}' không hợp lệ hoặc không có thật.`);
+              setSuggestion(match[1]);
+            } else {
+              setInlineError(errMsg);
+            }
+          }
+        } catch (pollErr) {
+          console.error("Polling error:", pollErr);
         }
-      }
+      }, 2000);
 
-      setFormData((prev) => ({
-        ...prev,
-        pronunciation:
-          force || !prev.pronunciation ? pronunciation : prev.pronunciation,
-        audioUrl: force || !prev.audioUrl ? audioUrl : prev.audioUrl,
-        partOfSpeech:
-          prev.partOfSpeech === "noun" && partOfSpeech
-            ? partOfSpeech
-            : prev.partOfSpeech,
-        meaningEn: force || !prev.meaningEn ? meaningEn : prev.meaningEn,
-        exampleSentence:
-          force || !prev.exampleSentence
-            ? exampleSentence
-            : prev.exampleSentence,
-      }));
-      setLastLookedUpWord(currentWord);
     } catch (e) {
-      console.error("Dictionary API Error:", e);
-      if (force)
-        setDictionaryError(
-          "Lỗi kết nối đến từ điển! Hãy xem Console để biết chi tiết.",
-        );
-    } finally {
+      console.error("Magic Fill Error:", e);
       setIsLookingUp(false);
+      setInlineError("Lỗi kết nối đến AI Service!");
     }
   };
 
@@ -205,6 +207,13 @@ export function VocabularyForm({
           method: "PATCH",
           body: JSON.stringify(payload),
         });
+
+        if (res && res.id && formData.reviewStatus !== (initialData.reviewStatus || 'pending')) {
+          await fetchApi(`/content-svc/vocabulary/${initialData.id}/review`, {
+            method: "PATCH",
+            body: JSON.stringify({ status: formData.reviewStatus }),
+          });
+        }
       } else {
         res = await fetchApi("/content-svc/vocabulary", {
           method: "POST",
@@ -235,27 +244,40 @@ export function VocabularyForm({
               {initialData ? "Chỉnh sửa từ vựng" : "Thêm từ vựng mới"}
             </DialogTitle>
             <DialogDescription className="text-slate-500 text-sm mt-1">
-              Điền thông tin chi tiết cho từ vựng. Bạn có thể dùng tính năng Tự
-              động điền để tra cứu nhanh.
+              Điền thông tin chi tiết cho từ vựng. Gợi ý: Hãy dùng tính năng 
+              <span className="font-semibold text-indigo-600 ml-1">Magic Fill</span> để tiết kiệm thời gian!
             </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleSubmit}>
             <div className="px-6 py-5 max-h-[75vh] overflow-y-auto">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {/* Left Column */}
                 <div className="space-y-5">
                   <div className="space-y-2 relative">
-                    <Label className="text-slate-700 font-medium">
-                      Từ vựng (Word) <span className="text-red-500">*</span>
-                    </Label>
+                    <div className="flex items-center justify-between">
+                      <Label className="text-slate-700 font-medium">
+                        Từ vựng (Word) <span className="text-red-500">*</span>
+                      </Label>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 px-3 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md shadow-sm flex items-center gap-1.5 transition-colors"
+                        onClick={handleMagicFill}
+                        disabled={isLookingUp || !formData.word.trim()}
+                      >
+                        <Wand2
+                          className={`w-3.5 h-3.5 ${isLookingUp ? "animate-spin" : ""}`}
+                        />{" "}
+                        {isLookingUp ? "Đang xử lý..." : "Magic Fill"}
+                      </Button>
+                    </div>
                     <div className="relative">
                       <Input
                         value={formData.word}
                         onChange={(e) => handleChange("word", e.target.value)}
-                        onBlur={() => handleWordLookup(false)}
-                        placeholder="e.g. Apple"
-                        className="pr-10 border-slate-200 focus-visible:ring-indigo-500"
+                        placeholder="e.g. Accomplish"
+                        className="pr-10 border-slate-200 focus-visible:ring-indigo-500 text-base"
                       />
                       {isLookingUp && (
                         <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center text-indigo-500">
@@ -263,6 +285,26 @@ export function VocabularyForm({
                         </div>
                       )}
                     </div>
+                    {inlineError && (
+                      <p className="text-red-500 text-sm mt-1">{inlineError}</p>
+                    )}
+                    {suggestion && (
+                      <p className="text-indigo-600 text-sm mt-1">
+                        Có phải ý bạn là:{" "}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleChange("word", suggestion);
+                            setSuggestion(null);
+                            setInlineError(null);
+                          }}
+                          className="font-semibold underline hover:text-indigo-800"
+                        >
+                          {suggestion}
+                        </button>
+                        ?
+                      </p>
+                    )}
                   </div>
 
                   <div className="space-y-2">
@@ -313,19 +355,6 @@ export function VocabularyForm({
                         Phiên âm (Pronunciation)
                       </Label>
                       <div className="flex gap-1">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="h-6 px-2 text-xs text-slate-500 gap-1 hover:text-indigo-600"
-                          onClick={() => handleWordLookup(true)}
-                          disabled={isLookingUp || !formData.word.trim()}
-                        >
-                          <Wand2
-                            className={`w-3.5 h-3.5 ${isLookingUp ? "animate-spin" : ""}`}
-                          />{" "}
-                          Tự động điền
-                        </Button>
                         <Button
                           type="button"
                           variant="ghost"
@@ -496,6 +525,27 @@ export function VocabularyForm({
                       </SelectContent>
                     </Select>
                   </div>
+
+                  {initialData && (
+                    <div className="space-y-2">
+                      <Label className="text-slate-700 font-medium">
+                        Trạng thái duyệt (Review Status)
+                      </Label>
+                      <Select
+                        value={formData.reviewStatus}
+                        onValueChange={(v) => handleChange("reviewStatus", v || '')}
+                      >
+                        <SelectTrigger className="border-slate-200 focus:ring-indigo-500">
+                          <SelectValue placeholder="Chọn trạng thái" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="pending">Chờ duyệt (Pending)</SelectItem>
+                          <SelectItem value="approved">Đã duyệt (Approved)</SelectItem>
+                          <SelectItem value="rejected">Từ chối (Rejected)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
 
                   <div className="space-y-2">
                     <Label className="text-slate-700 font-medium">

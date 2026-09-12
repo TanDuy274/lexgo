@@ -16,8 +16,10 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { VocabularyForm } from '@/components/admin/content/vocabulary-form';
+import { VocabularySheet } from '@/components/admin/content/vocabulary-sheet';
 import { ConfirmModal } from '@/components/admin/content/shared/confirm-modal';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
+import { toast } from 'sonner';
 
 export function VocabularyWordsTab() {
   const [vocabulary, setVocabulary] = useState<Vocabulary[]>([]);
@@ -35,6 +37,7 @@ export function VocabularyWordsTab() {
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<Vocabulary | undefined>(undefined);
+  const [viewingItem, setViewingItem] = useState<Vocabulary | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -107,6 +110,20 @@ export function VocabularyWordsTab() {
       alert('Không thể xóa từ vựng này.');
     } finally {
       setDeletingId(null);
+    }
+  };
+
+  const handleReview = async (id: string, action: 'approved' | 'rejected') => {
+    try {
+      await fetchApi(`/content-svc/vocabulary/${id}/review`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: action }),
+      });
+      toast.success(`Đã ${action === 'approved' ? 'duyệt' : 'từ chối'} từ vựng thành công.`);
+      loadData(page);
+    } catch (error) {
+      console.error(error);
+      toast.error('Có lỗi xảy ra khi cập nhật trạng thái.');
     }
   };
 
@@ -314,6 +331,8 @@ export function VocabularyWordsTab() {
         selectedIds={selectedIds}
         onSelect={handleSelectWord}
         onSelectAll={handleSelectAll}
+        onView={setViewingItem}
+        onReview={handleReview}
       />
       <AdminPagination page={page} totalPages={meta?.totalPages ?? 1} onPageChange={setPage} />
 
@@ -322,6 +341,12 @@ export function VocabularyWordsTab() {
         onOpenChange={setFormOpen}
         initialData={editingItem}
         onSuccess={() => loadData(page)}
+      />
+
+      <VocabularySheet
+        open={!!viewingItem}
+        onOpenChange={(open) => !open && setViewingItem(null)}
+        item={viewingItem}
       />
 
       <ConfirmModal

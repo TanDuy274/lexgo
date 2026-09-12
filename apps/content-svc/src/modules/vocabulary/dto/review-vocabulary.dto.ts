@@ -1,6 +1,6 @@
 import { IsIn } from 'class-validator';
 
 export class ReviewVocabularyDto {
-  @IsIn(['approved', 'rejected'])
-  status: 'approved' | 'rejected';
+  @IsIn(['pending', 'approved', 'rejected'])
+  status: 'pending' | 'approved' | 'rejected';
 }

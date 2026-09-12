@@ -1,0 +1,225 @@
+import logging
+import json
+from app.core.llm_client import llm_client
+from app.schemas.generation import GenerateVocabularyRequest, VocabularyLLM
+from app.services.content_client import content_client
+
+logger = logging.getLogger(__name__)
+
+SYSTEM_PROMPT = """
+Bạn là một chuyên gia về kỳ thi TOEIC và từ vựng tiếng Anh.
+Nhiệm vụ của bạn là nhận vào một từ vựng, và trả về đầy đủ các thông tin của từ vựng đó để học viên luyện thi TOEIC có thể học một cách hiệu quả nhất.
+
+Bạn bắt buộc phải trả về kết quả dưới định dạng JSON khớp chính xác với cấu trúc sau:
+{{
+  "word": "từ vựng gốc",
+  "meaning_vi": "Nghĩa tiếng Việt ngắn gọn, chính xác nhất trong bối cảnh TOEIC",
+  "meaning_en": "Nghĩa tiếng Anh ngắn gọn, chính xác nhất",
+  "part_of_speech": "Từ loại (noun, verb, adj, adv, prep, conj, pron)",
+  "pronunciation": "Phiên âm IPA chuẩn",
+  "example_sentence": "Một câu ví dụ tiếng Anh ngắn gọn, tự nhiên, và PHẢI mang đậm ngữ cảnh của đề thi TOEIC",
+  "difficulty": "Mức độ khó của từ theo chuẩn CEFR (chỉ được chọn 1 trong các giá trị sau: A1, A2, B1, B2, C1, C2)",
+  "topic_id": 1,
+  "is_valid": true
+}}
+
+LƯU Ý QUAN TRỌNG:
+1. Bạn KHÔNG ĐƯỢC TỰ ĐỘNG SỬA LỖI CHÍNH TẢ để tiếp tục sinh dữ liệu. Nếu từ vựng bị sai chính tả (ví dụ: 'accomplit' thay vì 'accomplish'), hoặc là từ vô nghĩa, bạn PHẢI trả về `"is_valid": false` và để trống các trường còn lại. NẾU BẠN ĐOÁN ĐƯỢC từ người dùng muốn nhập (ví dụ gõ sai), hãy điền từ đúng vào trường `"suggested_word"`.
+2. Từ loại (part_of_speech) CHỈ được chọn 1 trong các giá trị sau: noun, verb, adj, adv, prep, conj, pron.
+3. pronunciation phải được đặt trong cặp dấu / / (vd: /əˈkɒmplɪʃ/).
+4. Dựa vào danh sách chủ đề sau đây, BẮT BUỘC chọn MỘT `topic_id` phù hợp nhất (chỉ trả về phần SỐ của ID, tuyệt đối không trả về null):
+{topic_list}
+"""
+
+BATCH_SYSTEM_PROMPT = """
+Bạn là một chuyên gia về kỳ thi TOEIC. Nhiệm vụ của bạn là trích xuất hoặc sinh ra một danh sách các từ vựng tiếng Anh quan trọng theo yêu cầu.
+Kết quả trả về bắt buộc phải là JSON có định dạng:
+{{
+  "items": [
+    {{
+      "word": "từ vựng gốc",
+      "meaning_vi": "Nghĩa tiếng Việt",
+      "meaning_en": "Nghĩa tiếng Anh",
+      "part_of_speech": "Từ loại (noun, verb, adj, adv, prep, conj, pron)",
+      "pronunciation": "/IPA/",
+      "example_sentence": "Ví dụ TOEIC",
+      "difficulty": "A1, A2, B1, B2, C1, C2",
+      "topic_id": 1
+    }}
+  ]
+}}
+
+LƯU Ý QUAN TRỌNG:
+1. Từ loại (part_of_speech) CHỈ được chọn 1 trong: noun, verb, adj, adv, prep, conj, pron.
+2. Cấp độ (difficulty) NÊN dùng chuẩn CEFR (A1, A2, B1, B2, C1, C2) trừ khi có yêu cầu khác.
+3. Dựa vào danh sách chủ đề sau đây, BẮT BUỘC chọn MỘT `topic_id` phù hợp nhất cho mỗi từ:
+{topic_list}
+"""
+
+async def generate_vocabulary_data(request: GenerateVocabularyRequest) -> dict:
+    logger.info(f"Generating vocabulary for word: {request.word}")
+    
+    # Lấy danh sách topic từ content-svc để làm hint cho LLM
+    try:
+        vocab_topics = await content_client._load_vocab_topic_map()
+        topic_lines = "\n".join([f"- ID: {id} (Code: {code})" for code, id in vocab_topics.items()])
+    except Exception as e:
+        logger.warning(f"Could not load vocab topics for prompt: {e}")
+        topic_lines = "Không có danh sách chủ đề. Trả về topic_id: null."
+
+    system_prompt = SYSTEM_PROMPT.format(topic_list=topic_lines)
+    prompt = f"Hãy tạo thông tin cho từ vựng sau: {request.word}"
+    
+    try:
+        # llm_client is sync, need to run in thread
+        import asyncio
+        raw_response = await asyncio.to_thread(
+            llm_client.generate_json, 
+            system_prompt, 
+            prompt
+        )
+        response = VocabularyLLM.model_validate_json(raw_response)
+        
+        if not response.is_valid:
+            msg = f"Từ vựng '{request.word}' không hợp lệ hoặc không có thật."
+            if response.suggested_word:
+                msg += f" Có phải ý bạn là '{response.suggested_word}'?"
+            raise ValueError(msg)
+            
+        return response.model_dump(mode="json")
+    except Exception as e:
+        logger.error(f"Error generating vocabulary for {request.word}: {e}")
+        raise e
+
+
+async def _get_topic_lines() -> str:
+    try:
+        vocab_topics = await content_client._load_vocab_topic_map()
+        return "\n".join([f"- ID: {id} (Code: {code})" for code, id in vocab_topics.items()])
+    except Exception as e:
+        logger.warning(f"Could not load vocab topics for prompt: {e}")
+        return "Không có danh sách chủ đề. Trả về topic_id: null."
+
+
+async def extract_vocabulary_from_test(request: GenerateVocabularyRequest) -> list[dict]:
+    logger.info(f"Extracting vocabulary from test: {request.test_id}, part: {request.part_id}")
+    topic_lines = await _get_topic_lines()
+    system_prompt = BATCH_SYSTEM_PROMPT.format(topic_list=topic_lines)
+    
+    count = request.count or 10
+    
+    # Lấy thông tin đề thi
+    test_data = await content_client.get_test(request.test_id)
+    if not test_data:
+        raise ValueError(f"Không tìm thấy đề thi với ID: {request.test_id}")
+    
+    # Gom văn bản từ đề thi
+    questions = test_data.get("questions", [])
+    extracted_text_parts = []
+    
+    for q in questions:
+        # Nếu có part_id, bỏ qua các câu hỏi không thuộc part đó
+        part_info = q.get("part")
+        if request.part_id and part_info:
+            if part_info.get("id") != request.part_id:
+                continue
+                
+        # Thu thập nội dung câu hỏi
+        if q.get("content"):
+            extracted_text_parts.append(q["content"])
+            
+        # Thu thập nội dung đoạn văn / transcript
+        passage = q.get("passage")
+        if passage:
+            if passage.get("content"):
+                extracted_text_parts.append(passage["content"])
+            if passage.get("transcript"):
+                extracted_text_parts.append(passage["transcript"])
+                
+    # Lọc bỏ trùng lặp trong nội dung trích xuất (vì nhiều câu hỏi dùng chung 1 đoạn văn)
+    unique_texts = list(dict.fromkeys(extracted_text_parts))
+    combined_text = "\n\n".join(unique_texts)
+    
+    # Cắt bớt văn bản nếu quá dài (giới hạn khoảng 20000 ký tự)
+    if len(combined_text) > 20000:
+        combined_text = combined_text[:20000]
+        
+    if not combined_text.strip():
+        raise ValueError("Không tìm thấy văn bản nào trong đề thi/phần thi này để trích xuất.")
+        
+    prompt = f"Hãy trích xuất {count} từ vựng quan trọng (hay gặp trong TOEIC) từ nội dung đề thi sau:\n\n{combined_text}"
+    if request.difficulty:
+        prompt += f"\n\nLưu ý: Bạn BẮT BUỘC CHỈ TRÍCH XUẤT những từ vựng có độ khó ở mức: {request.difficulty}. Nếu không đủ số lượng, hãy cố gắng tìm các từ khó tương đương."
+    
+    existing_words = await content_client.get_existing_words()
+    existing_set = set(w.lower() for w in existing_words)
+    
+    if existing_words:
+        # Lấy tối đa 300 từ để tránh vượt quá token limit
+        existing_words_str = ", ".join(existing_words[:300])
+        prompt += f"\n\nTUYỆT ĐỐI KHÔNG được trích xuất lại các từ vựng sau vì chúng đã có trong kho: {existing_words_str}"
+
+    try:
+        import asyncio
+        from app.schemas.generation import GenerateVocabularyBatchLLM
+        
+        raw_response = await asyncio.to_thread(
+            llm_client.generate_json, 
+            system_prompt, 
+            prompt
+        )
+        response = GenerateVocabularyBatchLLM.model_validate_json(raw_response)
+        items = [item.model_dump(mode="json", exclude={"is_valid", "suggested_word"}) for item in response.items]
+        
+        
+        new_items = []
+        for item in items:
+            if item["word"].strip().lower() not in existing_set:
+                new_items.append(item)
+                
+        logger.info(f"LLM generated {len(items)} words, kept {len(new_items)} after duplicate filter.")
+        return new_items
+    except Exception as e:
+        logger.error(f"Error extracting vocabulary from test: {e}")
+        raise e
+
+
+async def generate_vocabulary_by_topics(request: GenerateVocabularyRequest) -> list[dict]:
+    logger.info(f"Generating vocabulary by topics: {request.topic_ids}")
+    topic_lines = await _get_topic_lines()
+    system_prompt = BATCH_SYSTEM_PROMPT.format(topic_list=topic_lines)
+    
+    count = request.count or 10
+    difficulty = request.difficulty or "B1"
+    
+    # Pre-processing: Fetch existing words to prevent duplicates
+    existing_words = []
+    if request.topic_ids and len(request.topic_ids) > 0:
+        for topic_id in request.topic_ids:
+            words = await content_client.get_existing_words(topic_id)
+            existing_words.extend(words)
+    
+    existing_words_str = ", ".join(existing_words[:200]) # Giới hạn 200 từ để tránh vượt token limit
+    
+    prompt = f"Hãy sinh ra {count} từ vựng quan trọng dành cho kỳ thi TOEIC."
+    if request.topic_ids:
+        prompt += f"\nCác từ vựng này PHẢI thuộc các chủ đề có ID là: {request.topic_ids}."
+    prompt += f"\nĐộ khó yêu cầu: {difficulty}."
+    
+    if existing_words_str:
+        prompt += f"\n\nTUYỆT ĐỐI KHÔNG được sinh lại các từ vựng sau vì chúng đã có trong kho: {existing_words_str}"
+        
+    try:
+        import asyncio
+        from app.schemas.generation import GenerateVocabularyBatchLLM
+        
+        raw_response = await asyncio.to_thread(
+            llm_client.generate_json, 
+            system_prompt, 
+            prompt
+        )
+        response = GenerateVocabularyBatchLLM.model_validate_json(raw_response)
+        return [item.model_dump(mode="json", exclude={"is_valid", "suggested_word"}) for item in response.items]
+    except Exception as e:
+        logger.error(f"Error generating vocabulary by topics: {e}")
+        raise e

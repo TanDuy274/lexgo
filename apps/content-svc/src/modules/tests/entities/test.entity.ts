@@ -7,6 +7,7 @@ import {
   OneToMany,
 } from 'typeorm';
 import { TestQuestion } from './test-question.entity';
+import { TestPassage } from './test-passage.entity';
 
 /**
  * Đề thi (Test).
@@ -49,7 +50,7 @@ export class Test {
 
   @Column({
     type: 'enum',
-    enum: ['draft', 'published', 'archived'],
+    enum: ['draft', 'published', 'archived', 'processing'],
     default: 'draft',
   })
   status!: string;
@@ -66,4 +67,7 @@ export class Test {
   /** Liên kết tới pivot entity chứa cả thứ tự câu hỏi */
   @OneToMany(() => TestQuestion, (tq) => tq.test, { cascade: true, eager: false })
   testQuestions!: TestQuestion[];
+
+  @OneToMany(() => TestPassage, (tp) => tp.test, { cascade: true, eager: false })
+  testPassages!: TestPassage[];
 }

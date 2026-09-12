@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { fetchApi } from '@/lib/api';
-import { Plus, Search } from 'lucide-react';
+import { Plus, Search, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -16,8 +16,11 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { VocabularyForm } from '@/components/admin/content/vocabulary-form';
+import { VocabularySheet } from '@/components/admin/content/vocabulary-sheet';
 import { ConfirmModal } from '@/components/admin/content/shared/confirm-modal';
+import { VocabularyGenerateModal } from '@/components/admin/content/vocabulary-generate-modal';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
+import { toast } from 'sonner';
 
 export function VocabularyWordsTab() {
   const [vocabulary, setVocabulary] = useState<Vocabulary[]>([]);
@@ -31,10 +34,12 @@ export function VocabularyWordsTab() {
   const [selectedReviewStatus, setSelectedReviewStatus] = useState<string>('all');
   const [selectedLanguage, setSelectedLanguage] = useState<string>('all');
   const [selectedAudio, setSelectedAudio] = useState<string>('all');
+  const [selectedPartOfSpeech, setSelectedPartOfSpeech] = useState<string>('all');
   const [filterSearch, setFilterSearch] = useState<string>('');
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<Vocabulary | undefined>(undefined);
+  const [viewingItem, setViewingItem] = useState<Vocabulary | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -42,6 +47,8 @@ export function VocabularyWordsTab() {
   const [availableSets, setAvailableSets] = useState<any[]>([]);
   const [selectedSetId, setSelectedSetId] = useState<string>('');
   const [isAddingToSet, setIsAddingToSet] = useState(false);
+
+  const [generateModalOpen, setGenerateModalOpen] = useState(false);
 
   useEffect(() => {
     fetchApi('/content-svc/taxonomy/vocab-topics').then(res => {
@@ -53,10 +60,6 @@ export function VocabularyWordsTab() {
     }).catch(console.error);
   }, []);
 
-  useEffect(() => {
-    loadData(page);
-  }, [page, selectedTopic, selectedDifficulty, selectedReviewStatus, selectedLanguage, selectedAudio, filterSearch]);
-
   const loadData = async (pageNum: number) => {
     setLoading(true);
     try {
@@ -66,6 +69,7 @@ export function VocabularyWordsTab() {
       if (selectedReviewStatus !== 'all') params.append('reviewStatus', selectedReviewStatus);
       if (selectedLanguage !== 'all') params.append('language', selectedLanguage);
       if (selectedAudio === 'missing') params.append('missingAudio', 'true');
+      if (selectedPartOfSpeech !== 'all') params.append('partOfSpeech', selectedPartOfSpeech);
       if (filterSearch.trim()) params.append('search', filterSearch.trim());
 
       const res = await fetchApi(`/content-svc/vocabulary?${params.toString()}`);
@@ -82,6 +86,12 @@ export function VocabularyWordsTab() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadData(page);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, selectedTopic, selectedDifficulty, selectedReviewStatus, selectedLanguage, selectedAudio, selectedPartOfSpeech, filterSearch]);
+
 
   const handleAddContent = () => {
     setEditingItem(undefined);
@@ -107,6 +117,20 @@ export function VocabularyWordsTab() {
       alert('Không thể xóa từ vựng này.');
     } finally {
       setDeletingId(null);
+    }
+  };
+
+  const handleReview = async (id: string, action: 'approved' | 'rejected') => {
+    try {
+      await fetchApi(`/content-svc/vocabulary/${id}/review`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: action }),
+      });
+      toast.success(`Đã ${action === 'approved' ? 'duyệt' : 'từ chối'} từ vựng thành công.`);
+      loadData(page);
+    } catch (error) {
+      console.error(error);
+      toast.error('Có lỗi xảy ra khi cập nhật trạng thái.');
     }
   };
 
@@ -153,9 +177,14 @@ export function VocabularyWordsTab() {
           <h2 className="text-2xl font-bold tracking-tight text-slate-900">Vocabulary Words</h2>
           <p className="mt-1 text-sm text-slate-500">{totalCount} từ vựng</p>
         </div>
-        <Button onClick={handleAddContent} className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm cursor-pointer h-9 px-4 text-sm rounded-lg">
-          <Plus className="mr-1.5 h-4 w-4" /> Thêm từ
-        </Button>
+        <div className="flex gap-2">
+          <Button onClick={() => setGenerateModalOpen(true)} className="bg-purple-600 hover:bg-purple-700 text-white shadow-sm cursor-pointer h-9 px-4 text-sm rounded-lg flex items-center gap-1.5">
+            <Sparkles className="h-4 w-4" /> Sinh từ thông minh
+          </Button>
+          <Button onClick={handleAddContent} className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm cursor-pointer h-9 px-4 text-sm rounded-lg">
+            <Plus className="mr-1.5 h-4 w-4" /> Thêm từ
+          </Button>
+        </div>
       </div>
 
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-transparent pb-2">
@@ -229,8 +258,30 @@ export function VocabularyWordsTab() {
               <SelectTrigger className="w-24 h-9 text-sm bg-white border-slate-200 cursor-pointer shadow-sm rounded-md">
                 <SelectValue placeholder="Tất cả">
                   {(val) => {
+                    return val && val !== 'all' ? val as string : 'Tất cả';
+                  }}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Tất cả</SelectItem>
+                <SelectItem value="A1">A1</SelectItem>
+                <SelectItem value="A2">A2</SelectItem>
+                <SelectItem value="B1">B1</SelectItem>
+                <SelectItem value="B2">B2</SelectItem>
+                <SelectItem value="C1">C1</SelectItem>
+                <SelectItem value="C2">C2</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-sm text-slate-500">Từ loại</span>
+            <Select value={selectedPartOfSpeech} onValueChange={(v) => { setSelectedPartOfSpeech(v || 'all'); setPage(1); }}>
+              <SelectTrigger className="w-24 h-9 text-sm bg-white border-slate-200 cursor-pointer shadow-sm rounded-md">
+                <SelectValue placeholder="Tất cả">
+                  {(val) => {
                     const labels: Record<string, string> = {
-                      all: 'Tất cả', easy: 'Dễ', medium: 'Vừa', hard: 'Khó'
+                      all: 'Tất cả', noun: 'Danh từ', verb: 'Động từ', adj: 'Tính từ', adv: 'Trạng từ', prep: 'Giới từ', conj: 'Liên từ', pron: 'Đại từ'
                     };
                     return val ? labels[val as string] || val : 'Tất cả';
                   }}
@@ -238,9 +289,13 @@ export function VocabularyWordsTab() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Tất cả</SelectItem>
-                <SelectItem value="easy">Dễ</SelectItem>
-                <SelectItem value="medium">Vừa</SelectItem>
-                <SelectItem value="hard">Khó</SelectItem>
+                <SelectItem value="noun">Danh từ</SelectItem>
+                <SelectItem value="verb">Động từ</SelectItem>
+                <SelectItem value="adj">Tính từ</SelectItem>
+                <SelectItem value="adv">Trạng từ</SelectItem>
+                <SelectItem value="prep">Giới từ</SelectItem>
+                <SelectItem value="conj">Liên từ</SelectItem>
+                <SelectItem value="pron">Đại từ</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -257,7 +312,7 @@ export function VocabularyWordsTab() {
               />
             </div>
 
-            {(selectedTopic !== 'all' || selectedReviewStatus !== 'all' || selectedAudio !== 'all' || selectedDifficulty !== 'all' || filterSearch) && (
+            {(selectedTopic !== 'all' || selectedReviewStatus !== 'all' || selectedAudio !== 'all' || selectedDifficulty !== 'all' || selectedPartOfSpeech !== 'all' || filterSearch) && (
               <Button 
                 variant="ghost" 
                 size="sm"
@@ -266,6 +321,7 @@ export function VocabularyWordsTab() {
                   setSelectedReviewStatus('all');
                   setSelectedAudio('all');
                   setSelectedDifficulty('all');
+                  setSelectedPartOfSpeech('all');
                   setSelectedLanguage('all');
                   setFilterSearch('');
                   setPage(1);
@@ -314,6 +370,8 @@ export function VocabularyWordsTab() {
         selectedIds={selectedIds}
         onSelect={handleSelectWord}
         onSelectAll={handleSelectAll}
+        onView={setViewingItem}
+        onReview={handleReview}
       />
       <AdminPagination page={page} totalPages={meta?.totalPages ?? 1} onPageChange={setPage} />
 
@@ -322,6 +380,18 @@ export function VocabularyWordsTab() {
         onOpenChange={setFormOpen}
         initialData={editingItem}
         onSuccess={() => loadData(page)}
+      />
+
+      <VocabularyGenerateModal
+        open={generateModalOpen}
+        onOpenChange={setGenerateModalOpen}
+        onSuccess={() => loadData(1)}
+      />
+
+      <VocabularySheet
+        open={!!viewingItem}
+        onOpenChange={(open) => !open && setViewingItem(null)}
+        item={viewingItem}
       />
 
       <ConfirmModal

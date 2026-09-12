@@ -98,6 +98,7 @@ export function TestsTable({
             let statusText = 'Nháp';
             if (currentStatus === 'published') { statusColor = 'bg-emerald-500'; statusText = 'Đã xuất bản'; }
             if (currentStatus === 'archived') { statusColor = 'bg-rose-500'; statusText = 'Lưu trữ'; }
+            if (currentStatus === 'processing') { statusColor = 'bg-amber-500'; statusText = 'Đang xử lý'; }
 
             return (
               <TableRow

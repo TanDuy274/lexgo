@@ -97,13 +97,22 @@ export function QuestionFormInner({
         setVocabTopicsList(vtData);
         setQuestionFormatsList(qfData);
         
+        const formatMarkdownToHtml = (text: string) => {
+          if (!text) return '';
+          if (text.includes('<p>') || text.includes('<br>')) return text;
+          let html = text;
+          html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+          html = html.replace(/\((A|B|C|D)\)/g, "<strong>($1)</strong>");
+          return html.split('\n').map(line => `<p>${line}</p>`).join('');
+        };
+
         if (isEditing && existingQuestion) {
           setPartId(String(existingQuestion.part?.id || existingQuestion.partId || ''));
           setQuestionTypeId(String(existingQuestion.questionType?.id || existingQuestion.questionTypeId || ''));
           setDifficulty(existingQuestion.difficulty || 'medium');
-          setContent(existingQuestion.content || '');
-          setTranslation(existingQuestion.translation || '');
-          setExplanation(existingQuestion.explanation || '');
+          setContent(formatMarkdownToHtml(existingQuestion.content || ''));
+          setTranslation(formatMarkdownToHtml(existingQuestion.translation || ''));
+          setExplanation(formatMarkdownToHtml(existingQuestion.explanation || ''));
           setAudioUrl(existingQuestion.audioUrl || '');
           setImageUrl(existingQuestion.imageUrl || '');
           setIsAi(!!existingQuestion.isAiGenerated);

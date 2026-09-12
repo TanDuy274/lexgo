@@ -593,31 +593,71 @@ export function TestMetadataPanel({
                       
                       {!collapsedParts[pId] && (
                         <div className="divide-y divide-slate-50">
-                          {qs.map((q, idx) => {
-                          const preview =
-                            stripHtml(q.content || q.stem || "") ||
-                            "Audio / Image";
-                          return (
-                            <div
-                              key={q.id}
-                              className="flex items-start gap-3 px-4 py-2.5 hover:bg-slate-50 group transition-colors"
-                            >
-                              <span className="text-[11px] font-mono text-slate-300 pt-0.5 w-5 shrink-0 text-right">
-                                {idx + 1}
-                              </span>
-                              <p className="text-[12px] text-slate-600 line-clamp-2 flex-1 leading-relaxed">
-                                {preview}
-                              </p>
-                              <button
-                                onClick={() => onToggleQuestions([q.id])} // Since it's removing, passing [q.id] works if we want to remove individual. BUT wait, if it's a passage, removing one should remove all.
-                                className="shrink-0 opacity-0 group-hover:opacity-100 transition-opacity p-0.5 hover:text-rose-500 text-slate-300 bg-white border border-slate-200 rounded shadow-sm"
-                                title="Bỏ chọn"
-                              >
-                                <X className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          );
-                          })}
+                          {(() => {
+                            const passagesMap = new Map<string, { passage: any; questions: any[] }>();
+                            qs.forEach(q => {
+                              const passageId = q.passage?.id || `no-passage-${q.id}`;
+                              if (!passagesMap.has(passageId)) {
+                                passagesMap.set(passageId, { passage: q.passage, questions: [] });
+                              }
+                              passagesMap.get(passageId)!.questions.push(q);
+                            });
+
+                            return Array.from(passagesMap.values()).map(({ passage, questions }, pIdx) => (
+                              <div key={passage?.id || `no-passage-${pIdx}`} className="p-3 bg-white border-b border-slate-100 last:border-0">
+                                {passage && (
+                                  <div className="mb-3 p-3 bg-slate-50 rounded-lg border border-slate-100 text-sm">
+                                    <div className="font-semibold text-slate-700 mb-2 flex justify-between items-center">
+                                      <span>Passage</span>
+                                      {passage.audioUrl && (
+                                        <audio controls src={passage.audioUrl} className="h-8 w-48" />
+                                      )}
+                                    </div>
+                                    {passage.introText && (
+                                      <div className="text-indigo-600 font-medium italic text-[12px] mb-2 px-2 border-l-2 border-indigo-400">
+                                        {passage.introText}
+                                      </div>
+                                    )}
+                                    {passage.imageUrl && (
+                                      <img src={passage.imageUrl} alt="Passage" className="max-h-40 rounded mb-2 border border-slate-200" />
+                                    )}
+                                    {passage.content && (
+                                      <div className="text-slate-600 whitespace-pre-wrap text-[12px] line-clamp-3 hover:line-clamp-none cursor-pointer" title="Click to view full">
+                                        {passage.content}
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+                                <div className="space-y-1">
+                                  {questions.map((q, idx) => {
+                                    const preview =
+                                      stripHtml(q.content || q.stem || "") ||
+                                      "Audio / Image";
+                                    return (
+                                      <div
+                                        key={q.id}
+                                        className="flex items-start gap-3 px-2 py-1.5 hover:bg-slate-50 group transition-colors rounded"
+                                      >
+                                        <span className="text-[11px] font-mono text-slate-300 pt-0.5 w-5 shrink-0 text-right">
+                                          {idx + 1}
+                                        </span>
+                                        <p className="text-[12px] text-slate-600 line-clamp-2 flex-1 leading-relaxed">
+                                          {preview}
+                                        </p>
+                                        <button
+                                          onClick={() => onToggleQuestions([q.id])}
+                                          className="shrink-0 opacity-0 group-hover:opacity-100 transition-opacity p-0.5 hover:text-rose-500 text-slate-300 bg-white border border-slate-200 rounded shadow-sm"
+                                          title="Bỏ chọn"
+                                        >
+                                          <X className="w-3.5 h-3.5" />
+                                        </button>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            ));
+                          })()}
                         </div>
                       )}
                     </div>

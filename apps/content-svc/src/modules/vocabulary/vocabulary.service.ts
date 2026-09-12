@@ -53,6 +53,87 @@ export class VocabularyService {
     return this.vocabRepo.save(vocab);
   }
 
+  async batchCreate(dtos: CreateVocabularyDto[]) {
+    if (!dtos || dtos.length === 0) {
+      return { total: 0, inserted: 0, skipped: 0, skippedWords: [] };
+    }
+
+    // 1. Get all unique words from incoming DTOs (case-insensitive for comparison)
+    const incomingWords = [...new Set(dtos.map(d => d.word.trim()))];
+    
+    // 2. Query DB to find which of these words already exist (case-insensitive)
+    const existingVocabs = await this.vocabRepo
+      .createQueryBuilder('v')
+      .where('LOWER(v.word) IN (:...words)', { words: incomingWords.map(w => w.toLowerCase()) })
+      .getMany();
+    
+    const existingWordsLower = new Set(existingVocabs.map(v => v.word.toLowerCase()));
+
+    // 3. Filter DTOs
+    const dtosToInsert: CreateVocabularyDto[] = [];
+    const skippedWords: string[] = [];
+
+    for (const dto of dtos) {
+      const wordLower = dto.word.trim().toLowerCase();
+      if (existingWordsLower.has(wordLower)) {
+        skippedWords.push(dto.word);
+      } else {
+        dtosToInsert.push(dto);
+      }
+    }
+
+    if (dtosToInsert.length === 0) {
+      return { total: dtos.length, inserted: 0, skipped: skippedWords.length, skippedWords };
+    }
+
+    // 4. Resolve topics
+    const topicIds = [...new Set(dtosToInsert.map(d => d.topicId))];
+    const topics = await this.topicRepo.findBy({ id: In(topicIds) });
+    const topicMap = new Map(topics.map(t => [t.id, t]));
+
+    // 5. Create entities
+    const newEntities = dtosToInsert.map(dto => {
+      const topic = topicMap.get(dto.topicId);
+      if (!topic) throw new NotFoundException(`VocabTopic ${dto.topicId} not found`);
+
+      return this.vocabRepo.create({
+        word: dto.word.trim(),
+        language: dto.language ?? 'en',
+        partOfSpeech: dto.partOfSpeech,
+        pronunciation: dto.pronunciation,
+        audioUrl: dto.audioUrl,
+        meaningVi: dto.meaningVi,
+        meaningEn: dto.meaningEn,
+        exampleSentence: dto.exampleSentence,
+        topic,
+        difficulty: dto.difficulty,
+        isAiGenerated: true, // Auto generated via batch
+        reviewStatus: 'pending', // Requires admin review
+      });
+    });
+
+    // 6. Save in chunks to avoid large query parameters issue
+    await this.vocabRepo.save(newEntities, { chunk: 50 });
+
+    return {
+      total: dtos.length,
+      inserted: newEntities.length,
+      skipped: skippedWords.length,
+      skippedWords,
+      createdIds: newEntities.map(e => e.id),
+      createdItems: newEntities.map(e => ({ id: e.id, word: e.word }))
+    };
+  }
+
+  async getExistingWords(topicId?: number) {
+    const qb = this.vocabRepo.createQueryBuilder('v').select('v.word');
+    if (topicId) {
+      qb.where('v.topic_id = :topicId', { topicId });
+    }
+    const results = await qb.getMany();
+    return results.map(r => r.word);
+  }
+
   async findAllVocab(filter: VocabularyFilterDto, userRoles: string[] = []) {
     const { page = 1, limit = 20 } = filter;
     const isPrivileged = userRoles.includes('admin') || userRoles.includes('content_manager');
@@ -73,6 +154,9 @@ export class VocabularyService {
     }
     if (filter.difficulty) {
       qb.andWhere('v.difficulty = :diff', { diff: filter.difficulty });
+    }
+    if (filter.partOfSpeech) {
+      qb.andWhere('v.partOfSpeech = :pos', { pos: filter.partOfSpeech });
     }
     if (filter.search) {
       qb.andWhere(
@@ -135,7 +219,7 @@ export class VocabularyService {
     return this.vocabRepo.save(vocab);
   }
 
-  async reviewVocab(id: string, status: 'approved' | 'rejected') {
+  async reviewVocab(id: string, status: 'pending' | 'approved' | 'rejected') {
     const vocab = await this.vocabRepo.findOne({ where: { id } });
     if (!vocab) throw new NotFoundException(`Vocabulary ${id} not found`);
 

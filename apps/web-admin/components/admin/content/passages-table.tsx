@@ -15,6 +15,8 @@ import {
   Image as ImageIcon,
   Headphones,
   Eye,
+  Check,
+  X,
 } from 'lucide-react';
 import { PartBadge } from './shared/badges';
 
@@ -39,6 +41,7 @@ export type Passage = {
   imageUrl?: string;
   type?: { code: string; name: string };
   questionCount?: number;
+  reviewStatus?: string;
   createdAt?: string;
 };
 
@@ -48,6 +51,7 @@ interface PassagesTableProps {
   onView?: (passage: Passage) => void;
   onEdit?: (passage: Passage) => void;
   onDelete?: (id: string) => void;
+  onReview?: (id: string, action: 'approve' | 'reject') => Promise<void>;
 }
 
 export function PassagesTable({
@@ -56,6 +60,7 @@ export function PassagesTable({
   onView,
   onEdit,
   onDelete,
+  onReview,
 }: PassagesTableProps) {
   if (loading) {
     return (
@@ -71,13 +76,14 @@ export function PassagesTable({
         <TableHeader className="bg-white border-b border-slate-200">
           <TableRow className="hover:bg-transparent">
             <TableHead className="w-[8%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider whitespace-nowrap px-4 py-3 h-auto">ID</TableHead>
-            <TableHead className="w-[30%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">CONTENT</TableHead>
-            <TableHead className="w-[15%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">PART</TableHead>
-            <TableHead className="w-[15%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">TYPE</TableHead>
-            <TableHead className="w-[7%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">CÂU</TableHead>
-            <TableHead className="w-[10%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">MEDIA</TableHead>
+            <TableHead className="w-[28%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">CONTENT</TableHead>
+            <TableHead className="w-[10%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">PART</TableHead>
+            <TableHead className="w-[12%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">TYPE</TableHead>
+            <TableHead className="w-[6%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">CÂU</TableHead>
+            <TableHead className="w-[6%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">MEDIA</TableHead>
+            <TableHead className="w-[5%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider text-center py-3 h-auto">STT</TableHead>
             <TableHead className="w-[10%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">TẠO LÚC</TableHead>
-            <TableHead className="w-[5%] px-2 py-3 h-auto text-right"></TableHead>
+            <TableHead className="w-[15%] px-2 py-3 h-auto text-right"></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -85,6 +91,10 @@ export function PassagesTable({
             const partObj = (item as any).part ?? null;
             const contentPreview = stripHtml(item.content || item.transcript || '');
             const createdStr = item.createdAt ? new Date(item.createdAt).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }) : '09/08';
+            
+            const currentStatus = (item.reviewStatus || 'approved').toLowerCase();
+            const isApproved = currentStatus === 'approved';
+            const isRejected = currentStatus === 'rejected';
 
             return (
               <TableRow
@@ -113,14 +123,26 @@ export function PassagesTable({
                     {item.imageUrl ? <ImageIcon className="w-3.5 h-3.5" /> : null}
                   </div>
                 </TableCell>
+                <TableCell className="py-3 align-middle text-center">
+                  <div className={`mx-auto w-2 h-2 rounded-full ${
+                    isApproved ? 'bg-emerald-500' : isRejected ? 'bg-rose-500' : 'bg-amber-400'
+                  }`} title={currentStatus === 'pending' ? 'Chờ duyệt' : currentStatus === 'approved' ? 'Đã duyệt' : 'Từ chối'} />
+                </TableCell>
                 <TableCell className="py-3 text-slate-500 align-middle">
                   {createdStr}
                 </TableCell>
                 <TableCell className="py-3 px-2 text-right align-middle opacity-0 group-hover:opacity-100 transition-opacity" onClick={e => e.stopPropagation()}>
                   <div className="flex justify-end items-center gap-1">
-                    {onView && <button onClick={() => onView(item)} className="p-1 hover:bg-slate-100 hover:text-indigo-600 text-slate-400 rounded"><Eye className="w-3.5 h-3.5" /></button>}
-                    {onEdit && <button onClick={() => onEdit(item)} className="p-1 hover:bg-slate-100 hover:text-slate-800 text-slate-400 rounded"><Pencil className="w-3.5 h-3.5" /></button>}
-                    {onDelete && <button onClick={() => onDelete(item.id)} className="p-1 hover:bg-rose-50 hover:text-rose-600 text-slate-400 rounded"><Trash2 className="w-3.5 h-3.5" /></button>}
+                    {onReview && currentStatus === 'pending' && (
+                      <>
+                        <button onClick={(e) => { e.stopPropagation(); onReview(item.id, 'approve'); }} className="p-1 hover:bg-emerald-50 hover:text-emerald-600 text-slate-400 rounded" title="Duyệt toàn bộ câu hỏi"><Check className="w-3.5 h-3.5" /></button>
+                        <button onClick={(e) => { e.stopPropagation(); onReview(item.id, 'reject'); }} className="p-1 hover:bg-rose-50 hover:text-rose-600 text-slate-400 rounded" title="Từ chối toàn bộ câu hỏi"><X className="w-3.5 h-3.5" /></button>
+                        <div className="w-px h-3.5 bg-slate-200 mx-0.5" />
+                      </>
+                    )}
+                    {onView && <button onClick={() => onView(item)} className="p-1 hover:bg-slate-100 hover:text-indigo-600 text-slate-400 rounded" title="Xem"><Eye className="w-3.5 h-3.5" /></button>}
+                    {onEdit && <button onClick={() => onEdit(item)} className="p-1 hover:bg-slate-100 hover:text-slate-800 text-slate-400 rounded" title="Sửa"><Pencil className="w-3.5 h-3.5" /></button>}
+                    {onDelete && <button onClick={() => onDelete(item.id)} className="p-1 hover:bg-rose-50 hover:text-rose-600 text-slate-400 rounded" title="Xóa"><Trash2 className="w-3.5 h-3.5" /></button>}
                   </div>
                 </TableCell>
               </TableRow>

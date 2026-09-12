@@ -59,10 +59,64 @@ class GenerateQuestionRequest(BaseModel):
     requested_by: Optional[uuid.UUID] = None
 
 
+class QuestionToMerge(BaseModel):
+    order_no: int
+    content: str
+
+class PassageToMerge(BaseModel):
+    passage_id: str
+    intro_text: str
+    original_audio_url: str
+    questions: list[QuestionToMerge] = []
+
+class GenerateTestAudioRequest(BaseModel):
+    test_id: str
+    passages: list[PassageToMerge]
+
+class GenerateVocabularyRequest(BaseModel):
+    # Action type controls the flow: magic_fill, extract_from_test, generate
+    action_type: str = Field(default="magic_fill")
+    
+    # Used for magic_fill
+    word: Optional[str] = None
+    
+    # Used for extract_from_test
+    test_id: Optional[str] = None
+    part_id: Optional[int] = None # Lấy từ part cụ thể, nếu None thì lấy toàn bộ
+    
+    # Used for generate
+    topic_ids: Optional[list[int]] = None
+    count: Optional[int] = 10
+    difficulty: Optional[str] = None
+
+class VocabularyAudioItem(BaseModel):
+    id: str
+    word: str
+
+class GenerateVocabularyAudioRequest(BaseModel):
+    items: list[VocabularyAudioItem]
+
 # ---------------------------------------------------------------------------
 # 2. Structured Output mà LLM bắt buộc trả về
 #    Dùng response_format={"type":"json_object"} + validate bằng Pydantic
 # ---------------------------------------------------------------------------
+
+class VocabularyLLM(BaseModel):
+    word: str
+    meaning_vi: str
+    meaning_en: str
+    part_of_speech: str
+    pronunciation: str
+    example_sentence: str
+    difficulty: str
+    topic_id: Optional[int] = None
+    is_valid: bool = Field(default=True, description="False nếu từ vựng không hợp lệ hoặc không có thật")
+    suggested_word: Optional[str] = Field(default=None, description="Từ vựng đúng được gợi ý nếu từ gốc bị sai chính tả")
+
+
+class GenerateVocabularyBatchLLM(BaseModel):
+    items: list[VocabularyLLM] = Field(description="Danh sách các từ vựng được sinh ra hoặc trích xuất")
+
 
 class ChoiceLLM(BaseModel):
     """Một lựa chọn đáp án (A/B/C/D)."""
@@ -109,6 +163,10 @@ class PassageWithQuestionsLLM(BaseModel):
         None,
         description="Script hội thoại/độc thoại đầy đủ (dùng cho P2/P3/P4 — sẽ chuyển thành audio sau).",
     )
+    translation: Optional[str] = Field(
+        None,
+        description="Bản dịch tiếng Việt của toàn bộ nội dung đoạn văn (passage_content) hoặc đoạn hội thoại (transcript).",
+    )
     questions: list[QuestionLLM] = Field(description="Danh sách câu hỏi thuộc passage này")
 
 
@@ -137,6 +195,7 @@ class GenerateJobStatusResponse(BaseModel):
     status: str                         # queued | processing | done | failed
     created_at: Optional[str] = None
     finished_at: Optional[str] = None
-    # Khi done: danh sách UUID các câu hỏi đã được tạo trong content_svc
-    created_question_ids: list[str] = Field(default=[], description="UUID câu hỏi đã lưu (khi done)")
+    created_question_ids: list[str] = Field(default=[], description="Danh sách ID của các câu hỏi được tạo ra (nếu job_type=generate_question)")
+    vocabulary_data: Optional[dict] = Field(None, description="Dữ liệu từ vựng được sinh ra (nếu job_type=generate_vocabulary và action=magic_fill)")
+    vocabulary_list_data: Optional[list[dict]] = Field(None, description="Danh sách dữ liệu từ vựng (nếu job_type=generate_vocabulary và action=extract/generate)")
     error_message: Optional[str] = None

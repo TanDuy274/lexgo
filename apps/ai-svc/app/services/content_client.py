@@ -145,24 +145,100 @@ class ContentServiceClient:
     # Batch insert câu hỏi vào content-svc (pending, is_ai_generated=true)
     # ------------------------------------------------------------------
 
-    async def batch_create_questions(self, questions_payload: list[dict]) -> list[str]:
+    async def batch_create_questions(self, payload: dict) -> list[str]:
         """
-        Gọi POST /questions/batch trên content-svc.
-        questions_payload: list các CreateQuestionDto-compatible dict.
-        Trả về list UUID của các câu hỏi đã được tạo.
+        Gửi payload (JSON bọc GenerateQuestionRequest và list passage/questions)
+        tới content-svc /questions/batch (Internal API).
         """
         try:
-            async with httpx.AsyncClient(timeout=30) as client:
+            async with httpx.AsyncClient(timeout=60) as client:
                 resp = await client.post(
                     f"{self._base_url}/questions/batch",
-                    json={"questions": questions_payload},
+                    json=payload,
                     headers=self._headers,
                 )
                 resp.raise_for_status()
                 data = resp.json()
-                return [q["id"] for q in data.get("created", [])]
+                return data.get("createdIds", [])
+        except httpx.HTTPStatusError as e:
+            logger.error("Lỗi HTTP từ content-svc: %s %s", e.response.status_code, e.response.text)
+            raise RuntimeError(f"HTTPStatusError: {e.response.text}")
         except Exception as exc:
-            logger.error("Batch create questions thất bại: %s", exc)
+            logger.error("Không batch_create_questions được: %s", exc)
+            raise
+
+    async def update_test_audio(self, test_id: str, passages: list[dict]) -> None:
+        """
+        Gọi content-svc webhook để cập nhật kết quả ghép audio của đề thi.
+        """
+        try:
+            async with httpx.AsyncClient(timeout=30) as client:
+                resp = await client.patch(
+                    f"{self._base_url}/tests/{test_id}/audio-webhook",
+                    json={"passages": passages},
+                    headers=self._headers,
+                )
+                resp.raise_for_status()
+        except Exception as exc:
+            logger.error(f"Failed to update test audio for test {test_id}: {exc}")
+            raise
+
+    async def get_existing_words(self, topic_id: Optional[int] = None) -> list[str]:
+        """
+        Lấy danh sách các từ vựng đã có trong DB (theo topic_id nếu có) để chống trùng.
+        """
+        params = {}
+        if topic_id:
+            params["topicId"] = topic_id
+
+        try:
+            async with httpx.AsyncClient(timeout=15) as client:
+                resp = await client.get(
+                    f"{self._base_url}/vocabulary/internal/existing-words",
+                    params=params,
+                    headers=self._headers,
+                )
+                resp.raise_for_status()
+                return resp.json()
+        except Exception as exc:
+            logger.warning("Không lấy được existing-words từ content-svc: %s", exc)
+            return []
+
+    async def get_test(self, test_id: str) -> Optional[dict]:
+        """
+        Lấy thông tin đề thi và các câu hỏi, đoạn văn từ content-svc.
+        """
+        try:
+            async with httpx.AsyncClient(timeout=30) as client:
+                resp = await client.get(
+                    f"{self._base_url}/tests/{test_id}",
+                    headers=self._headers,
+                )
+                resp.raise_for_status()
+                return resp.json()
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code == 404:
+                return None
+            logger.error("Lỗi HTTP từ content-svc khi get_test: %s %s", e.response.status_code, e.response.text)
+            raise
+        except Exception as exc:
+            logger.error("Không lấy được thông tin đề thi %s: %s", test_id, exc)
+            raise
+
+    async def update_vocabulary_audio(self, vocab_id: str, audio_url: str) -> None:
+        """
+        Cập nhật audio_url cho từ vựng trong content-svc (qua Internal API).
+        """
+        try:
+            async with httpx.AsyncClient(timeout=15) as client:
+                resp = await client.patch(
+                    f"{self._base_url}/vocabulary/internal/{vocab_id}/audio",
+                    json={"audioUrl": audio_url},
+                    headers=self._headers,
+                )
+                resp.raise_for_status()
+        except Exception as exc:
+            logger.error(f"Failed to update audio for vocab {vocab_id}: {exc}")
             raise
 
 

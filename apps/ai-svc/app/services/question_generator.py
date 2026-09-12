@@ -86,8 +86,9 @@ QUY TẮC BẮT BUỘC:
 - Mỗi câu chỉ có ĐÚNG 1 đáp án đúng (is_correct=true), các lựa chọn còn lại là nhiễu hợp lý.
 - Ngôn ngữ câu hỏi (content): tiếng Anh chuẩn. Dịch nghĩa câu hỏi (translation): tiếng Việt.
 - Giải thích (explanation) bằng tiếng Việt phải CỰC KỲ CHI TIẾT và RÕ RÀNG. Bạn phải sử dụng dấu chấm tròn (•) hoặc dấu hoa thị (*) ở đầu mỗi ý để phân tách các ý, KHÔNG được sử dụng gạch nối ngang (-).
-- Phải có phần giải thích chi tiết vì sao đáp án đúng lại đúng (ngữ pháp/ngữ cảnh) VÀ phân tích cụ thể vì sao TỪNG đáp án sai lại sai.
-- Bạn nên làm nổi bật (in đậm) các từ khóa quan trọng hoặc đáp án bằng cách bọc chúng trong cặp dấu `**` (ví dụ: `**Đáp án đúng là (A)**`).
+- Phải có phần giải thích chi tiết vì sao đáp án đúng lại đúng (ngữ pháp/ngữ cảnh) VÀ phân tích cụ thể vì sao TỪNG đáp án sai lại sai. Giải thích phải theo đúng thứ tự (A), (B), (C), (D).
+- Bạn nên làm nổi bật (in đậm) các từ khóa quan trọng hoặc đáp án bằng cách bọc chúng trong cặp dấu `**` (ví dụ: `**Đáp án đúng là (B)**`).
+- BẠN PHẢI NGẪU NHIÊN HÓA VỊ TRÍ ĐÁP ÁN ĐÚNG. Nghĩa là đáp án đúng không được luôn nằm ở (A), mà có thể là (A), (B), (C) hoặc (D) một cách ngẫu nhiên.
 - Bối cảnh phù hợp TOEIC: văn phòng / kinh doanh / du lịch công tác.
 - Tên người trong câu hỏi: dùng tên nước ngoài (Thomas, Sarah, David, Jennifer, Michael...).
 - KHÔNG sao chép câu hỏi từ ví dụ đã cho — chỉ học phong cách và format.
@@ -112,7 +113,7 @@ PART 5 — Incomplete Sentences (Điền từ vào chỗ trống trong câu đơ
 - Trong trường `choices`, KHÔNG BAO GỒM các tiền tố "A.", "B.", "A)", "B)" vào `content`. Chỉ ghi nội dung đáp án.
 - Trong trường `translation`, hãy dịch TOÀN BỘ CÂU SAU KHI ĐÃ ĐIỀN ĐÁP ÁN ĐÚNG (không dịch câu có chứa chỗ trống).
 - Ví dụ câu hỏi: "The consultant offered an ------- assessment of the company's export potential."
-  → choices: A) objective (đúng), B) object, C) objectively, D) objection""",
+  → choices: A) object, B) objective (đúng), C) objectively, D) objection""",
 
     "P6": """\
 PART 6 — Text Completion (Hoàn thành đoạn văn):
@@ -121,7 +122,8 @@ PART 6 — Text Completion (Hoàn thành đoạn văn):
 - Số lượng câu hỏi trong "questions" phải tương ứng lần lượt với các chỗ trống.
 - passage_type_code phải là một trong: email | notice | article | advertisement | form | text.
 - Câu hỏi cuối thường yêu cầu chọn câu hoàn chỉnh phù hợp ngữ cảnh (nếu có đủ số lượng câu hỏi).
-- Không cần transcript (audio = null với P6).""",
+- Không cần transcript (audio = null với P6).
+- Trong trường `translation` của passage (nếu có), phải dịch TOÀN BỘ đoạn văn sang tiếng Việt.""",
 
     "P7": """\
 PART 7 — Reading Comprehension (Đọc hiểu):
@@ -129,15 +131,17 @@ PART 7 — Reading Comprehension (Đọc hiểu):
 - Đoạn văn phải chứa đủ thông tin để trả lời các câu hỏi (không mơ hồ, không suy diễn quá).
 - passage_type_code phải là một trong: email | article | advertisement | notice | form | text.
 - Loại câu hỏi: main idea, detail, inference, vocabulary in context, purpose, not-stated.
-- Không cần transcript (audio = null với P7).""",
+- Không cần transcript (audio = null với P7).
+- Trong trường `translation` của passage, phải dịch TOÀN BỘ đoạn văn sang tiếng Việt.""",
 
     "P3": """\
 PART 3 — Conversations (Hội thoại):
 - Mỗi item là 1 đoạn hội thoại (2-3 người, ~8-12 lượt thoại) và kèm theo ĐÚNG SỐ LƯỢNG CÂU HỎI ĐƯỢC YÊU CẦU.
 - Toàn bộ script hội thoại ghi vào trường "transcript" (dùng để convert sang audio TTS sau).
-- Format transcript: "Man: [câu thoại]\\nWoman: [câu thoại]\\nMan: [câu thoại]..." (dùng Man/Woman).
+- Format transcript: "Man: [câu thoại]\nWoman: [câu thoại]\nMan: [câu thoại]..." (dùng Man/Woman).
 - passage_content=null, passage_type_code="conversation".
-- Câu hỏi hỏi về nội dung hội thoại: điều gì đang xảy ra, người nói đề xuất gì, họ sẽ làm gì...""",
+- Câu hỏi hỏi về nội dung hội thoại: điều gì đang xảy ra, người nói đề xuất gì, họ sẽ làm gì...
+- Trong trường `translation` của passage, phải dịch TOÀN BỘ nội dung đoạn hội thoại (transcript) sang tiếng Việt.""",
 
     "P4": """\
 PART 4 — Short Talks (Độc thoại ngắn):
@@ -145,14 +149,15 @@ PART 4 — Short Talks (Độc thoại ngắn):
 - Toàn bộ script ghi vào "transcript" (dùng TTS sau).
 - Format transcript: "[nội dung nói liên tục, 1 giọng]".
 - passage_content=null, passage_type_code phải là một trong: "monologue" | "talk" | "advertisement".
-- Câu hỏi hỏi về mục đích, chi tiết, hoặc suy luận từ đoạn nói.""",
+- Câu hỏi hỏi về mục đích, chi tiết, hoặc suy luận từ đoạn nói.
+- Trong trường `translation` của passage, phải dịch TOÀN BỘ nội dung đoạn độc thoại (transcript) sang tiếng Việt.""",
 
     "P2": """\
 PART 2 — Question-Response (Hỏi đáp ngắn):
 - Mỗi item là 1 câu hỏi ngắn + 3 câu trả lời (A/B/C) — CHỈ 3 choices, KHÔNG phải 4.
 - Nội dung/Script câu hỏi ghi trực tiếp vào trường "content" của câu hỏi (để chuyển thành Audio sau).
 - KHÔNG dùng passage (bỏ trống passage_content, transcript, passage_type_code).
-- choices[0]=A đúng (câu trả lời đúng), B và C là nhiễu hợp lý nhưng không phù hợp.
+- Chỉ có 1 đáp án đúng và 2 nhiễu hợp lý (vị trí đáp án đúng ngẫu nhiên trong A, B, C).
 - Tuyệt đối KHÔNG lặp lại A/B/C ở đầu trường 'content' của choices.""",
 
     "P1": """\
@@ -160,7 +165,7 @@ PART 1 — Photographs (Mô tả ảnh):
 - Mỗi item mô tả 1 bức ảnh với 4 câu tiếng Anh — chọn câu mô tả ĐÚNG nhất.
 - Nội dung mô tả (script) ghi trực tiếp vào trường "content" của câu hỏi (để chuyển thành Audio sau).
 - KHÔNG dùng passage (bỏ trống passage_content, transcript, passage_type_code).
-- 4 choices: A đúng (mô tả chính xác), B/C/D nhiễu (gần đúng nhưng sai chi tiết cụ thể).
+- 4 choices: 1 đúng (mô tả chính xác) và 3 nhiễu (vị trí đáp án đúng ngẫu nhiên).
 - Câu mô tả đúng thường dùng "present continuous" (is/are + V-ing).
 - Tuyệt đối KHÔNG lặp lại A/B/C/D ở đầu trường 'content' của choices.""",
 }
@@ -311,12 +316,12 @@ async def generate_questions(
             if request.passage_format == "double":
                 part_hint = part_hint.replace(
                     "- Mỗi item gồm 1 đoạn văn đọc hiểu",
-                    "- Mỗi item BẮT BUỘC LÀ 1 BỘ ĐOẠN KÉP (Double Passage) gồm đúng 2 văn bản riêng biệt bằng Tiếng Anh nhưng có liên quan mật thiết với nhau (ví dụ: một email phàn nàn và một thư phản hồi). Bạn phải kết nối chúng thành 1 khối text duy nhất trong trường passage_content, và sử dụng BẮT BUỘC chuỗi `<hr class=\"passage-divider\" />` để phân tách giữa 2 văn bản. Bạn vẫn nên dùng tiêu đề Markdown ở đầu mỗi văn bản (ví dụ: ### Email\\nNội dung 1\\n<hr class=\"passage-divider\" />\\n### Article\\nNội dung 2). Tuyệt đối không dùng tiếng Việt. Phải có ít nhất 1 câu hỏi yêu cầu kỹ năng suy luận chéo."
+                    "- Mỗi item BẮT BUỘC LÀ 1 BỘ ĐOẠN KÉP (Double Passage) gồm đúng 2 văn bản riêng biệt bằng Tiếng Anh nhưng có liên quan mật thiết với nhau (ví dụ: một email phàn nàn và một thư phản hồi). Bạn phải kết nối chúng thành 1 khối text duy nhất trong trường passage_content VÀ trường translation, sử dụng BẮT BUỘC chuỗi `<hr class=\"passage-divider\" />` để phân tách giữa 2 văn bản ở CẢ HAI TRƯỜNG. Bạn vẫn nên dùng tiêu đề Markdown ở đầu mỗi văn bản (ví dụ: ### Email\\nNội dung 1\\n<hr class=\"passage-divider\" />\\n### Article\\nNội dung 2). Tuyệt đối không dùng tiếng Việt trong passage_content. Phải có ít nhất 1 câu hỏi yêu cầu kỹ năng suy luận chéo."
                 )
             elif request.passage_format == "triple":
                 part_hint = part_hint.replace(
                     "- Mỗi item gồm 1 đoạn văn đọc hiểu",
-                    "- Mỗi item BẮT BUỘC LÀ 1 BỘ ĐOẠN BA (Triple Passage) gồm đúng 3 văn bản riêng biệt bằng Tiếng Anh nhưng có liên quan mật thiết với nhau. Bạn phải kết nối chúng thành 1 khối text duy nhất trong trường passage_content, và sử dụng BẮT BUỘC chuỗi `<hr class=\"passage-divider\" />` để phân tách giữa các văn bản (ví dụ: ### Email\\nNội dung 1\\n<hr class=\"passage-divider\" />\\n### Notice\\nNội dung 2\\n<hr class=\"passage-divider\" />\\n### Form\\nNội dung 3). Tuyệt đối không dùng tiếng Việt. Phải có ít nhất 2 câu hỏi yêu cầu kỹ năng suy luận chéo."
+                    "- Mỗi item BẮT BUỘC LÀ 1 BỘ ĐOẠN BA (Triple Passage) gồm đúng 3 văn bản riêng biệt bằng Tiếng Anh nhưng có liên quan mật thiết với nhau. Bạn phải kết nối chúng thành 1 khối text duy nhất trong trường passage_content VÀ trường translation, sử dụng BẮT BUỘC chuỗi `<hr class=\"passage-divider\" />` để phân tách giữa các văn bản ở CẢ HAI TRƯỜNG (ví dụ: ### Email\\nNội dung 1\\n<hr class=\"passage-divider\" />\\n### Notice\\nNội dung 2\\n<hr class=\"passage-divider\" />\\n### Form\\nNội dung 3). Tuyệt đối không dùng tiếng Việt trong passage_content. Phải có ít nhất 2 câu hỏi yêu cầu kỹ năng suy luận chéo."
                 )
 
         system_prompt = (
@@ -451,15 +456,14 @@ async def _build_content_svc_payload(
                 "typeId": passage_type_id,
                 "format": getattr(request, "passage_format", None) if part_code == "P7" else None,
                 "transcript": item.transcript,
+                "translation": item.translation,
                 "audioUrl": audio_url,
                 "imageUrl": request.image_config.image_url if request.image_config.enabled else None,
                 "partId": request.part_id,
             }
-        import random
         for q in item.questions:
-            # Shuffle choices and reassign labels to randomize correct answer position
+            # Gán nhãn A, B, C, D cho các lựa chọn (AI đã tự ngẫu nhiên hóa đáp án đúng)
             if q.choices:
-                random.shuffle(q.choices)
                 labels = ['A', 'B', 'C', 'D']
                 for idx, c in enumerate(q.choices):
                     if idx < len(labels):

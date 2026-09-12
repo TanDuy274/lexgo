@@ -4,13 +4,14 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, In } from 'typeorm';
 import { Passage } from '../questions/entities/passage.entity';
 import { Part } from '../taxonomy/entities/part.entity';
 import { PassageType } from '../taxonomy/entities/passage-type.entity';
 import { Question } from '../questions/entities/question.entity';
 import { CreatePassageDto } from './dto/create-passage.dto';
 import { UpdatePassageDto } from './dto/update-passage.dto';
+import { ReviewQuestionDto } from '../questions/dto/review-question.dto';
 import { PaginationDto, paginate } from '../../common/dto/pagination.dto';
 
 @Injectable()
@@ -56,9 +57,33 @@ export class PassagesService {
     if (partId) qb.andWhere('part.id = :partId', { partId });
     if (typeId) qb.andWhere('type.id = :typeId', { typeId });
 
-    qb.orderBy('passage.createdAt', 'DESC').skip((page - 1) * limit).take(limit);
+    qb.orderBy('passage.createdAt', 'DESC').addOrderBy('passage.id', 'ASC').skip((page - 1) * limit).take(limit);
 
     const [data, total] = await qb.getManyAndCount();
+
+    if (data.length > 0) {
+      const passageIds = data.map(p => p.id);
+      const questions = await this.questionRepo.find({
+        where: { passage: { id: In(passageIds) } },
+        select: { id: true, reviewStatus: true, passage: { id: true } },
+        relations: { passage: true }
+      });
+
+      for (const p of data) {
+        const qs = questions.filter(q => q.passage?.id === p.id);
+        (p as any).questionCount = qs.length;
+        if (qs.length === 0) {
+          (p as any).reviewStatus = 'approved'; // Default to approved if no questions
+        } else if (qs.some(q => q.reviewStatus === 'pending')) {
+          (p as any).reviewStatus = 'pending';
+        } else if (qs.some(q => q.reviewStatus === 'rejected')) {
+          (p as any).reviewStatus = 'rejected';
+        } else {
+          (p as any).reviewStatus = 'approved';
+        }
+      }
+    }
+
     return paginate(data, total, page, limit);
   }
 
@@ -76,7 +101,16 @@ export class PassagesService {
       order: { createdAt: 'ASC' },
     });
 
-    return { ...passage, questions };
+    let reviewStatus = 'approved';
+    if (questions.length > 0) {
+      if (questions.some(q => q.reviewStatus === 'pending')) {
+        reviewStatus = 'pending';
+      } else if (questions.some(q => q.reviewStatus === 'rejected')) {
+        reviewStatus = 'rejected';
+      }
+    }
+
+    return { ...passage, questions, reviewStatus, questionCount: questions.length };
   }
 
   async update(id: string, dto: UpdatePassageDto) {
@@ -114,5 +148,28 @@ export class PassagesService {
 
     await this.passageRepo.softDelete(id);
     return { message: 'Passage deleted successfully', id };
+  }
+
+  async review(id: string, dto: ReviewQuestionDto, reviewerId: string) {
+    const passage = await this.findOne(id);
+    
+    const questions = await this.questionRepo.find({ where: { passage: { id } } });
+    if (questions.length === 0) {
+      throw new BadRequestException('Passage không có câu hỏi nào để duyệt');
+    }
+
+    for (const q of questions) {
+      q.reviewStatus = dto.status as any;
+      q.reviewedBy = reviewerId;
+      // You can process dto.reason here if there's a column for it
+    }
+
+    await this.questionRepo.save(questions);
+
+    return { 
+      message: `Đã ${dto.status === 'approved' ? 'duyệt' : 'từ chối'} passage và ${questions.length} câu hỏi thành công`,
+      passageId: id,
+      updatedQuestions: questions.length 
+    };
   }
 }

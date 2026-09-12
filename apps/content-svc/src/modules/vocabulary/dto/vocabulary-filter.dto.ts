@@ -9,8 +9,12 @@ export class VocabularyFilterDto extends PaginationDto {
   topicId?: number;
 
   @IsOptional()
-  @IsIn(['easy', 'medium', 'hard'])
+  @IsIn(['A1', 'A2', 'B1', 'B2', 'C1', 'C2', 'easy', 'medium', 'hard'])
   difficulty?: string;
+
+  @IsOptional()
+  @IsString()
+  partOfSpeech?: string;
 
   @IsOptional()
   @IsIn(['pending', 'approved', 'rejected'])

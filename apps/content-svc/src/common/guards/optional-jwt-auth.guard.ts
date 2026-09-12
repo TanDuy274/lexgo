@@ -25,6 +25,10 @@ export class OptionalJwtAuthGuard implements CanActivate {
       }
     }
 
+    if (!token && req.headers['x-admin-request'] === 'true') {
+      throw new UnauthorizedException('Missing token for admin request');
+    }
+
     if (token) {
       try {
         const payload = this.jwtService.verify(token, {

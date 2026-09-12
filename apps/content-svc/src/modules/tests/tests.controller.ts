@@ -148,17 +148,29 @@ export class TestsController {
   }
 
   /**
-   * DELETE /tests/:id/questions/:qid
-   * Xóa câu hỏi khỏi đề, tự compact lại order_no.
+   * DELETE /tests/:id/questions/:questionId
+   * Gỡ câu hỏi khỏi đề thi.
    * Quyền: admin, content_manager
    */
-  @Delete(':id/questions/:qid')
+  @Delete(':id/questions/:questionId')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'content_manager')
   removeQuestion(
     @Param('id', ParseUUIDPipe) id: string,
-    @Param('qid', ParseUUIDPipe) questionId: string,
+    @Param('questionId', ParseUUIDPipe) questionId: string,
   ) {
     return this.testsService.removeQuestion(id, questionId);
+  }
+
+  /**
+   * PATCH /tests/:id/audio-webhook
+   * Webhook cho ai-svc cập nhật audio sau khi ghép xong toàn bộ cho đề.
+   */
+  @Patch(':id/audio-webhook')
+  updateTestAudio(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body('passages') passages: { passage_id: string; audio_url: string }[],
+  ) {
+    return this.testsService.updateTestAudio(id, passages);
   }
 }

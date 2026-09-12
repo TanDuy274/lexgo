@@ -228,7 +228,10 @@ export default function Dashboard() {
           value={`${analytics?.questionsDoneThisWeek ?? 0}`}
           hint="Mục tiêu 350"
           icon={<CheckCircle2 className="h-4 w-4" />}
-          progress={Math.min(100, Math.round(((analytics?.questionsDoneThisWeek ?? 0) / 350) * 100))}
+          progress={Math.min(
+            100,
+            Math.round(((analytics?.questionsDoneThisWeek ?? 0) / 350) * 100),
+          )}
         />
         <StatCard
           label="Thời gian học"
@@ -452,7 +455,7 @@ export default function Dashboard() {
                   <Button
                     className="w-full bg-accent text-accent-foreground hover:bg-accent/90"
                     render={
-                      <Link href="/exam/5eef904b-fa1b-45af-a8d3-d53f1b264f5d?mode=exam&scope=all" />
+                      <Link href="/exam/c5338885-6a3f-469c-944c-6d1e068fc5c4?mode=exam&scope=all" />
                     }
                     nativeButton={false}
                   >

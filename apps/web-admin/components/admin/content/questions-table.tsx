@@ -15,6 +15,8 @@ import {
   Image as ImageIcon,
   Headphones,
   Eye,
+  Check,
+  X,
 } from 'lucide-react';
 
 export function stripHtml(html: string) {
@@ -57,6 +59,7 @@ export function QuestionsTable({
   onView,
   onEdit,
   onDelete,
+  onReview,
 }: QuestionsTableProps) {
   if (loading) {
     return (
@@ -72,13 +75,13 @@ export function QuestionsTable({
         <TableHeader className="bg-white">
           <TableRow className="hover:bg-transparent border-b-slate-100">
             <TableHead className="w-[8%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider whitespace-nowrap px-4 py-3 h-auto">ID</TableHead>
-            <TableHead className="w-[35%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">CONTENT</TableHead>
-            <TableHead className="w-[15%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">PART</TableHead>
-            <TableHead className="w-[12%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">TYPE</TableHead>
-            <TableHead className="w-[10%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto text-center">ĐỘ KHÓ</TableHead>
-            <TableHead className="w-[10%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto text-center">MEDIA</TableHead>
+            <TableHead className="w-[32%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">CONTENT</TableHead>
+            <TableHead className="w-[12%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">PART</TableHead>
+            <TableHead className="w-[10%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">TYPE</TableHead>
+            <TableHead className="w-[8%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto text-center">ĐỘ KHÓ</TableHead>
+            <TableHead className="w-[8%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto text-center">MEDIA</TableHead>
             <TableHead className="w-[5%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto text-center">REVIEW</TableHead>
-            <TableHead className="w-[5%] px-2 py-3 h-auto"></TableHead>
+            <TableHead className="w-[17%] px-2 py-3 h-auto"></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -103,6 +106,11 @@ export function QuestionsTable({
                 </TableCell>
                 <TableCell className="py-3 align-top text-[13px] text-slate-700 font-medium max-w-[200px] md:max-w-[300px] lg:max-w-[400px] xl:max-w-[500px] truncate whitespace-normal">
                   <div className="line-clamp-2 leading-relaxed" title={previewText}>{previewText}</div>
+                  {(item as any).translation && (
+                    <div className="line-clamp-1 mt-1 text-[12px] italic text-emerald-600 font-normal">
+                      {(item as any).translation.replace(/<[^>]+>/g, '')}
+                    </div>
+                  )}
                 </TableCell>
                 <TableCell className="py-3 align-top text-[13px] text-slate-500">
                   {partObj ? partObj.name : (item.partId ? `Part ${item.partId}` : '-')}
@@ -132,6 +140,25 @@ export function QuestionsTable({
                 </TableCell>
                 <TableCell className="py-3 align-top whitespace-nowrap text-right">
                   <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    {currentStatus === 'pending' && onReview && (
+                      <>
+                        <button
+                          onClick={(e) => { e.stopPropagation(); onReview(item.id, 'approve'); }}
+                          className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-md transition-colors"
+                          title="Duyệt"
+                        >
+                          <Check className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={(e) => { e.stopPropagation(); onReview(item.id, 'reject'); }}
+                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors"
+                          title="Từ chối"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                        <div className="w-px h-4 bg-slate-200 mx-1" />
+                      </>
+                    )}
                     <button
                       onClick={(e) => { e.stopPropagation(); onEdit?.(item); }}
                       className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-md transition-colors"

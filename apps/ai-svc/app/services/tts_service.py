@@ -295,3 +295,69 @@ async def generate_dialogue_audio(transcript: str, folder: str = "passages") -> 
                 os.remove(final_file_path)
             except:
                 pass
+
+
+async def merge_audio_with_pydub(paths: list[str], object_key: str, pause_ms: int = 1500, pauses_ms: list[int] = None) -> str:
+    """
+    Nối nhiều file MP3 (paths) lại với nhau. 
+    Nếu `pauses_ms` được cung cấp, sẽ dùng pauses_ms[i-1] làm khoảng lặng trước paths[i].
+    Nếu không, dùng mặc định `pause_ms`.
+    Upload file kết quả lên MinIO theo object_key.
+    Trả về public URL.
+    """
+    if not paths:
+        return ""
+
+    temp_dir = tempfile.gettempdir()
+    final_file_id = str(uuid.uuid4())
+    final_file_path = os.path.join(temp_dir, f"{final_file_id}.mp3")
+
+    try:
+        logger.info(f"[TTS] Đang nối {len(paths)} files với pydub...")
+        
+        audio_segments = []
+        for p in paths:
+            if not os.path.exists(p):
+                logger.warning(f"[TTS] File không tồn tại để nối: {p}")
+                continue
+            audio_segments.append(AudioSegment.from_mp3(p))
+
+        if not audio_segments:
+            return ""
+
+        final_audio = audio_segments[0]
+        for i in range(1, len(audio_segments)):
+            current_pause = pauses_ms[i-1] if (pauses_ms and i-1 < len(pauses_ms)) else pause_ms
+            if current_pause > 0:
+                silence = AudioSegment.silent(duration=current_pause)
+                final_audio += silence
+            final_audio += audio_segments[i]
+
+        final_audio.export(final_file_path, format="mp3")
+        _fix_mp3_duration(final_file_path)
+
+        logger.info(f"[TTS] Đang upload merged audio '{object_key}' lên MinIO...")
+        
+        if not minio_client.bucket_exists(settings.minio_bucket):
+            minio_client.make_bucket(settings.minio_bucket)
+
+        minio_client.fput_object(
+            bucket_name=settings.minio_bucket,
+            object_name=object_key,
+            file_path=final_file_path,
+            content_type="audio/mpeg"
+        )
+        
+        public_url = f"{settings.minio_public_base_url}/{settings.minio_bucket}/{object_key}"
+        logger.info(f"[TTS] Nối file thành công: {public_url}")
+        return public_url
+        
+    except Exception as e:
+        logger.error(f"[TTS] Lỗi khi nối audio: {e}")
+        raise
+    finally:
+        if os.path.exists(final_file_path):
+            try:
+                os.remove(final_file_path)
+            except:
+                pass

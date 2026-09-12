@@ -34,4 +34,9 @@ export class CreatePassageDto {
   @IsOptional()
   @IsUrl({ require_tld: false })
   imageUrl?: string;
+
+  /** Bản dịch tiếng Việt của bài đọc/transcript */
+  @IsOptional()
+  @IsString()
+  translation?: string;
 }

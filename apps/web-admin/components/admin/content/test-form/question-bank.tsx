@@ -275,7 +275,32 @@ export function QuestionBank({
         <Table className="w-full text-sm">
           <TableHeader className="sticky top-0 bg-white z-10 shadow-[0_1px_2px_rgba(0,0,0,0.05)]">
             <TableRow className="hover:bg-transparent border-b-slate-100">
-              <TableHead className="w-10 text-center px-3" />
+              <TableHead className="w-10 text-center px-3">
+                <Checkbox
+                  checked={
+                    pagedRows.length > 0 &&
+                    pagedRows.every((item) => {
+                      if (item.type === 'question') return selected.includes(item.question.id);
+                      return item.questions.every((q) => selected.includes(q.id));
+                    })
+                  }
+                  onCheckedChange={(checked) => {
+                    const idsToToggle = pagedRows.flatMap((item) => {
+                      if (item.type === 'question') return [item.question.id];
+                      return item.questions.map((q) => q.id);
+                    });
+                    
+                    if (checked) {
+                      const unselectedIds = idsToToggle.filter(id => !selected.includes(id));
+                      if (unselectedIds.length > 0) onToggle(unselectedIds);
+                    } else {
+                      const selectedIds = idsToToggle.filter(id => selected.includes(id));
+                      if (selectedIds.length > 0) onToggle(selectedIds);
+                    }
+                  }}
+                  className="border-slate-300"
+                />
+              </TableHead>
               <TableHead className="w-10 px-0" />
               <TableHead className="font-medium text-slate-400 text-[12px] py-3">NỘI DUNG</TableHead>
               <TableHead className="w-24 font-medium text-slate-400 text-[12px] py-3">PART</TableHead>
@@ -494,19 +519,51 @@ export function QuestionBank({
               size="sm"
               onClick={() => onFiltersChange({ page: Math.max(1, page - 1) })}
               disabled={page === 1}
-              className="h-7 px-3 text-[12px] bg-white"
+              className="h-7 px-3 text-[12px] bg-white text-slate-600 border-slate-200"
             >
               Trước
             </Button>
-            <span className="text-[12px] text-slate-500 px-2">
-              {page} / {totalPages}
-            </span>
+            
+            <div className="flex items-center gap-1 px-1">
+              {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
+                // Calculate which pages to show (max 5)
+                let pageNum = i + 1;
+                if (totalPages > 5) {
+                  if (page > 3 && page < totalPages - 1) {
+                    pageNum = page - 2 + i;
+                  } else if (page >= totalPages - 1) {
+                    pageNum = totalPages - 4 + i;
+                  }
+                }
+                
+                const isCurrent = pageNum === page;
+                return (
+                  <Button
+                    key={pageNum}
+                    variant={isCurrent ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => onFiltersChange({ page: pageNum })}
+                    className={`h-7 w-7 p-0 text-[12px] ${
+                      isCurrent 
+                        ? "bg-indigo-600 text-white hover:bg-indigo-700" 
+                        : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100"
+                    }`}
+                  >
+                    {pageNum}
+                  </Button>
+                );
+              })}
+              {totalPages > 5 && page < totalPages - 2 && (
+                <span className="text-slate-400 px-1 text-[12px]">...</span>
+              )}
+            </div>
+
             <Button
               variant="outline"
               size="sm"
               onClick={() => onFiltersChange({ page: Math.min(totalPages, page + 1) })}
               disabled={page === totalPages}
-              className="h-7 px-3 text-[12px] bg-white"
+              className="h-7 px-3 text-[12px] bg-white text-slate-600 border-slate-200"
             >
               Sau
             </Button>

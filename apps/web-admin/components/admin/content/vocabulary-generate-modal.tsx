@@ -1,0 +1,515 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { toast } from "sonner";
+import { fetchApi } from "@/lib/api";
+import { Loader2, Trash2, Wand2, Volume2 } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+
+interface VocabularyGenerateModalProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSuccess: () => void;
+}
+
+export function VocabularyGenerateModal({
+  open,
+  onOpenChange,
+  onSuccess,
+}: VocabularyGenerateModalProps) {
+  const [activeTab, setActiveTab] = useState("extract");
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  
+  // Extract inputs
+  const [tests, setTests] = useState<any[]>([]);
+  const [selectedTestId, setSelectedTestId] = useState<string>("");
+  const [parts, setParts] = useState<any[]>([]);
+  const [selectedPartId, setSelectedPartId] = useState<string>("all");
+  const [extractCount, setExtractCount] = useState<number | string>(10);
+  
+  // Generate inputs
+  const [topics, setTopics] = useState<any[]>([]);
+  const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
+  const [generateCount, setGenerateCount] = useState<number | string>(10);
+  const [difficulty, setDifficulty] = useState("B1");
+
+  // Results
+  const [results, setResults] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (open) {
+      loadInitialData();
+      setResults([]);
+      setSelectedTestId("");
+      setSelectedPartId("all");
+      setSelectedTopics([]);
+    }
+  }, [open]);
+
+  const loadInitialData = async () => {
+    try {
+      const resTopics = await fetchApi("/content-svc/taxonomy/vocab-topics");
+      setTopics(Array.isArray(resTopics) ? resTopics : resTopics.data || []);
+      
+      const resTests = await fetchApi("/content-svc/tests?limit=100");
+      setTests(resTests.data || resTests.items || []);
+      
+      const resParts = await fetchApi("/content-svc/taxonomy/parts");
+      setParts(Array.isArray(resParts) ? resParts : resParts.data || []);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleGenerate = async () => {
+    setIsGenerating(true);
+    setResults([]);
+    try {
+      let body: any = {
+        action_type: activeTab
+      };
+
+      if (activeTab === "extract") {
+        if (!selectedTestId) {
+          toast.error("Vui lòng chọn một đề thi");
+          setIsGenerating(false);
+          return;
+        }
+        const finalExtractCount = parseInt(String(extractCount));
+        if (isNaN(finalExtractCount) || finalExtractCount < 1) {
+          toast.error("Vui lòng nhập số lượng tối thiểu là 1");
+          setIsGenerating(false);
+          return;
+        }
+        if (finalExtractCount > 50) {
+          toast.error("Chỉ hỗ trợ tối đa 50 từ mỗi lần trích xuất");
+          setIsGenerating(false);
+          return;
+        }
+        body.action_type = "extract_from_test";
+        body.test_id = selectedTestId;
+        if (selectedPartId !== "all") {
+           body.part_id = parseInt(selectedPartId, 10);
+        }
+        body.count = finalExtractCount;
+        if (difficulty) {
+           body.difficulty = difficulty;
+        }
+      } else {
+        if (selectedTopics.length === 0) {
+          toast.error("Vui lòng chọn ít nhất 1 chủ đề");
+          setIsGenerating(false);
+          return;
+        }
+        const finalGenerateCount = parseInt(String(generateCount));
+        if (isNaN(finalGenerateCount) || finalGenerateCount < 1) {
+          toast.error("Vui lòng nhập số lượng tối thiểu là 1");
+          setIsGenerating(false);
+          return;
+        }
+        if (finalGenerateCount > 30) {
+          toast.error("Chỉ hỗ trợ tối đa 30 từ mỗi lần sinh");
+          setIsGenerating(false);
+          return;
+        }
+        body.topic_ids = selectedTopics.map(id => parseInt(id, 10));
+        body.count = finalGenerateCount;
+        body.difficulty = difficulty;
+      }
+
+      const triggerRes = await fetchApi("/ai-svc/generate/vocabulary", {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+
+      const jobId = triggerRes.job_id;
+      if (!jobId) throw new Error("Không nhận được Job ID từ AI Service");
+
+      // Poll job status
+      const pollInterval = setInterval(async () => {
+        try {
+          const statusRes = await fetchApi(`/ai-svc/generate/job/${jobId}`);
+          
+          if (statusRes.status === "done") {
+            clearInterval(pollInterval);
+            setIsGenerating(false);
+            
+            const data = statusRes.vocabulary_list_data;
+            if (data && data.length > 0) {
+              setResults(data.map((item: any, idx: number) => ({ ...item, _id: idx, selected: true })));
+              toast.success(`Đã sinh thành công ${data.length} từ vựng!`);
+            } else {
+              toast.info("Không tìm thấy hoặc không sinh được từ vựng mới nào (có thể đã bị lọc trùng).");
+            }
+          } else if (statusRes.status === "failed") {
+            clearInterval(pollInterval);
+            setIsGenerating(false);
+            toast.error(statusRes.error_message || "Sinh từ vựng thất bại");
+          }
+        } catch (pollErr) {
+          console.error("Polling error:", pollErr);
+        }
+      }, 3000);
+
+    } catch (e) {
+      console.error(e);
+      toast.error("Có lỗi xảy ra khi gọi AI Service");
+      setIsGenerating(false);
+    }
+  };
+
+  const handleSave = async () => {
+    const selectedItems = results.filter(r => r.selected);
+    if (selectedItems.length === 0) {
+      toast.error("Vui lòng chọn ít nhất 1 từ vựng để lưu");
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const payload = selectedItems.map(item => ({
+        word: item.word,
+        language: "en",
+        partOfSpeech: item.part_of_speech,
+        pronunciation: item.pronunciation,
+        meaningVi: item.meaning_vi,
+        meaningEn: item.meaning_en,
+        exampleSentence: item.example_sentence,
+        difficulty: item.difficulty,
+        topicId: item.topic_id,
+        audioUrl: item.audio_url,
+      }));
+
+      const res = await fetchApi("/content-svc/vocabulary/batch", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+
+      if (res && res.total !== undefined) {
+        toast.success(`Đã lưu ${res.inserted} từ vựng mới (Bỏ qua ${res.skipped} từ bị trùng)`);
+        
+        // Kích hoạt sinh audio ngầm cho các từ mới được tạo
+        if (res.createdItems && res.createdItems.length > 0) {
+          try {
+            toast.info(`Đang tạo phát âm (audio) ngầm cho ${res.createdItems.length} từ...`);
+            await fetchApi("/ai-svc/generate/vocabulary-audio", {
+              method: "POST",
+              body: JSON.stringify({ items: res.createdItems }),
+            });
+          } catch (audioErr) {
+            console.error("Lỗi khi trigger sinh audio:", audioErr);
+            toast.warning("Lưu thành công nhưng lỗi khởi tạo quá trình sinh audio.");
+          }
+        }
+        
+        onSuccess();
+        onOpenChange(false);
+      } else {
+        toast.error("Có lỗi xảy ra khi lưu vào Database");
+      }
+    } catch (e) {
+      console.error(e);
+      toast.error("Lỗi kết nối khi lưu dữ liệu");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const toggleSelect = (id: number) => {
+    setResults(prev => prev.map(item => item._id === id ? { ...item, selected: !item.selected } : item));
+  };
+
+  const toggleSelectAll = (checked: boolean) => {
+    setResults(prev => prev.map(item => ({ ...item, selected: checked })));
+  };
+
+  const removeResult = (id: number) => {
+    setResults(prev => prev.filter(item => item._id !== id));
+  };
+
+  const hasResults = results.length > 0;
+  const selectedCount = results.filter(r => r.selected).length;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className={`sm:max-w-4xl w-full bg-white p-0 overflow-hidden rounded-xl border-slate-200 transition-all ${hasResults ? 'sm:max-w-[1200px]' : ''}`}>
+        <DialogHeader className="px-6 py-4 border-b border-slate-100 bg-slate-50/50">
+          <DialogTitle className="text-xl font-semibold text-slate-800 flex items-center gap-2">
+            <Wand2 className="w-5 h-5 text-purple-600" /> Sinh từ vựng thông minh bằng AI
+          </DialogTitle>
+          <DialogDescription className="text-slate-500 text-sm mt-1">
+            Hệ thống sẽ tự động lọc các từ đã tồn tại trong ngân hàng để tránh trùng lặp.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="flex h-[65vh] max-h-[800px] flex-col md:flex-row">
+          {/* Cột trái: Form nhập liệu */}
+          <div className={`${hasResults ? 'w-full md:w-[400px] border-b md:border-b-0 md:border-r border-slate-200 shrink-0' : 'w-full'} p-6 overflow-y-auto bg-slate-50/30`}>
+            <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+              <TabsList className="grid w-full grid-cols-2 mb-6">
+                <TabsTrigger value="extract">Từ Đề Thi</TabsTrigger>
+                <TabsTrigger value="generate">Theo Chủ Đề</TabsTrigger>
+              </TabsList>
+              
+              <TabsContent value="extract" className="space-y-4">
+                <div className="space-y-2">
+                  <Label>Chọn Đề thi</Label>
+                  <Select value={selectedTestId} onValueChange={setSelectedTestId}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Chọn 1 đề thi...">
+                        {selectedTestId ? tests.find(t => t.id === selectedTestId)?.title : null}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {tests.map(t => (
+                        <SelectItem key={t.id} value={t.id}>{t.title}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>Chọn Phần thi (Part) - Tuỳ chọn</Label>
+                  <Select value={selectedPartId} onValueChange={setSelectedPartId}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Tất cả các part">
+                        {selectedPartId === "all" ? "Tất cả các part" : (() => {
+                          const p = parts.find(p => String(p.id) === selectedPartId);
+                          if (!p) return null;
+                          const isNumberOnly = /^\d+$/.test(String(p.name || ''));
+                          return isNumberOnly ? `Part ${p.name}` : (p.name || `Part ${p.id}`);
+                        })()}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Tất cả các part</SelectItem>
+                      {parts.map(p => {
+                        const isNumberOnly = /^\d+$/.test(String(p.name || ''));
+                        const displayName = isNumberOnly ? `Part ${p.name}` : (p.name || `Part ${p.id}`);
+                        return <SelectItem key={p.id} value={String(p.id)}>{displayName}</SelectItem>;
+                      })}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid grid-cols-2 gap-4 mt-4">
+                  <div className="space-y-2">
+                    <Label>Số lượng từ tối đa muốn trích xuất</Label>
+                    <Input 
+                      type="number" 
+                      min={1} 
+                      max={50} 
+                      value={extractCount}
+                      onChange={(e) => {
+                        if (e.target.value === '') return setExtractCount('');
+                        const val = parseInt(e.target.value);
+                        setExtractCount(val > 50 ? 50 : val);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === '-' || e.key === 'e' || e.key === '.') e.preventDefault();
+                      }}
+                    />
+                  </div>
+                  
+                  <div className="space-y-2">
+                    <Label>Độ khó (Tùy chọn)</Label>
+                    <Select value={difficulty || "all"} onValueChange={(v) => setDifficulty(v === "all" ? "" : v)}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Tất cả các mức độ" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">Tất cả các mức độ</SelectItem>
+                        <SelectItem value="A1">A1 (Beginner)</SelectItem>
+                        <SelectItem value="A2">A2 (Elementary)</SelectItem>
+                        <SelectItem value="B1">B1 (Intermediate)</SelectItem>
+                        <SelectItem value="B2">B2 (Upper Intermediate)</SelectItem>
+                        <SelectItem value="C1">C1 (Advanced)</SelectItem>
+                        <SelectItem value="C2">C2 (Proficient)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              </TabsContent>
+              
+              <TabsContent value="generate" className="space-y-4">
+                <div className="space-y-2">
+                  <Label>Chọn Chủ đề (Topic)</Label>
+                  <Select 
+                    value={selectedTopics.length > 0 ? selectedTopics[0] : undefined} 
+                    onValueChange={(val) => setSelectedTopics([val])}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Chọn 1 chủ đề...">
+                        {selectedTopics.length > 0 ? topics.find(t => String(t.id) === selectedTopics[0])?.name : null}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {topics.map(t => (
+                        <SelectItem key={t.id} value={String(t.id)}>{t.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-slate-500">
+                    * AI sẽ sinh các từ liên quan đến chủ đề này và kiểm tra trùng lặp với CSDL.
+                  </p>
+                </div>
+                
+                <div className="grid grid-cols-2 gap-4 mt-4">
+                  <div className="space-y-2">
+                    <Label>Số lượng</Label>
+                    <Input 
+                      type="number" 
+                      min={1} 
+                      max={30} 
+                      value={generateCount}
+                      onChange={(e) => {
+                        if (e.target.value === '') return setGenerateCount('');
+                        const val = parseInt(e.target.value);
+                        setGenerateCount(val > 30 ? 30 : val);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === '-' || e.key === 'e' || e.key === '.') e.preventDefault();
+                      }}
+                    />
+                  </div>
+                  
+                  <div className="space-y-2">
+                    <Label>Độ khó (CEFR)</Label>
+                    <Select value={difficulty} onValueChange={setDifficulty}>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="A1">A1 (Beginner)</SelectItem>
+                        <SelectItem value="A2">A2 (Elementary)</SelectItem>
+                        <SelectItem value="B1">B1 (Intermediate)</SelectItem>
+                        <SelectItem value="B2">B2 (Upper Intermediate)</SelectItem>
+                        <SelectItem value="C1">C1 (Advanced)</SelectItem>
+                        <SelectItem value="C2">C2 (Proficient)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              </TabsContent>
+            </Tabs>
+            
+            <div className="mt-8">
+              <Button 
+                onClick={handleGenerate} 
+                disabled={isGenerating} 
+                className="w-full bg-purple-600 hover:bg-purple-700 text-white"
+              >
+                {isGenerating ? (
+                  <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Đang xử lý bằng AI...</>
+                ) : (
+                  <><Wand2 className="mr-2 h-4 w-4" /> Bắt đầu Sinh từ vựng</>
+                )}
+              </Button>
+            </div>
+          </div>
+
+          {/* Cột phải: Preview kết quả */}
+          {hasResults && (
+            <div className="flex-1 flex flex-col bg-slate-50/50 min-w-0">
+              <div className="p-4 border-b border-slate-100 flex justify-between items-center bg-white sticky top-0 z-10 shadow-sm">
+                <h3 className="font-semibold text-slate-800 flex items-center gap-2">
+                  Kết quả ({results.length} từ mới)
+                </h3>
+                <div className="flex items-center gap-4 text-sm">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <Checkbox 
+                      checked={selectedCount === results.length && results.length > 0} 
+                      onCheckedChange={(c) => toggleSelectAll(!!c)} 
+                    />
+                    <span className="text-slate-600 font-medium">Chọn tất cả</span>
+                  </label>
+                  <span className="font-semibold text-purple-700 bg-purple-50 px-2 py-1 rounded-md">{selectedCount} được chọn</span>
+                </div>
+              </div>
+              
+              <div className="flex-1 overflow-y-auto p-4">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  {results.map((item) => (
+                    <div 
+                      key={item._id} 
+                      className={`flex items-start gap-3 p-4 rounded-xl border transition-all ${item.selected ? 'border-purple-200 bg-purple-50/30 shadow-sm ring-1 ring-purple-100' : 'border-slate-200 bg-white hover:border-slate-300'}`}
+                    >
+                      <div className="pt-1">
+                        <Checkbox 
+                          checked={item.selected} 
+                          onCheckedChange={() => toggleSelect(item._id)} 
+                        />
+                      </div>
+                      
+                      <div className="flex-1 min-w-0 space-y-2">
+                        <div className="flex justify-between items-start gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-lg text-slate-900">{item.word}</span>
+                            <span className="text-xs px-2 py-0.5 bg-slate-100 text-slate-600 rounded-md font-medium capitalize">{item.part_of_speech}</span>
+                            <span className="text-xs px-2 py-0.5 bg-orange-50 text-orange-700 border border-orange-100 rounded-md font-semibold">{item.difficulty}</span>
+                            <span className="text-sm font-mono text-slate-500 w-full sm:w-auto">{item.pronunciation}</span>
+                          </div>
+                          
+                          <div className="flex items-center gap-1">
+                            <Button 
+                              variant="ghost" 
+                              size="icon" 
+                              className="h-8 w-8 text-slate-400 hover:text-red-600 hover:bg-red-50 shrink-0"
+                              onClick={() => removeResult(item._id)}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        </div>
+                        
+                        <div className="text-sm space-y-1 bg-white p-2.5 rounded-lg border border-slate-100">
+                          <p className="text-slate-800"><span className="font-semibold text-slate-500 w-6 inline-block">VN:</span> {item.meaning_vi}</p>
+                          {item.meaning_en && <p className="text-slate-700"><span className="font-semibold text-slate-400 w-6 inline-block">EN:</span> {item.meaning_en}</p>}
+                        </div>
+                        
+                        <div className="pt-1 text-sm">
+                          <p className="italic text-slate-600 leading-relaxed"><span className="text-indigo-400 font-semibold text-xs not-italic uppercase tracking-wider mr-1">Ex:</span>{item.example_sentence}</p>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              
+              <div className="p-4 border-t border-slate-200 bg-white flex justify-end gap-3 sticky bottom-0 z-10">
+                <Button variant="outline" onClick={() => setResults([])} className="border-slate-200">Xóa kết quả</Button>
+                <Button 
+                  onClick={handleSave} 
+                  disabled={selectedCount === 0 || isSaving}
+                  className="bg-indigo-600 hover:bg-indigo-700 min-w-[160px] shadow-sm text-white"
+                >
+                  {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+                  {isSaving ? 'Đang lưu...' : `Lưu ${selectedCount} từ vựng`}
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

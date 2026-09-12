@@ -26,6 +26,8 @@ export interface PassageContentEditorProps {
   setContent: (val: string) => void;
   transcript: string;
   setTranscript: (val: string) => void;
+  translation: string;
+  setTranslation: (val: string) => void;
   audioUrl: string;
   setAudioUrl: (val: string) => void;
   imageUrl: string;
@@ -34,6 +36,9 @@ export interface PassageContentEditorProps {
   isListening: boolean;
   savingPassage: boolean;
   onSaveAndContinue: () => void;
+  reviewStatus?: string;
+  setReviewStatus?: (val: string) => void;
+  isEditing?: boolean;
 }
 
 export function PassageContentEditor({
@@ -49,6 +54,8 @@ export function PassageContentEditor({
   setContent,
   transcript,
   setTranscript,
+  translation,
+  setTranslation,
   audioUrl,
   setAudioUrl,
   imageUrl,
@@ -57,6 +64,9 @@ export function PassageContentEditor({
   isListening,
   savingPassage,
   onSaveAndContinue,
+  reviewStatus,
+  setReviewStatus,
+  isEditing,
 }: PassageContentEditorProps) {
   const DIVIDER = '<hr class="passage-divider" />';
   const contents = (content || '').split(DIVIDER);
@@ -64,8 +74,14 @@ export function PassageContentEditor({
   const c2 = contents[1] || '';
   const c3 = contents[2] || '';
 
+  const translations = (translation || '').split(DIVIDER);
+  const t1 = translations[0] || '';
+  const t2 = translations[1] || '';
+  const t3 = translations[2] || '';
+
   const handleContentChange = (index: number, val: string) => {
     const newContents = [c1, c2, c3];
+    if (newContents[index] === val) return;
     newContents[index] = val;
     
     if (format === 'double') {
@@ -74,6 +90,20 @@ export function PassageContentEditor({
       setContent([newContents[0], newContents[1], newContents[2]].join(DIVIDER));
     } else {
       setContent(newContents[0]);
+    }
+  };
+
+  const handleTranslationChange = (index: number, val: string) => {
+    const newTranslations = [t1, t2, t3];
+    if (newTranslations[index] === val) return;
+    newTranslations[index] = val;
+    
+    if (format === 'double') {
+      setTranslation([newTranslations[0], newTranslations[1]].join(DIVIDER));
+    } else if (format === 'triple') {
+      setTranslation([newTranslations[0], newTranslations[1], newTranslations[2]].join(DIVIDER));
+    } else {
+      setTranslation(newTranslations[0]);
     }
   };
 
@@ -136,6 +166,33 @@ export function PassageContentEditor({
               </div>
             )}
 
+            {/* Status (only when editing) */}
+            {isEditing && reviewStatus !== undefined && setReviewStatus && (
+              <div className="space-y-2">
+                <Label className="text-slate-700">Trạng thái duyệt</Label>
+                <Select value={reviewStatus} onValueChange={(val) => setReviewStatus(val)}>
+                  <SelectTrigger className="w-full bg-white">
+                    <SelectValue placeholder="Chọn trạng thái">
+                      {reviewStatus === 'pending' ? <span className="flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-amber-400" /> Chờ duyệt</span> :
+                       reviewStatus === 'approved' ? <span className="flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-emerald-500" /> Đã duyệt</span> :
+                       reviewStatus === 'rejected' ? <span className="flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-rose-500" /> Từ chối</span> : 'Chọn trạng thái'}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="pending">
+                      <span className="flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-amber-400" /> Chờ duyệt</span>
+                    </SelectItem>
+                    <SelectItem value="approved">
+                      <span className="flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-emerald-500" /> Đã duyệt</span>
+                    </SelectItem>
+                    <SelectItem value="rejected">
+                      <span className="flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-rose-500" /> Từ chối</span>
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
             {/* Format (only for P7) */}
             {parts.find((p) => String(p.id) === String(partId))?.code === 'P7' && (
               <div className="space-y-2">
@@ -165,7 +222,7 @@ export function PassageContentEditor({
             Nội dung
           </h4>
           <div className="space-y-5">
-            {partCode !== 'P7' || format === 'single' ? (
+            {!isListening && (partCode !== 'P7' || format === 'single') && (
               <div className="space-y-2">
                 <div className="flex items-baseline justify-between">
                   <Label className="text-slate-700">
@@ -184,7 +241,8 @@ export function PassageContentEditor({
                   <p className="text-xs text-rose-500 font-medium mt-2">{errors['content']}</p>
                 )}
               </div>
-            ) : (
+            )}
+            {!isListening && partCode === 'P7' && format !== 'single' && (
               <div className="space-y-6 bg-slate-50 p-4 rounded-lg border border-slate-100">
                 {/* Đoạn 1 */}
                 <div className="space-y-2">
@@ -243,6 +301,61 @@ export function PassageContentEditor({
                 )}
               </div>
             )}
+            {/* Translation */}
+            <div className="space-y-5">
+              <div className="flex items-baseline justify-between">
+                <Label className="text-slate-700">
+                  Bản dịch (Translation)
+                </Label>
+                <span className="text-[11px] text-slate-400">Bản dịch tiếng Việt của nội dung/transcript</span>
+              </div>
+              
+              {(!isListening && partCode === 'P7' && format !== 'single') ? (
+                <div className="space-y-6 bg-emerald-50/30 p-4 rounded-lg border border-emerald-100">
+                  {/* Dịch đoạn 1 */}
+                  <div className="space-y-2">
+                    <Label className="text-slate-700 font-bold">Bản dịch 1</Label>
+                    <div className={errors['translation'] ? 'ring-2 ring-rose-500 ring-offset-2 rounded-md' : ''}>
+                      <RichTextEditor value={t1} onChange={(val) => handleTranslationChange(0, val)} />
+                    </div>
+                  </div>
+
+                  {/* Dịch đoạn 2 */}
+                  <div className="space-y-2">
+                    <Label className="text-slate-700 font-bold">Bản dịch 2</Label>
+                    <div className={errors['translation'] ? 'ring-2 ring-rose-500 ring-offset-2 rounded-md' : ''}>
+                      <RichTextEditor value={t2} onChange={(val) => handleTranslationChange(1, val)} />
+                    </div>
+                  </div>
+
+                  {/* Dịch đoạn 3 (Nếu triple) */}
+                  {format === 'triple' && (
+                    <div className="space-y-2">
+                      <Label className="text-slate-700 font-bold">Bản dịch 3</Label>
+                      <div className={errors['translation'] ? 'ring-2 ring-rose-500 ring-offset-2 rounded-md' : ''}>
+                        <RichTextEditor value={t3} onChange={(val) => handleTranslationChange(2, val)} />
+                      </div>
+                    </div>
+                  )}
+                  {errors['translation'] && (
+                    <p className="text-xs text-rose-500 font-medium mt-2">{errors['translation']}</p>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className={errors['translation'] ? 'ring-2 ring-rose-500 ring-offset-2 rounded-md' : ''}>
+                    <RichTextEditor
+                      value={translation}
+                      onChange={setTranslation}
+                      placeholder="Nhập bản dịch tiếng Việt..."
+                    />
+                  </div>
+                  {errors['translation'] && (
+                    <p className="text-xs text-rose-500 font-medium mt-2">{errors['translation']}</p>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 

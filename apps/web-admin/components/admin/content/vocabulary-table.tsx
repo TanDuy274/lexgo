@@ -13,8 +13,20 @@ import {
   Pencil,
   Trash2,
   Volume2,
+  Check,
+  X,
 } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
+
+let currentAudio: HTMLAudioElement | null = null;
+export const playAudio = (url: string) => {
+  if (currentAudio) {
+    currentAudio.pause();
+    currentAudio.currentTime = 0;
+  }
+  currentAudio = new Audio(url);
+  currentAudio.play();
+};
 
 export type Vocabulary = {
   id: string;
@@ -40,6 +52,8 @@ interface VocabularyTableProps {
   selectedIds?: string[];
   onSelect?: (id: string, checked: boolean) => void;
   onSelectAll?: (checked: boolean) => void;
+  onView?: (item: Vocabulary) => void;
+  onReview?: (id: string, action: 'approved' | 'rejected') => Promise<void>;
 }
 
 export function VocabularyTable({
@@ -50,6 +64,8 @@ export function VocabularyTable({
   selectedIds = [],
   onSelect,
   onSelectAll,
+  onView,
+  onReview,
 }: VocabularyTableProps) {
   const allSelected = vocabulary.length > 0 && selectedIds.length === vocabulary.length;
   const someSelected = selectedIds.length > 0 && selectedIds.length < vocabulary.length;
@@ -103,9 +119,10 @@ export function VocabularyTable({
             return (
               <TableRow
                 key={item.id}
-                className={`border-b border-slate-100 hover:bg-slate-50 transition-colors group ${isSelected ? 'bg-indigo-50/30' : ''}`}
+                className={`border-b border-slate-100 hover:bg-slate-50 transition-colors group cursor-pointer ${isSelected ? 'bg-indigo-50/30' : ''}`}
+                onClick={() => onView?.(item)}
               >
-                <TableCell className="px-4 py-3 align-middle">
+                <TableCell className="px-4 py-3 align-middle" onClick={(e) => e.stopPropagation()}>
                   <Checkbox 
                     checked={isSelected}
                     onCheckedChange={(checked) => onSelect?.(item.id, !!checked)}
@@ -144,18 +161,37 @@ export function VocabularyTable({
                   {diffText}
                 </TableCell>
                 <TableCell className="py-3 align-middle text-slate-400">
-                  <Volume2 className="w-4 h-4 cursor-pointer hover:text-indigo-500 transition-colors" />
+                  {item.audioUrl ? (
+                    <Volume2 
+                      className="w-4 h-4 cursor-pointer hover:text-indigo-500 transition-colors" 
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        playAudio(item.audioUrl!);
+                      }}
+                      title="Phát audio"
+                    />
+                  ) : (
+                    <Volume2 className="w-4 h-4 opacity-30 cursor-not-allowed" title="Không có audio" />
+                  )}
                 </TableCell>
+
                 <TableCell className="py-3 align-middle whitespace-nowrap">
                   <div className="flex items-center gap-1.5">
                     <span className={`w-1.5 h-1.5 rounded-full ${statusColor}`} />
                     <span className="text-[12px] font-medium text-slate-700">{statusText}</span>
                   </div>
                 </TableCell>
-                <TableCell className="py-3 px-2 text-right align-middle opacity-0 group-hover:opacity-100 transition-opacity">
+                <TableCell className="py-3 px-2 text-right align-middle opacity-0 group-hover:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
                   <div className="flex justify-end items-center gap-1">
-                    {onEdit && <button onClick={() => onEdit(item)} className="p-1 hover:bg-slate-100 hover:text-slate-800 text-slate-400 rounded"><Pencil className="w-3.5 h-3.5"/></button>}
-                    {onDelete && <button onClick={() => onDelete(item.id)} className="p-1 hover:bg-rose-50 hover:text-rose-600 text-slate-400 rounded"><Trash2 className="w-3.5 h-3.5"/></button>}
+                    {currentStatus === 'pending' && onReview && (
+                      <>
+                        <button onClick={(e) => { e.stopPropagation(); onReview(item.id, 'approved'); }} className="p-1 hover:bg-emerald-50 hover:text-emerald-600 text-slate-400 rounded"><Check className="w-3.5 h-3.5"/></button>
+                        <button onClick={(e) => { e.stopPropagation(); onReview(item.id, 'rejected'); }} className="p-1 hover:bg-rose-50 hover:text-rose-600 text-slate-400 rounded"><X className="w-3.5 h-3.5"/></button>
+                        <div className="w-px h-4 bg-slate-200 mx-1" />
+                      </>
+                    )}
+                    {onEdit && <button onClick={(e) => { e.stopPropagation(); onEdit(item); }} className="p-1 hover:bg-slate-100 hover:text-slate-800 text-slate-400 rounded"><Pencil className="w-3.5 h-3.5"/></button>}
+                    {onDelete && <button onClick={(e) => { e.stopPropagation(); onDelete(item.id); }} className="p-1 hover:bg-rose-50 hover:text-rose-600 text-slate-400 rounded"><Trash2 className="w-3.5 h-3.5"/></button>}
                   </div>
                 </TableCell>
               </TableRow>

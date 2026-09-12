@@ -55,7 +55,7 @@ export function GoalSettingForm() {
             const data = await analyticsRes.json();
             if (data.currentScore === 0) {
               router.push(
-                "/exam/5eef904b-fa1b-45af-a8d3-d53f1b264f5d?mode=exam&scope=all",
+                "/exam/c5338885-6a3f-469c-944c-6d1e068fc5c4?mode=exam&scope=all",
               );
               return;
             }

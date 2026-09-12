@@ -43,9 +43,9 @@ export class Vocabulary {
   topic!: VocabTopic;
 
   @Column({
-    type: 'enum',
-    enum: ['easy', 'medium', 'hard'],
-    default: 'medium',
+    type: 'varchar',
+    length: 20,
+    default: 'B1',
   })
   difficulty!: string;
 

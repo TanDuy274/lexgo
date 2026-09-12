@@ -20,6 +20,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../../common/guards/optional-jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { Headers, UnauthorizedException } from '@nestjs/common';
 
 @Controller('vocabulary')
 export class VocabularyController {
@@ -30,6 +31,43 @@ export class VocabularyController {
   @Roles('admin', 'content_manager')
   create(@Body() dto: CreateVocabularyDto) {
     return this.vocabularyService.createVocab(dto);
+  }
+
+  @Post('batch')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'content_manager')
+  batchCreate(@Body() dtos: CreateVocabularyDto[]) {
+    return this.vocabularyService.batchCreate(dtos);
+  }
+
+  @Get('existing-words')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'content_manager')
+  getExistingWords(@Query('topicId') topicId?: number) {
+    return this.vocabularyService.getExistingWords(topicId);
+  }
+
+  @Get('internal/existing-words')
+  getExistingWordsInternal(
+    @Headers('x-internal-secret') secret: string,
+    @Query('topicId') topicId?: number,
+  ) {
+    if (secret !== (process.env.INTERNAL_SECRET || 'lexgo-internal-secret-2026')) {
+      throw new UnauthorizedException('Invalid internal secret');
+    }
+    return this.vocabularyService.getExistingWords(topicId);
+  }
+
+  @Patch('internal/:id/audio')
+  updateAudioInternal(
+    @Headers('x-internal-secret') secret: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body('audioUrl') audioUrl: string,
+  ) {
+    if (secret !== (process.env.INTERNAL_SECRET || 'lexgo-internal-secret-2026')) {
+      throw new UnauthorizedException('Invalid internal secret');
+    }
+    return this.vocabularyService.updateVocab(id, { audioUrl });
   }
 
   @Get()

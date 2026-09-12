@@ -135,7 +135,7 @@ export class VocabularyService {
     return this.vocabRepo.save(vocab);
   }
 
-  async reviewVocab(id: string, status: 'approved' | 'rejected') {
+  async reviewVocab(id: string, status: 'pending' | 'approved' | 'rejected') {
     const vocab = await this.vocabRepo.findOne({ where: { id } });
     if (!vocab) throw new NotFoundException(`Vocabulary ${id} not found`);
 

@@ -506,6 +506,12 @@ export function VocabularyForm({
                         <SelectValue placeholder="Chọn độ khó">
                           {(val) => {
                             const labels: Record<string, string> = {
+                              A1: "A1 (Beginner)",
+                              A2: "A2 (Elementary)",
+                              B1: "B1 (Intermediate)",
+                              B2: "B2 (Upper Intermediate)",
+                              C1: "C1 (Advanced)",
+                              C2: "C2 (Proficient)",
                               easy: "Dễ (Easy)",
                               medium: "Trung bình (Medium)",
                               hard: "Khó (Hard)",
@@ -517,10 +523,14 @@ export function VocabularyForm({
                         </SelectValue>
                       </SelectTrigger>
                       <SelectContent>
+                        <SelectItem value="A1">A1 (Beginner)</SelectItem>
+                        <SelectItem value="A2">A2 (Elementary)</SelectItem>
+                        <SelectItem value="B1">B1 (Intermediate)</SelectItem>
+                        <SelectItem value="B2">B2 (Upper Intermediate)</SelectItem>
+                        <SelectItem value="C1">C1 (Advanced)</SelectItem>
+                        <SelectItem value="C2">C2 (Proficient)</SelectItem>
                         <SelectItem value="easy">Dễ (Easy)</SelectItem>
-                        <SelectItem value="medium">
-                          Trung bình (Medium)
-                        </SelectItem>
+                        <SelectItem value="medium">Trung bình (Medium)</SelectItem>
                         <SelectItem value="hard">Khó (Hard)</SelectItem>
                       </SelectContent>
                     </Select>

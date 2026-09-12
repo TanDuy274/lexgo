@@ -21,6 +21,7 @@ export async function fetchApi(endpoint: string, options: RequestInit = {}): Pro
   if (!headers.has('Content-Type') && options.method !== 'GET' && !(options.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
   }
+  headers.set('x-admin-request', 'true');
 
   const config: RequestInit = {
     ...options,

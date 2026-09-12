@@ -38,6 +38,12 @@ export function VocabularySheet({ open, onOpenChange, item }: VocabularySheetPro
   }
 
   const diffMap: Record<string, { label: string; color: string }> = {
+    A1: { label: 'A1 (Beginner)', color: 'bg-emerald-100 text-emerald-700' },
+    A2: { label: 'A2 (Elementary)', color: 'bg-green-100 text-green-700' },
+    B1: { label: 'B1 (Intermediate)', color: 'bg-blue-100 text-blue-700' },
+    B2: { label: 'B2 (Upper Intermediate)', color: 'bg-indigo-100 text-indigo-700' },
+    C1: { label: 'C1 (Advanced)', color: 'bg-purple-100 text-purple-700' },
+    C2: { label: 'C2 (Proficient)', color: 'bg-rose-100 text-rose-700' },
     easy: { label: 'Dễ', color: 'bg-green-100 text-green-700' },
     medium: { label: 'Trung bình', color: 'bg-blue-100 text-blue-700' },
     hard: { label: 'Khó', color: 'bg-orange-100 text-orange-700' },

@@ -366,10 +366,10 @@ export default function Dashboard() {
             <Button
               variant="ghost"
               size="sm"
-              render={<Link href="/analytics" />}
+              render={<Link href="/assessment" />}
               nativeButton={false}
             >
-              Chi tiết <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
+              Xem lộ trình ôn tập <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
             </Button>
           </CardHeader>
           <CardContent className="space-y-3">

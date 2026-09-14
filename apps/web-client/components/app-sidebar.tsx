@@ -69,7 +69,7 @@ export function AppSidebar() {
           </div>
           <div className="min-w-0 group-data-[collapsible=icon]:hidden">
             <div className="font-display text-base font-bold text-sidebar-foreground">
-              LinguaLab
+              Lexgo
             </div>
             <div className="text-[11px] text-sidebar-foreground/60">
               TOEIC · IELTS · HSK

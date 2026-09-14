@@ -145,7 +145,7 @@ async def handle_generate_question(job: AiGenerationJob, db) -> None:
         raise asyncio.CancelledError("Job cancelled by user before insert")
 
     # 2. Batch insert vào content-svc
-    created_ids = await content_client.batch_create_questions(questions_payload)
+    created_ids = await content_client.batch_create_questions({"questions": questions_payload})
     logger.info("Job %s: Đã insert %d câu hỏi vào content-svc", job.id, len(created_ids))
 
     # 3. Lưu kết quả
@@ -312,7 +312,7 @@ async def main():
         
     async with connection:
         channel = await connection.channel()
-        await channel.set_qos(prefetch_count=3)   # xử lý tối đa 3 job song song
+        await channel.set_qos(prefetch_count=1)   # xử lý tối đa 1 job tại một thời điểm để tránh lỗi rate limit
         queue = await channel.declare_queue(QUEUE_NAME, durable=True)
         await queue.consume(handle_message)
         logger.info("Đang lắng nghe queue '%s'...", QUEUE_NAME)

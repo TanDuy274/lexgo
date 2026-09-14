@@ -57,7 +57,7 @@ export default function AuthPage() {
             <span className="font-display text-lg font-bold">L</span>
           </div>
           <div>
-            <div className="font-display text-lg font-bold">LinguaLab</div>
+            <div className="font-display text-lg font-bold">Lexgo</div>
             <div className="text-[11px] text-muted-foreground">
               TOEIC · IELTS · HSK
             </div>
@@ -85,7 +85,7 @@ export default function AuthPage() {
         </div>
 
         <p className="mt-4 text-center text-xs text-muted-foreground">
-          Bằng việc tiếp tục, bạn đồng ý với điều khoản sử dụng của LinguaLab.
+          Bằng việc tiếp tục, bạn đồng ý với điều khoản sử dụng của Lexgo.
         </p>
       </div>
     </div>

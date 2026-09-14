@@ -144,15 +144,17 @@ def get_dashboard_analytics(user_id: uuid.UUID, db: Session = Depends(get_db)):
                     pacing_weaknesses.append(f"Part 7 (Chậm: {avg_time:.1f}s/câu)")
 
         # Top 2 cao nhất
-        strengths = [f"Part {s.part_id} ({float(s.accuracy or 0):.1f}%)" for s in valid_stats[:2]]
+        strengths = [{"id": s.part_id, "name": f"Part {s.part_id}", "accuracy": float(s.accuracy or 0)} for s in valid_stats[:2]]
         
         # Top 2 thấp nhất (đảo ngược mảng)
         if len(valid_stats) > 2:
-            weaknesses = [f"Part {s.part_id} ({float(s.accuracy or 0):.1f}%)" for s in reversed(valid_stats[-2:])]
+            weaknesses = [{"id": s.part_id, "name": f"Part {s.part_id}", "accuracy": float(s.accuracy or 0)} for s in reversed(valid_stats[-2:])]
         else:
-            weaknesses = [f"Part {s.part_id} ({float(s.accuracy or 0):.1f}%)" for s in reversed(valid_stats)]
+            weaknesses = [{"id": s.part_id, "name": f"Part {s.part_id}", "accuracy": float(s.accuracy or 0)} for s in reversed(valid_stats)]
             # Nếu chỉ có 1-2 part, thì weaknesses = strengths, filter out
-            weaknesses = [w for w in weaknesses if w not in strengths]
+            weak_ids = [w["id"] for w in weaknesses]
+            str_ids = [s["id"] for s in strengths]
+            weaknesses = [w for w in weaknesses if w["id"] not in str_ids]
 
     # --- Lấy Top 2 Grammar Weaknesses ---
     grammar_weaknesses = []
@@ -172,7 +174,7 @@ def get_dashboard_analytics(user_id: uuid.UUID, db: Session = Depends(get_db)):
                 
                 for s in top_weak_grammar:
                     name = names_map.get(s.grammar_topic_id, f"Topic {s.grammar_topic_id}")
-                    grammar_weaknesses.append(f"{name} ({float(s.accuracy or 0):.1f}%)")
+                    grammar_weaknesses.append({"id": s.grammar_topic_id, "name": name, "accuracy": float(s.accuracy or 0)})
         except Exception as e:
             print("Error fetching grammar topic names:", e)
             pass

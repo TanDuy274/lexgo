@@ -11,6 +11,7 @@ import { VocabularyModule } from './modules/vocabulary/vocabulary.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { UploadModule } from './modules/upload/upload.module';
 import { PassagesModule } from './modules/passages/passages.module';
+import { KnowledgeBaseModule } from './modules/knowledge-base/knowledge-base.module';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { PassagesModule } from './modules/passages/passages.module';
     TaxonomyModule,
     TestsModule,
     VocabularyModule,
+    KnowledgeBaseModule,
   ],
   controllers: [AppController],
   providers: [AppService],

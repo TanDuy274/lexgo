@@ -33,6 +33,7 @@ import { QuestionListPane } from "../../../components/exam/QuestionListPane";
 import { ExamDialogs } from "../../../components/exam/ExamDialogs";
 import { IntroDirectionPane } from "../../../components/exam/IntroDirectionPane";
 import { AudioPlayerUI } from "../../../components/exam/AudioPlayerUI";
+import { TextSelectionSave } from "../../../components/vocab/TextSelectionSave";
 
 export default function ExamRoom({
   params,
@@ -463,6 +464,7 @@ export default function ExamRoom({
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-muted/20 selection:bg-primary/20">
+      <TextSelectionSave />
       {/* Top Header */}
       <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b bg-background px-3 shadow-sm sm:h-16 sm:px-6">
         <div className="flex items-center gap-3">

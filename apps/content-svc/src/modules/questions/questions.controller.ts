@@ -107,4 +107,11 @@ export class QuestionsController {
   getRevisions(@Param('id', ParseUUIDPipe) id: string) {
     return this.questionsService.findRevisions(id);
   }
+
+  /** POST /api/questions/:id/explain — Giải thích câu hỏi bằng AI */
+  @Post(':id/explain')
+  @UseGuards(OptionalJwtAuthGuard)
+  explainQuestion(@Param('id', ParseUUIDPipe) id: string) {
+    return this.questionsService.explainQuestion(id);
+  }
 }

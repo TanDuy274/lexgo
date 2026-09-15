@@ -181,34 +181,54 @@ export default function Dashboard() {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-white/15 bg-white/5 p-5 backdrop-blur">
-            <div className="flex items-center justify-between text-xs text-primary-foreground/70">
-              <span>Tiến độ tới mục tiêu {targetScore}</span>
-              <span className="font-semibold text-accent">
-                {progressPercent}%
-              </span>
-            </div>
-            <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-white/10">
-              <div
-                className="h-full rounded-full bg-linear-to-r from-accent to-secondary"
-                style={{ width: `${progressPercent}%` }}
-              />
-            </div>
-            <div className="mt-5 grid grid-cols-3 gap-3 text-center">
-              {[
-                { l: "Đang", v: currentScoreMock },
-                { l: "Mục tiêu", v: targetScore },
-                { l: "Còn", v: daysLeft },
-              ].map((k) => (
-                <div key={k.l} className="rounded-xl bg-white/5 p-2.5">
-                  <div className="text-[10px] uppercase tracking-wider text-primary-foreground/60">
-                    {k.l}
-                  </div>
-                  <div className="mt-0.5 font-display text-lg font-bold">
-                    {k.v}
-                  </div>
+          <div className="rounded-2xl border border-white/15 bg-white/5 p-5 backdrop-blur flex flex-col justify-between h-full">
+            <div>
+              <div className="flex items-center justify-between text-xs text-primary-foreground/70 mb-1">
+                <span>Mục tiêu: {targetScore} điểm</span>
+                <span className="font-semibold text-accent">
+                  Còn {daysLeft}
+                </span>
+              </div>
+              <div className="flex justify-between items-end mb-2">
+                <div className="font-display text-3xl font-bold text-white">
+                  {currentScoreMock} <span className="text-sm font-normal text-white/70">/ {targetScore}</span>
                 </div>
-              ))}
+                <Link href="/settings" className="text-[10px] uppercase tracking-wider text-accent hover:underline mb-1">
+                  Chỉnh sửa
+                </Link>
+              </div>
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/10">
+                <div
+                  className="h-full rounded-full bg-linear-to-r from-accent to-secondary"
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="mt-6 rounded-xl bg-white/5 p-3">
+              <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center gap-1.5 text-sm font-medium text-white">
+                  🔥 Streak <span className="text-accent">{analytics?.streak ?? 0}</span> ngày
+                </div>
+              </div>
+              <div className="flex justify-between items-center text-[10px] font-medium">
+                {["T2", "T3", "T4", "T5", "T6", "T7", "CN"].map((day, i) => {
+                  // Giả lập logic streak: 3 ngày gần nhất được highlight
+                  const isActive = i >= 3 && i <= 5; 
+                  return (
+                    <div
+                      key={day}
+                      className={`flex h-6 w-6 items-center justify-center rounded-full ${
+                        isActive
+                          ? "bg-accent text-accent-foreground"
+                          : "bg-white/10 text-white/50"
+                      }`}
+                    >
+                      {day}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
@@ -366,10 +386,10 @@ export default function Dashboard() {
             <Button
               variant="ghost"
               size="sm"
-              render={<Link href="/analytics" />}
+              render={<Link href="/assessment" />}
               nativeButton={false}
             >
-              Chi tiết <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
+              Xem lộ trình ôn tập <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
             </Button>
           </CardHeader>
           <CardContent className="space-y-3">

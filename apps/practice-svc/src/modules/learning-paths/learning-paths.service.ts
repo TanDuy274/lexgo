@@ -134,4 +134,40 @@ export class LearningPathsService {
 
     return pathUpdated;
   }
+
+  async generateReviewTest(userId: string, payload: { topicId?: number, partId?: number, type: 'grammar' | 'part' }) {
+    // Determine payload for ai-svc
+    const aiPayload = {
+      exam_id: 1, // Default TOEIC
+      part_id: payload.partId || 5, // Default Part 5 for grammar if not specified
+      part_code: `P${payload.partId || 5}`,
+      count: 10,
+      difficulty: "medium",
+      grammar_topic_ids: payload.type === 'grammar' && payload.topicId ? [payload.topicId] : [],
+      vocab_topic_ids: [],
+      question_format_ids: [],
+      requested_by: userId
+    };
+
+    try {
+      const response = await fetch('http://ai-svc:8000/generate/question', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(aiPayload)
+      });
+      
+      if (!response.ok) {
+        throw new Error(`Failed to generate review test: ${response.statusText}`);
+      }
+      
+      const data = await response.json();
+      return {
+        success: true,
+        job_id: data.job_id
+      };
+    } catch (err) {
+      console.error('Error generating review test:', err);
+      throw err;
+    }
+  }
 }

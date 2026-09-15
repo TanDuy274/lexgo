@@ -365,24 +365,26 @@ export class UattemptsService {
         });
         
         if (dashData.weaknesses && dashData.weaknesses.length > 0) {
-          weakTopics = dashData.weaknesses.map((w: string, idx: number) => {
-             const partNum = parseInt(w.replace('Part ', ''), 10);
-             const stat = statsData.find((s: any) => s.part_id === partNum);
+          weakTopics = dashData.weaknesses.map((w: any, idx: number) => {
              return {
+                id: w.id,
                 name: `Phần cần cải thiện ${idx + 1}`,
-                part: w,
-                err: stat ? 100 - Math.round(stat.accuracy || 0) : 50,
-                count: stat ? stat.total_attempts : 0,
+                part: w.name,
+                err: 100 - Math.round(w.accuracy || 0),
+                count: 10, // Assuming 10 for display purposes or pass actual count
+                type: 'part'
              };
           });
         }
         if (dashData.grammar_weaknesses && dashData.grammar_weaknesses.length > 0) {
-          dashData.grammar_weaknesses.forEach((g: string, idx: number) => {
+          dashData.grammar_weaknesses.forEach((g: any, idx: number) => {
              weakTopics.push({
+                id: g.id,
                 name: `Ngữ pháp yếu ${idx + 1}`,
-                part: g.split('(')[0].trim(),
-                err: 100, // Just a visual indicator
+                part: g.name,
+                err: 100 - Math.round(g.accuracy || 0),
                 count: 10,
+                type: 'grammar'
              });
           });
         }

@@ -240,13 +240,14 @@ async def _generate_chunk(
             last_error = exc
             exc_str = str(exc).lower()
             if "429" in exc_str or "quota" in exc_str or "rate limit" in exc_str or "resource_exhausted" in exc_str:
+                sleep_time = 15 * attempt  # Exponential/Linear backoff
                 logger.warning(
-                    "[_generate_chunk] Bị Rate Limit (429) ở lần thử %d/%d, chờ 15s rồi thử lại: %s",
-                    attempt, MAX_RETRIES + 1, exc,
+                    "[_generate_chunk] Bị Rate Limit (429) ở lần thử %d/%d, chờ %ds rồi thử lại: %s",
+                    attempt, MAX_RETRIES + 1, sleep_time, exc,
                 )
                 if check_cancel and check_cancel():
                     raise asyncio.CancelledError("Job cancelled by user during rate limit wait")
-                await asyncio.sleep(15)
+                await asyncio.sleep(sleep_time)
                 continue
 
             logger.warning(
@@ -351,10 +352,11 @@ async def generate_questions(
         tasks.append(_generate_chunk(system_prompt, user_prompt, part_code, check_cancel, image_url=image_url))
 
     # 3. Gọi LLM song song (concurrent execution) nhưng giới hạn concurrency để tránh Rate Limit
-    sem = asyncio.Semaphore(2)
+    sem = asyncio.Semaphore(1)  # Giảm xuống 1 để tránh lỗi Quota 15 RPM của bản Free
 
     async def _bounded_generate(t):
         async with sem:
+            await asyncio.sleep(3) # Nghỉ 3s giữa các request để đảm bảo an toàn Rate Limit
             return await t
             
     bounded_tasks = [_bounded_generate(t) for t in tasks]

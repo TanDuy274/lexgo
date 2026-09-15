@@ -34,4 +34,20 @@ export class LearningPathsController {
     console.log('Path found:', path?.id);
     return path;
   }
+
+  @Post('generate-review')
+  async generateReviewTest(
+    @Headers('x-user-id') userId: string,
+    @Body() payload: { topicId?: number, partId?: number, type: 'grammar' | 'part' }
+  ) {
+    if (!userId) {
+      throw new InternalServerErrorException('Missing user id');
+    }
+    try {
+      return await this.learningPathsService.generateReviewTest(userId, payload);
+    } catch (err) {
+      console.error('Failed to generate review test:', err);
+      throw new InternalServerErrorException('Error generating review test');
+    }
+  }
 }

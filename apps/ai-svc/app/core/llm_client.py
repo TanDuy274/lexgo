@@ -78,11 +78,11 @@ class LLMClient:
         response = self._client.embeddings.create(
             model=self._embed_model,
             input=text,
-            # Ép về đúng 1536 chiều để KHỚP với VECTOR(1536) đã thiết kế trong schema —
-            # gemini-embedding-001 mặc định trả về 3072 chiều nếu không truyền tham số này.
-            extra_body={"output_dimensionality": 1536} if settings.llm_provider == "gemini" else {},
         )
-        return response.data[0].embedding
+        embedding = response.data[0].embedding
+        # Luôn cắt về 768 chiều để khớp với db schema vector(768) 
+        # OpenAI và Gemini đều hỗ trợ Matryoshka Representation hoặc ít nhất là cắt tay vẫn hoạt động tốt cho demo
+        return embedding[:768]
 
 
 llm_client = LLMClient()

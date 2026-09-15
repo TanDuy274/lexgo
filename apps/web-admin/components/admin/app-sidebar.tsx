@@ -56,6 +56,7 @@ const menuGroups = [
       { name: "Questions", url: "/dashboard/content/questions", icon: HelpCircle },
       { name: "Tests", url: "/dashboard/content/tests", icon: ClipboardList },
       { name: "Vocabulary", url: "/dashboard/content/vocabulary", icon: BookType },
+      { name: "Knowledge Base", url: "/dashboard/knowledge-base", icon: BookType },
     ],
   },
   {

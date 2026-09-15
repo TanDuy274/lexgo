@@ -12,30 +12,37 @@ import type { VocabDeck } from "@/lib/vocab-data";
 
 /* ---------- Flashcard ---------- */
 export function FlashcardMode({ deck }: { deck: VocabDeck }) {
+  const [cards, setCards] = useState(deck.words);
   const [i, setI] = useState(0);
   const [flipped, setFlipped] = useState(false);
-  const w = deck.words[i];
+  const w = cards[i];
   
-  if (!w) return null;
+  if (!w) return <div className="p-10 text-center text-muted-foreground">Bạn đã hoàn thành phiên học! 🎉</div>;
 
-  const next = () => {
+  const next = (repeat = false) => {
     setFlipped(false);
-    setI((v) => (v + 1) % deck.words.length);
+    if (repeat) {
+      // Move this card to the end so they have to review it again
+      setCards((prev) => [...prev, w]);
+    }
+    setI((v) => v + 1);
   };
   const prev = () => {
-    setFlipped(false);
-    setI((v) => (v - 1 + deck.words.length) % deck.words.length);
+    if (i > 0) {
+      setFlipped(false);
+      setI((v) => v - 1);
+    }
   };
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <div className="flex items-center justify-between text-xs text-muted-foreground">
         <span>
-          Thẻ {i + 1} / {deck.words.length}
+          Thẻ {i + 1} / {cards.length}
         </span>
         <span>Bấm vào thẻ để lật</span>
       </div>
-      <Progress value={((i + 1) / deck.words.length) * 100} className="h-1.5" />
+      <Progress value={((i + 1) / cards.length) * 100} className="h-1.5" />
 
       <button
         type="button"
@@ -74,19 +81,47 @@ export function FlashcardMode({ deck }: { deck: VocabDeck }) {
         )}
       </button>
 
-      <div className="flex items-center justify-between">
-        <Button variant="outline" onClick={prev}>
-          Trước
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => setFlipped((f) => !f)}
-          className="gap-1.5"
-        >
-          <RotateCw className="h-4 w-4" /> Lật thẻ
-        </Button>
-        <Button onClick={next}>Tiếp</Button>
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+        {!flipped ? (
+          <Button onClick={() => setFlipped(true)} size="lg" className="w-full sm:w-auto min-w-[200px]">
+            <RotateCw className="mr-2 h-4 w-4" /> Xem đáp án
+          </Button>
+        ) : (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 w-full">
+            {[
+              { label: 'Quên', q: 'again', color: 'destructive', desc: '< 1 phút' },
+              { label: 'Khó', q: 'hard', color: 'orange-500', desc: '6 phút' },
+              { label: 'Tốt', q: 'good', color: 'success', desc: '10 phút' },
+              { label: 'Dễ', q: 'easy', color: 'primary', desc: '4 ngày' },
+            ].map((btn) => (
+              <Button
+                key={btn.q}
+                variant="outline"
+                className={`flex-col h-auto py-2 border-${btn.color} text-${btn.color} hover:bg-${btn.color} hover:text-white`}
+                onClick={async () => {
+                  try {
+                    const { apiFetch } = await import("@/lib/api");
+                    await apiFetch('/api/content-svc/vocabulary/evaluate', {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        vocabularyId: w.id,
+                        quality: btn.q,
+                      }),
+                    });
+                  } catch (e) {
+                    console.error('Failed to save progress', e);
+                  } finally {
+                    const shouldRepeat = btn.q === 'again' || btn.q === 'hard';
+                    next(shouldRepeat);
+                  }
+                }}
+              >
+                <span className="font-semibold">{btn.label}</span>
+                <span className="text-[10px] opacity-70">{btn.desc}</span>
+              </Button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

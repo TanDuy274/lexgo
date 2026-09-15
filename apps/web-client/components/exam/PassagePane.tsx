@@ -76,27 +76,7 @@ export function PassagePane({
                     {qd.translation}
                   </div>
                 )}
-                {revealed && qd.explanation && (
-                  <div className="mt-4 rounded-xl border bg-linear-to-br from-primary/5 to-accent/5 p-4">
-                    <div className="mb-2 flex items-center gap-2">
-                      <div className="grid h-7 w-7 place-items-center rounded-lg bg-primary text-primary-foreground">
-                        <Sparkles className="h-3.5 w-3.5" />
-                      </div>
-                      <div className="text-sm font-display font-semibold">
-                        AI giải thích
-                      </div>
-                    </div>
-                    <div className="text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap">
-                      <div className="mb-1">
-                        Đáp án đúng:{" "}
-                        <span className="font-semibold text-success">
-                          {qd.correct}
-                        </span>
-                      </div>
-                      {qd.explanation}
-                    </div>
-                  </div>
-                )}
+
               </div>
             );
           })}

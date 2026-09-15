@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.llm_client import llm_client
 from app.models.ai import AiErrorAnalysis
-from app.schemas.ai import ExplainRequest, ExplainResponse
+from app.schemas.ai import ExplainRequest, ExplainResponse, ExplainQuestionRequest
 
 router = APIRouter()
 
@@ -35,3 +35,45 @@ def explain_answer(payload: ExplainRequest, db: Session = Depends(get_db)):
     db.commit()
 
     return ExplainResponse(ai_explanation=explanation, model_used="gpt-4o-mini")
+
+import httpx
+import os
+from fastapi import APIRouter, Depends
+
+CONTENT_SVC_URL = os.getenv("CONTENT_SVC_URL", "http://content-svc:3002")
+
+@router.post("/explain-question", response_model=ExplainResponse)
+def explain_question(payload: ExplainQuestionRequest):
+    # 1. Nhúng nội dung câu hỏi thành vector
+    vector = llm_client.embed(payload.question_content)
+    
+    # 2. Truy xuất tài liệu ngữ pháp (RAG) từ content-svc
+    context_str = ""
+    try:
+        with httpx.Client() as client:
+            res = client.post(
+                f"{CONTENT_SVC_URL}/internal/knowledge-base/search",
+                json={"vector": vector, "limit": 2},
+                timeout=5.0
+            )
+            if res.status_code == 200:
+                rules = res.json()
+                if rules:
+                    context_str = "\n\nKiến thức tham khảo:\n"
+                    for rule in rules:
+                        context_str += f"- {rule['title']}: {rule['content']}\n"
+    except Exception as e:
+        print(f"Lỗi khi truy xuất RAG: {e}")
+
+    # 3. Tạo Prompt
+    user_prompt = (
+        f"Câu hỏi: {payload.question_content}\n"
+        f"Các lựa chọn: {payload.choices}"
+        f"{context_str}"
+    )
+    prompt = "Bạn là gia sư TOEIC. Hãy giải thích chi tiết tại sao đáp án đúng là đúng, và các đáp án khác là sai dựa trên kiến thức ngữ pháp và từ vựng tiếng Anh. Luôn trích dẫn và sử dụng 'Kiến thức tham khảo' (nếu có) vào trong lời giải thích. Dùng định dạng Markdown."
+    
+    # 4. Sinh giải thích
+    explanation = llm_client.generate(prompt, user_prompt)
+
+    return ExplainResponse(ai_explanation=explanation, model_used="gpt-4o-mini-rag")

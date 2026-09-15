@@ -3,6 +3,11 @@ import { cn } from "@/lib/utils";
 import { QuestionGroup, QuestionData } from "@/types/exam";
 import { useState } from "react";
 import { Switch } from "@/components/ui/switch";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
+import rehypeKatex from "rehype-katex";
+import "katex/dist/katex.min.css";
 
 export function QuestionListPane({
   g,
@@ -22,6 +27,8 @@ export function QuestionListPane({
   const [showQTrans, setShowQTrans] = useState<Record<string, boolean>>({});
   const [showOTrans, setShowOTrans] = useState<Record<string, boolean>>({});
   const [showExp, setShowExp] = useState<Record<string, boolean>>({});
+  const [aiExps, setAiExps] = useState<Record<string, string>>({});
+  const [loadingAi, setLoadingAi] = useState<Record<string, boolean>>({});
 
   const isGroupCompleted =
     isReview ||
@@ -33,8 +40,28 @@ export function QuestionListPane({
     setShowQTrans((prev) => ({ ...prev, [id]: !prev[id] }));
   const toggleOTrans = (id: string) =>
     setShowOTrans((prev) => ({ ...prev, [id]: !prev[id] }));
-  const toggleExp = (id: string) =>
-    setShowExp((prev) => ({ ...prev, [id]: !prev[id] }));
+  const toggleExp = async (id: string, initialAiExp?: string) => {
+    const willShow = !showExp[id];
+    setShowExp((prev) => ({ ...prev, [id]: willShow }));
+    
+    if (willShow && !aiExps[id] && !initialAiExp) {
+      setLoadingAi((prev) => ({ ...prev, [id]: true }));
+      try {
+        const { apiFetch } = await import("@/lib/api");
+        const res = await apiFetch(`/api/content-svc/questions/${id}/explain`, {
+          method: "POST",
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setAiExps((prev) => ({ ...prev, [id]: data.explanation }));
+        }
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setLoadingAi((prev) => ({ ...prev, [id]: false }));
+      }
+    }
+  };
 
   return (
     <div className="flex-1 space-y-8 overflow-y-auto pr-2">
@@ -152,22 +179,22 @@ export function QuestionListPane({
                 </label>
               </div>
 
-              {qd.explanation && (
-                <div className="flex items-center space-x-2">
-                  <Switch
-                    id={`exp-${qd.id}`}
-                    checked={showExp[qd.id] || false}
-                    onCheckedChange={() => toggleExp(qd.id)}
-                    disabled={!isGroupCompleted}
-                  />
-                  <label
-                    htmlFor={`exp-${qd.id}`}
-                    className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
-                  >
-                    Giải thích
-                  </label>
-                </div>
-              )}
+              {/* Luôn hiện nút AI Giải thích nếu đã làm xong câu */}
+              <div className="flex items-center space-x-2">
+                <Switch
+                  id={`exp-${qd.id}`}
+                  checked={showExp[qd.id] || false}
+                  onCheckedChange={() => toggleExp(qd.id, qd.aiExplanation)}
+                  disabled={!isGroupCompleted || loadingAi[qd.id]}
+                />
+                <label
+                  htmlFor={`exp-${qd.id}`}
+                  className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer flex items-center gap-1.5"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-primary" />
+                  AI Giải thích
+                </label>
+              </div>
             </div>
 
             {/* Toggled Contents */}
@@ -207,10 +234,8 @@ export function QuestionListPane({
                   </div>
                 )}
 
-              {/* AI explanation for part 3, 4, 6, 7 in the right pane */}
+              {/* AI explanation */}
               {revealed &&
-                qd.explanation &&
-                !(g.partCode === "part_5" || g.partCode === "P5") &&
                 (showExp[qd.id] || showTranslation) && (
                   <div className="mt-2 rounded-xl border bg-linear-to-br from-primary/5 to-accent/5 p-4">
                     <div className="mb-2 flex items-center justify-between gap-2">
@@ -229,8 +254,6 @@ export function QuestionListPane({
                         onClick={async () => {
                           try {
                             const { apiFetch } = await import("@/lib/api");
-                            // Parse word logic: in a real app, the user might highlight a word, but for now we extract a key word from explanation or just save the correct answer.
-                            // Since this is a quick save from a question, we will save the correct answer's text as the word.
                             const correctOption = qd.options.find((o) => o.k === qd.correct);
                             const wordToSave = correctOption?.t || `Question ${qd.n}`;
                             
@@ -238,7 +261,7 @@ export function QuestionListPane({
                               method: 'POST',
                               body: JSON.stringify({
                                 word: wordToSave,
-                                meaningVi: qd.explanation || '',
+                                meaningVi: qd.aiExplanation || aiExps[qd.id] || qd.explanation || '',
                               }),
                             });
                             
@@ -264,7 +287,21 @@ export function QuestionListPane({
                           {qd.correct}
                         </span>
                       </div>
-                      {qd.explanation}
+                      {loadingAi[qd.id] ? (
+                        <div className="flex items-center gap-2 mt-2">
+                          <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                          <span className="text-sm text-muted-foreground animate-pulse">AI đang phân tích câu hỏi...</span>
+                        </div>
+                      ) : (
+                        <div className="mt-2 prose prose-sm sm:prose-base dark:prose-invert max-w-none">
+                          <ReactMarkdown
+                            remarkPlugins={[remarkGfm, remarkMath]}
+                            rehypePlugins={[rehypeKatex]}
+                          >
+                            {aiExps[qd.id] || qd.aiExplanation || qd.explanation || "Không có giải thích."}
+                          </ReactMarkdown>
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}

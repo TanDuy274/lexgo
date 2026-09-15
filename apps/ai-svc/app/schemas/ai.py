@@ -13,6 +13,11 @@ class ExplainRequest(BaseModel):
     correct_answer: str
 
 
+class ExplainQuestionRequest(BaseModel):
+    question_content: str
+    choices: list[dict]
+
+
 class ExplainResponse(BaseModel):
     ai_explanation: str
     error_type: Optional[str] = None

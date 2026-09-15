@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 import asyncio
 
 from app.core.database import Base, engine
-from app.routers import explain, roadmap, generate
+from app.routers import explain, roadmap, generate, rag
 from app.consumers import goal_consumer
 
 @asynccontextmanager
@@ -36,6 +36,7 @@ app.include_router(explain.router, tags=["ai-explain"])
 app.include_router(roadmap.router, prefix="/roadmaps", tags=["ai-roadmap"])
 app.include_router(roadmap.recommendation_router, prefix="/recommendations", tags=["ai-recommendation"])
 app.include_router(generate.router, prefix="/generate", tags=["ai-generate"])
+app.include_router(rag.router, prefix="/rag", tags=["ai-rag"])
 
 
 

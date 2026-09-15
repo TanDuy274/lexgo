@@ -366,6 +366,47 @@ export class QuestionsService {
   }
 
   // ──────────────────────────────────────────────
+  // AI EXPLANATION
+  // ──────────────────────────────────────────────
+  async explainQuestion(id: string) {
+    const question = await this._findOneWithRelations(id);
+    if (question.aiExplanation) {
+      return { explanation: question.aiExplanation };
+    }
+
+    const choices = await this.choiceRepo.find({ where: { question: { id } } });
+    
+    // Call ai-svc
+    const aiSvcUrl = process.env.AI_SVC_URL || 'http://ai-svc:8000';
+    try {
+      const response = await fetch(`${aiSvcUrl}/explain-question`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          question_content: question.content,
+          choices: choices.map(c => ({
+            label: c.label,
+            content: c.content,
+            isCorrect: c.isCorrect
+          }))
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`AI Service returned ${response.status}`);
+      }
+
+      const data = await response.json();
+      question.aiExplanation = data.ai_explanation;
+      await this.questionRepo.save(question);
+
+      return { explanation: question.aiExplanation };
+    } catch (error: any) {
+      throw new BadRequestException('Failed to generate AI explanation: ' + error.message);
+    }
+  }
+
+  // ──────────────────────────────────────────────
   // PRIVATE HELPERS
   // ──────────────────────────────────────────────
 
@@ -433,6 +474,7 @@ export class QuestionsService {
       audioUrl: question.audioUrl,
       imageUrl: question.imageUrl,
       difficulty: question.difficulty,
+      aiExplanation: question.aiExplanation,
       part: question.part,
       questionType: question.questionType,
       passage: question.passage ?? null,

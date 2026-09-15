@@ -57,6 +57,9 @@ export class Question {
   @Column({ type: 'text', nullable: true })
   explanation!: string;
 
+  @Column({ name: 'ai_explanation', type: 'text', nullable: true })
+  aiExplanation!: string;
+
   @Column({ name: 'current_version_no', default: 1 })
   currentVersionNo!: number;
 

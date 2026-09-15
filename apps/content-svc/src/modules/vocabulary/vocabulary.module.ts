@@ -6,10 +6,11 @@ import { VocabularyService } from './vocabulary.service';
 import { Vocabulary } from './entities/vocabulary.entity';
 import { VocabularySet } from './entities/vocabulary-set.entity';
 import { VocabTopic } from '../taxonomy/entities/vocab-topic.entity';
+import { UserVocabularyProgress } from './entities/user-vocabulary-progress.entity';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Vocabulary, VocabularySet, VocabTopic]),
+    TypeOrmModule.forFeature([Vocabulary, VocabularySet, VocabTopic, UserVocabularyProgress]),
   ],
   controllers: [VocabularyController, VocabularySetsController],
   providers: [VocabularyService],

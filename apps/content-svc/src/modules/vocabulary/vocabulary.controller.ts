@@ -20,6 +20,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../../common/guards/optional-jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { EvaluateVocabularyDto } from './dto/evaluate-vocabulary.dto';
 import { Headers, UnauthorizedException } from '@nestjs/common';
 
 @Controller('vocabulary')
@@ -101,6 +102,25 @@ export class VocabularyController {
     @Body() dto: ReviewVocabularyDto,
   ) {
     return this.vocabularyService.reviewVocab(id, dto.status);
+  }
+
+  @Get('due')
+  @UseGuards(JwtAuthGuard)
+  getDue(@Req() req: any) {
+    return this.vocabularyService.getDueVocabulary(req.user.sub);
+  }
+
+  @Post('evaluate')
+  @UseGuards(JwtAuthGuard)
+  evaluate(
+    @Body() dto: EvaluateVocabularyDto,
+    @Req() req: any,
+  ) {
+    return this.vocabularyService.evaluateVocabulary(
+      req.user.sub,
+      dto.vocabularyId,
+      dto.quality,
+    );
   }
 
   @Delete(':id')

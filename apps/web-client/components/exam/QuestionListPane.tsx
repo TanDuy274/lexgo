@@ -1,4 +1,4 @@
-import { CheckCircle2, Sparkles } from "lucide-react";
+import { CheckCircle2, Sparkles, Bookmark } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { QuestionGroup, QuestionData } from "@/types/exam";
 import { useState } from "react";
@@ -213,13 +213,49 @@ export function QuestionListPane({
                 !(g.partCode === "part_5" || g.partCode === "P5") &&
                 (showExp[qd.id] || showTranslation) && (
                   <div className="mt-2 rounded-xl border bg-linear-to-br from-primary/5 to-accent/5 p-4">
-                    <div className="mb-2 flex items-center gap-2">
-                      <div className="grid h-7 w-7 place-items-center rounded-lg bg-primary text-primary-foreground">
-                        <Sparkles className="h-3.5 w-3.5" />
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <div className="grid h-7 w-7 place-items-center rounded-lg bg-primary text-primary-foreground">
+                          <Sparkles className="h-3.5 w-3.5" />
+                        </div>
+                        <div className="text-sm font-display font-semibold">
+                          AI giải thích
+                        </div>
                       </div>
-                      <div className="text-sm font-display font-semibold">
-                        AI giải thích
-                      </div>
+                      <button 
+                        type="button" 
+                        title="Lưu câu này vào Thư viện từ vựng (Flashcard)"
+                        className="flex items-center gap-1.5 rounded-md bg-accent/10 px-2 py-1 text-xs font-medium text-accent hover:bg-accent/20 transition-colors"
+                        onClick={async () => {
+                          try {
+                            const { apiFetch } = await import("@/lib/api");
+                            // Parse word logic: in a real app, the user might highlight a word, but for now we extract a key word from explanation or just save the correct answer.
+                            // Since this is a quick save from a question, we will save the correct answer's text as the word.
+                            const correctOption = qd.options.find((o) => o.k === qd.correct);
+                            const wordToSave = correctOption?.t || `Question ${qd.n}`;
+                            
+                            const res = await apiFetch('/api/content-svc/vocabulary-sets/quick-save', {
+                              method: 'POST',
+                              body: JSON.stringify({
+                                word: wordToSave,
+                                meaningVi: qd.explanation || '',
+                              }),
+                            });
+                            
+                            if (res.ok) {
+                              alert(`Đã lưu "${wordToSave}" vào Sổ tay lưu trữ!`);
+                            } else {
+                              alert('Lưu thất bại!');
+                            }
+                          } catch (err) {
+                            console.error(err);
+                            alert('Lỗi hệ thống');
+                          }
+                        }}
+                      >
+                        <Bookmark className="h-3.5 w-3.5" />
+                        Lưu vào Thư viện
+                      </button>
                     </div>
                     <div className="text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap">
                       <div className="mb-1">

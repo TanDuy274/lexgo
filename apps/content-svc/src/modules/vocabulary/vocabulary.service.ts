@@ -16,6 +16,8 @@ import { CreateVocabSetDto } from './dto/create-vocab-set.dto';
 import { UpdateVocabSetDto } from './dto/update-vocab-set.dto';
 import { paginate } from '../../common/dto/pagination.dto';
 
+import { UserVocabularyProgress } from './entities/user-vocabulary-progress.entity';
+
 @Injectable()
 export class VocabularyService {
   constructor(
@@ -25,6 +27,8 @@ export class VocabularyService {
     private readonly setRepo: Repository<VocabularySet>,
     @InjectRepository(VocabTopic)
     private readonly topicRepo: Repository<VocabTopic>,
+    @InjectRepository(UserVocabularyProgress)
+    private readonly userVocabProgressRepo: Repository<UserVocabularyProgress>,
   ) {}
 
   // ──────────────────────────────────────────────
@@ -233,6 +237,131 @@ export class VocabularyService {
 
     await this.vocabRepo.softDelete(id);
     return { message: 'Vocabulary word deleted successfully', id };
+  }
+
+  // ──────────────────────────────────────────────
+  // SPACED REPETITION (SRS)
+  // ──────────────────────────────────────────────
+
+  async getDueVocabulary(userId: string) {
+    const now = new Date();
+    
+    // Find all progress entries for this user where nextReviewAt is null (new) or <= now (due)
+    const dueProgresses = await this.userVocabProgressRepo
+      .createQueryBuilder('p')
+      .leftJoinAndSelect('p.vocabulary', 'v')
+      .where('p.user_id = :userId', { userId })
+      .andWhere('(p.next_review_at IS NULL OR p.next_review_at <= :now)', { now })
+      .orderBy('p.next_review_at', 'ASC', 'NULLS FIRST')
+      .take(50) // Limit to 50 due cards per session
+      .getMany();
+
+    return dueProgresses.map((p) => p.vocabulary);
+  }
+
+  async evaluateVocabulary(userId: string, vocabularyId: string, quality: 'again' | 'hard' | 'good' | 'easy') {
+    const vocab = await this.vocabRepo.findOne({ where: { id: vocabularyId } });
+    if (!vocab) throw new NotFoundException(`Vocabulary ${vocabularyId} not found`);
+
+    let progress = await this.userVocabProgressRepo.findOne({
+      where: { userId, vocabulary: { id: vocabularyId } },
+    });
+
+    if (!progress) {
+      progress = this.userVocabProgressRepo.create({
+        userId,
+        vocabulary: vocab,
+        masteryLevel: 'learning',
+        correctCount: 0,
+        wrongCount: 0,
+      });
+    }
+
+    // Basic SM-2 inspired logic for next review date
+    const now = new Date();
+    let nextReviewIntervalHours = 0;
+
+    switch (quality) {
+      case 'again':
+        progress.wrongCount += 1;
+        progress.masteryLevel = 'learning';
+        nextReviewIntervalHours = 0.05; // ~3 minutes
+        break;
+      case 'hard':
+        progress.correctCount += 1;
+        progress.masteryLevel = 'reviewing';
+        nextReviewIntervalHours = 0.25; // ~15 minutes
+        break;
+      case 'good':
+        progress.correctCount += 1;
+        progress.masteryLevel = progress.correctCount > 3 ? 'mastered' : 'reviewing';
+        nextReviewIntervalHours = 24; // 1 day
+        break;
+      case 'easy':
+        progress.correctCount += 1;
+        progress.masteryLevel = 'mastered';
+        nextReviewIntervalHours = 24 * 4; // 4 days
+        break;
+    }
+
+    progress.lastReviewedAt = now;
+    progress.nextReviewAt = new Date(now.getTime() + nextReviewIntervalHours * 60 * 60 * 1000);
+
+    return this.userVocabProgressRepo.save(progress);
+  }
+
+  // ──────────────────────────────────────────────
+  // QUICK SAVE
+  // ──────────────────────────────────────────────
+
+  async quickSaveVocabulary(dto: import('./dto/quick-save-vocab.dto').QuickSaveVocabDto, userId: string) {
+    // 1. Find or Create "Sổ tay lưu trữ" set for this user
+    let defaultSet = await this.setRepo.findOne({
+      where: { createdBy: userId as any, name: 'Sổ tay lưu trữ' },
+      relations: { vocabularies: true },
+    });
+
+    if (!defaultSet) {
+      defaultSet = this.setRepo.create({
+        name: 'Sổ tay lưu trữ',
+        description: 'Bộ từ vựng lưu trữ tự động',
+        createdBy: userId as any,
+        vocabularies: [],
+      });
+      await this.setRepo.save(defaultSet);
+    }
+
+    // 2. Check if the word already exists in the system
+    let vocab = await this.vocabRepo.findOne({
+      where: { word: dto.word.trim().toLowerCase() },
+    });
+
+    if (!vocab) {
+      // Create new vocab entry
+      const defaultTopic = await this.topicRepo.findOne({ where: {} });
+      vocab = this.vocabRepo.create({
+        word: dto.word.trim().toLowerCase(),
+        meaningVi: dto.meaningVi,
+        partOfSpeech: dto.partOfSpeech,
+        pronunciation: dto.pronunciation,
+        exampleSentence: dto.exampleSentence,
+        language: 'en',
+        difficulty: 'B1',
+        isAiGenerated: false,
+        reviewStatus: 'approved',
+        topic: defaultTopic ?? undefined,
+      });
+      await this.vocabRepo.save(vocab);
+    }
+
+    // 3. Add to the set
+    const existingIds = new Set(defaultSet.vocabularies.map((v) => v.id));
+    if (!existingIds.has(vocab.id)) {
+      defaultSet.vocabularies.push(vocab);
+      await this.setRepo.save(defaultSet);
+    }
+
+    return { success: true, message: 'Saved to Quick Save set', vocab, setId: defaultSet.id };
   }
 
   // ──────────────────────────────────────────────

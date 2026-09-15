@@ -17,9 +17,17 @@ import { UpdateVocabSetDto } from './dto/update-vocab-set.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../../common/guards/optional-jwt-auth.guard';
 
+import { QuickSaveVocabDto } from './dto/quick-save-vocab.dto';
+
 @Controller('vocabulary-sets')
 export class VocabularySetsController {
   constructor(private readonly vocabularyService: VocabularyService) {}
+
+  @Post('quick-save')
+  @UseGuards(JwtAuthGuard)
+  quickSave(@Body() dto: QuickSaveVocabDto, @Req() req: any) {
+    return this.vocabularyService.quickSaveVocabulary(dto, req.user.sub);
+  }
 
   @Post()
   @UseGuards(JwtAuthGuard)

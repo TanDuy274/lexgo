@@ -20,7 +20,7 @@ export default function KnowledgeBasePage() {
   const fetchRules = async () => {
     try {
       setLoading(true);
-      const res = await fetch('/api/knowledge-base');
+      const res = await fetch('/admin/api/knowledge-base');
       if (res.ok) {
         const data = await res.json();
         setRules(data);
@@ -41,7 +41,7 @@ export default function KnowledgeBasePage() {
     if (!confirm('Bạn có chắc chắn muốn xóa tài liệu này?')) return;
     
     try {
-      const res = await fetch(`/api/knowledge-base/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/admin/api/knowledge-base/${id}`, { method: 'DELETE' });
       if (res.ok) {
         toast.success('Xóa thành công');
         fetchRules();

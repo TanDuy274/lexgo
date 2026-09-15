@@ -39,7 +39,7 @@ export function CreateRuleModal({ onSuccess, rule }: Props) {
     setLoading(true);
     
     try {
-      const url = isEdit ? `/api/knowledge-base/${rule.id}` : '/api/knowledge-base';
+      const url = isEdit ? `/admin/api/knowledge-base/${rule.id}` : '/admin/api/knowledge-base';
       const method = isEdit ? 'PATCH' : 'POST';
 
       const res = await fetch(url, {
@@ -70,10 +70,10 @@ export function CreateRuleModal({ onSuccess, rule }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button variant={isEdit ? 'outline' : 'default'} size={isEdit ? 'sm' : 'default'}>
-          {isEdit ? 'Sửa' : 'Thêm mới'}
-        </Button>
+      <DialogTrigger
+        render={<Button variant={isEdit ? 'outline' : 'default'} size={isEdit ? 'sm' : 'default'} />}
+      >
+        {isEdit ? 'Sửa' : 'Thêm mới'}
       </DialogTrigger>
       <DialogContent className="sm:max-w-[600px]">
         <DialogHeader>

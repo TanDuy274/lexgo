@@ -64,7 +64,7 @@ export default function KnowledgeBasePage() {
       </div>
       
       <p className="text-muted-foreground">
-        Quản lý các tài liệu ngữ pháp, từ vựng để hỗ trợ AI giải thích câu hỏi TOEIC. Dữ liệu sẽ tự động được nhúng (embed) thành vector 768 chiều.
+        Quản lý các tài liệu ngữ pháp, từ vựng để hỗ trợ AI giải thích câu hỏi TOEIC.
       </p>
 
       {loading ? (

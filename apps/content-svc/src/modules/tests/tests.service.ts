@@ -85,6 +85,54 @@ export class TestsService {
     return this._findOneRaw(savedTest.id);
   }
 
+  /**
+   * Tạo bài thi từ danh sách câu hỏi có sẵn (thường là AI sinh ra)
+   */
+  async generateFromQuestions(questionIds: string[], userId: string) {
+    if (!questionIds || questionIds.length === 0) {
+      throw new BadRequestException('Danh sách câu hỏi trống');
+    }
+
+    const questions = await this.questionRepo.findBy({
+      id: In(questionIds),
+    });
+
+    if (questions.length === 0) {
+      throw new BadRequestException('Không tìm thấy câu hỏi nào hợp lệ');
+    }
+
+    // Lấy một examId mặc định (cần để thỏa mãn schema)
+    const exam = await this.examRepo.findOne({ where: {} });
+
+    // Tạo đề thi mới
+    const test = this.testRepo.create({
+      title: `Lộ trình học AI - ${new Date().toLocaleDateString('vi-VN')}`,
+      type: 'mini',
+      skill: 'mixed',
+      examId: exam?.id, // undefined instead of null
+      durationMinutes: questions.length * 1, // approx 1 min per question
+      difficulty: 'medium',
+      totalQuestions: questions.length,
+      status: 'published', // Publish luôn để thi được
+      createdBy: userId,
+      isAiGenerated: true,
+    } as Partial<Test>);
+
+    const savedTest = await this.testRepo.save(test);
+
+    // Gắn câu hỏi vào đề
+    const pivots = questions.map((q, idx) =>
+      this.testQuestionRepo.create({
+        testId: savedTest.id,
+        questionId: q.id,
+        orderNo: idx + 1,
+      }),
+    );
+    await this.testQuestionRepo.save(pivots);
+
+    return { testId: savedTest.id };
+  }
+
   // ──────────────────────────────────────────────
   // READ — LIST
   // ──────────────────────────────────────────────

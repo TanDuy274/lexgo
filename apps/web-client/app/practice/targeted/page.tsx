@@ -1,0 +1,82 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Loader2 } from "lucide-react";
+import { apiFetch } from "@/lib/api";
+import { AppShell } from "@/components/app-shell";
+
+export default function TargetedPracticePage() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    async function generateTest() {
+      const topicIdStr = searchParams.get("id");
+      const topicType = searchParams.get("type"); // "grammar" or "vocab" or "part"
+      const topicName = searchParams.get("name");
+
+      if (!topicIdStr || !topicType) {
+        setError("Thiếu thông tin chủ đề để tạo bài luyện tập.");
+        return;
+      }
+
+      const topicId = parseInt(topicIdStr, 10);
+
+      try {
+        const res = await apiFetch("/api/content-svc/tests/generate-targeted", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            topicId,
+            topicType,
+            topicName,
+            limit: 20, // 20 questions for a targeted practice
+          }),
+        });
+
+        if (res.ok) {
+          const data = await res.json();
+          // Navigate to the exam view with the generated testId
+          router.replace(`/exam/${data.testId}?mode=practice&scope=targeted`);
+        } else {
+          const errData = await res.json();
+          setError(errData.message || "Không thể tạo bài luyện tập lúc này.");
+        }
+      } catch (err) {
+        console.error("Failed to generate targeted test:", err);
+        setError("Đã xảy ra lỗi khi tạo bài luyện tập.");
+      }
+    }
+
+    generateTest();
+  }, [searchParams, router]);
+
+  return (
+    <AppShell>
+      <div className="flex h-[80vh] flex-col items-center justify-center gap-4">
+        {error ? (
+          <div className="text-center">
+            <p className="text-destructive mb-4">{error}</p>
+            <button
+              onClick={() => router.back()}
+              className="text-primary hover:underline"
+            >
+              Quay lại
+            </button>
+          </div>
+        ) : (
+          <>
+            <Loader2 className="h-10 w-10 animate-spin text-primary" />
+            <p className="text-muted-foreground animate-pulse">
+              Đang tạo bài tập cá nhân hóa cho bạn...
+            </p>
+          </>
+        )}
+      </div>
+    </AppShell>
+  );
+}

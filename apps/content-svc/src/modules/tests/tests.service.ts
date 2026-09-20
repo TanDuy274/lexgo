@@ -155,9 +155,9 @@ export class TestsService {
     const allChoices =
       questionIds.length > 0
         ? await this.choiceRepo.find({
-          where: { question: { id: In(questionIds) } },
-          relations: { question: true },
-        })
+            where: { question: { id: In(questionIds) } },
+            relations: { question: true },
+          })
         : [];
 
     const choicesByQuestion = allChoices.reduce<Record<string, Choice[]>>(
@@ -174,9 +174,9 @@ export class TestsService {
 
     // Lấy TestPassage để ghi đè audioUrl và thêm introText
     const testPassages = await this.testPassageRepo.find({
-      where: { testId: id }
+      where: { testId: id },
     });
-    const tpMap = new Map<string, typeof testPassages[0]>();
+    const tpMap = new Map<string, (typeof testPassages)[0]>();
     for (const tp of testPassages) {
       tpMap.set(tp.passageId.toString(), tp);
     }
@@ -286,16 +286,26 @@ export class TestsService {
       });
 
       if (tqs.length === 0) {
-        throw new BadRequestException('Không thể publish đề thi rỗng (chưa có câu hỏi).');
+        throw new BadRequestException(
+          'Không thể publish đề thi rỗng (chưa có câu hỏi).',
+        );
       }
 
       // Group by passage to generate introText and trigger audio merge
-      const passageMap = new Map<string, { start: number; end: number; passage: any; questions: any[] }>();
+      const passageMap = new Map<
+        string,
+        { start: number; end: number; passage: any; questions: any[] }
+      >();
       for (const tq of tqs) {
         if (!tq.question.passage?.id) continue;
         const pid = tq.question.passage.id;
         if (!passageMap.has(pid)) {
-          passageMap.set(pid, { start: tq.orderNo || 0, end: tq.orderNo || 0, passage: tq.question.passage, questions: [] });
+          passageMap.set(pid, {
+            start: tq.orderNo || 0,
+            end: tq.orderNo || 0,
+            passage: tq.question.passage,
+            questions: [],
+          });
         }
         const entry = passageMap.get(pid)!;
         entry.start = Math.min(entry.start, tq.orderNo || 0);
@@ -353,7 +363,12 @@ export class TestsService {
             test_id: id,
             passages: passagesToMerge,
           }),
-        }).catch((err) => console.error('[TestsService] Failed to trigger AI audio merge:', err));
+        }).catch((err) =>
+          console.error(
+            '[TestsService] Failed to trigger AI audio merge:',
+            err,
+          ),
+        );
 
         return test;
       }
@@ -366,7 +381,10 @@ export class TestsService {
   /**
    * Cập nhật audio sau khi ai-svc ghép xong toàn bộ test
    */
-  async updateTestAudio(id: string, passages: { passage_id: string; audio_url: string }[]) {
+  async updateTestAudio(
+    id: string,
+    passages: { passage_id: string; audio_url: string }[],
+  ) {
     const test = await this.testRepo.findOne({ where: { id } });
     if (!test) throw new NotFoundException(`Test ${id} not found`);
 
@@ -374,7 +392,7 @@ export class TestsService {
       for (const p of passages) {
         await this.testPassageRepo.update(
           { testId: id, passageId: p.passage_id as any }, // casting because passage_id is uuid
-          { audioUrl: p.audio_url }
+          { audioUrl: p.audio_url },
         );
       }
     }
@@ -602,6 +620,103 @@ export class TestsService {
         translation: (c as any).translation,
         isCorrect: c.isCorrect, // Hiện isCorrect cho admin/content_manager
       })),
+    };
+  }
+
+  // ──────────────────────────────────────────────
+  // TARGETED PRACTICE GENERATION
+  // ──────────────────────────────────────────────
+
+  async generateTargeted(
+    dto: {
+      topicId?: number;
+      topicType?: string;
+      topicName?: string;
+      limit?: number;
+    },
+    userId: string,
+  ) {
+    const limit = dto.limit || 20;
+
+    const qb = this.questionRepo
+      .createQueryBuilder('q')
+      .leftJoinAndSelect('q.part', 'part')
+      .where('q.review_status = :status', { status: 'approved' });
+
+    if (dto.topicType === 'grammar' && dto.topicId) {
+      qb.innerJoin('q.grammarTopics', 'gt', 'gt.id = :tid', {
+        tid: dto.topicId,
+      });
+    } else if (dto.topicType === 'vocab' && dto.topicId) {
+      qb.innerJoin('q.vocabTopics', 'vt', 'vt.id = :tid', { tid: dto.topicId });
+    } else if (dto.topicType === 'part' && dto.topicId) {
+      qb.andWhere('part.id = :tid', { tid: dto.topicId });
+    } else {
+      throw new BadRequestException(
+        'topicId and topicType (grammar/vocab/part) are required',
+      );
+    }
+
+    // Do not use qb.orderBy('RANDOM()').take(limit) to avoid Postgres SELECT DISTINCT error
+    const allQuestions = await qb.getMany();
+    const shuffled = allQuestions.sort(() => 0.5 - Math.random());
+    const questions = shuffled.slice(0, limit);
+
+    if (questions.length === 0) {
+      throw new BadRequestException(
+        'Không tìm thấy câu hỏi nào cho chủ đề này.',
+      );
+    }
+
+    // Determine skill based on parts
+    let hasListening = false;
+    let hasReading = false;
+    for (const q of questions) {
+      if ([1, 2, 3, 4].includes(q.part.id)) hasListening = true;
+      if ([5, 6, 7].includes(q.part.id)) hasReading = true;
+    }
+    const skill =
+      hasListening && hasReading
+        ? 'mixed'
+        : hasListening
+          ? 'listening'
+          : 'reading';
+
+    // Get an exam ID (fallback to 1 if no general practice exam)
+    const exam = await this.examRepo.findOne({
+      where: {},
+      order: { id: 'ASC' },
+    });
+    const examId = exam ? exam.id : 1;
+
+    // Create the test
+    const test = this.testRepo.create({
+      title: `Luyện tập: ${dto.topicName || 'Mục tiêu'}`,
+      examId,
+      type: 'part_practice',
+      skill,
+      durationMinutes: Math.ceil((questions.length * 45) / 60), // estimate 45s per question
+      difficulty: 'medium',
+      totalQuestions: questions.length,
+      isAiGenerated: true,
+      status: 'published',
+      createdBy: userId,
+    });
+    const savedTest = await this.testRepo.save(test);
+
+    // Save test questions
+    const pivots = questions.map((q, idx) =>
+      this.testQuestionRepo.create({
+        testId: savedTest.id,
+        questionId: q.id,
+        orderNo: idx + 1,
+      }),
+    );
+    await this.testQuestionRepo.save(pivots);
+
+    return {
+      testId: savedTest.id,
+      message: 'Generated targeted test successfully',
     };
   }
 }

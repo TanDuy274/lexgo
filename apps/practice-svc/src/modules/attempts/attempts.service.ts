@@ -92,9 +92,14 @@ export class UattemptsService {
         scores: scores?.scaled,
         totalTimeSpent: dto.totalTimeSpent || 0,
       });
-      this.logger.log(`Emitted attempt.submitted for attempt ${savedAttempt.id}`);
+      this.logger.log(
+        `Emitted attempt.submitted for attempt ${savedAttempt.id}`,
+      );
     } catch (err) {
-      this.logger.error(`Failed to emit attempt.submitted for attempt ${savedAttempt.id}`, err);
+      this.logger.error(
+        `Failed to emit attempt.submitted for attempt ${savedAttempt.id}`,
+        err,
+      );
     }
 
     return {
@@ -120,9 +125,13 @@ export class UattemptsService {
 
     const scores = {
       listening:
-        Number(scoresResult.find((s: any) => s.skill === 'listening')?.score) || 0,
-      reading: Number(scoresResult.find((s: any) => s.skill === 'reading')?.score) || 0,
-      total: Number(scoresResult.find((s: any) => s.skill === 'total')?.score) || 0,
+        Number(scoresResult.find((s: any) => s.skill === 'listening')?.score) ||
+        0,
+      reading:
+        Number(scoresResult.find((s: any) => s.skill === 'reading')?.score) ||
+        0,
+      total:
+        Number(scoresResult.find((s: any) => s.skill === 'total')?.score) || 0,
     };
 
     const answers = await this.attemptAnswerRepository.find({
@@ -140,7 +149,7 @@ export class UattemptsService {
               (q.part_id IN (5,6) AND ans.time_spent_seconds > 30) OR 
               (q.part_id = 7 AND ans.time_spent_seconds > 60))
        ORDER BY ans.time_spent_seconds DESC`,
-      [attemptId]
+      [attemptId],
     );
 
     // 2. Grammar missed
@@ -152,7 +161,7 @@ export class UattemptsService {
        WHERE ans.attempt_id = $1 AND ans.is_correct = false
        GROUP BY gt.name
        ORDER BY missed_count DESC`,
-      [attemptId]
+      [attemptId],
     );
 
     return {
@@ -161,9 +170,9 @@ export class UattemptsService {
       answers,
       slowQuestions: slowQuestionsRes,
       grammarMissed: grammarMissedRes.map((row: any) => ({
-         topic: row.name,
-         count: parseInt(row.missed_count, 10)
-      }))
+        topic: row.name,
+        count: parseInt(row.missed_count, 10),
+      })),
     };
   }
 
@@ -216,11 +225,17 @@ export class UattemptsService {
         ...attempt,
         scores: {
           listening:
-            Number(attemptScores.find((s: any) => s.skill === 'listening')?.score) || 0,
+            Number(
+              attemptScores.find((s: any) => s.skill === 'listening')?.score,
+            ) || 0,
           reading:
-            Number(attemptScores.find((s: any) => s.skill === 'reading')?.score) || 0,
+            Number(
+              attemptScores.find((s: any) => s.skill === 'reading')?.score,
+            ) || 0,
           total:
-            Number(attemptScores.find((s: any) => s.skill === 'total')?.score) || 0,
+            Number(
+              attemptScores.find((s: any) => s.skill === 'total')?.score,
+            ) || 0,
           partsCorrect: partsStats[attempt.id]?.correct || 0,
           partsTotal: partsStats[attempt.id]?.total || 0,
         },
@@ -341,21 +356,25 @@ export class UattemptsService {
 
   async getDashboardAnalytics(userId: string) {
     try {
-      const dashRes = await fetch(`http://analytics-svc:8000/users/${userId}/dashboard-analytics`);
+      const dashRes = await fetch(
+        `http://analytics-svc:8000/users/${userId}/dashboard-analytics`,
+      );
       const dashData = await dashRes.json();
-      
-      const statsRes = await fetch(`http://analytics-svc:8000/users/${userId}/skill-stats`);
+
+      const statsRes = await fetch(
+        `http://analytics-svc:8000/users/${userId}/skill-stats`,
+      );
       const statsData = await statsRes.json();
-      
+
       // Initialize with default 0s for all 7 parts
-      const skillData = [1, 2, 3, 4, 5, 6, 7].map(part => ({
+      const skillData = [1, 2, 3, 4, 5, 6, 7].map((part) => ({
         skill: `Part ${part}`,
         score: 0,
-        full: 100
+        full: 100,
       }));
-      
+
       let weakTopics: any[] = [];
-      
+
       if (Array.isArray(statsData) && statsData.length > 0) {
         statsData.forEach((stat: any) => {
           const idx = stat.part_id - 1;
@@ -363,85 +382,104 @@ export class UattemptsService {
             skillData[idx].score = Math.round(stat.accuracy || 0);
           }
         });
-        
+
         if (dashData.weaknesses && dashData.weaknesses.length > 0) {
-          weakTopics = dashData.weaknesses.map((w: any, idx: number) => {
-             return {
-                id: w.id,
-                name: `Phần cần cải thiện ${idx + 1}`,
-                part: w.name,
-                err: 100 - Math.round(w.accuracy || 0),
-                count: 10, // Assuming 10 for display purposes or pass actual count
-                type: 'part'
-             };
+          weakTopics = dashData.weaknesses.map((w: any) => {
+            return {
+              id: w.id,
+              name: w.name, // e.g. "Part 7"
+              part: 'Kỹ năng yếu',
+              err: 100 - Math.round(w.accuracy || 0),
+              count: 10, // Assuming 10 for display purposes or pass actual count
+              type: 'part',
+            };
           });
         }
-        if (dashData.grammar_weaknesses && dashData.grammar_weaknesses.length > 0) {
-          dashData.grammar_weaknesses.forEach((g: any, idx: number) => {
-             weakTopics.push({
-                id: g.id,
-                name: `Ngữ pháp yếu ${idx + 1}`,
-                part: g.name,
-                err: 100 - Math.round(g.accuracy || 0),
-                count: 10,
-                type: 'grammar'
-             });
+        if (
+          dashData.grammar_weaknesses &&
+          dashData.grammar_weaknesses.length > 0
+        ) {
+          dashData.grammar_weaknesses.forEach((g: any) => {
+            weakTopics.push({
+              id: g.id,
+              name: g.name, // The real grammar topic name
+              part: 'Ngữ pháp',
+              err: 100 - Math.round(g.accuracy || 0),
+              count: 10,
+              type: 'grammar',
+            });
           });
         }
 
-        if (dashData.pacing_weaknesses && dashData.pacing_weaknesses.length > 0) {
+        if (
+          dashData.pacing_weaknesses &&
+          dashData.pacing_weaknesses.length > 0
+        ) {
           dashData.pacing_weaknesses.forEach((p: string, idx: number) => {
-             weakTopics.push({
-                name: `Vấn đề tốc độ ${idx + 1}`,
-                part: p,
-                err: 100, // Visual indicator
-                count: 10,
-             });
+            weakTopics.push({
+              name: `Vấn đề tốc độ ${idx + 1}`,
+              part: p,
+              err: 100, // Visual indicator
+              count: 10,
+            });
           });
         }
       }
-      
+
       // Fallback weak topics if none
       if (weakTopics.length === 0) {
         weakTopics.push({
+          id: 5,
           name: 'Vocabulary',
           part: 'Part 5',
           err: 68,
           count: 24,
+          type: 'part',
         });
         weakTopics.push({
+          id: 7,
           name: 'Reading Comprehension',
           part: 'Part 7',
           err: 61,
           count: 31,
+          type: 'part',
         });
       }
-      
+
+      let timeManagementData = dashData.time_management_data || [];
+      if (timeManagementData.length === 0) {
+        timeManagementData = [
+          { part: 'Part 5', avgTime: 35, recommended: 30 },
+          { part: 'Part 6', avgTime: 32, recommended: 30 },
+          { part: 'Part 7', avgTime: 65, recommended: 60 },
+        ];
+      }
+
       // ==========================================
       // Calculate Real Stats (Streak, Questions, Time, Vocab)
       // ==========================================
-      
+
       // 1. Streak
       const streakRes = await this.attemptRepository.manager.query(
         `SELECT DISTINCT DATE(submitted_at) as submit_date 
          FROM practice_svc.attempts 
          WHERE user_id = $1 AND status = 'submitted'
          ORDER BY submit_date DESC`,
-        [userId]
+        [userId],
       );
-      
+
       let streak = 0;
       const today = new Date();
       today.setHours(0, 0, 0, 0);
-      
+
       let currentDateToCompare = new Date(today);
       for (const row of streakRes) {
         const submitDate = new Date(row.submit_date);
         submitDate.setHours(0, 0, 0, 0);
-        
+
         const diffTime = currentDateToCompare.getTime() - submitDate.getTime();
         const diffDays = Math.round(diffTime / (1000 * 3600 * 24));
-        
+
         if (diffDays === 0) {
           // Submitted today, streak is at least 1, we stay on today for next check? No, we step back one day
           if (streak === 0) streak = 1;
@@ -462,7 +500,7 @@ export class UattemptsService {
          FROM practice_svc.attempt_answers ans
          JOIN practice_svc.attempts a ON ans.attempt_id = a.id
          WHERE a.user_id = $1 AND a.submitted_at >= NOW() - INTERVAL '7 days'`,
-        [userId]
+        [userId],
       );
       const questionsDoneThisWeek = parseInt(qDoneRes[0]?.count || '0', 10);
 
@@ -472,7 +510,7 @@ export class UattemptsService {
          FROM practice_svc.attempt_answers ans
          JOIN practice_svc.attempts a ON ans.attempt_id = a.id
          WHERE a.user_id = $1`,
-        [userId]
+        [userId],
       );
       const totalSeconds = parseInt(timeRes[0]?.total_seconds || '0', 10);
       const studyTimeHours = Math.floor(totalSeconds / 3600);
@@ -486,14 +524,14 @@ export class UattemptsService {
          JOIN practice_svc.attempts a ON ans.attempt_id = a.id
          JOIN content_svc.question_vocab_topics qvt ON ans.question_id = qvt.question_id
          WHERE a.user_id = $1`,
-        [userId]
+        [userId],
       );
       // 4. Vocab Review Count (Spaced Repetition)
       const vocabReviewRes = await this.attemptRepository.manager.query(
         `SELECT COUNT(*) as count
          FROM content_svc.user_vocabulary_progress
          WHERE user_id = $1 AND (next_review_at IS NULL OR next_review_at <= NOW())`,
-        [userId]
+        [userId],
       );
       const vocabReviewCount = parseInt(vocabReviewRes[0]?.count || '0', 10);
 
@@ -509,22 +547,30 @@ export class UattemptsService {
         studyTimeStr,
         newVocabCount,
         vocabReviewCount,
-        progressData: dashData.progress_data || []
+        progressData: dashData.progress_data || [],
+        timeManagementData,
       };
     } catch (e) {
-      this.logger.error(`Failed to fetch dashboard data from analytics-svc: ${e}`);
-      
+      this.logger.error(
+        `Failed to fetch dashboard data from analytics-svc: ${e}`,
+      );
+
       // Fallback
       return {
         currentScore: 0,
-        skillData: [1, 2, 3, 4, 5, 6, 7].map(part => ({ skill: `Part ${part}`, score: 0, full: 100 })),
+        skillData: [1, 2, 3, 4, 5, 6, 7].map((part) => ({
+          skill: `Part ${part}`,
+          score: 0,
+          full: 100,
+        })),
         weakTopics: [],
         streak: 0,
         questionsDoneThisWeek: 0,
-        studyTimeStr: "0h 0m",
+        studyTimeStr: '0h 0m',
         newVocabCount: 0,
         vocabReviewCount: 0,
-        progressData: []
+        progressData: [],
+        timeManagementData: [],
       };
     }
   }
@@ -537,7 +583,7 @@ export class UattemptsService {
        (user_id, vocabulary_id, mastery_level, correct_count, wrong_count, next_review_at)
        VALUES ($1, $2, 'new', 0, 0, NOW() + INTERVAL '1 day')
        ON CONFLICT (user_id, vocabulary_id) DO NOTHING`,
-      [userId, vocabId]
+      [userId, vocabId],
     );
     return { success: true };
   }

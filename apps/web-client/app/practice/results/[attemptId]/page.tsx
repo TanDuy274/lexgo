@@ -5,7 +5,13 @@ import { useParams, useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Loader2, ArrowLeft, CheckCircle, AlertTriangle, Clock } from "lucide-react";
+import {
+  Loader2,
+  ArrowLeft,
+  CheckCircle,
+  AlertTriangle,
+  Clock,
+} from "lucide-react";
 
 export default function ResultPage() {
   const params = useParams();
@@ -193,19 +199,25 @@ export default function ResultPage() {
       </div>
 
       {/* Detailed Attempt Review Sections */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
+      <div className="flex flex-col md:flex-row justify-center gap-6 mb-10">
         {data.grammarMissed && data.grammarMissed.length > 0 && (
-          <Card className="border-destructive/20 bg-destructive/5">
+          <Card className="w-full md:max-w-md flex-1 border-destructive/20 bg-destructive/5">
             <CardHeader className="pb-2">
               <CardTitle className="text-lg flex items-center gap-2 text-destructive">
-                <AlertTriangle className="h-5 w-5" /> Chủ điểm ngữ pháp sai nhiều
+                <AlertTriangle className="h-5 w-5" /> Chủ điểm ngữ pháp sai
+                nhiều
               </CardTitle>
             </CardHeader>
             <CardContent>
               <ul className="space-y-3">
                 {data.grammarMissed.map((item: any, i: number) => (
-                  <li key={i} className="flex justify-between items-center text-sm border-b border-destructive/10 pb-2">
-                    <span className="font-medium text-foreground">{item.topic}</span>
+                  <li
+                    key={i}
+                    className="flex justify-between items-center text-sm border-b border-destructive/10 pb-2"
+                  >
+                    <span className="font-medium text-foreground">
+                      {item.topic}
+                    </span>
                     <span className="text-destructive font-semibold text-xs bg-destructive/10 px-2 py-1 rounded-full">
                       Sai {item.count} câu
                     </span>
@@ -217,7 +229,7 @@ export default function ResultPage() {
         )}
 
         {data.slowQuestions && data.slowQuestions.length > 0 && (
-          <Card className="border-orange-500/20 bg-orange-500/5">
+          <Card className="w-full md:max-w-md flex-1 border-orange-500/20 bg-orange-500/5">
             <CardHeader className="pb-2">
               <CardTitle className="text-lg flex items-center gap-2 text-orange-600">
                 <Clock className="h-5 w-5" /> Câu hỏi vượt quá thời gian
@@ -226,7 +238,10 @@ export default function ResultPage() {
             <CardContent>
               <ul className="space-y-3">
                 {data.slowQuestions.slice(0, 5).map((item: any, i: number) => (
-                  <li key={i} className="flex justify-between items-center text-sm border-b border-orange-500/10 pb-2">
+                  <li
+                    key={i}
+                    className="flex justify-between items-center text-sm border-b border-orange-500/10 pb-2"
+                  >
                     <span className="font-medium text-foreground">
                       Part {item.part_id}
                     </span>

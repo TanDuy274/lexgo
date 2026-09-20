@@ -73,10 +73,7 @@ export class TestsController {
   @Patch(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'content_manager')
-  update(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: UpdateTestDto,
-  ) {
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateTestDto) {
     return this.testsService.update(id, dto);
   }
 
@@ -109,6 +106,25 @@ export class TestsController {
   @Roles('admin')
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.testsService.remove(id);
+  }
+
+  /**
+   * POST /tests/generate-targeted
+   * Tạo đề thi luyện tập mục tiêu cho user (vd: yếu grammar cụ thể).
+   */
+  @Post('generate-targeted')
+  @UseGuards(JwtAuthGuard)
+  generateTargeted(
+    @Body()
+    dto: {
+      topicId?: number;
+      topicType?: string;
+      topicName?: string;
+      limit?: number;
+    },
+    @Req() req: any,
+  ) {
+    return this.testsService.generateTargeted(dto, req.user.sub);
   }
 
   // ─────────────────────────────────────────────

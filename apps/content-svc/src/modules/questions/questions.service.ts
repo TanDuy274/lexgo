@@ -56,7 +56,9 @@ export class QuestionsService {
     // Validate: đúng 1 choice isCorrect=true
     const correctCount = dto.choices.filter((c) => c.isCorrect).length;
     if (correctCount !== 1) {
-      throw new BadRequestException('Phải có đúng 1 đáp án đúng (isCorrect: true).');
+      throw new BadRequestException(
+        'Phải có đúng 1 đáp án đúng (isCorrect: true).',
+      );
     }
 
     return this.dataSource.transaction(async (em) => {
@@ -113,7 +115,9 @@ export class QuestionsService {
 
           if (item.passageId) {
             // Đã có passage_id sẵn → tìm trong DB
-            passage = await em.findOne(Passage, { where: { id: item.passageId } });
+            passage = await em.findOne(Passage, {
+              where: { id: item.passageId },
+            });
           } else if (item.passage) {
             const groupKey = item.passageGroupKey;
 
@@ -126,14 +130,16 @@ export class QuestionsService {
               const passageType = pData.typeId
                 ? await em.findOne(PassageType, { where: { id: pData.typeId } })
                 : null;
-              const partForPassage = await em.findOne(Part, { where: { id: item.partId } });
+              const partForPassage = await em.findOne(Part, {
+                where: { id: item.partId },
+              });
               const newPassage = em.create(Passage);
-              newPassage.content = pData.content ?? undefined as any;
-              newPassage.format = pData.format ?? undefined as any;
-              newPassage.transcript = pData.transcript ?? undefined as any;
-              newPassage.translation = pData.translation ?? undefined as any;
-              newPassage.audioUrl = pData.audioUrl ?? undefined as any;
-              newPassage.imageUrl = pData.imageUrl ?? undefined as any;
+              newPassage.content = pData.content ?? (undefined as any);
+              newPassage.format = pData.format ?? (undefined as any);
+              newPassage.transcript = pData.transcript ?? (undefined as any);
+              newPassage.translation = pData.translation ?? (undefined as any);
+              newPassage.audioUrl = pData.audioUrl ?? (undefined as any);
+              newPassage.imageUrl = pData.imageUrl ?? (undefined as any);
               if (partForPassage) newPassage.part = partForPassage;
               if (passageType) newPassage.type = passageType;
               passage = await em.save(newPassage);
@@ -150,7 +156,8 @@ export class QuestionsService {
           const questionType = await em.findOne(QuestionType, {
             where: { id: item.questionTypeId },
           });
-          if (!questionType) throw new Error(`QuestionType ${item.questionTypeId} not found`);
+          if (!questionType)
+            throw new Error(`QuestionType ${item.questionTypeId} not found`);
 
           const grammarTopics = item.grammarTopicIds?.length
             ? await em.findBy(GrammarTopic, { id: In(item.grammarTopicIds) })
@@ -159,7 +166,9 @@ export class QuestionsService {
             ? await em.findBy(VocabTopic, { id: In(item.vocabTopicIds) })
             : [];
           const questionFormats = item.questionFormatIds?.length
-            ? await em.findBy(QuestionFormat, { id: In(item.questionFormatIds) })
+            ? await em.findBy(QuestionFormat, {
+                id: In(item.questionFormatIds),
+              })
             : [];
 
           // 3. Tạo Question
@@ -213,7 +222,8 @@ export class QuestionsService {
   // ──────────────────────────────────────────────
   async findAll(filter: QuestionFilterDto, userRoles: string[] = []) {
     const { page = 1, limit = 20 } = filter;
-    const isPrivileged = userRoles.includes('admin') || userRoles.includes('content_manager');
+    const isPrivileged =
+      userRoles.includes('admin') || userRoles.includes('content_manager');
 
     const qb = this.questionRepo
       .createQueryBuilder('q')
@@ -231,28 +241,53 @@ export class QuestionsService {
       qb.andWhere('q.review_status = :status', { status: filter.reviewStatus });
     }
 
-    if (filter.partId) qb.andWhere('part.id = :partId', { partId: filter.partId });
-    if (filter.questionTypeId) qb.andWhere('questionType.id = :qtId', { qtId: filter.questionTypeId });
-    if (filter.difficulty) qb.andWhere('q.difficulty = :difficulty', { difficulty: filter.difficulty });
-    if (filter.isAiGenerated !== undefined) qb.andWhere('q.is_ai_generated = :aiGen', { aiGen: filter.isAiGenerated });
-    if (filter.search) qb.andWhere('q.content ILIKE :search', { search: `%${filter.search}%` });
+    if (filter.partId)
+      qb.andWhere('part.id = :partId', { partId: filter.partId });
+    if (filter.questionTypeId)
+      qb.andWhere('questionType.id = :qtId', { qtId: filter.questionTypeId });
+    if (filter.grammarTopicId)
+      qb.andWhere('grammarTopics.id = :grammarTopicId', {
+        grammarTopicId: filter.grammarTopicId,
+      });
+    if (filter.vocabTopicId)
+      qb.andWhere('vocabTopics.id = :vocabTopicId', {
+        vocabTopicId: filter.vocabTopicId,
+      });
+    if (filter.difficulty)
+      qb.andWhere('q.difficulty = :difficulty', {
+        difficulty: filter.difficulty,
+      });
+    if (filter.isAiGenerated !== undefined)
+      qb.andWhere('q.is_ai_generated = :aiGen', {
+        aiGen: filter.isAiGenerated,
+      });
+    if (filter.search)
+      qb.andWhere('q.content ILIKE :search', { search: `%${filter.search}%` });
 
-    qb.orderBy('q.created_at', 'DESC').addOrderBy('q.id', 'ASC').skip((page - 1) * limit).take(limit);
+    qb.orderBy('q.created_at', 'DESC')
+      .addOrderBy('q.id', 'ASC')
+      .skip((page - 1) * limit)
+      .take(limit);
 
     const [questions, total] = await qb.getManyAndCount();
 
     // Lấy choices riêng (không join trong list để tránh N+1)
     const qIds = questions.map((q) => q.id);
     const allChoices = qIds.length
-      ? await this.choiceRepo.find({ 
+      ? await this.choiceRepo.find({
           where: { question: { id: In(qIds) } },
-          relations: { question: true }
+          relations: { question: true },
         })
       : [];
 
     const data = questions.map((q) => {
-      const choices = allChoices.filter((c) => (c as any).question_id === q.id || (c.question as any)?.id === q.id);
-      return isPrivileged ? this._toAdminDto(q, choices) : this._toPublicDto(q, choices);
+      const choices = allChoices.filter(
+        (c) =>
+          (c as any).question_id === q.id || (c.question as any)?.id === q.id,
+      );
+      return isPrivileged
+        ? this._toAdminDto(q, choices)
+        : this._toPublicDto(q, choices);
     });
 
     return paginate(data, total, page, limit);
@@ -263,7 +298,8 @@ export class QuestionsService {
   // ──────────────────────────────────────────────
   async findOne(id: string, userRoles: string[] = []) {
     const question = await this._findOneWithRelations(id);
-    const isPrivileged = userRoles.includes('admin') || userRoles.includes('content_manager');
+    const isPrivileged =
+      userRoles.includes('admin') || userRoles.includes('content_manager');
 
     const choices = await this.choiceRepo.find({ where: { question: { id } } });
 
@@ -279,18 +315,25 @@ export class QuestionsService {
     if (dto.choices !== undefined) {
       const correctCount = dto.choices.filter((c) => c.isCorrect).length;
       if (correctCount !== 1) {
-        throw new BadRequestException('Phải có đúng 1 đáp án đúng (isCorrect: true).');
+        throw new BadRequestException(
+          'Phải có đúng 1 đáp án đúng (isCorrect: true).',
+        );
       }
     }
 
     return this.dataSource.transaction(async (em) => {
       const question = await em.findOneOrFail(Question, { where: { id } });
-      const currentChoices = await em.findBy(Choice, { question: { id } } as any);
+      const currentChoices = await em.findBy(Choice, {
+        question: { id },
+      } as any);
 
       const contentChanged =
-        dto.content !== undefined || dto.choices !== undefined ||
-        dto.explanation !== undefined || dto.audioUrl !== undefined ||
-        dto.imageUrl !== undefined || dto.translation !== undefined;
+        dto.content !== undefined ||
+        dto.choices !== undefined ||
+        dto.explanation !== undefined ||
+        dto.audioUrl !== undefined ||
+        dto.imageUrl !== undefined ||
+        dto.translation !== undefined;
 
       if (contentChanged) question.currentVersionNo += 1;
 
@@ -301,7 +344,7 @@ export class QuestionsService {
       if (dto.difficulty !== undefined) question.difficulty = dto.difficulty;
       if (dto.translation !== undefined) question.translation = dto.translation;
       if (dto.explanation !== undefined) question.explanation = dto.explanation;
-      
+
       // Update Taxonomies
       const taxonomies = await this._resolveTaxonomies(dto, em);
       Object.assign(question, taxonomies);
@@ -322,14 +365,18 @@ export class QuestionsService {
           audioUrl: question.audioUrl,
           explanation: question.explanation,
           choicesSnapshot: finalChoices.map((c) => ({
-            label: c.label, content: c.content, isCorrect: c.isCorrect,
+            label: c.label,
+            content: c.content,
+            isCorrect: c.isCorrect,
           })),
           createdBy: userId,
         });
       }
 
       const updatedQuestion = await this._findOneWithRelations(id, em);
-      const updatedChoices = await em.findBy(Choice, { question: { id } } as any);
+      const updatedChoices = await em.findBy(Choice, {
+        question: { id },
+      } as any);
       return this._toAdminDto(updatedQuestion, updatedChoices);
     });
   }
@@ -375,7 +422,7 @@ export class QuestionsService {
     }
 
     const choices = await this.choiceRepo.find({ where: { question: { id } } });
-    
+
     // Call ai-svc
     const aiSvcUrl = process.env.AI_SVC_URL || 'http://ai-svc:8000';
     try {
@@ -384,12 +431,12 @@ export class QuestionsService {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           question_content: question.content,
-          choices: choices.map(c => ({
+          choices: choices.map((c) => ({
             label: c.label,
             content: c.content,
-            isCorrect: c.isCorrect
-          }))
-        })
+            isCorrect: c.isCorrect,
+          })),
+        }),
       });
 
       if (!response.ok) {
@@ -402,7 +449,9 @@ export class QuestionsService {
 
       return { explanation: question.aiExplanation };
     } catch (error: any) {
-      throw new BadRequestException('Failed to generate AI explanation: ' + error.message);
+      throw new BadRequestException(
+        'Failed to generate AI explanation: ' + error.message,
+      );
     }
   }
 
@@ -410,28 +459,43 @@ export class QuestionsService {
   // PRIVATE HELPERS
   // ──────────────────────────────────────────────
 
-  private async _resolveTaxonomies(dto: Partial<CreateQuestionDto | UpdateQuestionDto>, em: any) {
+  private async _resolveTaxonomies(
+    dto: Partial<CreateQuestionDto | UpdateQuestionDto>,
+    em: any,
+  ) {
     const taxonomies: any = {};
-    
+
     if (dto.partId !== undefined) {
-      taxonomies.part = await em.findOneOrFail(Part, { where: { id: dto.partId } });
+      taxonomies.part = await em.findOneOrFail(Part, {
+        where: { id: dto.partId },
+      });
     }
     if (dto.questionTypeId !== undefined) {
-      taxonomies.questionType = await em.findOneOrFail(QuestionType, { where: { id: dto.questionTypeId } });
+      taxonomies.questionType = await em.findOneOrFail(QuestionType, {
+        where: { id: dto.questionTypeId },
+      });
     }
     if (dto.passageId !== undefined) {
-      taxonomies.passage = dto.passageId ? await em.findOne(Passage, { where: { id: dto.passageId } }) : null;
+      taxonomies.passage = dto.passageId
+        ? await em.findOne(Passage, { where: { id: dto.passageId } })
+        : null;
     }
     if (dto.grammarTopicIds !== undefined) {
-      taxonomies.grammarTopics = dto.grammarTopicIds.length ? await em.findBy(GrammarTopic, { id: In(dto.grammarTopicIds) }) : [];
+      taxonomies.grammarTopics = dto.grammarTopicIds.length
+        ? await em.findBy(GrammarTopic, { id: In(dto.grammarTopicIds) })
+        : [];
     }
     if (dto.vocabTopicIds !== undefined) {
-      taxonomies.vocabTopics = dto.vocabTopicIds.length ? await em.findBy(VocabTopic, { id: In(dto.vocabTopicIds) }) : [];
+      taxonomies.vocabTopics = dto.vocabTopicIds.length
+        ? await em.findBy(VocabTopic, { id: In(dto.vocabTopicIds) })
+        : [];
     }
     if (dto.questionFormatIds !== undefined) {
-      taxonomies.questionFormats = dto.questionFormatIds.length ? await em.findBy(QuestionFormat, { id: In(dto.questionFormatIds) }) : [];
+      taxonomies.questionFormats = dto.questionFormatIds.length
+        ? await em.findBy(QuestionFormat, { id: In(dto.questionFormatIds) })
+        : [];
     }
-    
+
     return taxonomies;
   }
 
@@ -445,7 +509,10 @@ export class QuestionsService {
     return em.save(newChoices);
   }
 
-  private async _findOneWithRelations(id: string, manager?: any): Promise<Question> {
+  private async _findOneWithRelations(
+    id: string,
+    manager?: any,
+  ): Promise<Question> {
     const query = {
       where: { id },
       relations: {
@@ -457,10 +524,10 @@ export class QuestionsService {
         questionFormats: true,
       },
     };
-    const question = manager 
+    const question = manager
       ? await manager.findOne(Question, query)
       : await this.questionRepo.findOne(query);
-      
+
     if (!question) throw new NotFoundException(`Question ${id} not found`);
     return question;
   }

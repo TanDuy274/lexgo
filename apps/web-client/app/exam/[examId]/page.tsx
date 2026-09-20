@@ -147,7 +147,7 @@ export default function ExamRoom({
           }
         });
       },
-      { threshold: 0.5 }
+      { threshold: 0.5 },
     );
 
     // Give React a moment to render the new question containers
@@ -241,7 +241,8 @@ export default function ExamRoom({
                 if (ans && ans.isCorrect) return false;
               }
 
-              if (scope === "full" || scope === "all") return true;
+              if (scope === "full" || scope === "all" || scope === "targeted")
+                return true;
 
               const isL =
                 q.part?.skill === "listening" ||
@@ -377,7 +378,7 @@ export default function ExamRoom({
         mode,
         scope,
         answers: formattedAnswers,
-        totalTimeSpent: (120 * 60) - timeLeft,
+        totalTimeSpent: 120 * 60 - timeLeft,
         submittedAt: new Date().toISOString(),
       };
 
@@ -457,6 +458,7 @@ export default function ExamRoom({
     if (scope === "listening") return "Listening · 100 câu · 45 phút";
     if (scope === "reading") return "Reading · 100 câu · 75 phút";
     if (scope === "all") return "Luyện tập toàn bộ đề";
+    if (scope === "targeted") return "Luyện tập Mục tiêu";
     if (scope.startsWith("parts-"))
       return `Theo part · ${scope.replace("parts-", "").split("_").join(", ")}`;
     return scope;

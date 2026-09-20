@@ -73,10 +73,7 @@ export class TestsController {
   @Patch(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'content_manager')
-  update(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: UpdateTestDto,
-  ) {
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateTestDto) {
     return this.testsService.update(id, dto);
   }
 
@@ -111,6 +108,25 @@ export class TestsController {
     return this.testsService.remove(id);
   }
 
+  /**
+   * POST /tests/generate-targeted
+   * Tạo đề thi luyện tập mục tiêu cho user (vd: yếu grammar cụ thể).
+   */
+  @Post('generate-targeted')
+  @UseGuards(JwtAuthGuard)
+  generateTargeted(
+    @Body()
+    dto: {
+      topicId?: number;
+      topicType?: string;
+      topicName?: string;
+      limit?: number;
+    },
+    @Req() req: any,
+  ) {
+    return this.testsService.generateTargeted(dto, req.user.sub);
+  }
+
   // ─────────────────────────────────────────────
   // Quản lý câu hỏi trong đề thi
   // ─────────────────────────────────────────────
@@ -129,6 +145,19 @@ export class TestsController {
     @Body() dto: AddQuestionsDto,
   ) {
     return this.testsService.addQuestions(id, dto.questionIds);
+  }
+
+  /**
+   * POST /tests/generate-from-questions
+   * Tạo bài thi từ danh sách câu hỏi AI sinh ra.
+   */
+  @Post('generate-from-questions')
+  @UseGuards(JwtAuthGuard)
+  generateFromQuestions(
+    @Body('questionIds') questionIds: string[],
+    @Req() req: any,
+  ) {
+    return this.testsService.generateFromQuestions(questionIds, req.user.sub);
   }
 
   /**

@@ -116,6 +116,7 @@ def get_dashboard_analytics(user_id: uuid.UUID, db: Session = Depends(get_db)):
     strengths = []
     weaknesses = []
     pacing_weaknesses = []
+    time_management_data = []
     
     # Phân tách part stats, grammar stats, và difficulty stats
     part_stats = [s for s in user_stats if s.grammar_topic_id is None and s.vocab_topic_id is None and s.difficulty is None]
@@ -131,10 +132,20 @@ def get_dashboard_analytics(user_id: uuid.UUID, db: Session = Depends(get_db)):
         if len(valid_stats) == 0:
             valid_stats = part_stats # fallback nếu chưa làm đủ
             
-        # Tính Pacing Weaknesses
+        # Tính Pacing Weaknesses và Time Management Data
         for s in valid_stats:
             avg_time = (s.total_time_spent or 0) / s.total_attempts if s.total_attempts > 0 else 0
-            # Ngưỡng thời gian chuẩn (tham khảo)
+            
+            # Chỉ hiển thị Time Management cho Reading (Part 5,6,7) vì Listening phụ thuộc audio
+            if s.part_id in [5, 6, 7]:
+                recommended = 30 if s.part_id in [5, 6] else 60
+                time_management_data.append({
+                    "part": f"Part {s.part_id}",
+                    "avgTime": round(avg_time, 1),
+                    "recommended": recommended
+                })
+
+            # Ngưỡng thời gian chuẩn (tham khảo) để log weakness
             # Part 1-4: Listening (không tính pacing vì theo audio)
             if s.part_id in [5, 6]:
                 if avg_time > 30: # Chuẩn Part 5, 6 là ~30s/câu
@@ -142,6 +153,9 @@ def get_dashboard_analytics(user_id: uuid.UUID, db: Session = Depends(get_db)):
             elif s.part_id == 7:
                 if avg_time > 60: # Chuẩn Part 7 là ~54s/câu, cho mốc 60s
                     pacing_weaknesses.append(f"Part 7 (Chậm: {avg_time:.1f}s/câu)")
+
+        # Sắp xếp time_management_data theo Part
+        time_management_data.sort(key=lambda x: x["part"])
 
         # Top 2 cao nhất
         strengths = [{"id": s.part_id, "name": f"Part {s.part_id}", "accuracy": float(s.accuracy or 0)} for s in valid_stats[:2]]
@@ -199,5 +213,6 @@ def get_dashboard_analytics(user_id: uuid.UUID, db: Session = Depends(get_db)):
         "grammar_weaknesses": grammar_weaknesses,
         "pacing_weaknesses": pacing_weaknesses,
         "progress_data": progress_data,
-        "difficulty_stats": difficulty_stats
+        "difficulty_stats": difficulty_stats,
+        "time_management_data": time_management_data
     }

@@ -14,6 +14,7 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { toast } from 'sonner';
+import { Pencil, Plus } from 'lucide-react';
 
 interface Rule {
   id: string;
@@ -70,10 +71,16 @@ export function CreateRuleModal({ onSuccess, rule }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger
-        render={<Button variant={isEdit ? 'outline' : 'default'} size={isEdit ? 'sm' : 'default'} />}
-      >
-        {isEdit ? 'Sửa' : 'Thêm mới'}
+      <DialogTrigger asChild>
+        {isEdit ? (
+          <button className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-md transition-colors" title="Sửa">
+            <Pencil className="w-4 h-4" />
+          </button>
+        ) : (
+          <Button className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm cursor-pointer h-9 px-4 text-sm rounded-lg">
+            <Plus className="mr-1.5 h-4 w-4" /> Thêm quy tắc
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent className="sm:max-w-[600px]">
         <DialogHeader>

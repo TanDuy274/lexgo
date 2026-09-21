@@ -3,9 +3,10 @@ import { NextResponse } from 'next/server';
 const AI_SVC_URL = process.env.AI_SVC_URL || 'http://ai-svc:8000';
 const CONTENT_SVC_URL = process.env.CONTENT_SVC_URL || 'http://content-svc:3002';
 
-export async function DELETE(req: Request, { params }: { params: { id: string } }) {
+export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const res = await fetch(`${CONTENT_SVC_URL}/internal/knowledge-base/${params.id}`, {
+    const { id } = await params;
+    const res = await fetch(`${CONTENT_SVC_URL}/internal/knowledge-base/${id}`, {
       method: 'DELETE',
     });
 
@@ -20,8 +21,9 @@ export async function DELETE(req: Request, { params }: { params: { id: string } 
   }
 }
 
-export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const { id } = await params;
     const { title, content } = await req.json();
     let vector = undefined;
 
@@ -40,7 +42,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       }
     }
 
-    const saveRes = await fetch(`${CONTENT_SVC_URL}/internal/knowledge-base/${params.id}`, {
+    const saveRes = await fetch(`${CONTENT_SVC_URL}/internal/knowledge-base/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ title, content, embedding: vector }),

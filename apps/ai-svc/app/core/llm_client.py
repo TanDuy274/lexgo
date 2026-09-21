@@ -80,9 +80,10 @@ class LLMClient:
             input=text,
         )
         embedding = response.data[0].embedding
-        # Luôn cắt về 768 chiều để khớp với db schema vector(768) 
-        # OpenAI và Gemini đều hỗ trợ Matryoshka Representation hoặc ít nhất là cắt tay vẫn hoạt động tốt cho demo
-        return embedding[:768]
+        # Pad to 1536 to match db schema vector(1536)
+        if len(embedding) < 1536:
+            embedding = embedding + [0.0] * (1536 - len(embedding))
+        return embedding[:1536]
 
 
 llm_client = LLMClient()

@@ -71,7 +71,11 @@ def explain_question(payload: ExplainQuestionRequest):
         f"Các lựa chọn: {payload.choices}"
         f"{context_str}"
     )
-    prompt = "Bạn là gia sư TOEIC. Hãy giải thích chi tiết tại sao đáp án đúng là đúng, và các đáp án khác là sai dựa trên kiến thức ngữ pháp và từ vựng tiếng Anh. Luôn trích dẫn và sử dụng 'Kiến thức tham khảo' (nếu có) vào trong lời giải thích. Dùng định dạng Markdown."
+    prompt = (
+        "Bạn là gia sư TOEIC. Hãy giải thích thật ngắn gọn, súc tích (tối đa 3-4 câu) tại sao đáp án đúng là đúng, và các đáp án khác là sai.\n"
+        "Tuyệt đối KHÔNG dùng cú pháp LaTeX (dấu $) để viết công thức.\n"
+        "Chỉ sử dụng và trích dẫn nguyên văn 'Kiến thức tham khảo' (nếu có liên quan trực tiếp đến ngữ pháp của câu). Dùng định dạng Markdown, đi thẳng vào vấn đề không lan man."
+    )
     
     # 4. Sinh giải thích
     explanation = llm_client.generate(prompt, user_prompt)

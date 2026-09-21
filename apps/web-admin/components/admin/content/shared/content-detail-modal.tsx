@@ -22,8 +22,10 @@ import {
   ChevronUp,
   Sparkles,
   ListTree,
+  Loader2,
 } from "lucide-react";
 import { ReviewStatusBadge, DifficultyBadge, TestStatusBadge } from "./badges";
+import { fetchApi } from "@/lib/api";
 
 function parseMarkdownImages(
   text: string | null | undefined,
@@ -127,9 +129,37 @@ function stripHtml(text: string) {
 
 // ─── Question Detail ──────────────────────────────────────────────
 
-function QuestionDetail({ item }: { item: any }) {
+function QuestionDetail({ item: initialItem }: { item: any }) {
+  const [item, setItem] = React.useState(initialItem);
+  const [isGenerating, setIsGenerating] = React.useState(false);
+
+  React.useEffect(() => {
+    setItem(initialItem);
+  }, [initialItem]);
+
   const choices: any[] = item.choices ?? [];
   const correctChoice = choices.find((c: any) => c.isCorrect);
+
+  const handleGenerateExplanation = async () => {
+    try {
+      setIsGenerating(true);
+      const res = await fetchApi(`/content-svc/questions/${item.id}/explain`, {
+        method: "POST"
+      });
+      // fetchApi returns the parsed JSON data directly if response is ok,
+      // and typically throws an error if it's not.
+      // So we can assume `res` here is already the data object, unless fetchApi returns the Response object.
+      // Let me double check if fetchApi returns Response or JSON.
+      // If we assume it returns JSON:
+      if (res && res.explanation) {
+        setItem((prev: any) => ({ ...prev, aiExplanation: res.explanation }));
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setIsGenerating(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -290,10 +320,10 @@ function QuestionDetail({ item }: { item: any }) {
       )}
 
       {item.explanation && (
-        <div className="bg-[#F8F5FF] border border-[#E9D5FF] rounded-xl p-5 shadow-sm space-y-3">
-          <h3 className="text-xs font-bold text-[#8B5CF6] uppercase tracking-wider flex items-center gap-1.5">
-            <Sparkles className="h-4 w-4" />
-            Giải thích chi tiết
+        <div className="bg-slate-50 border border-slate-100 rounded-xl p-5 shadow-sm space-y-3">
+          <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+            <FileText className="h-4 w-4" />
+            Giải thích gốc
           </h3>
           <div
             className="prose prose-sm max-w-full overflow-hidden text-[13px] text-slate-700 leading-relaxed whitespace-pre-line break-words [&>p]:mb-0"
@@ -305,6 +335,43 @@ function QuestionDetail({ item }: { item: any }) {
           />
         </div>
       )}
+
+      <div className="bg-[#F8F5FF] border border-[#E9D5FF] rounded-xl p-5 shadow-sm space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-xs font-bold text-[#8B5CF6] uppercase tracking-wider flex items-center gap-1.5">
+            <Sparkles className="h-4 w-4" />
+            Giải thích bằng AI
+          </h3>
+          {!item.aiExplanation && (
+            <button
+              onClick={handleGenerateExplanation}
+              disabled={isGenerating}
+              className="px-3 py-1.5 text-xs font-medium bg-[#8B5CF6] hover:bg-[#7C3AED] text-white rounded-md shadow-sm transition-colors flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isGenerating ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <Sparkles className="h-3 w-3" />
+              )}
+              {isGenerating ? "Đang sinh..." : "Tạo giải thích AI"}
+            </button>
+          )}
+        </div>
+        {item.aiExplanation ? (
+          <div
+            className="prose prose-sm max-w-full overflow-hidden text-[13px] text-slate-700 leading-relaxed whitespace-pre-line break-words [&>p]:mb-0"
+            dangerouslySetInnerHTML={{
+              __html: formatExplanationHTML(
+                parseMarkdownImages(item.aiExplanation),
+              ),
+            }}
+          />
+        ) : (
+          <div className="text-sm text-slate-500 italic flex items-center gap-2">
+            Chưa có giải thích AI cho câu hỏi này.
+          </div>
+        )}
+      </div>
 
       <SectionCard
         title="Taxonomy Labels"

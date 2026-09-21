@@ -1,0 +1,102 @@
+[
+  {
+    "title": "Thì hiện tại đơn (Present Simple)",
+    "content": "Dùng để diễn tả một thói quen, một sự thật hiển nhiên hoặc một lịch trình cố định.\nCông thức: S + V(s/es).\nVí dụ: The train leaves at 8 AM tomorrow."
+  },
+  {
+    "title": "Thì quá khứ đơn (Past Simple)",
+    "content": "Dùng để diễn tả một hành động đã xảy ra và chấm dứt hoàn toàn trong quá khứ, thường đi kèm các từ như yesterday, last, in + năm quá khứ.\nCông thức: S + V2/ed.\nVí dụ: The company launched a new product last year."
+  },
+  {
+    "title": "Thì hiện tại hoàn thành (Present Perfect)",
+    "content": "Dùng để diễn tả hành động bắt đầu trong quá khứ và còn kéo dài đến hiện tại, hoặc một kinh nghiệm cho tới thời điểm hiện tại. Dấu hiệu: since, for, recently, lately, already, yet.\nCông thức: S + have/has + V3/ed.\nVí dụ: She has worked here for 5 years."
+  },
+  {
+    "title": "Câu điều kiện loại 1 (First Conditional)",
+    "content": "Câu điều kiện loại 1 dùng để diễn tả một sự việc có thể xảy ra ở hiện tại hoặc tương lai.\nCông thức: If + S + V (hiện tại đơn), S + will/can/may + V (nguyên mẫu).\nVí dụ: If it rains, the outdoor event will be canceled."
+  },
+  {
+    "title": "Câu điều kiện loại 2 (Second Conditional)",
+    "content": "Câu điều kiện loại 2 dùng để diễn tả một sự việc không có thật ở hiện tại.\nCông thức: If + S + V (quá khứ đơn), S + would/could/might + V (nguyên mẫu).\nLưu ý: Động từ to be luôn dùng were cho mọi ngôi.\nVí dụ: If I were the manager, I would change the policy."
+  },
+  {
+    "title": "Câu điều kiện loại 3 (Third Conditional)",
+    "content": "Câu điều kiện loại 3 diễn tả một sự việc không có thật trong quá khứ.\nCông thức: If + S + had + V3/ed, S + would/could/might + have + V3/ed.\nVí dụ: If they had advertised more, sales would have increased."
+  },
+  {
+    "title": "Mệnh đề quan hệ (Relative Clauses) - Who / Whom",
+    "content": "Who thay thế cho danh từ chỉ người làm chủ ngữ. Whom thay thế cho danh từ chỉ người làm tân ngữ.\nVí dụ: The applicant who has 5 years of experience was hired. The manager whom we met yesterday is very strict."
+  },
+  {
+    "title": "Mệnh đề quan hệ (Relative Clauses) - Which / That",
+    "content": "Which thay thế cho vật, sự việc. That có thể thay thế cho cả người và vật trong mệnh đề quan hệ xác định (không có dấu phẩy).\nVí dụ: The report which/that you sent me is incomplete."
+  },
+  {
+    "title": "Giới từ chỉ thời gian (Prepositions of Time) - In / On / At",
+    "content": "At: dùng cho giờ, thời điểm (at 5 PM, at noon).\nOn: dùng cho ngày, thứ, ngày lễ cụ thể (on Monday, on July 4th).\nIn: dùng cho tháng, năm, mùa, thế kỷ, buổi trong ngày (in 2023, in May, in the morning)."
+  },
+  {
+    "title": "Giới từ chỉ nơi chốn (Prepositions of Place) - In / On / At",
+    "content": "At: tại một điểm cụ thể (at the station).\nOn: trên bề mặt (on the table, on the wall) hoặc tên đường (on Main Street).\nIn: bên trong một không gian, thành phố, quốc gia (in the room, in London, in Vietnam)."
+  },
+  {
+    "title": "Sự hòa hợp giữa Chủ ngữ và Động từ (Subject-Verb Agreement)",
+    "content": "Chủ ngữ số ít đi với động từ số ít, chủ ngữ số nhiều đi với động từ số nhiều. Các đại từ bất định (everyone, someone, nobody, everything...) luôn đi với động từ số ít.\nVí dụ: Everyone is required to attend the meeting."
+  },
+  {
+    "title": "Cấu trúc Either... or / Neither... nor",
+    "content": "Động từ chia theo chủ ngữ gần nó nhất (chủ ngữ thứ 2).\nVí dụ: Neither the manager nor the employees are happy with the decision. Either you or he is responsible for this."
+  },
+  {
+    "title": "Thể bị động (Passive Voice)",
+    "content": "Dùng khi nhấn mạnh hành động hoặc đối tượng chịu tác động hơn là người thực hiện.\nCông thức chung: S + to be + V3/ed (+ by O).\nVí dụ: The report was completed by the team yesterday."
+  },
+  {
+    "title": "Từ loại (Parts of Speech) - Sau Giới từ",
+    "content": "Sau giới từ (in, on, at, of, with, about...) luôn luôn là Danh từ (Noun), Cụm danh từ (Noun phrase) hoặc V-ing.\nVí dụ: We are looking forward to hearing from you. He is responsible for managing the project."
+  },
+  {
+    "title": "Từ loại (Parts of Speech) - Tính từ và Trạng từ",
+    "content": "Tính từ (Adjective) bổ nghĩa cho Danh từ. Trạng từ (Adverb) bổ nghĩa cho Động từ, Tính từ hoặc Trạng từ khác.\nVí dụ: It was a successful marketing campaign (Tính từ). They successfully launched the product (Trạng từ)."
+  },
+  {
+    "title": "Đại từ phản thân (Reflexive Pronouns)",
+    "content": "Dùng (myself, yourself, himself...) khi chủ ngữ và tân ngữ cùng chỉ một người/vật. Hoặc dùng để nhấn mạnh, đứng ngay sau chủ ngữ hoặc cuối câu.\nVí dụ: The CEO himself answered the question. Please do it by yourself (tự làm một mình)."
+  },
+  {
+    "title": "Liên từ (Conjunctions) - Despite / In spite of vs Although / Even though",
+    "content": "Despite / In spite of + Noun / V-ing (mặc dù).\nAlthough / Even though / Though + Clause (S + V) (mặc dù).\nVí dụ: Despite the heavy rain, they continued working. Although it rained heavily, they continued working."
+  },
+  {
+    "title": "Liên từ (Conjunctions) - Because of / Due to vs Because / Since / As",
+    "content": "Because of / Due to + Noun / V-ing (bởi vì).\nBecause / Since / As + Clause (S + V) (bởi vì).\nVí dụ: The flight was delayed due to bad weather. Because the weather was bad, the flight was delayed."
+  },
+  {
+    "title": "Câu hỏi từ vựng (Vocabulary questions) - Part 5/6",
+    "content": "Để làm đúng câu hỏi từ vựng, cần dựa vào ngữ cảnh của câu (context clues). Tìm các từ khóa (keywords) xung quanh ô trống để suy luận nghĩa phù hợp nhất, hoặc chú ý đến các cụm từ cố định (collocations)."
+  },
+  {
+    "title": "Chiến thuật Part 7 - Đọc lướt (Skimming và Scanning)",
+    "content": "Skimming: Đọc lướt lấy ý chính (đọc tiêu đề, đoạn mở đầu, câu đầu các đoạn).\nScanning: Quét nhanh tìm thông tin chi tiết (tên riêng, ngày tháng, con số) để trả lời câu hỏi Specific Information."
+  },
+  {
+    "title": "Chiến thuật Part 7 - Câu hỏi NOT / TRUE / EXCEPT",
+    "content": "Với dạng câu hỏi này, cần dùng kỹ năng Scanning để đối chiếu 4 đáp án với bài đọc. Đáp án đúng cho câu hỏi là thông tin KHÔNG có trong bài hoặc bị sai lệch so với bài đọc."
+  },
+  {
+    "title": "Mạo từ (Articles) - A / An / The",
+    "content": "A/An dùng trước danh từ số ít đếm được chưa xác định. The dùng trước danh từ đã xác định (người nghe và người nói đều biết đó là cái gì).\nVí dụ: I bought a book. The book is very interesting."
+  },
+  {
+    "title": "Động từ khiếm khuyết (Modal Verbs)",
+    "content": "Sau các modal verbs (can, could, will, would, shall, should, may, might, must) luôn là một động từ nguyên mẫu không to (V-infinitive).\nVí dụ: All passengers must wear seatbelts."
+  },
+  {
+    "title": "Cấu trúc Let / Make / Have",
+    "content": "Make/Let/Have + Object + V-infinitive.\nGet + Object + to V.\nVí dụ: The boss made him work overtime. We had the technician fix the computer."
+  },
+  {
+    "title": "V-ing làm Chủ ngữ (Gerund as Subject)",
+    "content": "Động từ thêm đuôi -ing (Gerund) có thể đứng đầu câu làm chủ ngữ. Khi đó, động từ chính trong câu luôn chia ở số ít.\nVí dụ: Reading books helps improve your vocabulary."
+  }
+]

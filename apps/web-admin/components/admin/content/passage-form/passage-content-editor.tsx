@@ -170,7 +170,7 @@ export function PassageContentEditor({
             {isEditing && reviewStatus !== undefined && setReviewStatus && (
               <div className="space-y-2">
                 <Label className="text-slate-700">Trạng thái duyệt</Label>
-                <Select value={reviewStatus} onValueChange={(val) => setReviewStatus(val)}>
+                <Select value={reviewStatus} onValueChange={(val) => val && setReviewStatus(val as any)}>
                   <SelectTrigger className="w-full bg-white">
                     <SelectValue placeholder="Chọn trạng thái">
                       {reviewStatus === 'pending' ? <span className="flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-amber-400" /> Chờ duyệt</span> :

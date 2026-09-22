@@ -275,7 +275,7 @@ export function VocabularyGenerateModal({
               <TabsContent value="extract" className="space-y-4">
                 <div className="space-y-2">
                   <Label>Chọn Đề thi</Label>
-                  <Select value={selectedTestId} onValueChange={setSelectedTestId}>
+                  <Select value={selectedTestId} onValueChange={(val) => val && setSelectedTestId(val)}>
                     <SelectTrigger>
                       <SelectValue placeholder="Chọn 1 đề thi...">
                         {selectedTestId ? tests.find(t => t.id === selectedTestId)?.title : null}
@@ -290,7 +290,7 @@ export function VocabularyGenerateModal({
                 </div>
                 <div className="space-y-2">
                   <Label>Chọn Phần thi (Part) - Tuỳ chọn</Label>
-                  <Select value={selectedPartId} onValueChange={setSelectedPartId}>
+                  <Select value={selectedPartId} onValueChange={(val) => val && setSelectedPartId(val)}>
                     <SelectTrigger>
                       <SelectValue placeholder="Tất cả các part">
                         {selectedPartId === "all" ? "Tất cả các part" : (() => {
@@ -332,7 +332,7 @@ export function VocabularyGenerateModal({
                   
                   <div className="space-y-2">
                     <Label>Độ khó (Tùy chọn)</Label>
-                    <Select value={difficulty || "all"} onValueChange={(v) => setDifficulty(v === "all" ? "" : v)}>
+                    <Select value={difficulty || "all"} onValueChange={(v) => v !== null && setDifficulty(v === "all" ? "" : v)}>
                       <SelectTrigger>
                         <SelectValue placeholder="Tất cả các mức độ" />
                       </SelectTrigger>
@@ -355,7 +355,7 @@ export function VocabularyGenerateModal({
                   <Label>Chọn Chủ đề (Topic)</Label>
                   <Select 
                     value={selectedTopics.length > 0 ? selectedTopics[0] : undefined} 
-                    onValueChange={(val) => setSelectedTopics([val])}
+                    onValueChange={(val) => val && setSelectedTopics([val])}
                   >
                     <SelectTrigger>
                       <SelectValue placeholder="Chọn 1 chủ đề...">
@@ -394,7 +394,7 @@ export function VocabularyGenerateModal({
                   
                   <div className="space-y-2">
                     <Label>Độ khó (CEFR)</Label>
-                    <Select value={difficulty} onValueChange={setDifficulty}>
+                    <Select value={difficulty} onValueChange={(v) => v && setDifficulty(v)}>
                       <SelectTrigger>
                         <SelectValue />
                       </SelectTrigger>

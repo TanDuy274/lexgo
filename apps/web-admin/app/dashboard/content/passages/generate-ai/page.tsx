@@ -226,6 +226,7 @@ export default function GeneratePassageAiPage() {
                   <Select
                     value={passageFormat}
                     onValueChange={(v) => {
+                      if (!v) return;
                       setPassageFormat(v);
                       if (v === 'double' || v === 'triple') {
                         setQuestionsPerPassage(5);
@@ -344,7 +345,7 @@ export default function GeneratePassageAiPage() {
               {/* Difficulty */}
               <div className="space-y-2">
                 <Label>Độ khó</Label>
-                <Select value={difficulty} onValueChange={setDifficulty} disabled={loading || isJobActive}>
+                <Select value={difficulty} onValueChange={(v) => v && setDifficulty(v)} disabled={loading || isJobActive}>
                   <SelectTrigger>
                     <SelectValue>
                       {difficulty === 'easy' ? 'Dễ' : difficulty === 'medium' ? 'Trung bình' : 'Khó'}

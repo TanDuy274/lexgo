@@ -171,7 +171,7 @@ export default function GenerateQuestionAiPage() {
                 {/* Difficulty */}
                 <div className="space-y-2">
                   <Label>Độ khó</Label>
-                  <Select value={difficulty} onValueChange={setDifficulty} disabled={loading || isJobActive}>
+                  <Select value={difficulty} onValueChange={(v) => v && setDifficulty(v)} disabled={loading || isJobActive}>
                     <SelectTrigger>
                     <SelectValue>
                       {difficulty === 'easy' ? 'Dễ' : difficulty === 'medium' ? 'Trung bình' : 'Khó'}

@@ -11,4 +11,5 @@ export type Test = {
   bestScore?: number;
   isNew?: boolean;
   isHot?: boolean;
+  type?: string;
 };

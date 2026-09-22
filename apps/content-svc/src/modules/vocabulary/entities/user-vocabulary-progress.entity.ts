@@ -40,4 +40,10 @@ export class UserVocabularyProgress {
 
   @Column({ name: 'last_reviewed_at', type: 'timestamp', nullable: true })
   lastReviewedAt!: Date | null;
+
+  @Column({ name: 'ease_factor', type: 'real', default: 2.5 })
+  easeFactor!: number;
+
+  @Column({ name: 'interval_days', type: 'int', default: 0 })
+  intervalDays!: number;
 }

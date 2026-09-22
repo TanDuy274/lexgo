@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import { RotateCw, Volume2, Check, X } from "lucide-react";
+import { useState, useMemo, useEffect } from "react";
+import { RotateCw, Volume2, Check, X, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Card, CardContent } from "@/components/ui/card";
@@ -9,14 +9,47 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { VocabDeck } from "@/lib/vocab-data";
+import { apiFetch } from "@/lib/api";
 
 /* ---------- Flashcard ---------- */
 export function FlashcardMode({ deck }: { deck: VocabDeck }) {
-  const [cards, setCards] = useState(deck.words);
+  const [cards, setCards] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const [i, setI] = useState(0);
   const [flipped, setFlipped] = useState(false);
+
+  useEffect(() => {
+    async function fetchDueWords() {
+      try {
+        const res = await apiFetch("/api/content-svc/vocabulary/due");
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.length > 0) {
+            const mapped = data.map((v: any) => ({
+              id: v.id,
+              word: v.word,
+              meaning: v.meaningVi || "",
+              pos: v.partOfSpeech || "N/A",
+              phonetic: v.pronunciation || "",
+              example: v.exampleSentence || "",
+            }));
+            setCards(mapped);
+          } else {
+            setCards(deck.words || []);
+          }
+        }
+      } catch (err) {
+        setCards(deck.words || []);
+      } finally {
+        setLoading(false);
+      }
+    }
+    fetchDueWords();
+  }, [deck.words]);
+
   const w = cards[i];
   
+  if (loading) return <div className="p-10 flex flex-col items-center justify-center text-muted-foreground"><Loader2 className="h-6 w-6 animate-spin mb-2" /> Đang tải từ vựng...</div>;
   if (!w) return <div className="p-10 text-center text-muted-foreground">Bạn đã hoàn thành phiên học! 🎉</div>;
 
   const next = (repeat = false) => {
@@ -136,11 +169,20 @@ export function QuizMode({ deck }: { deck: VocabDeck }) {
 
   const options = useMemo(() => {
     if (!w) return [];
-    const others = deck.words
+    let others = deck.words
       .filter((x) => x.id !== w.id)
       .sort(() => Math.random() - 0.5)
       .slice(0, 3)
       .map((x) => x.meaning);
+      
+    const fallback = ["tạm biệt", "cảm ơn", "nhà ga", "sân bay", "khách sạn", "hộ chiếu", "chuyến bay", "nhà hàng", "thời gian", "báo cáo", "hợp đồng", "phỏng vấn"];
+    while (others.length < 3) {
+      const rand = fallback[Math.floor(Math.random() * fallback.length)];
+      if (!others.includes(rand) && rand !== w.meaning) {
+        others.push(rand);
+      }
+    }
+    
     return [w.meaning, ...others].sort(() => Math.random() - 0.5);
   }, [w, deck.words]);
 

@@ -23,26 +23,38 @@ export default function FullTestList() {
   useEffect(() => {
     async function fetchTests() {
       try {
-        const res = await apiFetch(
-          "/api/content-svc/tests?limit=100",
-        );
-        if (res.ok) {
-          const json = await res.json();
-          const mappedTests: Test[] = (json.data || []).map((t: any) => ({
-            id: t.id,
-            title: t.title,
-            series: "ETS", // Fallback since API doesn't return series yet
-            year: new Date(t.createdAt).getFullYear(),
-            difficulty: t.difficulty || "medium",
-            totalQuestions: t.totalQuestions,
-            durationMinutes: t.durationMinutes,
-            attempts: Math.floor(Math.random() * 5000) + 1000,
-            rating: 4.8,
-            isNew: true,
-            type: t.type,
-          }));
-          setTests(mappedTests);
+        const [fullRes, miniRes] = await Promise.all([
+          apiFetch("/api/content-svc/tests?type=full_test&limit=50"),
+          apiFetch("/api/content-svc/tests?type=mini_test&limit=50")
+        ]);
+        
+        let fetchedData: any[] = [];
+        if (fullRes.ok) {
+          const json = await fullRes.json();
+          fetchedData = [...fetchedData, ...(json.data || [])];
         }
+        if (miniRes.ok) {
+          const json = await miniRes.json();
+          fetchedData = [...fetchedData, ...(json.data || [])];
+        }
+
+        // Sắp xếp giảm dần theo thời gian tạo
+        fetchedData.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+        const mappedTests: Test[] = fetchedData.map((t: any) => ({
+          id: t.id,
+          title: t.title,
+          series: "ETS", // Fallback since API doesn't return series yet
+          year: new Date(t.createdAt).getFullYear(),
+          difficulty: t.difficulty || "medium",
+          totalQuestions: t.totalQuestions,
+          durationMinutes: t.durationMinutes,
+          attempts: Math.floor(Math.random() * 5000) + 1000,
+          rating: 4.8,
+          isNew: true,
+          type: t.type,
+        }));
+        setTests(mappedTests);
       } catch (error) {
         console.error("Failed to fetch tests:", error);
       } finally {

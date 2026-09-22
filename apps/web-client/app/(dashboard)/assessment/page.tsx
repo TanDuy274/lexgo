@@ -110,7 +110,7 @@ export default function AssessmentPage() {
   const weakTopics = analytics?.weakTopics || [];
   
   return (
-    <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
+    <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
       <div className="flex items-center gap-4">
         <Button variant="ghost" size="icon" render={<Link href="/" />} nativeButton={false}>
           <ArrowLeft className="h-5 w-5" />

@@ -259,6 +259,27 @@ export class VocabularyService {
     return dueProgresses.map((p) => p.vocabulary);
   }
 
+  async getMyStats(userId: string) {
+    const stats = await this.userVocabProgressRepo
+      .createQueryBuilder('p')
+      .select('p.masteryLevel', 'level')
+      .addSelect('COUNT(p.id)', 'count')
+      .where('p.user_id = :userId', { userId })
+      .groupBy('p.masteryLevel')
+      .getRawMany();
+
+    const result = { total: 0, mastered: 0, reviewing: 0, learning: 0, new: 0 };
+    for (const row of stats) {
+      const count = parseInt(row.count, 10);
+      result.total += count;
+      if (row.level === 'mastered') result.mastered = count;
+      else if (row.level === 'reviewing') result.reviewing = count;
+      else if (row.level === 'learning') result.learning = count;
+      else if (row.level === 'new') result.new = count;
+    }
+    return result;
+  }
+
   async evaluateVocabulary(userId: string, vocabularyId: string, quality: 'again' | 'hard' | 'good' | 'easy') {
     const vocab = await this.vocabRepo.findOne({ where: { id: vocabularyId } });
     if (!vocab) throw new NotFoundException(`Vocabulary ${vocabularyId} not found`);
@@ -277,35 +298,52 @@ export class VocabularyService {
       });
     }
 
-    // Basic SM-2 inspired logic for next review date
     const now = new Date();
-    let nextReviewIntervalHours = 0;
 
+    let q = 0;
     switch (quality) {
       case 'again':
+        q = 0;
         progress.wrongCount += 1;
         progress.masteryLevel = 'learning';
-        nextReviewIntervalHours = 0.05; // ~3 minutes
         break;
       case 'hard':
+        q = 3;
         progress.correctCount += 1;
         progress.masteryLevel = 'reviewing';
-        nextReviewIntervalHours = 0.25; // ~15 minutes
         break;
       case 'good':
+        q = 4;
         progress.correctCount += 1;
         progress.masteryLevel = progress.correctCount > 3 ? 'mastered' : 'reviewing';
-        nextReviewIntervalHours = 24; // 1 day
         break;
       case 'easy':
+        q = 5;
         progress.correctCount += 1;
         progress.masteryLevel = 'mastered';
-        nextReviewIntervalHours = 24 * 4; // 4 days
         break;
     }
 
+    if (progress.easeFactor === undefined) progress.easeFactor = 2.5;
+    if (progress.intervalDays === undefined) progress.intervalDays = 0;
+
+    if (q < 3) {
+      progress.intervalDays = 1;
+    } else {
+      if (progress.intervalDays === 0) {
+        progress.intervalDays = 1;
+      } else if (progress.intervalDays === 1) {
+        progress.intervalDays = 6;
+      } else {
+        progress.intervalDays = Math.round(progress.intervalDays * progress.easeFactor);
+      }
+    }
+
+    progress.easeFactor = progress.easeFactor + (0.1 - (5 - q) * (0.08 + (5 - q) * 0.02));
+    if (progress.easeFactor < 1.3) progress.easeFactor = 1.3;
+
     progress.lastReviewedAt = now;
-    progress.nextReviewAt = new Date(now.getTime() + nextReviewIntervalHours * 60 * 60 * 1000);
+    progress.nextReviewAt = new Date(now.getTime() + progress.intervalDays * 24 * 60 * 60 * 1000);
 
     return this.userVocabProgressRepo.save(progress);
   }

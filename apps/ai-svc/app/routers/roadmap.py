@@ -19,15 +19,75 @@ def get_roadmaps(user_id: uuid.UUID, db: Session = Depends(get_db)):
     )
 
 
+import json
+import httpx
+from app.core.llm_client import llm_client
+
 @router.post("/generate", response_model=RoadmapOut)
 def generate_roadmap(payload: RoadmapGenerateRequest, db: Session = Depends(get_db)):
-    # TODO: gọi LLM sinh lộ trình dựa trên user_skill_stats (lấy qua API analytics-svc),
-    # hiện tại demo trả về 1 plan rỗng để có luồng end-to-end chạy được trước.
+    analytics_data = {}
+    try:
+        import os
+        ANALYTICS_URL = os.getenv("ANALYTICS_SVC_URL", "http://analytics-svc:3004")
+        with httpx.Client() as client:
+            res = client.get(f"{ANALYTICS_URL}/analytics/dashboard/{payload.user_id}", timeout=5.0)
+            if res.status_code == 200:
+                analytics_data = res.json()
+    except Exception as e:
+        print("Lỗi call analytics:", e)
+
+    prompt = f"""
+Bạn là chuyên gia luyện thi TOEIC. Dựa vào dữ liệu sau:
+- Điểm mục tiêu: {payload.goal_score}
+- Dữ liệu học viên hiện tại: {json.dumps(analytics_data, ensure_ascii=False)}
+
+Hãy sinh ra lộ trình học (roadmap) dưới định dạng JSON CÓ CẤU TRÚC CHÍNH XÁC như sau:
+{{
+  "modules": [
+    {{
+      "title": "Tên lộ trình (vd: Bứt phá Part 5)",
+      "description": "Mô tả ngắn gọn",
+      "status": "in_progress",
+      "tasks": [
+        {{
+           "id": "tạo_uuid_ngẫu_nhiên",
+           "taskType": "lesson",
+           "estimatedDurationMinutes": 30,
+           "referenceId": "1"
+        }},
+        {{
+           "id": "tạo_uuid_ngẫu_nhiên",
+           "taskType": "vocab_practice",
+           "estimatedDurationMinutes": 15,
+           "referenceId": "default"
+        }}
+      ]
+    }}
+  ]
+}}
+Lưu ý quan trọng: taskType chỉ được phép là "lesson", "mini_test", "full_test" hoặc "vocab_practice". 
+Chỉ trả về CHUỖI JSON HỢP LỆ, KHÔNG giải thích, KHÔNG bọc trong markdown (```json).
+"""
+    try:
+        response_text = llm_client.generate(prompt, "")
+        clean_json = response_text.strip()
+        if clean_json.startswith("```json"):
+            clean_json = clean_json[7:]
+        if clean_json.endswith("```"):
+            clean_json = clean_json[:-3]
+        
+        generated_plan = json.loads(clean_json.strip())
+        if "modules" not in generated_plan:
+            generated_plan = {"modules": []}
+    except Exception as e:
+        print("Lỗi parse JSON từ LLM:", e)
+        generated_plan = {"modules": []}
+
     record = LearningRoadmap(
         user_id=payload.user_id,
         exam_id=payload.exam_id,
         goal_score=payload.goal_score,
-        generated_plan={"milestones": []},
+        generated_plan=generated_plan,
         status="active",
     )
     db.add(record)

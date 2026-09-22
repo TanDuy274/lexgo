@@ -50,8 +50,15 @@ def get_dashboard_analytics(user_id: uuid.UUID, db: Session = Depends(get_db)):
     if len(recent_preds) > 0:
         current_score = recent_preds[0].predicted_scores.get('total', 0)
         
-        # Lấy điểm cao nhất trong 3 bài gần nhất làm điểm dự đoán
-        predicted_score = max(p.predicted_scores.get('total', 0) for p in recent_preds)
+        # Cập nhật thuật toán thành Weighted Moving Average (WMA)
+        n = len(recent_preds)
+        # Vì recent_preds được sort desc (mới nhất ở index 0), 
+        # ta cấp trọng số cao nhất (n) cho index 0, giảm dần về 1 cho bài cũ nhất.
+        weights = list(range(n, 0, -1))
+        total_weight = sum(weights)
+        
+        wma_sum = sum(p.predicted_scores.get('total', 0) * w for p, w in zip(recent_preds, weights))
+        predicted_score = int(round(wma_sum / total_weight))
 
     # Lấy dữ liệu cho biểu đồ 7 ngày gần nhất
     import datetime

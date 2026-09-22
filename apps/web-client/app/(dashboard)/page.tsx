@@ -40,37 +40,7 @@ import {
   CartesianGrid,
 } from "recharts";
 
-const skillData = [
-  { skill: "Part 1", score: 88, full: 100 },
-  { skill: "Part 2", score: 72, full: 100 },
-  { skill: "Part 3", score: 65, full: 100 },
-  { skill: "Part 4", score: 58, full: 100 },
-  { skill: "Part 5", score: 78, full: 100 },
-  { skill: "Part 6", score: 70, full: 100 },
-  { skill: "Part 7", score: 61, full: 100 },
-];
 
-const progressData = [
-  { d: "T2", score: 640 },
-  { d: "T3", score: 665 },
-  { d: "T4", score: 680 },
-  { d: "T5", score: 705 },
-  { d: "T6", score: 720 },
-  { d: "T7", score: 745 },
-  { d: "CN", score: 760 },
-];
-
-const weakTopics = [
-  {
-    name: "Conditional sentences (loại 3)",
-    part: "Part 5",
-    err: 68,
-    count: 24,
-  },
-  { name: "Inference questions", part: "Part 7", err: 61, count: 31 },
-  { name: "Short conversations · số/giờ", part: "Part 3", err: 54, count: 18 },
-  { name: "Prepositions of time", part: "Part 5", err: 47, count: 22 },
-];
 
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
@@ -128,8 +98,8 @@ export default function Dashboard() {
     Math.round((currentScoreMock / targetScore) * 100),
   );
 
-  const finalSkillData = analytics?.skillData || skillData;
-  const finalWeakTopics = analytics?.weakTopics || weakTopics;
+  const finalSkillData = analytics?.skillData || [];
+  const finalWeakTopics = analytics?.weakTopics || [];
 
   let daysLeft = "N/A";
   if (examGoal?.targetDate) {
@@ -287,7 +257,7 @@ export default function Dashboard() {
           <CardContent>
             <div className="min-h-0 min-w-0">
               <ResponsiveContainer width="100%" aspect={2.5}>
-                <LineChart data={analytics?.progressData || progressData}>
+                <LineChart data={analytics?.progressData || []}>
                   <defs>
                     <linearGradient id="lineFill" x1="0" y1="0" x2="1" y2="0">
                       <stop offset="0%" stopColor="var(--color-primary)" />

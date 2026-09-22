@@ -104,6 +104,12 @@ export class VocabularyController {
     return this.vocabularyService.reviewVocab(id, dto.status);
   }
 
+  @Get('my-stats')
+  @UseGuards(JwtAuthGuard)
+  getMyStats(@Req() req: any) {
+    return this.vocabularyService.getMyStats(req.user.sub);
+  }
+
   @Get('due')
   @UseGuards(JwtAuthGuard)
   getDue(@Req() req: any) {

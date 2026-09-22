@@ -71,17 +71,15 @@ export function CreateRuleModal({ onSuccess, rule }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        {isEdit ? (
-          <button className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-md transition-colors" title="Sửa">
-            <Pencil className="w-4 h-4" />
-          </button>
-        ) : (
-          <Button className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm cursor-pointer h-9 px-4 text-sm rounded-lg">
-            <Plus className="mr-1.5 h-4 w-4" /> Thêm quy tắc
-          </Button>
-        )}
-      </DialogTrigger>
+      {isEdit ? (
+        <DialogTrigger className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-md transition-colors" title="Sửa">
+          <Pencil className="w-4 h-4" />
+        </DialogTrigger>
+      ) : (
+        <DialogTrigger className="inline-flex items-center justify-center bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm cursor-pointer h-9 px-4 text-sm rounded-lg font-medium transition-colors">
+          <Plus className="mr-1.5 h-4 w-4" /> Thêm quy tắc
+        </DialogTrigger>
+      )}
       <DialogContent className="sm:max-w-[600px]">
         <DialogHeader>
           <DialogTitle>{isEdit ? 'Cập nhật Quy tắc' : 'Thêm Quy tắc Ngữ pháp (RAG)'}</DialogTitle>

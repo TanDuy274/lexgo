@@ -31,10 +31,12 @@ export const playAudio = (url: string) => {
 export type Vocabulary = {
   id: string;
   word: string;
+  language?: string;
   pronunciation?: string;
   pos?: string;
   partOfSpeech?: string;
   meaningVi?: string;
+  meaningEn?: string;
   example?: string;
   exampleSentence?: string;
   topic?: string;
@@ -42,6 +44,7 @@ export type Vocabulary = {
   audioUrl?: string;
   reviewStatus?: string;
   isAiGenerated?: boolean;
+  createdAt?: string;
 };
 
 interface VocabularyTableProps {
@@ -162,16 +165,19 @@ export function VocabularyTable({
                 </TableCell>
                 <TableCell className="py-3 align-middle text-slate-400">
                   {item.audioUrl ? (
-                    <Volume2 
-                      className="w-4 h-4 cursor-pointer hover:text-indigo-500 transition-colors" 
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        playAudio(item.audioUrl!);
-                      }}
-                      title="Phát audio"
-                    />
+                    <span title="Phát audio">
+                      <Volume2 
+                        className="w-4 h-4 cursor-pointer hover:text-indigo-500 transition-colors" 
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          playAudio(item.audioUrl!);
+                        }}
+                      />
+                    </span>
                   ) : (
-                    <Volume2 className="w-4 h-4 opacity-30 cursor-not-allowed" title="Không có audio" />
+                    <span title="Không có audio">
+                      <Volume2 className="w-4 h-4 opacity-30 cursor-not-allowed" />
+                    </span>
                   )}
                 </TableCell>
 

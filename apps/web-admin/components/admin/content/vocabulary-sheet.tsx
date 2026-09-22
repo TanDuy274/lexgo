@@ -84,7 +84,9 @@ export function VocabularySheet({ open, onOpenChange, item }: VocabularySheetPro
                   </button>
                 )}
                 {item.isAiGenerated && (
-                  <Sparkles className="w-4 h-4 text-indigo-500" title="Tạo bởi AI" />
+                  <span title="Tạo bởi AI">
+                    <Sparkles className="w-4 h-4 text-indigo-500" />
+                  </span>
                 )}
               </SheetTitle>
               <SheetDescription className="text-slate-500 font-mono mt-1">

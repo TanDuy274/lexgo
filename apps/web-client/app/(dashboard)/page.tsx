@@ -521,83 +521,90 @@ export default function Dashboard() {
 
       {/* 5. Daily Goals */}
       <section className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm">
-        <div className="flex flex-col lg:flex-row gap-8">
-          {/* Left Summary */}
-          <div className="lg:w-1/3 pr-8 lg:border-r border-slate-100">
-            <div className="flex justify-between items-center mb-8">
-              <div className="flex items-center gap-2 text-slate-800 font-bold">
-                <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center text-blue-600">
-                  <Target className="w-4 h-4" />
+        {(() => {
+          const dailyGoalsData = [
+            { label: "Đọc", current: analytics?.dailyProgress?.reading || 0, unit: "câu", key: "reading" as const },
+            { label: "Nghe", current: analytics?.dailyProgress?.listening || 0, unit: "câu", key: "listening" as const },
+            { label: "Từ vựng", current: analytics?.dailyProgress?.vocab || 0, unit: "từ", key: "vocab" as const },
+            { label: "Luyện đề", current: analytics?.dailyProgress?.practice || 0, unit: "câu", key: "practice" as const }
+          ];
+          
+          const totalEnabledGoals = dailyGoalsData.filter(g => examGoal?.dailyGoalConfig?.[g.key]?.enabled ?? defaultDailyGoalConfig[g.key].enabled).length;
+          const completedGoals = dailyGoalsData.filter(g => {
+            const target = examGoal?.dailyGoalConfig?.[g.key]?.value || defaultDailyGoalConfig[g.key].value;
+            const enabled = examGoal?.dailyGoalConfig?.[g.key]?.enabled ?? defaultDailyGoalConfig[g.key].enabled;
+            return enabled && g.current >= target;
+          }).length;
+        
+          return (
+            <div className="flex flex-col lg:flex-row gap-8">
+              {/* Left Summary */}
+              <div className="lg:w-1/3 pr-8 lg:border-r border-slate-100">
+                <div className="flex justify-between items-center mb-8">
+                  <div className="flex items-center gap-2 text-slate-800 font-bold">
+                    <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center text-blue-600">
+                      <Target className="w-4 h-4" />
+                    </div>
+                    Mục tiêu hôm nay
+                  </div>
+                  <span className="text-xs text-slate-400 font-medium">{completedGoals}/{totalEnabledGoals} hoàn thành</span>
                 </div>
-                Mục tiêu hôm nay
+    
+                <div className="grid grid-cols-4 gap-2">
+                  {dailyGoalsData.map((item, i) => {
+                    const target = examGoal?.dailyGoalConfig?.[item.key]?.value || defaultDailyGoalConfig[item.key].value;
+                    const enabled = examGoal?.dailyGoalConfig?.[item.key]?.enabled ?? defaultDailyGoalConfig[item.key].enabled;
+                    const pct = enabled && target > 0 ? Math.min(100, Math.round((item.current / target) * 100)) : 0;
+                    return (
+                      <div key={i} className={`flex flex-col items-center gap-2 ${!enabled ? 'opacity-30' : ''}`}>
+                        <div className="w-12 h-12 rounded-full border-4 border-slate-100 flex items-center justify-center text-[10px] font-bold text-slate-800">
+                          {pct}%
+                        </div>
+                        <span className="text-[10px] text-slate-500 font-medium">{item.label}</span>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-              <span className="text-xs text-slate-400 font-medium">0/5 hoàn thành</span>
-            </div>
-
-            <div className="grid grid-cols-4 gap-2">
-              {[
-                { label: "Đọc", current: 0, key: "reading" as const },
-                { label: "Nghe", current: 0, key: "listening" as const },
-                { label: "Từ vựng", current: 0, key: "vocab" as const },
-                { label: "Luyện đề", current: 0, key: "practice" as const }
-              ].map((item, i) => {
-                const target = examGoal?.dailyGoalConfig?.[item.key]?.value || defaultDailyGoalConfig[item.key].value;
-                const enabled = examGoal?.dailyGoalConfig?.[item.key]?.enabled ?? defaultDailyGoalConfig[item.key].enabled;
-                const pct = enabled ? Math.min(100, Math.round((item.current / target) * 100)) : 0;
-                return (
-                  <div key={i} className={`flex flex-col items-center gap-2 ${!enabled ? 'opacity-30' : ''}`}>
-                    <div className="w-12 h-12 rounded-full border-4 border-slate-100 flex items-center justify-center text-[10px] font-bold text-slate-800">
-                      {pct}%
+    
+              {/* Right List */}
+              <div className="lg:w-2/3 space-y-4">
+                {dailyGoalsData.map((goal, i) => {
+                  const target = examGoal?.dailyGoalConfig?.[goal.key]?.value || defaultDailyGoalConfig[goal.key].value;
+                  const enabled = examGoal?.dailyGoalConfig?.[goal.key]?.enabled ?? defaultDailyGoalConfig[goal.key].enabled;
+                  if (!enabled) return null;
+                  return (
+                    <div key={i} className="flex items-center gap-4">
+                      <div className="w-3 h-3 rounded-full bg-slate-200"></div>
+                      <div className="w-20 text-sm font-bold text-slate-700">{goal.label}</div>
+                      <div className="flex-1">
+                        <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                          <div className="h-full bg-blue-500 rounded-full" style={{ width: `${target > 0 ? (goal.current / target) * 100 : 0}%` }}></div>
+                        </div>
+                      </div>
+                      <div className="w-20 text-right text-sm font-bold text-slate-700">
+                        {goal.current}/{target} <span className="text-xs font-normal text-slate-500">{goal.unit}</span>
+                      </div>
                     </div>
-                    <span className="text-[10px] text-slate-500 font-medium">{item.label}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Right List */}
-          <div className="lg:w-2/3 space-y-4">
-            {[
-              { label: "Đọc", current: 0, unit: "câu", key: "reading" as const },
-              { label: "Nghe", current: 0, unit: "câu", key: "listening" as const },
-              { label: "Từ vựng", current: 0, unit: "từ", key: "vocab" as const },
-              { label: "Luyện đề", current: 0, unit: "câu", key: "practice" as const }
-            ].map((goal, i) => {
-              const target = examGoal?.dailyGoalConfig?.[goal.key]?.value || defaultDailyGoalConfig[goal.key].value;
-              const enabled = examGoal?.dailyGoalConfig?.[goal.key]?.enabled ?? defaultDailyGoalConfig[goal.key].enabled;
-              if (!enabled) return null;
-              return (
-                <div key={i} className="flex items-center gap-4">
-                  <div className="w-3 h-3 rounded-full bg-slate-200"></div>
-                  <div className="w-20 text-sm font-bold text-slate-700">{goal.label}</div>
-                  <div className="flex-1">
-                    <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
-                      <div className="h-full bg-blue-500 rounded-full" style={{ width: `${(goal.current / target) * 100}%` }}></div>
+                  );
+                })}
+    
+                <div className="pt-4 mt-6 border-t border-slate-100">
+                  <button 
+                    onClick={() => setIsDailyGoalModalOpen(true)}
+                    className="w-full flex items-center justify-between text-sm font-medium text-slate-600 hover:text-blue-600 transition-colors"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Settings className="w-4 h-4" /> Cài đặt mục tiêu hằng ngày
                     </div>
-                  </div>
-                  <div className="w-20 text-right text-sm font-bold text-slate-700">
-                    {goal.current}/{target} <span className="text-xs font-normal text-slate-500">{goal.unit}</span>
-                  </div>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
                 </div>
-              );
-            })}
-
-            <div className="pt-4 mt-6 border-t border-slate-100">
-              <button 
-                onClick={() => setIsDailyGoalModalOpen(true)}
-                className="w-full flex items-center justify-between text-sm font-medium text-slate-600 hover:text-blue-600 transition-colors"
-              >
-                <div className="flex items-center gap-2">
-                  <Settings className="w-4 h-4" /> Cài đặt mục tiêu hằng ngày
-                </div>
-                <ArrowRight className="w-4 h-4" />
-              </button>
+              </div>
             </div>
-          </div>
-        </div>
+          );
+        })()}
       </section>
-
       <DailyGoalModal
         isOpen={isDailyGoalModalOpen}
         onClose={() => setIsDailyGoalModalOpen(false)}

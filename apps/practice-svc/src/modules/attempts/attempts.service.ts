@@ -616,7 +616,7 @@ export class UattemptsService {
         },
         reading: {
           total: totalReading,
-          grammar: partCounts.p5, // Simplifying grammar to part 5 for display
+          grammar: partCounts.p5,
           part5: partCounts.p5,
           part6: partCounts.p6,
           part7: partCounts.p7
@@ -627,12 +627,40 @@ export class UattemptsService {
           part2: partCounts.p2,
           part3: partCounts.p3,
           part4: partCounts.p4,
-          dictation: 0 // Mocked for dictation
+          dictation: 0
         },
         vocab: {
           total: vocabReviewCount,
           learned: newVocabCount
         }
+      };
+
+      // 6. Daily Progress (always for today, regardless of tfCondition)
+      const dailyPartsRes = await this.attemptRepository.manager.query(
+        `SELECT q.part_id, COUNT(ans.id) as count
+         FROM practice_svc.attempt_answers ans
+         JOIN practice_svc.attempts a ON ans.attempt_id = a.id
+         JOIN content_svc.questions q ON ans.question_id = q.id
+         WHERE a.user_id = $1 AND a.submitted_at >= CURRENT_DATE
+         GROUP BY q.part_id`,
+        [userId],
+      );
+
+      const dailyPartCounts = { p1: 0, p2: 0, p3: 0, p4: 0, p5: 0, p6: 0, p7: 0 };
+      dailyPartsRes.forEach((row: any) => {
+        const pId = parseInt(row.part_id);
+        const count = parseInt(row.count);
+        if (pId >= 1 && pId <= 7) dailyPartCounts[`p${pId}` as keyof typeof dailyPartCounts] = count;
+      });
+
+      const dailyReading = dailyPartCounts.p5 + dailyPartCounts.p6 + dailyPartCounts.p7;
+      const dailyListening = dailyPartCounts.p1 + dailyPartCounts.p2 + dailyPartCounts.p3 + dailyPartCounts.p4;
+
+      const dailyProgress = {
+        reading: dailyReading,
+        listening: dailyListening,
+        practice: dailyReading + dailyListening,
+        vocab: 0 // Replace with actual daily vocab stats if available from vocab service
       };
 
       const prevScoresResult = await this.attemptRepository.manager.query(
@@ -658,18 +686,19 @@ export class UattemptsService {
         
         for (const [week, scores] of weeksMap.entries()) {
           const avgScore = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
-          weeklyProgress.push({ d: week, wma: avgScore });
+          weeklyProgress.push({ d: week, score: avgScore });
         }
       } else {
         // Fallback mock if no attempts
         weeklyProgress.push(
-          { d: "Tuần 1", wma: 0 },
-          { d: "Tuần 2", wma: 0 }
+          { d: "Tuần 1", score: 0 },
+          { d: "Tuần 2", score: 0 }
         );
       }
 
       return {
         detailedStats,
+        dailyProgress,
         currentScore: dashData.current_score || 0,
         skillData,
         weakTopics,

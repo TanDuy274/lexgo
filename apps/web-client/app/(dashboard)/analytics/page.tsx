@@ -25,6 +25,7 @@ import {
   PolarAngleAxis,
   Radar,
   Legend,
+  PolarRadiusAxis,
 } from "recharts";
 import { Loader2, TrendingUp, Brain, Clock, Target } from "lucide-react";
 import { apiFetch } from "@/lib/api";
@@ -224,6 +225,7 @@ export default function AnalyticsPage() {
                       fontSize: 12,
                     }}
                   />
+                  <PolarRadiusAxis angle={30} domain={[0, 100]} tick={false} axisLine={false} />
                   <Radar
                     name="Độ chính xác"
                     dataKey="score"

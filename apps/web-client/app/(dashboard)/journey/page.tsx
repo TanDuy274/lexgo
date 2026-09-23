@@ -149,8 +149,21 @@ export default function JourneyPage() {
                       Bài kiểm tra #{timeline.length - index}
                     </CardTitle>
                   </div>
-                  <div className="text-xl font-bold font-display text-primary">
-                    {item.score} <span className="text-sm font-normal text-muted-foreground">điểm</span>
+                  <div className="flex flex-col items-end">
+                    <div className="text-xl font-bold font-display text-primary">
+                      {item.score} <span className="text-sm font-normal text-muted-foreground">điểm</span>
+                    </div>
+                    {item.hasPrev && (
+                      <div className={`text-xs flex items-center font-medium mt-1 ${item.scoreDelta > 0 ? "text-green-500" : item.scoreDelta < 0 ? "text-destructive" : "text-muted-foreground"}`}>
+                        {item.scoreDelta > 0 ? (
+                          <>↑ Tăng {item.scoreDelta} điểm</>
+                        ) : item.scoreDelta < 0 ? (
+                          <>↓ Giảm {Math.abs(item.scoreDelta)} điểm</>
+                        ) : (
+                          <>- Không đổi</>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               </CardHeader>

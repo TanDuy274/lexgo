@@ -392,6 +392,7 @@ export class UattemptsService {
               err: 100 - Math.round(w.accuracy || 0),
               count: 10, // Assuming 10 for display purposes or pass actual count
               type: 'part',
+              insight: w.insight
             };
           });
         }
@@ -407,6 +408,7 @@ export class UattemptsService {
               err: 100 - Math.round(g.accuracy || 0),
               count: 10,
               type: 'grammar',
+              insight: g.insight
             });
           });
         }
@@ -435,6 +437,7 @@ export class UattemptsService {
           err: 68,
           count: 24,
           type: 'part',
+          insight: 'Lỗi ngữ pháp & từ vựng: Hổng kiến thức cấu trúc câu và từ vựng ngữ cảnh. Cần luyện dịch nhanh.'
         });
         weakTopics.push({
           id: 7,
@@ -443,6 +446,7 @@ export class UattemptsService {
           err: 61,
           count: 31,
           type: 'part',
+          insight: 'Lỗi đọc hiểu & tốc độ: Đọc chậm hoặc quét sai thông tin. Cần rèn kỹ năng Scan & Skim.'
         });
       }
 
@@ -598,7 +602,8 @@ export class UattemptsService {
     if (!attempts.length) return [];
 
     const timeline: any[] = [];
-    for (const attempt of attempts) {
+    for (let i = 0; i < attempts.length; i++) {
+      const attempt = attempts[i];
       try {
         const details = await this.getAttemptDetails(attempt.id, userId);
         
@@ -610,12 +615,26 @@ export class UattemptsService {
           mistakes.push(`Xử lý chậm ở Part ${details.slowQuestions[0].part_id}`);
         }
 
+        let scoreDelta = 0;
+        const prevAttempt = attempts.slice(i + 1).find(a => a.mode === attempt.mode && (a.scope === attempt.scope || attempt.mode === 'full_test'));
+        
+        if (prevAttempt) {
+          const prevScoresResult = await this.attemptRepository.manager.query(
+            `SELECT score FROM practice_svc.attempt_scores WHERE attempt_id = $1 AND skill = 'total'`,
+            [prevAttempt.id]
+          );
+          const prevScore = Number(prevScoresResult[0]?.score) || 0;
+          scoreDelta = (details.scores.total || 0) - prevScore;
+        }
+
         timeline.push({
           id: attempt.id,
           date: attempt.submittedAt,
           mode: attempt.mode,
           scope: attempt.scope,
           score: details.scores.total || 0,
+          scoreDelta: scoreDelta,
+          hasPrev: !!prevAttempt,
           mistakes: mistakes
         });
       } catch (err) {

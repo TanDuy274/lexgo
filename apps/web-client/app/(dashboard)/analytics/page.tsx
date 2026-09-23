@@ -310,36 +310,46 @@ export default function AnalyticsPage() {
             <div className="space-y-4">
               {grammarTopics.length > 0 ? (
                 grammarTopics.slice(0, 5).map((topic: any, i: number) => (
-                  <div key={i} className="flex items-center justify-between">
-                    <span className="text-sm font-medium">
-                      {topic.name || topic.part}
-                    </span>
-                    <div className="flex items-center gap-4 w-2/3 justify-end">
-                      <div className="flex items-center gap-2 w-full max-w-[150px]">
-                        <div className="h-2 w-full rounded-full bg-secondary">
-                          <div
-                            className="h-full rounded-full bg-destructive"
-                            style={{ width: `${topic.err}%` }}
-                          />
-                        </div>
-                        <span className="text-sm text-muted-foreground min-w-[50px] text-right">
-                          {topic.err}% lỗi
+                  <div key={i} className="flex flex-col gap-2 p-3 bg-secondary/5 rounded-xl border border-secondary/20">
+                    <div className="flex items-start justify-between">
+                      <div className="flex flex-col">
+                        <span className="text-sm font-bold text-primary">
+                          {topic.name || topic.part}
                         </span>
+                        {topic.insight && (
+                          <span className="text-[11px] text-muted-foreground mt-1 max-w-[300px] leading-relaxed">
+                            ↳ {topic.insight}
+                          </span>
+                        )}
                       </div>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          const query = new URLSearchParams({
-                            id: topic.id || "",
-                            type: topic.type || "",
-                            name: topic.name || topic.part || "",
-                          });
-                          router.push(`/practice/targeted?${query.toString()}`);
-                        }}
-                      >
-                        Luyện tập
-                      </Button>
+                      <div className="flex items-center gap-4 shrink-0 mt-1">
+                        <div className="flex items-center gap-2 w-[100px]">
+                          <div className="h-1.5 w-full rounded-full bg-secondary">
+                            <div
+                              className="h-full rounded-full bg-destructive"
+                              style={{ width: `${topic.err}%` }}
+                            />
+                          </div>
+                          <span className="text-[11px] text-muted-foreground min-w-[45px] text-right">
+                            {topic.err}% lỗi
+                          </span>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 text-xs px-3"
+                          onClick={() => {
+                            const query = new URLSearchParams({
+                              id: topic.id || "",
+                              type: topic.type || "",
+                              name: topic.name || topic.part || "",
+                            });
+                            router.push(`/practice/targeted?${query.toString()}`);
+                          }}
+                        >
+                          Luyện tập
+                        </Button>
+                      </div>
                     </div>
                   </div>
                 ))

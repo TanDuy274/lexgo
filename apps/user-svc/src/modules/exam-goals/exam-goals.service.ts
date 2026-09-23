@@ -39,6 +39,7 @@ export class UexamUgoalsService {
     if (dto.studyDays !== undefined) goal.studyDays = dto.studyDays;
     if (dto.focusSkills !== undefined) goal.focusSkills = dto.focusSkills;
     if (dto.timeSlot !== undefined) goal.timeSlot = dto.timeSlot;
+    if (dto.dailyGoalConfig !== undefined) goal.dailyGoalConfig = dto.dailyGoalConfig;
 
     const savedGoal = await this.goalRepo.save(goal);
 

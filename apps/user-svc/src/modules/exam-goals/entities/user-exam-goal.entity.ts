@@ -50,6 +50,9 @@ export class UserExamGoal {
   @Column({ name: 'time_slot', nullable: true })
   timeSlot!: string;
 
+  @Column({ name: 'daily_goal_config', type: 'jsonb', nullable: true })
+  dailyGoalConfig!: any;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
 }

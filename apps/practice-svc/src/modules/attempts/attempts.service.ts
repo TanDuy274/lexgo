@@ -354,8 +354,19 @@ export class UattemptsService {
     };
   }
 
-  async getDashboardAnalytics(userId: string) {
+  async getDashboardAnalytics(userId: string, timeframe?: string, fromDate?: string, toDate?: string) {
     try {
+      let tfCondition = '';
+      if (timeframe === 'today') tfCondition = " AND a.submitted_at >= CURRENT_DATE";
+      else if (timeframe === 'week') tfCondition = " AND a.submitted_at >= CURRENT_DATE - INTERVAL '7 days'";
+      else if (timeframe === 'month') tfCondition = " AND a.submitted_at >= CURRENT_DATE - INTERVAL '30 days'";
+      else if (timeframe === 'custom' && fromDate && toDate) {
+        // Basic SQL injection prevention: only allow YYYY-MM-DD
+        const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
+        if (dateRegex.test(fromDate) && dateRegex.test(toDate)) {
+          tfCondition = ` AND a.submitted_at >= '${fromDate}' AND a.submitted_at <= '${toDate} 23:59:59'`;
+        }
+      }
       const dashRes = await fetch(
         `http://analytics-svc:8000/users/${userId}/dashboard-analytics`,
       );
@@ -503,7 +514,7 @@ export class UattemptsService {
         `SELECT COUNT(ans.id) as count
          FROM practice_svc.attempt_answers ans
          JOIN practice_svc.attempts a ON ans.attempt_id = a.id
-         WHERE a.user_id = $1 AND a.submitted_at >= NOW() - INTERVAL '7 days'`,
+         WHERE a.user_id = $1 ${tfCondition} AND a.submitted_at >= NOW() - INTERVAL '7 days'`,
         [userId],
       );
       const questionsDoneThisWeek = parseInt(qDoneRes[0]?.count || '0', 10);
@@ -513,7 +524,7 @@ export class UattemptsService {
         `SELECT SUM(ans.time_spent_seconds) as total_seconds
          FROM practice_svc.attempt_answers ans
          JOIN practice_svc.attempts a ON ans.attempt_id = a.id
-         WHERE a.user_id = $1`,
+         WHERE a.user_id = $1 ${tfCondition}`,
         [userId],
       );
       const totalSeconds = parseInt(timeRes[0]?.total_seconds || '0', 10);
@@ -527,7 +538,7 @@ export class UattemptsService {
          FROM practice_svc.attempt_answers ans
          JOIN practice_svc.attempts a ON ans.attempt_id = a.id
          JOIN content_svc.question_vocab_topics qvt ON ans.question_id = qvt.question_id
-         WHERE a.user_id = $1`,
+         WHERE a.user_id = $1 ${tfCondition}`,
         [userId],
       );
       // 4. Vocab Review Count (Spaced Repetition)
@@ -542,7 +553,55 @@ export class UattemptsService {
       // Keep original newVocabCount as a fallback for the UI if needed
       const newVocabCount = parseInt(vocabRes[0]?.count || '0', 10);
 
+      // 5. Detailed Stats by Part
+      const partsRes = await this.attemptRepository.manager.query(
+        `SELECT q.part_id, COUNT(ans.id) as count
+         FROM practice_svc.attempt_answers ans
+         JOIN practice_svc.attempts a ON ans.attempt_id = a.id
+         JOIN content_svc.questions q ON ans.question_id = q.id
+         WHERE a.user_id = $1 ${tfCondition}
+         GROUP BY q.part_id`,
+        [userId],
+      );
+
+      const partCounts = { p1: 0, p2: 0, p3: 0, p4: 0, p5: 0, p6: 0, p7: 0 };
+      partsRes.forEach((row: any) => {
+        const pId = parseInt(row.part_id);
+        const count = parseInt(row.count);
+        if (pId >= 1 && pId <= 7) partCounts[`p${pId}` as keyof typeof partCounts] = count;
+      });
+
+      const totalReading = partCounts.p5 + partCounts.p6 + partCounts.p7;
+      const totalListening = partCounts.p1 + partCounts.p2 + partCounts.p3 + partCounts.p4;
+
+      const detailedStats = {
+        practice: {
+          questionsDone: totalReading + totalListening,
+          examsDone: 0 // Mocked for now, can be calculated via exams
+        },
+        reading: {
+          total: totalReading,
+          grammar: partCounts.p5, // Simplifying grammar to part 5 for display
+          part5: partCounts.p5,
+          part6: partCounts.p6,
+          part7: partCounts.p7
+        },
+        listening: {
+          total: totalListening,
+          part1: partCounts.p1,
+          part2: partCounts.p2,
+          part3: partCounts.p3,
+          part4: partCounts.p4,
+          dictation: 0 // Mocked for dictation
+        },
+        vocab: {
+          total: vocabReviewCount,
+          learned: newVocabCount
+        }
+      };
+
       return {
+        detailedStats,
         currentScore: dashData.current_score || 0,
         skillData,
         weakTopics,

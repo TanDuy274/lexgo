@@ -37,4 +37,7 @@ export class CreateExamGoalDto {
   @IsString()
   @IsOptional()
   timeSlot?: string;
+
+  @IsOptional()
+  dailyGoalConfig?: any;
 }

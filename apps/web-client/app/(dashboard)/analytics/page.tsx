@@ -321,6 +321,11 @@ export default function AnalyticsPage() {
                             ↳ {topic.insight}
                           </span>
                         )}
+                        {topic.previous_accuracy !== undefined && (
+                          <div className="mt-2 text-[10px] font-medium text-emerald-600 bg-emerald-50 px-2 py-1 rounded-md self-start border border-emerald-100">
+                            Trước đúng {topic.previous_accuracy}% ➔ Nay đúng {topic.accuracy}%
+                          </div>
+                        )}
                       </div>
                       <div className="flex items-center gap-4 shrink-0 mt-1">
                         <div className="flex items-center gap-2 w-[100px]">

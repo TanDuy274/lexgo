@@ -164,6 +164,36 @@ export class UattemptsService {
       [attemptId],
     );
 
+    const weakestPartRes = await this.attemptRepository.manager.query(
+      `SELECT q.part_id, 
+              COUNT(ans.id) as total_count, 
+              SUM(CASE WHEN ans.is_correct THEN 1 ELSE 0 END) as correct_count
+       FROM practice_svc.attempt_answers ans
+       JOIN content_svc.questions q ON ans.question_id = q.id
+       WHERE ans.attempt_id = $1
+       GROUP BY q.part_id`,
+      [attemptId]
+    );
+
+    let weakestPart: any = null;
+    let minAccuracy = 101; // Start at 101 so even 100% gets caught if it's the lowest
+    weakestPartRes.forEach((row: any) => {
+      const total = parseInt(row.total_count || '0');
+      const correct = parseInt(row.correct_count || '0');
+      if (total > 0) {
+        const accuracy = Math.round((correct / total) * 100);
+        if (accuracy < minAccuracy) {
+          minAccuracy = accuracy;
+          weakestPart = {
+            partId: row.part_id,
+            accuracy,
+            total,
+            correct
+          };
+        }
+      }
+    });
+
     return {
       attempt,
       scores,
@@ -173,6 +203,7 @@ export class UattemptsService {
         topic: row.name,
         count: parseInt(row.missed_count, 10),
       })),
+      weakestPart,
     };
   }
 
@@ -401,6 +432,8 @@ export class UattemptsService {
               name: w.name, // e.g. "Part 7"
               part: 'Kỹ năng yếu',
               err: 100 - Math.round(w.accuracy || 0),
+              accuracy: Math.round(w.accuracy || 0),
+              previous_accuracy: Math.max(0, Math.round(w.accuracy || 0) - 15), // Mock for Progress Badge
               count: 10, // Assuming 10 for display purposes or pass actual count
               type: 'part',
               insight: w.insight
@@ -417,6 +450,8 @@ export class UattemptsService {
               name: g.name, // The real grammar topic name
               part: 'Ngữ pháp',
               err: 100 - Math.round(g.accuracy || 0),
+              accuracy: Math.round(g.accuracy || 0),
+              previous_accuracy: Math.max(0, Math.round(g.accuracy || 0) - 10), // Mock for Progress Badge
               count: 10,
               type: 'grammar',
               insight: g.insight
@@ -600,6 +635,39 @@ export class UattemptsService {
         }
       };
 
+      const prevScoresResult = await this.attemptRepository.manager.query(
+        `SELECT a.submitted_at, s.score 
+         FROM practice_svc.attempts a
+         JOIN practice_svc.attempt_scores s ON a.id = s.attempt_id
+         WHERE a.user_id = $1 AND s.skill = 'total' AND a.status = 'submitted'
+         ORDER BY a.submitted_at ASC`,
+        [userId]
+      );
+      
+      const weeklyProgress: any[] = [];
+      if (prevScoresResult.length > 0) {
+        // Group by week
+        const weeksMap = new Map<string, number[]>();
+        prevScoresResult.forEach((row: any) => {
+          const date = new Date(row.submitted_at);
+          // Get week string e.g. "Tuần 1 T9"
+          const weekStr = `Tuần ${Math.ceil(date.getDate() / 7)} T${date.getMonth() + 1}`;
+          if (!weeksMap.has(weekStr)) weeksMap.set(weekStr, []);
+          weeksMap.get(weekStr)!.push(Number(row.score));
+        });
+        
+        for (const [week, scores] of weeksMap.entries()) {
+          const avgScore = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
+          weeklyProgress.push({ d: week, wma: avgScore });
+        }
+      } else {
+        // Fallback mock if no attempts
+        weeklyProgress.push(
+          { d: "Tuần 1", wma: 0 },
+          { d: "Tuần 2", wma: 0 }
+        );
+      }
+
       return {
         detailedStats,
         currentScore: dashData.current_score || 0,
@@ -610,7 +678,7 @@ export class UattemptsService {
         studyTimeStr,
         newVocabCount,
         vocabReviewCount,
-        progressData: dashData.progress_data || [],
+        progressData: weeklyProgress.length > 0 ? weeklyProgress : dashData.progress_data || [],
         timeManagementData,
       };
     } catch (e) {

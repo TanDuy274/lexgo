@@ -15,4 +15,26 @@ export class CreateExamGoalDto {
   @IsDateString()
   @IsOptional()
   targetDate?: string;
+
+  @IsString()
+  @IsOptional()
+  purpose?: string;
+
+  @IsString()
+  @IsOptional()
+  recentScore?: string;
+
+  @IsNumber()
+  @IsOptional()
+  dailyMinutes?: number;
+
+  @IsOptional()
+  studyDays?: string[];
+
+  @IsOptional()
+  focusSkills?: string[];
+
+  @IsString()
+  @IsOptional()
+  timeSlot?: string;
 }

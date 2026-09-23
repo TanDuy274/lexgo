@@ -33,6 +33,12 @@ export class UexamUgoalsService {
     if (dto.targetScore !== undefined) goal.targetScore = dto.targetScore;
     if (dto.currentLevel !== undefined) goal.currentLevel = dto.currentLevel;
     if (dto.targetDate !== undefined) goal.targetDate = dto.targetDate;
+    if (dto.purpose !== undefined) goal.purpose = dto.purpose;
+    if (dto.recentScore !== undefined) goal.recentScore = dto.recentScore;
+    if (dto.dailyMinutes !== undefined) goal.dailyMinutes = dto.dailyMinutes;
+    if (dto.studyDays !== undefined) goal.studyDays = dto.studyDays;
+    if (dto.focusSkills !== undefined) goal.focusSkills = dto.focusSkills;
+    if (dto.timeSlot !== undefined) goal.timeSlot = dto.timeSlot;
 
     const savedGoal = await this.goalRepo.save(goal);
 

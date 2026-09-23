@@ -32,6 +32,24 @@ export class UserExamGoal {
   @Column({ name: 'target_date', type: 'date', nullable: true })
   targetDate!: string;
 
+  @Column({ name: 'purpose', nullable: true })
+  purpose!: string;
+
+  @Column({ name: 'recent_score', nullable: true })
+  recentScore!: string;
+
+  @Column({ name: 'daily_minutes', type: 'int', nullable: true })
+  dailyMinutes!: number;
+
+  @Column({ name: 'study_days', type: 'jsonb', nullable: true })
+  studyDays!: string[];
+
+  @Column({ name: 'focus_skills', type: 'jsonb', nullable: true })
+  focusSkills!: string[];
+
+  @Column({ name: 'time_slot', nullable: true })
+  timeSlot!: string;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
 }

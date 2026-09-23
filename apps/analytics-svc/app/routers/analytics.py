@@ -228,6 +228,30 @@ def get_dashboard_analytics(user_id: uuid.UUID, db: Session = Depends(get_db)):
     grammar_stats = [s for s in user_stats if s.grammar_topic_id is not None]
     difficulty_stats_raw = [s for s in user_stats if s.difficulty is not None]
 
+    # Insight dictionaries
+    PART_INSIGHTS = {
+        1: "Lỗi nghe hiểu: Dễ sập bẫy hình ảnh tương đồng và từ đồng âm. Cần tập trung nghe động từ (V) và danh từ (N).",
+        2: "Lỗi nghe hiểu: Dễ sập bẫy đồng âm và câu trả lời gián tiếp. Cần tập trung nghe từ để hỏi (Wh-words).",
+        3: "Lỗi nghe hiểu: Không theo kịp hội thoại. Cần rèn luyện kỹ năng đọc trước câu hỏi (skimming).",
+        4: "Lỗi nghe hiểu: Mất tập trung khi nghe bài dài. Cần rèn kỹ năng bắt từ khóa (keywords).",
+        5: "Lỗi ngữ pháp & từ vựng: Hổng kiến thức cấu trúc câu và từ vựng ngữ cảnh. Cần luyện dịch nhanh.",
+        6: "Lỗi đọc hiểu: Thiếu khả năng liên kết câu và đoạn văn. Cần chú ý các từ nối (transitions).",
+        7: "Lỗi đọc hiểu & tốc độ: Đọc chậm hoặc quét sai thông tin. Cần rèn kỹ năng Scan & Skim."
+    }
+
+    GRAMMAR_INSIGHTS = {
+        "Từ loại": "Hay nhầm lẫn vị trí Danh/Động/Tính/Trạng từ. Chú ý cấu trúc câu cơ bản.",
+        "Thì (Tenses)": "Hay nhầm lẫn các mốc thời gian. Chú ý dấu hiệu nhận biết (yesterday, since...).",
+        "Mệnh đề quan hệ": "Hổng kiến thức đại từ quan hệ (who/whom/which) và lược bỏ mệnh đề.",
+        "Liên từ (Conjunctions)": "Chưa nắm rõ từ nối chỉ nguyên nhân, nhượng bộ, kết quả.",
+        "Câu điều kiện": "Chưa nhớ rõ cấu trúc câu điều kiện loại 1, 2, 3 và hỗn hợp.",
+        "Đại từ": "Nhầm lẫn giữa đại từ nhân xưng, tính từ sở hữu và đại từ phản thân.",
+        "Giới từ": "Chưa nắm vững các giới từ đi kèm với từ chỉ thời gian, nơi chốn hoặc động từ.",
+        "Phân từ": "Lúng túng giữa V-ing (chủ động) và V-ed (bị động) khi làm tính từ.",
+        "Câu bị động": "Hổng kiến thức phân biệt dạng chủ động và bị động của động từ.",
+        "Động từ nguyên thể / V-ing": "Chưa thuộc bảng động từ đi kèm To V hoặc V-ing."
+    }
+
     strengths = []
     weaknesses = []
     
@@ -267,9 +291,9 @@ def get_dashboard_analytics(user_id: uuid.UUID, db: Session = Depends(get_db)):
         
         # Top 2 thấp nhất (đảo ngược mảng)
         if len(valid_stats) > 2:
-            weaknesses = [{"id": s.part_id, "name": f"Part {s.part_id}", "accuracy": float(s.accuracy or 0)} for s in reversed(valid_stats[-2:])]
+            weaknesses = [{"id": s.part_id, "name": f"Part {s.part_id}", "accuracy": float(s.accuracy or 0), "insight": PART_INSIGHTS.get(s.part_id, "Cần ôn tập thêm phần này.")} for s in reversed(valid_stats[-2:])]
         else:
-            weaknesses = [{"id": s.part_id, "name": f"Part {s.part_id}", "accuracy": float(s.accuracy or 0)} for s in reversed(valid_stats)]
+            weaknesses = [{"id": s.part_id, "name": f"Part {s.part_id}", "accuracy": float(s.accuracy or 0), "insight": PART_INSIGHTS.get(s.part_id, "Cần ôn tập thêm phần này.")} for s in reversed(valid_stats)]
             # Nếu chỉ có 1-2 part, thì weaknesses = strengths, filter out
             weak_ids = [w["id"] for w in weaknesses]
             str_ids = [s["id"] for s in strengths]
@@ -293,7 +317,14 @@ def get_dashboard_analytics(user_id: uuid.UUID, db: Session = Depends(get_db)):
                 
                 for s in top_weak_grammar:
                     name = names_map.get(s.grammar_topic_id, f"Topic {s.grammar_topic_id}")
-                    grammar_weaknesses.append({"id": s.grammar_topic_id, "name": name, "accuracy": float(s.accuracy or 0)})
+                    # Find insight based on name containing key
+                    insight = "Cần củng cố lại lý thuyết và làm bài tập áp dụng thực tế nhiều hơn."
+                    for key, val in GRAMMAR_INSIGHTS.items():
+                        if key.lower() in name.lower() or name.lower() in key.lower():
+                            insight = val
+                            break
+                    grammar_weaknesses.append({"id": s.grammar_topic_id, "name": name, "accuracy": float(s.accuracy or 0), "insight": insight})
+
         except Exception as e:
             print("Error fetching grammar topic names:", e)
             pass

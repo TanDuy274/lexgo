@@ -6,6 +6,7 @@ import {
   Req,
   Get,
   Param,
+  Query,
 } from '@nestjs/common';
 import { UattemptsService } from './attempts.service';
 import { SubmitAttemptDto } from './dto/submit-attempt.dto';
@@ -30,10 +31,22 @@ export class UattemptsController {
   }
 
   @UseGuards(JwtAuthGuard)
-  @Get('analytics/dashboard')
-  async getDashboardAnalytics(@Req() req: any) {
+  @Get('timeline')
+  async getTimeline(@Req() req: any) {
     const userId = req.user.sub;
-    return this.uattemptsService.getDashboardAnalytics(userId);
+    return this.uattemptsService.getLearningJourneyTimeline(userId);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('analytics/dashboard')
+  async getDashboardAnalytics(
+    @Req() req: any, 
+    @Query('timeframe') timeframe?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string
+  ) {
+    const userId = req.user.sub;
+    return this.uattemptsService.getDashboardAnalytics(userId, timeframe, from, to);
   }
 
   @UseGuards(JwtAuthGuard)

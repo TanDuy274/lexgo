@@ -11,7 +11,9 @@ import {
   CheckCircle,
   AlertTriangle,
   Clock,
+  Target,
 } from "lucide-react";
+import Link from "next/link";
 
 export default function ResultPage() {
   const params = useParams();
@@ -98,6 +100,25 @@ export default function ResultPage() {
           Dưới đây là kết quả của bạn
         </p>
       </div>
+
+      {data.weakestPart && (
+        <div className="mb-10 bg-orange-50 border border-orange-200 rounded-2xl p-6 flex flex-col md:flex-row items-center justify-between gap-6 shadow-sm">
+          <div className="flex items-start gap-4">
+            <div className="w-12 h-12 rounded-full bg-orange-100 flex items-center justify-center text-orange-500 shrink-0">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="text-lg font-bold text-slate-800 mb-1">Cảnh báo: Bạn đang yếu Part {data.weakestPart.partId}</h3>
+              <p className="text-slate-600">Trong bài thi này, tỉ lệ đúng của Part {data.weakestPart.partId} chỉ đạt <span className="font-bold text-orange-600">{data.weakestPart.accuracy}%</span>. Bạn nên khắc phục ngay để cải thiện điểm số tổng.</p>
+            </div>
+          </div>
+          <Link href={`/practice/targeted?id=${data.weakestPart.partId}&type=part`} className="shrink-0">
+            <Button className="bg-orange-500 hover:bg-orange-600 text-white font-bold px-6 py-5 rounded-xl shadow-md transition-transform hover:scale-105 flex items-center gap-2">
+              Luyện Part {data.weakestPart.partId} Ngay <Target className="w-4 h-4" />
+            </Button>
+          </Link>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10 justify-center">
         {(!data.attempt.scope || data.attempt.scope === "full") && (

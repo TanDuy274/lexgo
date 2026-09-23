@@ -587,4 +587,42 @@ export class UattemptsService {
     );
     return { success: true };
   }
+
+  async getLearningJourneyTimeline(userId: string) {
+    const attempts = await this.attemptRepository.find({
+      where: { userId, status: 'submitted' },
+      order: { submittedAt: 'DESC' },
+      take: 15
+    });
+
+    if (!attempts.length) return [];
+
+    const timeline: any[] = [];
+    for (const attempt of attempts) {
+      try {
+        const details = await this.getAttemptDetails(attempt.id, userId);
+        
+        const mistakes: string[] = [];
+        if (details.grammarMissed && details.grammarMissed.length > 0) {
+          mistakes.push(`Sai ${details.grammarMissed[0].count} câu ngữ pháp (${details.grammarMissed[0].topic})`);
+        }
+        if (details.slowQuestions && details.slowQuestions.length > 0) {
+          mistakes.push(`Xử lý chậm ở Part ${details.slowQuestions[0].part_id}`);
+        }
+
+        timeline.push({
+          id: attempt.id,
+          date: attempt.submittedAt,
+          mode: attempt.mode,
+          scope: attempt.scope,
+          score: details.scores.total || 0,
+          mistakes: mistakes
+        });
+      } catch (err) {
+        this.logger.error(`Failed to get details for attempt ${attempt.id}`, err);
+      }
+    }
+
+    return timeline;
+  }
 }

@@ -30,6 +30,13 @@ export class UattemptsController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Get('timeline')
+  async getTimeline(@Req() req: any) {
+    const userId = req.user.sub;
+    return this.uattemptsService.getLearningJourneyTimeline(userId);
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Get('analytics/dashboard')
   async getDashboardAnalytics(@Req() req: any) {
     const userId = req.user.sub;

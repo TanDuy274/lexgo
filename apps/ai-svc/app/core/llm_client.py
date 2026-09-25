@@ -1,4 +1,4 @@
-from openai import OpenAI
+from openai import AsyncOpenAI, OpenAI
 import httpx
 import base64
 import logging
@@ -28,6 +28,20 @@ class LLMClient:
             self._embed_model = "nomic-embed-text"
         else:
             raise NotImplementedError(f"LLM_PROVIDER '{settings.llm_provider}' chưa được hỗ trợ")
+
+    @property
+    def client(self) -> OpenAI:
+        """Client OpenAI-compatible thô — dùng khi cần tính năng ngoài generate/generate_json (vd tool-calling)."""
+        return self._client
+
+    @property
+    def model(self) -> str:
+        """Tên model chat đang dùng — ghi vào model_used thay vì hardcode."""
+        return self._model
+
+    def async_client(self) -> AsyncOpenAI:
+        """AsyncOpenAI cùng provider/key/base_url với client đồng bộ (dùng trong consumer async)."""
+        return AsyncOpenAI(api_key=self._client.api_key, base_url=self._client.base_url)
 
     def generate(self, system_prompt: str, user_prompt: str) -> str:
         response = self._client.chat.completions.create(

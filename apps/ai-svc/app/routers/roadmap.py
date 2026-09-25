@@ -20,21 +20,29 @@ def get_roadmaps(user_id: uuid.UUID, db: Session = Depends(get_db)):
 
 
 import json
+import logging
+
 import httpx
+
+from app.core.config import settings
 from app.core.llm_client import llm_client
+
+logger = logging.getLogger(__name__)
 
 @router.post("/generate", response_model=RoadmapOut)
 def generate_roadmap(payload: RoadmapGenerateRequest, db: Session = Depends(get_db)):
     analytics_data = {}
     try:
-        import os
-        ANALYTICS_URL = os.getenv("ANALYTICS_SVC_URL", "http://analytics-svc:3004")
         with httpx.Client() as client:
-            res = client.get(f"{ANALYTICS_URL}/analytics/dashboard/{payload.user_id}", timeout=5.0)
+            res = client.get(
+                f"{settings.analytics_svc_url}/users/{payload.user_id}/dashboard-analytics", timeout=5.0
+            )
             if res.status_code == 200:
                 analytics_data = res.json()
+            else:
+                logger.warning("analytics-svc trả %s cho user %s", res.status_code, payload.user_id)
     except Exception as e:
-        print("Lỗi call analytics:", e)
+        logger.error("Lỗi gọi analytics-svc: %s", e)
 
     prompt = f"""
 Bạn là chuyên gia luyện thi TOEIC. Dựa vào dữ liệu sau:
@@ -80,7 +88,7 @@ Chỉ trả về CHUỖI JSON HỢP LỆ, KHÔNG giải thích, KHÔNG bọc tro
         if "modules" not in generated_plan:
             generated_plan = {"modules": []}
     except Exception as e:
-        print("Lỗi parse JSON từ LLM:", e)
+        logger.error("Lỗi parse JSON lộ trình từ LLM: %s", e)
         generated_plan = {"modules": []}
 
     record = LearningRoadmap(

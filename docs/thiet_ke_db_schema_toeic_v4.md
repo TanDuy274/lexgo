@@ -1,130 +1,128 @@
-# Thiết kế DB Schema (bản hoàn chỉnh) — Nền tảng luyện thi TOEIC ứng dụng AI Agent & Learning Analytics
+# Thiết kế DB Schema — Nền tảng luyện thi TOEIC ứng dụng AI Agent & Learning Analytics
 
-> Bản tổng hợp cuối, viết thẳng bằng `CREATE TABLE` để bắt đầu code từ đầu (không có lịch sử `ALTER TABLE`).
-> Phạm vi triển khai thực tế: **TOEIC LR trước**, đã chuẩn bị sẵn chỗ neo cho **TOEIC SW** và các kỳ thi khác (IELTS, HSK, JLPT...) mà không cần thiết kế lại các domain lớn.
+> **Cập nhật 25/09/2026 — đồng bộ với code hiện tại.** Các khối `CREATE TABLE` bên dưới mô tả **trạng thái DB sau khi chạy hết migrations** (TypeORM entity trong `apps/*-svc/src/modules/**/entities/` và SQLAlchemy model trong `apps/{analytics,ai}-svc/app/models/`). Đây không phải file SQL để chạy trực tiếp: nguồn chuẩn để tạo bảng là migrations (NestJS) và `Base.metadata.create_all` (FastAPI).
+> Những phần có trong thiết kế ban đầu nhưng **chưa triển khai** được gom ở mục 9 và 10, đánh dấu ⏳.
+> Phạm vi thực tế: **TOEIC LR**. Schema vẫn giữ sẵn chỗ neo cho **TOEIC SW** và các kỳ thi khác (IELTS, HSK, JLPT...).
 
 ---
 
 ## 0. Nguyên tắc thiết kế
 
-- PostgreSQL, bật extension `pgvector` cho các cột embedding phục vụ RAG.
-- Chia theo domain, ánh xạ với kiến trúc microservices (User, Content, Practice, Analytics, AI, Admin). Có thể gộp 1 database, tách bằng Postgres schema (`user_svc.`, `content_svc.`, `practice_svc.`, `analytics_svc.`, `ai_svc.`) để sau này tách microservice thật dễ hơn.
-- Mọi bảng: `id UUID PRIMARY KEY DEFAULT gen_random_uuid()` (trừ bảng lookup nhỏ dùng `SERIAL`), `created_at`, và `deleted_at` (soft-delete) ở các bảng nghiệp vụ quan trọng.
-- **Đa kỳ thi được thiết kế ngay từ đầu** (không phải thêm sau): mọi thứ đặc thù theo kỳ thi quy về bảng `exams`; TOEIC LR và TOEIC SW dùng chung 1 dòng `exams` (cùng thương hiệu, cùng `grammar_topics`/`vocab_topics`), phân biệt nhau ở `parts`/`question_types`.
-- **Taxonomy chuẩn hóa** (`grammar_topics`, `vocab_topics`, `passage_types`, `question_formats`, `question_types`) dùng bảng lookup có `code` (slug ổn định) + `name` (hiển thị), có `review_status` để duyệt khi AI đề xuất giá trị mới — tránh dữ liệu bẩn kiểu "Verb Tense"/"Tense"/"Verb tense".
-- **Versioning câu hỏi**: nội dung/đáp án câu hỏi có thể bị sửa sau khi đã có người làm bài. Dùng `question_revisions` snapshot bất biến, `attempt_answers` neo vào đúng version đã làm — không để lịch sử làm bài bị sai lệch âm thầm khi admin sửa câu hỏi.
-- **Chốt embedding model TRƯỚC khi tạo bảng có cột `VECTOR(n)`**: dimension của cột vector phải khớp chính xác với model embedding sẽ dùng (vd `text-embedding-3-small`/`ada-002` = 1536, `all-MiniLM-L6-v2` = 384, Gemini `text-embedding-004` = 768). Đổi model sau khi đã có dữ liệu = phải migrate lại toàn bộ embedding đã sinh, nên đây là quyết định cần chốt ở bước thiết kế, không phải lúc code AI service.
-- **FK giữa các domain (schema) khác nhau chỉ là "soft reference" (không có `REFERENCES` vật lý)**: các cột như `user_id`, `question_id` khi tham chiếu sang bảng ở domain khác (vd `practice_svc.attempts.user_id` → `user_svc.users`) cố tình không khai báo `FOREIGN KEY` để việc tách microservice/database riêng sau này không phải gỡ constraint. Ràng buộc toàn vẹn cho các cột này do tầng ứng dụng (service) đảm nhiệm. Trong cùng 1 domain, vẫn dùng `REFERENCES` đầy đủ như bình thường.
+- PostgreSQL 16 (image `pgvector/pgvector:pg16`), bật extension `vector` trong `infra/postgres/init.sql` để lưu embedding phục vụ RAG.
+- **1 database, mỗi service 1 schema:** `user_svc`, `content_svc`, `practice_svc`, `analytics_svc`, `ai_svc`. Service chỉ đọc/ghi schema của mình, dữ liệu xuyên service đi qua HTTP (nội bộ, qua Traefik hoặc gọi thẳng) hoặc RabbitMQ.
+- **Công cụ quản lý schema:**
+  - `user_svc`, `content_svc`, `practice_svc`: TypeORM migrations, `synchronize: false`.
+  - `analytics_svc`, `ai_svc`: SQLAlchemy `create_all` khi service khởi động. Cách này chỉ tạo bảng còn thiếu, **không ALTER bảng đã có**, nên muốn đổi cột phải tự migrate (Alembic đã có trong `requirements.txt` nhưng chưa cấu hình).
+- **Khóa chính:** `UUID` (`uuid_generate_v4()` phía TypeORM, `uuid.uuid4` phía Python) cho bảng nghiệp vụ, `SERIAL` cho bảng lookup nhỏ (`exams`, `parts`, taxonomy, `roles`, `permissions`, `score_conversion_tables`).
+- **Soft-delete (`deleted_at`)** có ở `users`, `questions`, `passages`, `tests`, `vocabulary`.
+- **Trạng thái dùng Postgres ENUM:** TypeORM sinh kiểu ENUM riêng cho từng cột (vd `user_svc.users_status_enum`), không dùng `VARCHAR + CHECK`. Bên dưới ghi gọn là `ENUM(...)`. Phía Python, các cột trạng thái là `VARCHAR` không có ràng buộc.
+- **Đa kỳ thi:** mọi thứ đặc thù theo kỳ thi quy về bảng `exams`. TOEIC LR và TOEIC SW dùng chung 1 dòng `exams`, phân biệt ở `parts`/`question_types`.
+- **Taxonomy chuẩn hóa** (`grammar_topics`, `vocab_topics`, `passage_types`, `question_formats`, `question_types`): lookup có `code` (slug ổn định) và `name` (hiển thị). Topic có `review_status` để duyệt khi AI đề xuất giá trị mới.
+- **Versioning câu hỏi:** mỗi lần tạo/sửa câu hỏi, content-svc ghi 1 snapshot vào `question_revisions`. ⚠️ Hiện `practice_svc.attempt_answers.question_revision_id` **chưa được ghi** (luôn NULL), nên lịch sử làm bài chưa neo được vào đúng version.
+- **Embedding:** `questions`, `vocabulary`, `knowledge_bases` đều là `VECTOR(1536)` (OpenAI `text-embedding-3-small`, biến `EMBEDDING_MODEL`). Đổi model thì phải migrate lại toàn bộ embedding.
+- **Tham chiếu xuyên schema là "soft reference"** (không có `FOREIGN KEY` vật lý), vd `practice_svc.attempts.user_id` → `user_svc.users`. Toàn vẹn cho các cột này do tầng ứng dụng đảm nhiệm. Trong cùng schema, dùng `REFERENCES` như bình thường. Ngoại lệ: `content_svc.tests.exam_id` cũng không có FK dù `exams` cùng schema.
 
 ---
 
-## 1. Domain: Exam & Taxonomy nền tảng (`content_svc`)
-
-Đặt trước tiên vì các domain khác đều tham chiếu tới đây.
+## 1. Domain: Exam & Taxonomy nền tảng (`content_svc`, module `taxonomy`)
 
 ```sql
--- Kỳ thi là entity gốc, mọi thứ đặc thù theo kỳ thi quy về đây
 CREATE TABLE exams (
     id SERIAL PRIMARY KEY,
-    code VARCHAR(20) UNIQUE NOT NULL,   -- TOEIC, IELTS, HSK3, JLPT_N2, MOS_EXCEL
+    code VARCHAR(20) UNIQUE NOT NULL,       -- seed hiện tại: 'TOEIC' (Listening & Reading)
     name VARCHAR(100) NOT NULL,
-    language VARCHAR(10) NOT NULL,      -- en, zh, ja
-    scoring_scale VARCHAR(50)           -- mô tả thang điểm: '10-990 step5 (LR)', '0-200 (SW)', 'band_0-9'
+    language VARCHAR(10) NOT NULL,          -- en, zh, ja
+    scoring_scale VARCHAR(50),              -- '10-990 step5 (LR)', '0-200 (SW)', 'band_0-9'
+    intro_audio_url TEXT,                   -- audio giới thiệu đầu bài thi (mô phỏng đề thật)
+    intro_text TEXT
 );
 
--- Part/Section của từng kỳ thi. TOEIC LR: P1..P7 (skill=listening/reading).
--- TOEIC SW: S1..S6 (speaking), W1..W3 (writing). IELTS sau này: L/R/W/S.
+-- TOEIC LR: part_1..part_7 (skill listening/reading). TOEIC SW sau này: S1..S6, W1..W3.
 CREATE TABLE parts (
     id SERIAL PRIMARY KEY,
-    exam_id INT REFERENCES exams(id) NOT NULL,
+    exam_id INT NOT NULL REFERENCES exams(id),
     code VARCHAR(20) NOT NULL,
     name VARCHAR(100) NOT NULL,
-    skill VARCHAR(20) NOT NULL,         -- listening, reading, writing, speaking
+    skill VARCHAR(20) NOT NULL,             -- listening, reading, writing, speaking
+    standard_question_count INT,            -- số câu chuẩn của part trong 1 full test (P1=6, P5=30...)
+    direction_audio_url TEXT,               -- audio/đoạn hướng dẫn (Directions) đầu mỗi part
+    direction_text TEXT,
+    example_image_url TEXT,                 -- ví dụ minh họa của Directions (Part 1)
+    example_explanation TEXT,
     UNIQUE (exam_id, code)
 );
 
--- Loại đoạn văn/hội thoại — lookup mở rộng được, không dùng ENUM cứng
 CREATE TABLE passage_types (
     id SERIAL PRIMARY KEY,
-    code VARCHAR(50) UNIQUE NOT NULL,   -- conversation, email, notice, article, advertisement, letter, talk, memo...
+    code VARCHAR(50) UNIQUE NOT NULL,       -- conversation, email, notice, article, advertisement, talk...
     name VARCHAR(100) NOT NULL,
-    applicable_parts INT[]              -- vd part 3,4 dùng conversation/talk; part 6,7 dùng email/notice/article
+    applicable_parts INT[]
 );
 
--- Loại câu hỏi (đủ rộng cho cả LR trắc nghiệm lẫn SW dạng viết/nói/dictation)
 CREATE TABLE question_types (
     id SERIAL PRIMARY KEY,
-    code VARCHAR(30) UNIQUE NOT NULL,   -- multiple_choice, dictation, fill_blank, matching, true_false_ng,
-                                         -- read_aloud, describe_picture, respond_question, respond_with_info,
-                                         -- propose_solution, write_sentence_from_picture, respond_email, opinion_essay
-    name VARCHAR(100) NOT NULL          -- nhãn hiển thị cho admin UI, ví dụ "Multiple Choice", "Dictation"
+    code VARCHAR(30) UNIQUE NOT NULL,       -- multiple_choice, dictation, fill_blank, read_aloud, respond_email...
+    name VARCHAR(100) NOT NULL
 );
 
--- "Dạng bài" (kỹ năng làm bài) — trục phân tích RIÊNG so với grammar/vocab topic.
--- Học viên có thể yếu ở 1 DẠNG cụ thể dù ngữ pháp/từ vựng ổn (vd sai Matching Headings dù hiểu hết từ vựng).
+-- "Dạng bài" (kỹ năng làm bài), là trục phân tích riêng, khác grammar/vocab topic
 CREATE TABLE question_formats (
     id SERIAL PRIMARY KEY,
     part_id INT REFERENCES parts(id),
-    code VARCHAR(50) UNIQUE NOT NULL,   -- main_idea, detail, inference, vocab_in_context,
-                                         -- sentence_insertion, matching_headings, true_false_not_given...
+    code VARCHAR(50) UNIQUE NOT NULL,       -- main_idea, detail, inference, vocab_in_context...
     name VARCHAR(150) NOT NULL,
     description TEXT
 );
 
--- Chuẩn hóa taxonomy ngữ pháp/từ vựng — gắn theo NGÔN NGỮ (không phải theo exam),
--- vì ngữ pháp tiếng Anh dùng chung được cho cả TOEIC và IELTS.
 CREATE TABLE grammar_topics (
     id SERIAL PRIMARY KEY,
-    code VARCHAR(50) UNIQUE NOT NULL,   -- slug cố định: verb_tense, subject_verb_agreement...
+    code VARCHAR(50) UNIQUE NOT NULL,
     name VARCHAR(100) NOT NULL,
     language VARCHAR(10) NOT NULL DEFAULT 'en',
     parent_id INT REFERENCES grammar_topics(id),   -- phân cấp: Verb Tense > Present Perfect
-    review_status VARCHAR(20) DEFAULT 'approved'   -- 'pending' nếu AI đề xuất topic mới, cần admin duyệt
-        CHECK (review_status IN ('pending', 'approved', 'rejected')),
-    created_at TIMESTAMP DEFAULT now()
+    review_status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'approved',
+    created_at TIMESTAMP NOT NULL DEFAULT now()
 );
 
 CREATE TABLE vocab_topics (
     id SERIAL PRIMARY KEY,
-    code VARCHAR(50) UNIQUE NOT NULL,   -- business, travel, phrasal_verbs...
+    code VARCHAR(50) UNIQUE NOT NULL,       -- business, travel, phrasal_verbs...
     name VARCHAR(100) NOT NULL,
     language VARCHAR(10) NOT NULL DEFAULT 'en',
-    review_status VARCHAR(20) DEFAULT 'approved'
-        CHECK (review_status IN ('pending', 'approved', 'rejected')),
-    created_at TIMESTAMP DEFAULT now()
+    review_status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'approved',
+    created_at TIMESTAMP NOT NULL DEFAULT now()
 );
 ```
 
-**Seed tối thiểu để chạy TOEIC LR:** 1 dòng `exams` (code='TOEIC'), 7 dòng `parts` (P1..P7, skill listening/reading), vài dòng `passage_types`/`question_types`/`question_formats` theo thực tế đề thi.
+**Seed:** `cd apps/content-svc && npm run seed:taxonomy` tạo exam, 7 part và các lookup. Script `seed:mock-test` đọc `examCode`/`partCode` từ file JSON đề thi để tra ngược `exams`/`parts`.
 
 ---
 
-## 2. Domain: User & Auth (`user_svc`)
+## 2. Domain: User & Auth (`user_svc`, module `users` / `auth` / `exam-goals`)
 
 ```sql
 CREATE TABLE users (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    email VARCHAR(255) UNIQUE NOT NULL,
-    password_hash VARCHAR(255) NOT NULL,
-    full_name VARCHAR(255),
+    id UUID PRIMARY KEY,
+    username VARCHAR(50) UNIQUE NOT NULL,
+    email VARCHAR UNIQUE NOT NULL,
+    password_hash VARCHAR,                  -- NULL với tài khoản chỉ đăng nhập qua OAuth (Google)
+    full_name VARCHAR,
     avatar_url TEXT,
-    status VARCHAR(20) DEFAULT 'active'
-        CHECK (status IN ('active', 'banned', 'pending_verify')),
-    created_at TIMESTAMP DEFAULT now(),
-    updated_at TIMESTAMP DEFAULT now(),
+    status ENUM('active','banned','pending_verify') NOT NULL DEFAULT 'active',
+    created_at TIMESTAMP NOT NULL DEFAULT now(),
+    updated_at TIMESTAMP NOT NULL DEFAULT now(),
     deleted_at TIMESTAMP
 );
 
 CREATE TABLE roles (
     id SERIAL PRIMARY KEY,
-    name VARCHAR(50) UNIQUE NOT NULL       -- student, admin, content_manager
+    name VARCHAR UNIQUE NOT NULL            -- student, admin, content_manager
 );
 
--- RBAC chi tiết: permission độc lập, role chỉ là tập hợp permission
 CREATE TABLE permissions (
     id SERIAL PRIMARY KEY,
-    code VARCHAR(100) UNIQUE NOT NULL,     -- question.create, question.approve, test.publish, user.ban, vocabulary.edit...
-    description VARCHAR(255)
+    code VARCHAR UNIQUE NOT NULL,           -- question.create, test.publish, user.ban...
+    description VARCHAR
 );
 
 CREATE TABLE role_permissions (
@@ -134,380 +132,460 @@ CREATE TABLE role_permissions (
 );
 
 CREATE TABLE user_roles (
-    user_id UUID REFERENCES users(id),
-    role_id INT REFERENCES roles(id),
+    user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+    role_id INT REFERENCES roles(id) ON DELETE CASCADE,
     PRIMARY KEY (user_id, role_id)
 );
 
+-- Refresh token xoay vòng (rotation): mỗi lần refresh đánh dấu token cũ đã dùng
+-- và trỏ tới token mới. Nếu token đã dùng bị gửi lại thì phát hiện được reuse.
 CREATE TABLE refresh_tokens (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID REFERENCES users(id),
-    token_hash VARCHAR(255) NOT NULL,
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash VARCHAR UNIQUE NOT NULL,
     expires_at TIMESTAMP NOT NULL,
-    created_at TIMESTAMP DEFAULT now()
+    used_at TIMESTAMP,
+    replaced_by_token_hash VARCHAR,
+    created_at TIMESTAMP NOT NULL DEFAULT now()
 );
 
--- Mục tiêu điểm tách khỏi users vì mỗi kỳ thi thang điểm khác nhau,
--- và 1 user có thể ôn nhiều kỳ thi cùng lúc (TOEIC LR + SW chẳng hạn)
+-- Đăng nhập bằng OAuth (hiện có Google). 1 user có thể liên kết nhiều provider.
+CREATE TABLE oauth_accounts (
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    provider VARCHAR(20) NOT NULL,          -- 'google'
+    provider_uid VARCHAR NOT NULL,
+    provider_email VARCHAR,
+    created_at TIMESTAMP NOT NULL DEFAULT now(),
+    UNIQUE (provider, provider_uid)
+);
+
+CREATE TABLE email_verification_tokens (
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash VARCHAR UNIQUE NOT NULL,
+    expires_at TIMESTAMP NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT now()
+);
+
+-- Mục tiêu học + cấu hình onboarding. Tạo xong thì phát event 'exam_goal.created'
+-- (queue ai_tasks_queue), ai-svc sinh lộ trình rồi ghi vào practice_svc.learning_paths.
 CREATE TABLE user_exam_goals (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID REFERENCES users(id) NOT NULL,
-    exam_id INT REFERENCES exams(id) NOT NULL,
-    target_score VARCHAR(20),              -- lưu dạng string vì thang điểm khác nhau: "900", "7.5", "HSK5"
-    current_level VARCHAR(20),              -- ước lượng ban đầu: beginner/intermediate/advanced
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES users(id),
+    exam_id INT NOT NULL,                   -- soft ref → content_svc.exams
+    target_score VARCHAR,                   -- chuỗi vì thang điểm mỗi kỳ thi khác nhau
+    current_level VARCHAR,
     target_date DATE,
-    created_at TIMESTAMP DEFAULT now(),
+    purpose VARCHAR,                        -- mục đích thi (du học, xin việc...)
+    recent_score VARCHAR,                   -- điểm gần nhất user tự khai
+    daily_minutes INT,                      -- thời lượng học mỗi ngày
+    study_days JSONB,                       -- ["mon","wed",...]
+    focus_skills JSONB,                     -- ["listening","reading"]
+    time_slot VARCHAR,                      -- khung giờ học ưa thích
+    daily_goal_config JSONB,                -- mục tiêu hằng ngày: {<goal_key>: {enabled, value}}
+    created_at TIMESTAMP NOT NULL DEFAULT now(),
     UNIQUE (user_id, exam_id)
 );
 ```
 
 ---
 
-## 3. Domain: Content — câu hỏi, đề thi (`content_svc`)
+## 3. Domain: Content — câu hỏi, đề thi (`content_svc`, module `questions` / `tests`)
 
 ```sql
-CREATE TABLE tests (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    exam_id INT REFERENCES exams(id) NOT NULL,
-    title VARCHAR(255) NOT NULL,
-    type VARCHAR(20) NOT NULL,          -- full_test, mini_test, part_practice
-    total_questions INT,
-    duration_minutes INT,
-    is_ai_generated BOOLEAN DEFAULT false,
-    status VARCHAR(20) DEFAULT 'draft'
-        CHECK (status IN ('draft', 'published', 'archived')),
-    created_by UUID,
-    created_at TIMESTAMP DEFAULT now(),
-    deleted_at TIMESTAMP
-);
-
 CREATE TABLE passages (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID PRIMARY KEY,
     part_id INT REFERENCES parts(id),
     type_id INT REFERENCES passage_types(id),
+    format VARCHAR(20),                     -- kiểu trình bày passage, chuỗi tự do (không ràng buộc giá trị)
     content TEXT,
+    translation TEXT,                       -- bản dịch tiếng Việt
     audio_url TEXT,
     transcript TEXT,
-    image_url TEXT
+    image_url TEXT,
+    created_at TIMESTAMP NOT NULL DEFAULT now(),
+    updated_at TIMESTAMP NOT NULL DEFAULT now(),
+    deleted_at TIMESTAMP
 );
 
 CREATE TABLE questions (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    passage_id UUID REFERENCES passages(id) NULL,
-    part_id INT REFERENCES parts(id) NOT NULL,
-    question_type_id INT REFERENCES question_types(id) NOT NULL,
+    id UUID PRIMARY KEY,
+    passage_id UUID REFERENCES passages(id),        -- NULL với câu đơn (Part 1, 2, 5)
+    part_id INT REFERENCES parts(id),
+    question_type_id INT REFERENCES question_types(id),
     content TEXT NOT NULL,
+    translation TEXT,
     audio_url TEXT,
-    difficulty VARCHAR(20),             -- easy, medium, hard
-    explanation TEXT,
-    current_version_no INT NOT NULL DEFAULT 1,   -- xem question_revisions bên dưới
-    is_ai_generated BOOLEAN DEFAULT false,
-    review_status VARCHAR(20) DEFAULT 'pending'
-        CHECK (review_status IN ('pending', 'approved', 'rejected')),
-    reviewed_by UUID,
-    embedding VECTOR(1536),             -- RAG retrieval theo nội dung câu hỏi
-                                         -- 1536 = dimension của OpenAI text-embedding-3-small/ada-002.
-                                         -- ĐỔI SỐ NÀY nếu chọn model khác (vd all-MiniLM-L6-v2 = 384, Gemini text-embedding-004 = 768) — xem mục 0.
-    created_at TIMESTAMP DEFAULT now(),
+    image_url TEXT,
+    difficulty VARCHAR(20),                 -- easy, medium, hard
+    explanation TEXT,                       -- giải thích do người soạn
+    ai_explanation TEXT,                    -- giải thích do AI sinh (cache kết quả ai-svc /explain)
+    current_version_no INT NOT NULL DEFAULT 1,
+    is_ai_generated BOOLEAN NOT NULL DEFAULT false,
+    review_status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+    reviewed_by UUID,                       -- soft ref → user_svc.users
+    embedding VECTOR(1536),
+    created_at TIMESTAMP NOT NULL DEFAULT now(),
     deleted_at TIMESTAMP
 );
 
--- Snapshot bất biến mỗi khi nội dung/đáp án câu hỏi thay đổi.
--- Ứng dụng PHẢI insert 1 dòng mới ở đây (và tăng questions.current_version_no) mỗi lần sửa
--- content/explanation/choices — không update trực tiếp questions mà mất lịch sử.
+-- Snapshot bất biến mỗi lần tạo/sửa câu hỏi (questions.service ghi trong cùng transaction)
 CREATE TABLE question_revisions (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID PRIMARY KEY,
     question_id UUID REFERENCES questions(id) ON DELETE CASCADE,
     version_no INT NOT NULL,
     content TEXT NOT NULL,
     audio_url TEXT,
     explanation TEXT,
-    choices_snapshot JSONB,             -- [{"label":"A","content":"...","is_correct":true}, ...]
-    created_at TIMESTAMP DEFAULT now(),
+    choices_snapshot JSONB,                 -- [{"label":"A","content":"...","isCorrect":true}, ...]
+    created_at TIMESTAMP NOT NULL DEFAULT now(),
     created_by UUID,
     UNIQUE (question_id, version_no)
 );
 
--- Bảng choices vẫn giữ để phục vụ UI hiện tại (edit/hiển thị câu hỏi mới nhất).
--- Trạng thái "đã làm bài trả lời gì, đúng/sai theo version nào" luôn tra qua question_revisions, không tra qua bảng này.
 CREATE TABLE choices (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID PRIMARY KEY,
     question_id UUID REFERENCES questions(id) ON DELETE CASCADE,
-    label CHAR(1) NOT NULL,             -- A, B, C, D
+    label VARCHAR(1) NOT NULL,              -- A, B, C, D
     content TEXT NOT NULL,
-    is_correct BOOLEAN DEFAULT false
+    translation TEXT,
+    is_correct BOOLEAN NOT NULL DEFAULT false
+);
+
+-- Nhãn n-n cho câu hỏi (TypeORM @JoinTable, có index trên cả 2 cột)
+CREATE TABLE question_grammar_topics (
+    question_id UUID REFERENCES questions(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    topic_id INT REFERENCES grammar_topics(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    PRIMARY KEY (question_id, topic_id)
+);
+CREATE TABLE question_vocab_topics (
+    question_id UUID REFERENCES questions(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    topic_id INT REFERENCES vocab_topics(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    PRIMARY KEY (question_id, topic_id)
+);
+CREATE TABLE question_question_formats (
+    question_id UUID REFERENCES questions(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    format_id INT REFERENCES question_formats(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    PRIMARY KEY (question_id, format_id)
+);
+
+CREATE TABLE tests (
+    id UUID PRIMARY KEY,
+    exam_id INT NOT NULL,                   -- KHÔNG có FK (xem mục 0)
+    title VARCHAR(255) NOT NULL,
+    type VARCHAR(20) NOT NULL,              -- full_test, mini_test, part_practice
+    skill VARCHAR(20),                      -- listening, reading, mixed
+    total_questions INT,                    -- service tự cập nhật sau add/remove câu hỏi
+    duration_minutes INT,
+    is_ai_generated BOOLEAN NOT NULL DEFAULT false,
+    difficulty VARCHAR(20) NOT NULL DEFAULT 'medium',   -- easy, medium, hard
+    status ENUM('draft','published','archived','processing') NOT NULL DEFAULT 'draft',
+                                            -- 'processing': đề AI đang được ai-consumer sinh audio
+    created_by UUID,
+    created_at TIMESTAMP NOT NULL DEFAULT now(),
+    deleted_at TIMESTAMP
 );
 
 CREATE TABLE test_questions (
     test_id UUID REFERENCES tests(id) ON DELETE CASCADE,
     question_id UUID REFERENCES questions(id),
-    order_no INT,
+    order_no INT,                           -- thứ tự trong đề, bắt đầu từ 1
     PRIMARY KEY (test_id, question_id)
 );
 
--- Many-to-many: 1 câu hỏi có thể liên quan nhiều chủ đề ngữ pháp / dạng bài cùng lúc
-CREATE TABLE question_grammar_topics (
-    question_id UUID REFERENCES questions(id) ON DELETE CASCADE,
-    topic_id INT REFERENCES grammar_topics(id),
-    PRIMARY KEY (question_id, topic_id)
-);
-
-CREATE TABLE question_vocab_topics (
-    question_id UUID REFERENCES questions(id) ON DELETE CASCADE,
-    topic_id INT REFERENCES vocab_topics(id),
-    PRIMARY KEY (question_id, topic_id)
-);
-
-CREATE TABLE question_question_formats (
-    question_id UUID REFERENCES questions(id) ON DELETE CASCADE,
-    format_id INT REFERENCES question_formats(id),
-    PRIMARY KEY (question_id, format_id)
+-- Passage xuất hiện trong đề, kèm thứ tự và phần dẫn/audio riêng theo ngữ cảnh đề
+CREATE TABLE test_passages (
+    id UUID PRIMARY KEY,
+    test_id UUID NOT NULL REFERENCES tests(id) ON DELETE CASCADE,
+    passage_id UUID NOT NULL REFERENCES passages(id) ON DELETE CASCADE,
+    order_no INT NOT NULL,
+    intro_text TEXT,                        -- vd "Questions 32-34 refer to the following conversation."
+    audio_url VARCHAR(500)
 );
 ```
 
-**Ràng buộc toàn vẹn `tests.exam_id` ↔ `parts.exam_id` của câu hỏi trong test** — Postgres không hỗ trợ CHECK constraint xuyên bảng, nên dùng trigger để chặn việc lỡ gán câu hỏi Speaking vào 1 test khai báo TOEIC LR:
-
-```sql
-CREATE OR REPLACE FUNCTION check_test_question_exam_match() RETURNS TRIGGER AS $$
-DECLARE
-    v_test_exam_id INT;
-    v_question_exam_id INT;
-BEGIN
-    SELECT exam_id INTO v_test_exam_id FROM tests WHERE id = NEW.test_id;
-    SELECT p.exam_id INTO v_question_exam_id
-    FROM questions q JOIN parts p ON q.part_id = p.id
-    WHERE q.id = NEW.question_id;
-
-    IF v_test_exam_id IS DISTINCT FROM v_question_exam_id THEN
-        RAISE EXCEPTION 'Question % (exam_id=%) không cùng kỳ thi với Test % (exam_id=%)',
-            NEW.question_id, v_question_exam_id, NEW.test_id, v_test_exam_id;
-    END IF;
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
-CREATE TRIGGER trg_check_test_question_exam_match
-BEFORE INSERT OR UPDATE ON test_questions
-FOR EACH ROW EXECUTE FUNCTION check_test_question_exam_match();
-```
+Luồng trạng thái đề (`tests.service`): `draft → published → archived`. Không cho `published → draft`, không publish đề rỗng. `content_manager` và `admin` được publish.
 
 ---
 
-## 4. Domain: Vocabulary (`content_svc`)
+## 4. Domain: Vocabulary (`content_svc`, module `vocabulary`)
 
 ```sql
 CREATE TABLE vocabulary (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID PRIMARY KEY,
     word VARCHAR(100) NOT NULL,
     language VARCHAR(10) NOT NULL DEFAULT 'en',
     part_of_speech VARCHAR(20),
-    pronunciation VARCHAR(100),         -- IPA (en) / pinyin (zh) / romaji (ja)
-    audio_url TEXT,
+    pronunciation VARCHAR(100),             -- IPA
+    audio_url TEXT,                         -- TTS do ai-consumer sinh (job generate_vocabulary_audio)
     meaning_vi TEXT,
     meaning_en TEXT,
     example_sentence TEXT,
     topic_id INT REFERENCES vocab_topics(id),
-    difficulty VARCHAR(20),
-    is_ai_generated BOOLEAN DEFAULT false,
-    review_status VARCHAR(20) DEFAULT 'approved'
-        CHECK (review_status IN ('pending', 'approved', 'rejected')),
-    embedding VECTOR(1536),             -- phải cùng dimension với embedding của questions (cùng model) — xem mục 0.
-    created_at TIMESTAMP DEFAULT now(),
+    difficulty VARCHAR(20) NOT NULL DEFAULT 'B1',   -- CEFR A1..C2 (DTO vẫn nhận easy/medium/hard)
+    is_ai_generated BOOLEAN NOT NULL DEFAULT false,
+    review_status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'approved',
+    embedding VECTOR(1536),
+    created_at TIMESTAMP NOT NULL DEFAULT now(),
     deleted_at TIMESTAMP
 );
 
--- Câu hỏi Part 5/6/7 thường "test" một từ vựng cụ thể — giúp AI phân tích lỗi sai đến đúng từng từ
 CREATE TABLE question_vocabulary (
-    question_id UUID REFERENCES questions(id) ON DELETE CASCADE,
-    vocabulary_id UUID REFERENCES vocabulary(id),
+    question_id UUID REFERENCES questions(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    vocabulary_id UUID REFERENCES vocabulary(id) ON DELETE CASCADE ON UPDATE CASCADE,
     PRIMARY KEY (question_id, vocabulary_id)
 );
 
--- Theo dõi mức độ ghi nhớ từng từ theo user — nền tảng cho flashcard/spaced-repetition
+-- Tiến trình ghi nhớ theo user, lập lịch ôn tập theo thuật toán SM-2
 CREATE TABLE user_vocabulary_progress (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL,
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL,                  -- soft ref → user_svc.users
     vocabulary_id UUID REFERENCES vocabulary(id),
-    mastery_level VARCHAR(20) DEFAULT 'new',  -- new, learning, reviewing, mastered
-    correct_count INT DEFAULT 0,
-    wrong_count INT DEFAULT 0,
-    next_review_at TIMESTAMP,                  -- spaced repetition (kiểu SM-2)
+    mastery_level ENUM('new','learning','reviewing','mastered') NOT NULL DEFAULT 'new',
+    correct_count INT NOT NULL DEFAULT 0,
+    wrong_count INT NOT NULL DEFAULT 0,
+    next_review_at TIMESTAMP,
     last_reviewed_at TIMESTAMP,
+    ease_factor REAL NOT NULL DEFAULT 2.5,  -- SM-2 EF
+    interval_days INT NOT NULL DEFAULT 0,   -- SM-2 interval
     UNIQUE (user_id, vocabulary_id)
 );
 
--- Tùy chọn: học theo bộ từ dựng sẵn (vd "600 từ vựng TOEIC")
 CREATE TABLE vocabulary_sets (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
     description TEXT,
     created_by UUID
 );
 
 CREATE TABLE vocabulary_set_items (
-    set_id UUID REFERENCES vocabulary_sets(id) ON DELETE CASCADE,
-    vocabulary_id UUID REFERENCES vocabulary(id),
-    order_no INT,
+    set_id UUID REFERENCES vocabulary_sets(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    vocabulary_id UUID REFERENCES vocabulary(id) ON DELETE CASCADE ON UPDATE CASCADE,
     PRIMARY KEY (set_id, vocabulary_id)
+    -- ⏳ chưa có order_no như thiết kế ban đầu (TypeORM @JoinTable thuần)
 );
 ```
 
 ---
 
-## 5. Domain: Practice / Attempt (`practice_svc`)
+## 5. Domain: Knowledge Base cho RAG (`content_svc`, module `knowledge-base`)
+
+Kho tri thức (ngữ pháp, mẹo làm bài) để ai-svc truy xuất khi sinh giải thích. Admin quản lý qua web-admin. Seed bằng `apps/ai-svc/scripts/seed_rag.py`. ai-svc truy vấn qua `POST /internal/knowledge-base/search` của content-svc (header `x-internal-secret`), không đọc thẳng schema.
+
+```sql
+CREATE TABLE knowledge_bases (
+    id UUID PRIMARY KEY,
+    title VARCHAR(255) NOT NULL,
+    content TEXT NOT NULL,
+    embedding VECTOR(1536),                 -- migration UpdateVectorSize đã đổi 768 → 1536
+    created_at TIMESTAMP NOT NULL DEFAULT now(),
+    updated_at TIMESTAMP NOT NULL DEFAULT now()
+);
+```
+
+⚠️ Entity `knowledge-base.entity.ts` vẫn khai báo `length: 768` và không khai báo `schema`. Lần tới chạy `migration:generate`, TypeORM có thể sinh migration đổi ngược về 768, nên cần sửa entity cho khớp.
+
+---
+
+## 6. Domain: Practice / Attempt / Learning Path (`practice_svc`)
 
 ```sql
 CREATE TABLE attempts (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL,
-    test_id UUID NOT NULL,
-    mode VARCHAR(20) NOT NULL,          -- full_test, mini_test, part_practice
-    time_limit_seconds INT,             -- NULL = không giới hạn; user tự chọn thời gian làm bài
-    started_at TIMESTAMP DEFAULT now(),
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL,                  -- soft ref
+    test_id UUID NOT NULL,                  -- soft ref → content_svc.tests
+    mode VARCHAR(20) NOT NULL,              -- full_test, mini_test, part_practice
+    scope VARCHAR(100),                     -- phạm vi làm bài: 'full', 'listening', 'reading',
+                                            -- 'parts-<danh sách part>'... dùng để tính accuracy theo part
+    learning_path_task_id UUID,             -- attempt sinh ra từ 1 task trong lộ trình (nếu có)
+    time_limit_seconds INT,                 -- NULL = không giới hạn
+    started_at TIMESTAMP NOT NULL DEFAULT now(),
     submitted_at TIMESTAMP,
-    status VARCHAR(20) DEFAULT 'in_progress'
-        CHECK (status IN ('in_progress', 'submitted', 'abandoned'))
+    status ENUM('in_progress','submitted','abandoned') NOT NULL DEFAULT 'in_progress'
 );
 
 CREATE TABLE attempt_answers (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID PRIMARY KEY,
     attempt_id UUID REFERENCES attempts(id) ON DELETE CASCADE,
-    question_id UUID NOT NULL,
-    question_revision_id UUID REFERENCES question_revisions(id),  -- neo đúng version đã làm, tránh sai lệch khi câu hỏi bị sửa sau
-    selected_choice_id UUID,            -- dùng cho multiple_choice (LR)
-    answer_text TEXT,                   -- dùng cho Writing / dictation
-    answer_audio_url TEXT,              -- dùng cho Speaking
-    is_correct BOOLEAN,                 -- chỉ có ý nghĩa với multiple_choice/dictation; NULL với Speaking/Writing
+    question_id UUID NOT NULL,              -- soft ref
+    question_revision_id UUID,              -- soft ref; ⚠️ hiện chưa được ghi (xem mục 0)
+    selected_choice_id UUID,
+    answer_text TEXT,                       -- Writing / dictation
+    answer_audio_url TEXT,                  -- Speaking
+    is_correct BOOLEAN,
     time_spent_seconds INT,
-    created_at TIMESTAMP DEFAULT now()
+    created_at TIMESTAMP NOT NULL DEFAULT now()
 );
 
--- Chấm điểm theo rubric cho Speaking/Writing — khác hẳn is_correct boolean của LR
+-- Chấm rubric cho Speaking/Writing (chuẩn bị cho TOEIC SW, chưa dùng ở LR)
 CREATE TABLE attempt_answer_gradings (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID PRIMARY KEY,
     attempt_answer_id UUID REFERENCES attempt_answers(id) ON DELETE CASCADE,
-    grader_type VARCHAR(20) NOT NULL CHECK (grader_type IN ('ai', 'human')),
+    grader_type ENUM('ai','human') NOT NULL,
     grader_id UUID,
-    raw_score NUMERIC(4,2),             -- điểm thô theo thang câu hỏi (TOEIC SW: 0-3 / 0-4 / 0-5 tùy loại câu)
+    raw_score NUMERIC(4,2),
     max_raw_score NUMERIC(4,2),
-    criteria_scores JSONB,              -- {"pronunciation":3,"grammar":2,"content":3}
+    criteria_scores JSONB,
     feedback TEXT,
-    graded_at TIMESTAMP DEFAULT now()
+    graded_at TIMESTAMP NOT NULL DEFAULT now()
 );
 
--- Quy đổi tổng điểm thô -> điểm scaled (theo công bố chính thức ETS), không hardcode công thức trong code
+-- Quy đổi điểm thô → điểm scaled, không hardcode công thức trong code
 CREATE TABLE score_conversion_tables (
     id SERIAL PRIMARY KEY,
-    exam_id INT REFERENCES exams(id),
-    skill VARCHAR(20) NOT NULL,         -- listening, reading, speaking, writing
+    exam_id INT NOT NULL,                   -- soft ref
+    skill VARCHAR(20) NOT NULL,
     raw_score_min NUMERIC(5,2) NOT NULL,
     raw_score_max NUMERIC(5,2) NOT NULL,
     scaled_score INT NOT NULL,
-    CHECK (raw_score_min <= raw_score_max)
-    -- LƯU Ý: Postgres không tiện chặn các khoảng (raw_score_min, raw_score_max) bị CHỒNG LẤN
-    -- nhau bằng CHECK thông thường (cần EXCLUDE constraint + extension btree_gist).
-    -- Ở quy mô bảng seed nhỏ, đơn giản nhất là validate chồng lấn ở tầng admin/seed script
-    -- trước khi insert, thay vì thêm extension chỉ cho 1 bảng nhỏ này.
+    CHECK (raw_score_min <= raw_score_max)  -- chồng lấn khoảng: validate ở tầng seed/admin
 );
 
--- Điểm cuối cùng của 1 attempt, theo từng kỹ năng — thay cho cột cứng total_score/listening_score/reading_score
--- vì mỗi kỳ thi/kỹ năng có thang điểm khác nhau (TOEIC LR: 5-495/skill, TOEIC SW: 0-200/skill, IELTS: band 0-9)
 CREATE TABLE attempt_scores (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID PRIMARY KEY,
     attempt_id UUID REFERENCES attempts(id) ON DELETE CASCADE,
-    skill VARCHAR(20) NOT NULL,         -- listening, reading, writing, speaking, overall
+    skill VARCHAR(20) NOT NULL,             -- listening, reading, writing, speaking, overall
     score NUMERIC(6,2),
     max_score NUMERIC(6,2),
     UNIQUE (attempt_id, skill)
 );
 ```
 
----
-
-## 6. Domain: Learning Analytics (`analytics_svc`)
+**Lộ trình học (Learning Path):** AI sinh ra (ai-svc `goal_consumer`, sau event `exam_goal.created`) rồi ghi qua `POST /learning-paths/internal`. Cấu trúc 3 tầng Path → Module → Task. Chi tiết thiết kế ở `docs/learning_path_db_design.md`.
 
 ```sql
--- Thống kê theo chủ đề ngữ pháp/từ vựng
-CREATE TABLE user_skill_stats (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL,
-    part_id INT NOT NULL,
-    grammar_topic_id INT REFERENCES grammar_topics(id),   -- NULL nếu dòng này thống kê theo vocab_topic
-    vocab_topic_id INT REFERENCES vocab_topics(id),
-    total_attempts INT DEFAULT 0,
-    total_correct INT DEFAULT 0,
-    accuracy NUMERIC(5,2),
-    last_updated TIMESTAMP DEFAULT now(),
-    UNIQUE (user_id, part_id, grammar_topic_id, vocab_topic_id)
+CREATE TABLE learning_paths (
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL,                  -- soft ref
+    goal_id UUID NOT NULL,                  -- soft ref → user_svc.user_exam_goals
+    status ENUM('active','completed','abandoned') NOT NULL DEFAULT 'active',
+    start_date DATE,
+    end_date DATE,
+    ai_prompt_reference TEXT,
+    ai_model_version VARCHAR(50),
+    created_at TIMESTAMP NOT NULL DEFAULT now(),
+    updated_at TIMESTAMP NOT NULL DEFAULT now()
 );
 
--- Thống kê theo DẠNG BÀI (trục khác — kỹ thuật làm bài, không phải kiến thức ngôn ngữ)
+CREATE TABLE learning_path_modules (
+    id UUID PRIMARY KEY,
+    path_id UUID NOT NULL REFERENCES learning_paths(id) ON DELETE CASCADE,
+    order_index INT NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    description TEXT,
+    focus_tags JSONB,                       -- vd ["part_5","grammar:verb_tense"]
+    status ENUM('locked','in_progress','completed') NOT NULL DEFAULT 'locked'
+);
+
+CREATE TABLE learning_path_tasks (
+    id UUID PRIMARY KEY,
+    module_id UUID NOT NULL REFERENCES learning_path_modules(id) ON DELETE CASCADE,
+    order_index INT NOT NULL,
+    task_type ENUM('lesson','mini_test','full_test','vocab_practice') NOT NULL,
+    reference_id UUID NOT NULL,             -- polymorphic soft ref → content_svc (test / vocabulary_set...)
+    status ENUM('pending','in_progress','completed') NOT NULL DEFAULT 'pending',
+    is_locked BOOLEAN NOT NULL DEFAULT false,
+    estimated_duration_minutes INT,
+    started_at TIMESTAMP,
+    completed_at TIMESTAMP,
+    score_achieved NUMERIC(5,2)
+);
+```
+
+---
+
+## 7. Domain: Learning Analytics (`analytics_svc`, SQLAlchemy)
+
+Cập nhật bất đồng bộ: practice-svc phát `attempt.submitted` khi user nộp bài, `consumers/attempt_consumer.py` cộng dồn vào `user_skill_stats` và ghi `score_predictions`.
+
+```sql
+CREATE TABLE user_skill_stats (
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL,                  -- có index
+    part_id INT NOT NULL,                   -- soft ref → content_svc.parts
+    grammar_topic_id INT,                   -- soft ref
+    vocab_topic_id INT,                     -- soft ref
+    difficulty VARCHAR(20),                 -- thống kê thêm theo độ khó câu hỏi
+    total_attempts INT DEFAULT 0,
+    total_correct INT DEFAULT 0,
+    total_time_spent INT DEFAULT 0,         -- giây
+    accuracy NUMERIC(5,2),
+    last_updated TIMESTAMP DEFAULT now()
+    -- ⏳ chưa có UNIQUE (user_id, part_id, grammar_topic_id, vocab_topic_id[, difficulty]);
+    --    consumer tự tra dòng có sẵn trước khi insert
+);
+
 CREATE TABLE user_format_stats (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL,
-    format_id INT REFERENCES question_formats(id),
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL,                  -- có index
+    format_id INT NOT NULL,                 -- soft ref → content_svc.question_formats
     total_attempts INT DEFAULT 0,
     total_correct INT DEFAULT 0,
     accuracy NUMERIC(5,2),
-    last_updated TIMESTAMP DEFAULT now(),
-    UNIQUE (user_id, format_id)
+    last_updated TIMESTAMP DEFAULT now()
+    -- ⏳ chưa có UNIQUE (user_id, format_id); bảng chỉ đọc, consumer chưa ghi
 );
 
 CREATE TABLE score_predictions (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL,
-    exam_id INT REFERENCES exams(id),
-    predicted_scores JSONB,             -- {"listening":420,"reading":390,"total":810} — linh hoạt theo số kỹ năng của từng exam
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL,                  -- có index
+    exam_id INT,                            -- soft ref
+    predicted_scores JSONB,                 -- {"listening":420,"reading":390,"total":810}
     model_version VARCHAR(50),
     predicted_at TIMESTAMP DEFAULT now()
 );
 ```
 
-`user_skill_stats`/`user_format_stats` nên được cập nhật qua **message queue (RabbitMQ)** mỗi khi có `attempt` submit — đúng kiến trúc "Queue xử lý bất đồng bộ" đã đề xuất.
-
 ---
 
-## 7. Domain: AI Agent / RAG (`ai_svc`)
+## 8. Domain: AI Agent (`ai_svc`, SQLAlchemy)
+
+Embedding của `questions`/`vocabulary`/`knowledge_bases` thuộc content-svc. ai-svc chỉ tính embedding (`POST /rag/embed`) rồi gọi API content-svc để lưu, không ghi thẳng vào `content_svc`.
 
 ```sql
+-- Kết quả giải thích lỗi sai bằng RAG (router /explain)
 CREATE TABLE ai_error_analyses (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    attempt_answer_id UUID NOT NULL,
-    user_id UUID NOT NULL,
-    error_type VARCHAR(100),            -- vd: nhầm thì động từ, sai từ vựng đồng nghĩa
+    id UUID PRIMARY KEY,
+    attempt_answer_id UUID NOT NULL,        -- có index; soft ref → practice_svc.attempt_answers
+    user_id UUID NOT NULL,                  -- có index
+    error_type VARCHAR(100),
     ai_explanation TEXT,
-    retrieved_context_ids UUID[],       -- id các passage/question/vocabulary dùng làm context RAG
+    retrieved_context_ids UUID[],           -- id các knowledge_bases/question dùng làm context
     model_used VARCHAR(50),
     created_at TIMESTAMP DEFAULT now()
 );
 
+-- Lộ trình dạng JSON tự do (router /roadmaps). Lộ trình có cấu trúc, bám tiến độ thật,
+-- nằm ở practice_svc.learning_paths (mục 6).
 CREATE TABLE learning_roadmaps (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL,
-    exam_id INT REFERENCES exams(id),
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL,                  -- có index
+    exam_id VARCHAR(20),                    -- ⚠️ VARCHAR, không phải INT như exams.id
     goal_score VARCHAR(20),
-    generated_plan JSONB,               -- danh sách milestone/tuần học do AI sinh
-    status VARCHAR(20) DEFAULT 'active'
-        CHECK (status IN ('active', 'completed', 'replaced')),
+    generated_plan JSONB,
+    status VARCHAR(20) DEFAULT 'active',    -- active, completed, replaced
     created_at TIMESTAMP DEFAULT now()
 );
 
 CREATE TABLE recommendation_logs (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL,
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL,                  -- có index
     recommended_test_id UUID,
-    reason TEXT,                        -- lý do AI gợi ý (explainability)
-    was_accepted BOOLEAN,               -- user có làm theo gợi ý không -> đánh giá hiệu quả AI Agent
+    reason TEXT,
+    was_accepted BOOLEAN,
     created_at TIMESTAMP DEFAULT now()
 );
 
+-- Job sinh nội dung bất đồng bộ: router /generate tạo job (status='queued') rồi
+-- publish job_id vào queue 'ai.generation_jobs'. Container ai-consumer xử lý và ghi kết quả về content-svc.
 CREATE TABLE ai_generation_jobs (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    job_type VARCHAR(50),                -- generate_question, generate_explanation, generate_roadmap, grade_writing, grade_speaking
+    id UUID PRIMARY KEY,
+    job_type VARCHAR(50),                   -- generate_question, generate_test_audio,
+                                            -- generate_vocabulary, generate_vocabulary_audio
     input_payload JSONB,
     output_payload JSONB,
-    status VARCHAR(20) DEFAULT 'queued'
-        CHECK (status IN ('queued', 'processing', 'done', 'failed')),
+    status VARCHAR(20) DEFAULT 'queued',    -- queued, processing, done, failed
     created_at TIMESTAMP DEFAULT now(),
     finished_at TIMESTAMP
 );
@@ -515,107 +593,106 @@ CREATE TABLE ai_generation_jobs (
 
 ---
 
-## 8. Domain: Admin / Moderation
+## 9. Index
 
-Chủ yếu dùng lại `review_status` trong `questions`/`tests`/`vocabulary`/`grammar_topics`/`vocab_topics`. Thêm audit log:
+**Đã có** (sinh tự động bởi TypeORM/SQLAlchemy):
+- Khóa chính, các cột `UNIQUE` ở trên.
+- Cả 2 cột của mọi bảng nối n-n: `user_roles`, `role_permissions`, `question_grammar_topics`, `question_vocab_topics`, `question_question_formats`, `question_vocabulary`, `vocabulary_set_items`, `test_questions`.
+- `refresh_tokens(token_hash)`, `oauth_accounts(user_id)`.
+- Phía Python: `user_id` của mọi bảng analytics/ai, cùng `ai_error_analyses(attempt_answer_id)`.
 
-```sql
-CREATE TABLE audit_logs (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    actor_id UUID,
-    action VARCHAR(100),                -- approve_question, reject_question, ban_user, edit_question...
-    entity_type VARCHAR(50),
-    entity_id UUID,
-    metadata JSONB,
-    created_at TIMESTAMP DEFAULT now()
-);
-```
-
----
-
-## 9. Index bắt buộc trước khi đưa vào dùng thật
+**⏳ Chưa có, nên thêm bằng migration trước khi dùng thật:**
 
 ```sql
--- Practice: truy vấn theo user/test rất thường xuyên
-CREATE INDEX idx_attempts_user ON attempts(user_id);
-CREATE INDEX idx_attempts_test ON attempts(test_id);
-CREATE INDEX idx_attempt_answers_attempt ON attempt_answers(attempt_id);
-CREATE INDEX idx_attempt_answers_question ON attempt_answers(question_id);
+-- practice_svc: truy vấn lịch sử/kết quả theo user, test
+CREATE INDEX idx_attempts_user ON practice_svc.attempts(user_id);
+CREATE INDEX idx_attempts_test ON practice_svc.attempts(test_id);
+CREATE INDEX idx_attempt_answers_attempt ON practice_svc.attempt_answers(attempt_id);
+CREATE INDEX idx_attempt_answers_question ON practice_svc.attempt_answers(question_id);
+CREATE INDEX idx_learning_paths_user ON practice_svc.learning_paths(user_id);
 
--- Content: lọc câu hỏi theo part, trạng thái duyệt
-CREATE INDEX idx_questions_part ON questions(part_id);
-CREATE INDEX idx_questions_passage ON questions(passage_id);
-CREATE INDEX idx_questions_review_status ON questions(review_status);
-CREATE INDEX idx_test_questions_question ON test_questions(question_id);
+-- content_svc: lọc câu hỏi, lịch ôn từ vựng
+CREATE INDEX idx_questions_part ON content_svc.questions(part_id);
+CREATE INDEX idx_questions_passage ON content_svc.questions(passage_id);
+CREATE INDEX idx_questions_review_status ON content_svc.questions(review_status);
+CREATE INDEX idx_vocab_progress_user_next ON content_svc.user_vocabulary_progress(user_id, next_review_at);
+CREATE INDEX idx_vocabulary_topic ON content_svc.vocabulary(topic_id);
 
--- Vocabulary: truy vấn ôn tập theo user + lịch spaced repetition
-CREATE INDEX idx_vocab_progress_user ON user_vocabulary_progress(user_id);
-CREATE INDEX idx_vocab_progress_next_review ON user_vocabulary_progress(next_review_at);
-CREATE INDEX idx_vocabulary_topic ON vocabulary(topic_id);
-
--- Analytics: dashboard load theo user
-CREATE INDEX idx_user_skill_stats_user ON user_skill_stats(user_id);
-CREATE INDEX idx_user_format_stats_user ON user_format_stats(user_id);
-
--- AI: tra cứu theo user
-CREATE INDEX idx_ai_error_analyses_user ON ai_error_analyses(user_id);
-CREATE INDEX idx_learning_roadmaps_user ON learning_roadmaps(user_id);
-CREATE INDEX idx_recommendation_logs_user ON recommendation_logs(user_id);
-
--- RAG: vector similarity search — dùng ivfflat hoặc hnsw tùy phiên bản pgvector,
--- lists/ef_construction cần tinh chỉnh theo lượng dữ liệu thật, đây chỉ là giá trị khởi điểm
-CREATE INDEX idx_questions_embedding ON questions USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100);
-CREATE INDEX idx_vocabulary_embedding ON vocabulary USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100);
+-- RAG: vector similarity (hnsw không cần dữ liệu sẵn như ivfflat)
+CREATE INDEX idx_kb_embedding ON content_svc.knowledge_bases USING hnsw (embedding vector_cosine_ops);
+CREATE INDEX idx_questions_embedding ON content_svc.questions USING hnsw (embedding vector_cosine_ops);
+CREATE INDEX idx_vocabulary_embedding ON content_svc.vocabulary USING hnsw (embedding vector_cosine_ops);
 ```
 
 ---
 
-## 10. Sơ đồ quan hệ tổng quát (mức cao)
+## 10. Thiết kế ban đầu nhưng chưa triển khai (⏳)
 
-```
-exams ──< parts ──< questions ──< choices
-exams ──< tests ──< test_questions >── questions
-questions ──< question_revisions
-questions ──< passages (n-1)
-questions >──< grammar_topics (n-n)
-questions >──< vocab_topics (n-n)
-questions >──< question_formats (n-n)
-questions >──< vocabulary (n-n)
-vocabulary ──< user_vocabulary_progress >── users
-vocabulary >──< vocabulary_sets (n-n)
-
-users ──< user_roles >── roles ──< role_permissions >── permissions
-users ──< user_exam_goals >── exams
-users ──< attempts ──< attempt_answers >── questions/question_revisions
-attempt_answers ──< attempt_answer_gradings
-attempt_answers ──< ai_error_analyses
-attempts ──< attempt_scores
-users ──< user_skill_stats
-users ──< user_format_stats
-users ──< score_predictions
-users ──< learning_roadmaps
-users ──< recommendation_logs
-```
+| Hạng mục | Trạng thái |
+|---|---|
+| `audit_logs` (domain Admin/Moderation) | Chưa có bảng. Kiểm duyệt hiện chỉ dựa vào `review_status` của `questions`, `vocabulary`, `grammar_topics`, `vocab_topics` và `tests.status`. |
+| Trigger `check_test_question_exam_match` (câu hỏi trong test phải cùng `exam_id`) | Chưa có migration. `tests.exam_id` cũng không có FK. |
+| `attempt_answers.question_revision_id` | Có cột nhưng practice-svc chưa ghi. |
+| `vocabulary_set_items.order_no` | Chưa có. |
+| UNIQUE trên `user_skill_stats`, `user_format_stats` | Chưa có. |
+| Ghi `user_format_stats`, `attempt_answer_gradings` | Có bảng nhưng chưa có luồng ghi (chờ gắn nhãn `question_formats` và TOEIC SW). |
+| Alembic cho `analytics_svc`, `ai_svc` | Chưa cấu hình, đang dùng `create_all`. |
 
 ---
 
-## 11. Thứ tự triển khai khi bắt đầu code
+## 11. Sơ đồ quan hệ tổng quát (mức cao)
 
-1. **`exams` + `parts`** (chỉ cần seed 1 dòng TOEIC + 7 part P1-P7 để chạy LR) — mọi bảng khác đều phụ thuộc đây.
-2. **`user_svc`**: users → roles/permissions → auth (login trước, vì mọi thứ đều cần).
-3. **`content_svc`**: passage_types/question_types → passages → questions (+ question_revisions ngay từ câu hỏi đầu tiên) → choices → tests → test_questions.
-4. **`practice_svc`**: attempts → attempt_answers → attempt_scores (đủ để có luồng làm bài + chấm điểm LR cơ bản, chạy end-to-end được).
-5. **`content_svc` (tiếp)**: grammar_topics/vocab_topics/question_formats → gắn nhãn cho câu hỏi có sẵn → vocabulary → question_vocabulary (làm sau khi nhìn dữ liệu thật để chuẩn hóa taxonomy hợp lý hơn).
-6. **`analytics_svc`**: user_skill_stats, user_format_stats (tính từ attempt_answers, chưa cần AI).
-7. **`ai_svc`**: bắt đầu với `ai_error_analyses` (RAG giải thích đáp án) — tính năng AI dễ demo nhất, làm trước `learning_roadmaps`.
-8. **TOEIC SW** (khi làm tới): thêm parts S1-S6/W1-W3, question_types cho Speaking/Writing, dùng `attempt_answer_gradings` + `score_conversion_tables` đã có sẵn — không cần bảng mới.
+`──<` = 1-n có FK. `··>` = soft reference (không FK, thường xuyên schema).
+
+```
+content_svc
+  exams ──< parts ──< questions ──< choices
+  parts ──< passages ──< questions
+  parts ──< question_formats
+  questions ──< question_revisions
+  questions >──< grammar_topics / vocab_topics / question_formats / vocabulary   (n-n)
+  tests ──< test_questions >── questions
+  tests ──< test_passages >── passages
+  tests.exam_id ··> exams
+  vocab_topics ──< vocabulary ──< user_vocabulary_progress
+  vocabulary_sets >──< vocabulary   (n-n)
+  knowledge_bases
+
+user_svc
+  users ──< user_roles >── roles ──< role_permissions >── permissions
+  users ──< refresh_tokens / oauth_accounts / email_verification_tokens
+  users ──< user_exam_goals ··> content_svc.exams
+
+practice_svc
+  attempts ──< attempt_answers ──< attempt_answer_gradings
+  attempts ──< attempt_scores
+  attempts ··> users, content_svc.tests, learning_path_tasks
+  attempt_answers ··> content_svc.questions / question_revisions
+  learning_paths ──< learning_path_modules ──< learning_path_tasks
+  learning_paths ··> user_svc.user_exam_goals;  learning_path_tasks ··> content_svc (reference_id)
+
+analytics_svc
+  user_skill_stats / user_format_stats / score_predictions ··> users, content_svc taxonomy
+
+ai_svc
+  ai_error_analyses ··> practice_svc.attempt_answers
+  learning_roadmaps / recommendation_logs ··> users
+  ai_generation_jobs
+```
 
 ---
 
 ## 12. Điểm cần lưu ý khi bảo vệ khóa luận
 
-- Hội đồng thường hỏi **vì sao tách bảng A khỏi bảng B** — chuẩn bị lý do (vd `question_revisions` tách khỏi `questions` để giữ toàn vẹn lịch sử làm bài khi câu hỏi bị sửa).
+- Hội đồng thường hỏi **vì sao tách bảng A khỏi bảng B**. Chuẩn bị lý do, vd:
+  - `question_revisions` tách khỏi `questions` để giữ lịch sử.
+  - `attempt_scores` tách theo skill vì mỗi kỳ thi có thang điểm khác nhau.
+  - `test_passages` tách riêng vì intro/audio của passage phụ thuộc ngữ cảnh đề.
+  - `learning_paths` nằm ở practice_svc vì task gắn trực tiếp với attempt và tiến độ.
+- Có 2 nơi lưu lộ trình: `ai_svc.learning_roadmaps` (JSON tự do, bản nháp của AI) và `practice_svc.learning_paths` (có cấu trúc, bám tiến độ thật). Nên giải thích rõ, hoặc gộp về 1 nơi.
+- "Mở rộng sang IELTS/HSK/SW thế nào": `exams`, `parts`, `question_types`, `attempt_scores`, `attempt_answer_gradings`, `score_conversion_tables` đã tách sẵn, không cần thiết kế lại domain Practice/Analytics/AI.
+- Ghi vào phần "giới hạn & hướng phát triển":
+  - Các hạng mục ⏳ ở mục 10.
+  - Index ở mục 9.
+  - Chưa có cache/materialized view cho analytics ở quy mô lớn.
 - Chuẩn bị 1 bản **ERD trực quan** (dbdiagram.io/drawSQL) từ schema này cho báo cáo SRS/DDD.
-- Nếu thời gian hạn chế, có thể bỏ qua tách schema/microservices thật ở giai đoạn code, chỉ giữ tư duy tách domain trong thiết kế, triển khai monolith trước.
-- Câu hỏi "mở rộng sang IELTS/HSK/SW thế nào" → trả lời bằng mục 10-11: chỉ ra `exams`, `question_types`, `attempt_scores`, `attempt_answer_gradings` đã tách sẵn, không cần thiết kế lại domain Practice/Analytics/AI.
-- Đây là thiết kế logic ban đầu — sẽ có điều chỉnh nhỏ trong lúc code thật (bình thường, không phải lỗi thiết kế). Ghi nhận trong báo cáo phần "giới hạn & hướng phát triển": chưa làm versioning cho `choices` live-edit UI (chỉ snapshot qua `question_revisions`), chưa có cơ chế cache/materialized view cho analytics ở quy mô lớn.

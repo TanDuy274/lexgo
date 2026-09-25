@@ -86,7 +86,7 @@ export default function AnalyticsPage() {
                   Điểm hiện tại
                 </p>
                 <p className="text-3xl font-bold">
-                  {analytics?.currentScore || 760}
+                  {analytics?.currentScore || "—"}
                 </p>
               </div>
               <div className="grid h-12 w-12 place-items-center rounded-xl bg-primary/10 text-primary">
@@ -103,7 +103,7 @@ export default function AnalyticsPage() {
                   Tổng thời gian
                 </p>
                 <p className="text-3xl font-bold">
-                  {analytics?.studyTimeStr || "12h 30m"}
+                  {analytics?.studyTimeStr || "—"}
                 </p>
               </div>
               <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-500/10 text-blue-500">
@@ -120,7 +120,7 @@ export default function AnalyticsPage() {
                   Câu đã làm
                 </p>
                 <p className="text-3xl font-bold">
-                  {analytics?.totalQuestionsDone || 450}
+                  {analytics?.totalQuestionsDone ?? "—"}
                 </p>
               </div>
               <div className="grid h-12 w-12 place-items-center rounded-xl bg-green-500/10 text-green-500">
@@ -137,9 +137,9 @@ export default function AnalyticsPage() {
                   Độ chính xác
                 </p>
                 <p className="text-3xl font-bold">
-                  {analytics?.overallAccuracy
+                  {analytics?.overallAccuracy != null
                     ? `${analytics.overallAccuracy}%`
-                    : "68%"}
+                    : "—"}
                 </p>
               </div>
               <div className="grid h-12 w-12 place-items-center rounded-xl bg-orange-500/10 text-orange-500">

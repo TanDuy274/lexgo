@@ -293,7 +293,7 @@ export default function Dashboard() {
                 <div>
                   <div className="text-[10px] text-slate-500 font-medium">Chuỗi ngày</div>
                   <div className="text-xl font-bold text-slate-800 leading-none mt-1">{streak} <span className="text-sm font-normal">ngày</span></div>
-                  <div className="text-[10px] text-slate-400 mt-1">Dài nhất: {streak || 1} ngày</div>
+                  <div className="text-[10px] text-slate-400 mt-1">Số ngày học liên tiếp</div>
                 </div>
               </div>
 
@@ -302,9 +302,9 @@ export default function Dashboard() {
                   <Target className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="text-[10px] text-slate-500 font-medium">XP trọn đời</div>
-                  <div className="text-xl font-bold text-slate-800 leading-none mt-1">0 <span className="text-sm font-normal">XP</span></div>
-                  <div className="text-[10px] text-slate-400 mt-1">Tích lũy từ khi bắt đầu</div>
+                  <div className="text-[10px] text-slate-500 font-medium">Câu đã làm</div>
+                  <div className="text-xl font-bold text-slate-800 leading-none mt-1">{questionsDone} <span className="text-sm font-normal">câu</span></div>
+                  <div className="text-[10px] text-slate-400 mt-1">Trong 7 ngày qua</div>
                 </div>
               </div>
             </div>

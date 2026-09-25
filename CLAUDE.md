@@ -1,0 +1,83 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Overview
+
+TOEIC practice platform with AI agent & learning analytics (graduation thesis). Polyglot microservices monorepo under `apps/` — **each service has its own `package.json` / `requirements.txt`; there is no root workspace**, so always `cd apps/<svc>` before running npm/pip commands. Code comments, docs (`docs/`), and user-facing error messages are mostly in Vietnamese; keep that style when editing.
+
+| Service | Stack | Port | DB schema |
+|---|---|---|---|
+| `api-gateway` | NestJS | 3000 | — |
+| `user-svc` | NestJS + TypeORM | 3001 | `user_svc` |
+| `content-svc` | NestJS + TypeORM + MinIO | 3002 | `content_svc` |
+| `practice-svc` | NestJS + TypeORM | 3003 | `practice_svc` |
+| `analytics-svc` | FastAPI + SQLAlchemy | 8000 | `analytics_svc` |
+| `ai-svc` (+ `ai-consumer`) | FastAPI + SQLAlchemy + pgvector + OpenAI | 8000 | `ai_svc` |
+| `web-client` (learners), `web-admin` (admins) | Next.js 16, React 19, Tailwind v4, shadcn | 3000 | — |
+
+**Next.js apps:** `apps/web-client/AGENTS.md` and `apps/web-admin/AGENTS.md` warn that Next 16 has breaking changes vs. training data — read the relevant guide in `node_modules/next/dist/docs/` before writing Next.js code.
+
+## Commands
+
+Full stack (the normal way to run everything; source dirs are bind-mounted, so services hot-reload):
+```bash
+cp env.example .env          # file is env.example (no leading dot), fill LLM_API_KEY, JWT_PRIVATE_KEY/JWT_PUBLIC_KEY
+docker compose up -d --build
+docker compose logs -f practice-svc
+```
+UIs: app at http://localhost (Traefik public entrypoint), Traefik dashboard :8080, RabbitMQ :15672, MinIO console :9001.
+
+NestJS services (`api-gateway`, `user-svc`, `content-svc`, `practice-svc`):
+```bash
+npm run start:dev            # watch mode
+npm run lint                 # eslint --fix
+npm test                     # jest (unit specs: src/**/*.spec.ts)
+npx jest src/path/to/file.spec.ts   # single test file
+npm run test:e2e             # test/jest-e2e.json
+```
+Test coverage is currently only the scaffolded `app.controller.spec.ts` per service.
+
+Next.js apps: `npm run dev`, `npm run build`, `npm run lint`.
+
+Python services have no test/lint setup; run with `uvicorn app.main:app --reload --port 8000` (inside the service dir). `ai-consumer` runs `python -m app.consumers.job_consumer`.
+
+### Migrations (TypeORM: user-svc, content-svc, practice-svc)
+- `synchronize: false` everywhere — every entity change needs a migration in `src/database/migrations/`.
+- The CLI uses `data-source.ts` at the service root, which loads **`.env.local`** in that service dir (needs a `DATABASE_URL` pointing at `localhost:5432`). Its `schema:` must match the service, otherwise the `migrations` table lands in the wrong schema.
+- `npm run migration:run`
+- `npm run migration:generate` always writes `<timestamp>-init.ts` (path is hardcoded in the script). For a descriptive name, call the CLI directly: `npx typeorm-ts-node-commonjs migration:generate -d data-source.ts src/database/migrations/AddFooColumn`.
+- The Python services have no migrations: they call `Base.metadata.create_all` on startup (tables are created, never altered).
+- Dev reset: drop and recreate the service schema (see README). `infra/postgres/init.sql` creates all schemas + the `vector` extension, but only on the first init of an empty volume.
+
+### Seeding
+- `user-svc`: `npm run seed:users`
+- `content-svc`: `npm run seed:taxonomy`, `npm run seed:mock-test [-- <json> <mediaDir>]` (defaults to `../../data/final_test_1.json` + `../../data/media/test_1`; uploads media to MinIO), `npm run seed:clean`. The expected JSON format (Test → Parts → Passages → Questions → Choices) is documented in README.md. `data/` is gitignored.
+- `ai-svc`: `scripts/seed_rag.py` loads the RAG knowledge base.
+
+## Architecture
+
+### Request routing (Traefik + gateway)
+- Traefik has two entrypoints. **Public** (host port 80): `/api/*` → api-gateway (the `/api` prefix is stripped), `/admin` → web-admin, everything else → web-client. **Internal** (host port 8000, `http://traefik` in-network): `/<svc-name>/*` → that service (prefix stripped). The gateway calls services through Traefik so scaled replicas get load-balanced. Service ports are deliberately not published on the host.
+- The gateway is a thin proxy: `modules/proxy/*.proxy.controller.ts` forward `/<svc-name>/*` to `<SVC>_URL`. So the frontend calls `/api/content-svc/tests`, which reaches content-svc as `/tests`. The gateway's `modules/auth` wraps user-svc login/register/refresh and sets the httpOnly `access_token` / refresh cookies. `modules/bff` is a stub that is not registered in `AppModule`.
+
+### Auth
+- user-svc signs **RS256** JWTs with `JWT_PRIVATE_KEY`. Every other service verifies them with `JWT_PUBLIC_KEY`. Payload: `{ sub, username, roles }`.
+- The gateway's global `JwtAuthGuard` reads the `access_token` **cookie** and rewrites it into an `Authorization: Bearer` header for downstream services. Routes opt out with `@Public()`. The whole `content-svc` proxy is `@Public()`, so content-svc enforces its own auth (`JwtAuthGuard`, `OptionalJwtAuthGuard`, `RolesGuard` + `@Roles`, with roles such as `admin` and `content_manager`).
+- Service-to-service calls (ai-svc → content-svc) bypass the gateway and authenticate with the `x-internal-secret` header (`INTERNAL_SECRET`).
+- Details: `docs/AUTH_DESIGN.md`.
+
+### Data
+One Postgres (pgvector image), one schema per service. Services never query each other's schema; cross-service data moves over HTTP or events. `?schema=` in `DATABASE_URL` is **ignored by both TypeORM and SQLAlchemy**: NestJS services set `schema` in `DataSourceOptions`, and the Python services strip it and apply `schema_translate_map` (`app/core/database.py`).
+
+### Async events (RabbitMQ; queue name = event name)
+- `practice-svc` emits `attempt.submitted` after grading → `analytics-svc` `consumers/attempt_consumer.py` updates the learner analytics tables.
+- `user-svc` (exam-goals) emits `exam_goal.created` on `ai_tasks_queue` → `ai-svc` `consumers/goal_consumer.py` (runs inside the API process via lifespan) builds the roadmap.
+- `ai-svc` `/generate/*` creates an `AiGenerationJob` row (`status=queued`) and publishes its id to `ai.generation_jobs` → the separate `ai-consumer` container (`consumers/job_consumer.py`) generates questions, vocabulary, and TTS audio (edge-tts + ffmpeg), then writes results back to content-svc over its internal endpoints. See `docs/AI_GENERATION_FLOW.md`.
+- NestJS producers use `@nestjs/microservices` `ClientProxy.emit`; Python consumers use `aio-pika`.
+
+### NestJS module layout
+Services follow `src/modules/<domain>/{controller,service,module,dto/,entities/}` plus `src/common/{guards,decorators}` and `src/config/`. When deciding which module owns a new table, follow `docs/quy-uoc-chia-module-nestjs.md` (aggregate cohesion → authoring lifecycle → hot-path joins → table-prefix rule), which includes the per-service table → module mapping.
+
+### Reference docs
+`docs/` holds the SRS (`SRS_ADD_toeic_platform_v2.md`), the DB schema design (`thiet_ke_db_schema_toeic_v4.md`), the learning-path design, auth design/testing guides, and the admin UI design.

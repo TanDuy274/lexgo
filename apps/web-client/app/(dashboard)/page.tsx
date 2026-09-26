@@ -270,10 +270,13 @@ export default function Dashboard() {
             ) : (
               <>
                 <div className="text-sm font-medium text-slate-600 mb-3">Chưa đặt ngày thi</div>
-                <Button size="sm" className="bg-blue-600 hover:bg-blue-700 text-white rounded-full px-6" asChild>
-                  <Link href="/goal-setting">
-                    <CalendarDays className="w-4 h-4 mr-2" /> Đặt ngày thi
-                  </Link>
+                <Button
+                  size="sm"
+                  className="bg-blue-600 hover:bg-blue-700 text-white rounded-full px-6"
+                  render={<Link href="/goal-setting" />}
+                  nativeButton={false}
+                >
+                  <CalendarDays className="w-4 h-4 mr-2" /> Đặt ngày thi
                 </Button>
               </>
             )}

@@ -50,7 +50,7 @@ const learn = [
 ];
 
 const insights = [
-  // { title: "Hành trình học tập", url: "/journey", icon: Map },
+  { title: "Lộ trình học", url: "/journey", icon: Map },
   { title: "Phân tích năng lực", url: "/analytics", icon: BarChart3 },
   { title: "AI Coach", url: "/ai-coach", icon: Sparkles },
   { title: "Mục tiêu", url: "/goal-setting", icon: Target },
@@ -92,7 +92,7 @@ export function AppSidebar() {
               Lexgo
             </div>
             <div className="text-[11px] text-sidebar-foreground/60">
-              TOEIC · IELTS · HSK
+              Luyện thi TOEIC thích ứng
             </div>
           </div>
         </Link>
@@ -219,18 +219,16 @@ function ExamSwitcher({ targetScore }: { targetScore: string | null }) {
           <DropdownMenuGroup>
             <DropdownMenuLabel>Kỳ thi đang theo</DropdownMenuLabel>
             <DropdownMenuItem>TOEIC Listening & Reading</DropdownMenuItem>
-            <DropdownMenuItem>TOEIC Speaking & Writing</DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
-            <DropdownMenuLabel>Khác</DropdownMenuLabel>
-            <DropdownMenuItem>IELTS Academic</DropdownMenuItem>
-            <DropdownMenuItem>HSK 4</DropdownMenuItem>
-            <DropdownMenuItem>JLPT N3</DropdownMenuItem>
+            <DropdownMenuLabel>Sắp hỗ trợ</DropdownMenuLabel>
+            <DropdownMenuItem disabled>TOEIC Speaking & Writing</DropdownMenuItem>
+            <DropdownMenuItem disabled>IELTS · HSK · JLPT</DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
-          <DropdownMenuItem className="text-primary">
-            + Thêm kỳ thi mới
+          <DropdownMenuItem render={<Link href="/goal-setting" />}>
+            Chỉnh mục tiêu
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

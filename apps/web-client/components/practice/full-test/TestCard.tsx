@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { FileText, Users, Star, Play, Trophy, History } from "lucide-react";
+import { FileText, Play, Trophy, History } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import type { Test } from "@/types/practice";
@@ -37,24 +37,22 @@ export function TestCard({
             {test.title}
           </div>
           <div className="mt-1 text-xs text-muted-foreground">
-            {test.totalQuestions || 200} câu · {test.durationMinutes || 120} phút · {
-              test.difficulty === 'easy' ? 'Dễ' :
-              test.difficulty === 'hard' ? 'Khó' :
-              test.difficulty === 'medium' ? 'Trung bình' :
-              (test.difficulty || 'Trung bình')
-            }
+            {[
+              test.totalQuestions ? `${test.totalQuestions} câu` : null,
+              test.durationMinutes ? `${test.durationMinutes} phút` : null,
+              test.difficulty === "easy" ? "Dễ"
+                : test.difficulty === "hard" ? "Khó"
+                : test.difficulty === "medium" ? "Trung bình"
+                : test.difficulty || null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </div>
-          <div className="mt-3 flex items-center gap-3 text-[11px] text-muted-foreground">
-            <span className="flex items-center gap-1">
-              <Users className="h-3 w-3" /> {(test.attempts / 1000).toFixed(1)}k
-            </span>
-            <span className="flex items-center gap-1">
-              <Star className="h-3 w-3 fill-accent text-accent" /> {test.rating}
-            </span>
-          </div>
-          {test.bestScore ? (
+          {test.myAttempts ? (
             <div className="mt-3 flex items-center gap-1.5 rounded-lg bg-success/10 px-2.5 py-1.5 text-xs font-medium text-success">
-              <Trophy className="h-3.5 w-3.5" /> Best: {test.bestScore}
+              <Trophy className="h-3.5 w-3.5" />
+              Đã làm {test.myAttempts} lần
+              {test.bestResult ? ` · Tốt nhất ${test.bestResult}` : ""}
             </div>
           ) : (
             <div className="mt-3 flex items-center gap-1.5 rounded-lg bg-muted px-2.5 py-1.5 text-xs text-muted-foreground">

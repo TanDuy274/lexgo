@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
@@ -9,6 +9,14 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Loader2, CheckCircle2, XCircle, ArrowLeft } from "lucide-react";
 
 export default function ReviewTestPage() {
+  return (
+    <Suspense>
+      <ReviewTestContent />
+    </Suspense>
+  );
+}
+
+function ReviewTestContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const jobId = searchParams.get("job_id");

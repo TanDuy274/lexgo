@@ -1,12 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { AppShell } from "@/components/app-shell";
 
 export default function TargetedPracticePage() {
+  return (
+    <Suspense>
+      <TargetedPracticeContent />
+    </Suspense>
+  );
+}
+
+function TargetedPracticeContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [error, setError] = useState<string | null>(null);
@@ -23,6 +31,8 @@ export default function TargetedPracticePage() {
       }
 
       const topicId = parseInt(topicIdStr, 10);
+      const limit = parseInt(searchParams.get("n") ?? "", 10) || 20;
+      const difficulty = searchParams.get("difficulty") ?? undefined;
 
       try {
         const res = await apiFetch("/api/content-svc/tests/generate-targeted", {
@@ -34,7 +44,8 @@ export default function TargetedPracticePage() {
             topicId,
             topicType,
             topicName,
-            limit: 20, // 20 questions for a targeted practice
+            limit,
+            difficulty, // content-svc chưa hỗ trợ thì bỏ qua (whitelist)
           }),
         });
 

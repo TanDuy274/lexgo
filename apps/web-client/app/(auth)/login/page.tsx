@@ -4,13 +4,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { z } from "zod";
-import { Sparkles, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
+import { CraneIcon } from "@/components/lexgo/crane-icon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
+import { LogoWordmark } from "@/components/lexgo/logo";
 
 const registerSchema = z
   .object({
@@ -51,22 +53,14 @@ export default function AuthPage() {
       <div className="w-full max-w-md">
         <Link
           href="/"
-          className="mb-6 flex items-center justify-center gap-2.5"
+          className="mb-6 flex justify-center"
         >
-          <div className="grid h-10 w-10 place-items-center rounded-xl bg-linear-to-br from-accent to-secondary text-primary shadow-lg">
-            <span className="font-display text-lg font-bold">L</span>
-          </div>
-          <div>
-            <div className="font-display text-lg font-bold">Lexgo</div>
-            <div className="text-[11px] text-muted-foreground">
-              TOEIC · IELTS · HSK
-            </div>
-          </div>
+          <LogoWordmark className="text-[40px]" />
         </Link>
 
         <div className="rounded-2xl border border-border/60 bg-card/80 backdrop-blur shadow-xl p-6">
           <div className="mb-4 flex items-center gap-2 text-xs text-muted-foreground">
-            <Sparkles className="h-3.5 w-3.5 text-accent" />
+            <CraneIcon className="size-3.5 text-secondary" />
             Học thích ứng cùng AI Coach
           </div>
 

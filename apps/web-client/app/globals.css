@@ -12,8 +12,8 @@
   --radius-3xl: calc(var(--radius) + 12px);
   --radius-4xl: calc(var(--radius) + 16px);
 
-  --font-sans: "Manrope", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Sora", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-be-vietnam), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono);
 
   --color-background: var(--background);
@@ -36,6 +36,8 @@
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
+  --color-streak: var(--streak);
+  --color-streak-foreground: var(--streak-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -54,19 +56,9 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  --gradient-hero: linear-gradient(
-    135deg,
-    oklch(0.28 0.08 235) 0%,
-    oklch(0.42 0.12 210) 50%,
-    oklch(0.62 0.11 195) 100%
-  );
-  --gradient-ocean: linear-gradient(
-    180deg,
-    oklch(0.22 0.07 240) 0%,
-    oklch(0.32 0.09 225) 100%
-  );
-  --shadow-elegant: 0 20px 60px -20px oklch(0.25 0.08 235 / 0.35);
+  /* Chỉ 2 mức đổ bóng: card cấp một và lớp nổi (dropdown, dialog, toast). */
   --shadow-card: 0 4px 20px -4px oklch(0.25 0.08 235 / 0.08);
+  --shadow-overlay: 0 20px 60px -20px oklch(0.25 0.08 235 / 0.35);
 }
 
 :root {
@@ -101,6 +93,10 @@
 
   --warning: oklch(0.78 0.15 75);
   --warning-foreground: oklch(0.2 0.05 60);
+
+  /* Chỉ cho chuỗi ngày học (aqua, cùng họ cánh hạc trong logo) */
+  --streak: oklch(0.72 0.1 190);
+  --streak-foreground: oklch(0.18 0.05 240);
 
   --border: oklch(0.9 0.015 220);
   --input: oklch(0.94 0.01 220);
@@ -143,6 +139,8 @@
   --success-foreground: oklch(0.16 0.04 240);
   --warning: oklch(0.8 0.15 75);
   --warning-foreground: oklch(0.16 0.04 240);
+  --streak: oklch(0.72 0.1 190);
+  --streak-foreground: oklch(0.18 0.05 240);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 12%);
   --ring: oklch(0.62 0.11 195);

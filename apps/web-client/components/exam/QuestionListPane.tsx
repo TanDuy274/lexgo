@@ -1,4 +1,5 @@
-import { CheckCircle2, Sparkles, Bookmark } from "lucide-react";
+import { CheckCircle2, Bookmark } from "lucide-react";
+import { CraneIcon } from "@/components/lexgo/crane-icon";
 import { cn } from "@/lib/utils";
 import { QuestionGroup, QuestionData } from "@/types/exam";
 import { useState } from "react";
@@ -191,7 +192,7 @@ export function QuestionListPane({
                   htmlFor={`exp-${qd.id}`}
                   className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer flex items-center gap-1.5"
                 >
-                  <Sparkles className="h-3.5 w-3.5 text-primary" />
+                  <CraneIcon className="size-3.5 text-secondary" />
                   AI Giải thích
                 </label>
               </div>
@@ -241,7 +242,7 @@ export function QuestionListPane({
                     <div className="mb-2 flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <div className="grid h-7 w-7 place-items-center rounded-lg bg-primary text-primary-foreground">
-                          <Sparkles className="h-3.5 w-3.5" />
+                          <CraneIcon className="size-3.5" />
                         </div>
                         <div className="text-sm font-display font-semibold">
                           AI giải thích

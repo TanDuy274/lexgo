@@ -35,7 +35,7 @@ export function DeckBrowser({ onOpen }: { onOpen: (d: VocabDeck) => void }) {
 
   return (
     <>
-      <section className="relative overflow-hidden rounded-3xl bg-(image:--gradient-hero) p-6 text-primary-foreground shadow-(--shadow-elegant) sm:p-8">
+      <section className="relative overflow-hidden rounded-xl bg-primary p-6 text-primary-foreground sm:p-8">
         <div className="absolute -right-16 -top-16 h-56 w-56 rounded-full bg-accent/20 blur-3xl" />
         <div className="relative flex flex-wrap items-end justify-between gap-4">
           <div className="min-w-0">

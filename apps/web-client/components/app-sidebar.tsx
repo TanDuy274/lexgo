@@ -9,10 +9,7 @@ import {
   BookOpen,
   FileText,
   BarChart3,
-  Sparkles,
   Target,
-  Library,
-  Settings,
   ChevronDown,
   Flame,
   Map,
@@ -39,8 +36,9 @@ import {
   DropdownMenuGroup,
 } from "@/components/ui/dropdown-menu";
 import { apiFetch } from "@/lib/api";
-
-const STREAK_GOAL_DAYS = 7;
+import { LogoMark } from "@/components/lexgo/logo";
+import { CraneIcon } from "@/components/lexgo/crane-icon";
+import { fetchStreak } from "@/lib/streak";
 
 const learn = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard },
@@ -51,13 +49,12 @@ const learn = [
 
 const insights = [
   { title: "Lộ trình học", url: "/journey", icon: Map },
-  { title: "Phân tích năng lực", url: "/analytics", icon: BarChart3 },
-  { title: "AI Coach", url: "/ai-coach", icon: Sparkles },
+  { title: "Năng lực của tôi", url: "/analytics", icon: BarChart3 },
+  { title: "AI Coach", url: "/ai-coach", icon: CraneIcon },
   { title: "Mục tiêu", url: "/goal-setting", icon: Target },
 ];
 
 const library = [
-  { title: "Ngân hàng đề", url: "/practice/full-test", icon: Library },
   { title: "Từ vựng của tôi", url: "/library/vocab", icon: BookOpen },
 ];
 
@@ -70,10 +67,7 @@ export function AppSidebar() {
   const [targetScore, setTargetScore] = useState<string | null>(null);
 
   useEffect(() => {
-    apiFetch("/api/practice-svc/attempts/analytics/dashboard?timeframe=today")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => setStreak(data?.streak ?? 0))
-      .catch(() => setStreak(null));
+    fetchStreak().then((s) => setStreak(s?.current ?? null));
     apiFetch("/api/user-svc/exam-goals/1")
       .then((res) => (res.ok ? res.json() : null))
       .then((goal) => setTargetScore(goal?.targetScore ?? null))
@@ -82,23 +76,25 @@ export function AppSidebar() {
 
   return (
     <Sidebar collapsible="icon" className="border-r-0">
-      <SidebarHeader className="border-b border-sidebar-border/60 px-4 py-4">
-        <Link href="/" className="flex items-center gap-2.5">
-          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-linear-to-br from-accent to-secondary text-primary shadow-lg">
-            <span className="font-display text-lg font-bold">L</span>
-          </div>
+      <SidebarHeader className="border-b border-sidebar-border px-4 py-4 group-data-[collapsible=icon]:px-2">
+        <Link
+          href="/"
+          aria-label="Lexgo, về Dashboard"
+          className="flex items-center gap-2.5 group-data-[collapsible=icon]:justify-center"
+        >
+          <LogoMark className="size-9 group-data-[collapsible=icon]:size-8" />
           <div className="min-w-0 group-data-[collapsible=icon]:hidden">
             <div className="font-display text-base font-bold text-sidebar-foreground">
               Lexgo
             </div>
-            <div className="text-[11px] text-sidebar-foreground/60">
+            <div className="text-xs text-sidebar-foreground/70">
               Luyện thi TOEIC thích ứng
             </div>
           </div>
         </Link>
       </SidebarHeader>
 
-      <SidebarContent className="px-2">
+      <SidebarContent className="px-2 group-data-[collapsible=icon]:px-0">
         <ExamSwitcher targetScore={targetScore} />
 
         <SidebarGroup>
@@ -162,35 +158,17 @@ export function AppSidebar() {
         </SidebarGroup>
       </SidebarContent>
 
-      <SidebarFooter className="border-t border-sidebar-border/60 p-3">
-        {streak !== null && (
-          <div className="rounded-xl bg-sidebar-accent p-3 group-data-[collapsible=icon]:hidden">
-            <div className="flex items-center gap-2 text-xs font-medium text-sidebar-foreground">
-              <Flame className="h-3.5 w-3.5 text-accent" />
-              Chuỗi {streak} ngày
-            </div>
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-sidebar-border/40">
-              <div
-                className="h-full rounded-full bg-linear-to-r from-accent to-secondary"
-                style={{ width: `${(Math.min(streak, STREAK_GOAL_DAYS) / STREAK_GOAL_DAYS) * 100}%` }}
-              />
-            </div>
-            <div className="mt-1.5 text-[11px] text-sidebar-foreground/60">
-              {streak >= STREAK_GOAL_DAYS
-                ? "Tuyệt vời — đã giữ lửa trọn tuần!"
-                : `Mục tiêu ${STREAK_GOAL_DAYS} ngày liên tục`}
-            </div>
-          </div>
-        )}
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton tooltip="Cài đặt">
-              <Settings />
-              <span>Cài đặt</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarFooter>
+      {streak !== null && (
+        <SidebarFooter className="border-t border-sidebar-border p-3 group-data-[collapsible=icon]:hidden">
+          <Link
+            href="/"
+            className="flex items-center gap-2 rounded-lg bg-sidebar-accent px-3 py-2.5 text-xs font-semibold text-sidebar-foreground transition-colors hover:bg-sidebar-accent/70"
+          >
+            <Flame className="size-4 text-sidebar-primary" />
+            {streak > 0 ? `Chuỗi ${streak} ngày` : "Bắt đầu chuỗi ngày học"}
+          </Link>
+        </SidebarFooter>
+      )}
     </Sidebar>
   );
 }
@@ -201,17 +179,17 @@ function ExamSwitcher({ targetScore }: { targetScore: string | null }) {
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
-            <button className="flex w-full items-center gap-2 rounded-xl border border-sidebar-border/60 bg-sidebar-accent px-3 py-2.5 text-left text-sidebar-foreground transition hover:bg-sidebar-accent/70">
-              <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-accent/20 text-accent">
+            <button className="flex w-full items-center gap-2 rounded-lg bg-sidebar-accent px-3 py-2.5 text-left text-sidebar-foreground transition-colors hover:bg-sidebar-accent/70">
+              <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-sidebar text-sidebar-primary">
                 <span className="font-display text-xs font-bold">TO</span>
               </div>
               <div className="min-w-0 flex-1">
                 <div className="truncate text-xs font-semibold">TOEIC LR</div>
-                <div className="truncate text-[10px] text-sidebar-foreground/60">
+                <div className="truncate text-xs text-sidebar-foreground/70">
                   {targetScore ? `Mục tiêu ${targetScore}` : "Chưa đặt mục tiêu"}
                 </div>
               </div>
-              <ChevronDown className="h-4 w-4 shrink-0 text-sidebar-foreground/60" />
+              <ChevronDown className="size-4 shrink-0 text-sidebar-foreground/70" />
             </button>
           }
         />

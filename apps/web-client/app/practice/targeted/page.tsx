@@ -1,12 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { AppShell } from "@/components/app-shell";
 
 export default function TargetedPracticePage() {
+  return (
+    <Suspense>
+      <TargetedPracticeContent />
+    </Suspense>
+  );
+}
+
+function TargetedPracticeContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [error, setError] = useState<string | null>(null);

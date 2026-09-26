@@ -18,6 +18,7 @@ import { UpdateTestStatusDto } from './dto/update-status.dto';
 import { AddQuestionsDto } from './dto/add-questions.dto';
 import { ReorderQuestionsDto } from './dto/reorder-questions.dto';
 import { TestFilterDto } from './dto/test-filter.dto';
+import { GenerateTargetedDto } from './dto/generate-targeted.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../../common/guards/optional-jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -114,16 +115,7 @@ export class TestsController {
    */
   @Post('generate-targeted')
   @UseGuards(JwtAuthGuard)
-  generateTargeted(
-    @Body()
-    dto: {
-      topicId?: number;
-      topicType?: string;
-      topicName?: string;
-      limit?: number;
-    },
-    @Req() req: any,
-  ) {
+  generateTargeted(@Body() dto: GenerateTargetedDto, @Req() req: any) {
     return this.testsService.generateTargeted(dto, req.user.sub);
   }
 

@@ -256,12 +256,20 @@ function GoalGap({
       </div>
     );
   }
-  if (!prediction) {
+  if (!prediction?.total) {
+    // Mới luyện một kỹ năng thì chưa dự đoán được điểm tổng
+    const missing = prediction?.listening
+      ? "phần Đọc"
+      : prediction?.reading
+        ? "phần Nghe"
+        : null;
     return (
       <div className="flex flex-col gap-4">
         <p className="text-sm text-muted-foreground">
-          Mục tiêu <b className="text-foreground">{target}</b>. Làm một bài Full
-          Test để biết bạn đang ở đâu so với mục tiêu.
+          Mục tiêu <b className="text-foreground">{target}</b>.{" "}
+          {missing
+            ? `Làm thêm ${missing} để hệ thống dự đoán được điểm tổng.`
+            : "Làm một bài Full Test để biết bạn đang ở đâu so với mục tiêu."}
         </p>
         <ScoreTrack target={target} />
         <Button
@@ -275,7 +283,8 @@ function GoalGap({
       </div>
     );
   }
-  const gap = target - prediction.total.point;
+  const total = prediction.total;
+  const gap = target - total.point;
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
@@ -294,13 +303,13 @@ function GoalGap({
               Đã chạm mục tiêu
             </span>
             <span className="text-sm font-semibold text-muted-foreground">
-              dự đoán {prediction.total.point} ≥ {target}. Giữ nhịp luyện đều
+              dự đoán {total.point} ≥ {target}. Giữ nhịp luyện đều
               nhé.
             </span>
           </>
         )}
       </div>
-      <ScoreTrack current={prediction.total.point} target={target} />
+      <ScoreTrack current={total.point} target={target} />
     </div>
   );
 }

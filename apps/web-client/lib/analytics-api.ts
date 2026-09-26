@@ -42,12 +42,16 @@ export type MasteryHistory = {
 
 export type ScoreRange = { point: number; low: number; high: number };
 
+/**
+ * Kỹ năng chưa có câu trả lời nào thì `listening`/`reading` là null; `total` chỉ có khi đủ cả hai.
+ * Chưa trả lời câu nào: cả ba null, `confidence` = "none".
+ */
 export type Prediction = {
   method: string;
-  confidence: "low" | "medium" | "high";
-  listening: ScoreRange;
-  reading: ScoreRange;
-  total: ScoreRange;
+  confidence: "none" | "low" | "medium" | "high";
+  listening: ScoreRange | null;
+  reading: ScoreRange | null;
+  total: ScoreRange | null;
   wma_total: number | null;
   target_score: number | null;
   gap_to_target: number | null;

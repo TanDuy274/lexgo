@@ -46,6 +46,8 @@ export function PracticeList({ skill }: { skill: "listening" | "reading" }) {
             bestResult: myStats[t.id]?.best ?? undefined,
             isNew: isRecentlyCreated(t.createdAt),
           }));
+          // "Luyện Part 1 …" → "Luyện Part 7 …" thay vì theo ngày tạo
+          mappedTests.sort((a, b) => a.title.localeCompare(b.title, "vi", { numeric: true }));
           setTests(mappedTests);
         }
       } catch (error) {

@@ -3,6 +3,7 @@ from fastapi import FastAPI
 import logging
 
 from app.core.database import Base, engine
+import app.models  # noqa: F401 - đảm bảo mọi model đã đăng ký vào Base.metadata trước create_all
 from app.routers import analytics
 from app.consumers.attempt_consumer import start_consumer
 

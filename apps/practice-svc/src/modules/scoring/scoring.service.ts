@@ -47,6 +47,18 @@ export class UscoringService {
 
     const questionIds = answers.map((a) => a.questionId);
 
+    // Bảng quy đổi điểm phụ thuộc exam_id (mỗi đề/format TOEIC có 1 bảng riêng)
+    let examId: number | undefined;
+    try {
+      const examRow = await this.dataSource.query(
+        `SELECT exam_id FROM content_svc.tests WHERE id = $1`,
+        [attempt.testId],
+      );
+      examId = examRow[0]?.exam_id;
+    } catch (error) {
+      this.logger.warn(`Could not resolve exam_id for test ${attempt.testId}: ${error}`);
+    }
+
     // Fetch correct choices and their skills from content_svc
     let correctAnswersMap: Record<string, { choiceId: string; skill: string; partNum?: number; grammarTopicIds: number[]; vocabTopicId?: number; difficulty?: string }> = {};
     try {
@@ -142,8 +154,18 @@ export class UscoringService {
         return scaled;
       };
 
-      const listeningScaled = await this.getScaledScore('listening', listeningCorrect, calcFallbackScaled(listeningCorrect));
-      const readingScaled = await this.getScaledScore('reading', readingCorrect, calcFallbackScaled(readingCorrect));
+      const listeningScaled = await this.getScaledScore(
+        'listening',
+        listeningCorrect,
+        examId,
+        calcFallbackScaled(listeningCorrect),
+      );
+      const readingScaled = await this.getScaledScore(
+        'reading',
+        readingCorrect,
+        examId,
+        calcFallbackScaled(readingCorrect),
+      );
       const totalScaled = listeningScaled + readingScaled;
 
       const lScore = manager.create(AttemptScore, {
@@ -206,12 +228,17 @@ export class UscoringService {
   private async getScaledScore(
     skill: string,
     rawScore: number,
+    examId: number | undefined,
     fallbackValue: number,
   ): Promise<number> {
+    if (!examId) {
+      return fallbackValue;
+    }
     try {
       const conversionRow = await this.scoreConversionTableRepository
         .createQueryBuilder('c')
         .where('c.skill = :skill', { skill })
+        .andWhere('c.exam_id = :examId', { examId })
         .andWhere(':rawScore >= c.raw_score_min', { rawScore })
         .andWhere(':rawScore <= c.raw_score_max', { rawScore })
         .getOne();

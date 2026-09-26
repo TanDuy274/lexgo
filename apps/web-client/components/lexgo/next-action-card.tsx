@@ -3,6 +3,7 @@ import { Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 
 /**
  * Thẻ "Học gì tiếp": một gợi ý của AI, lý do một dòng lấy từ số liệu thật,
@@ -17,6 +18,7 @@ export function NextActionCard({
   actionHref,
   whyHref,
   pending,
+  stacked,
 }: {
   title: string;
   tag?: string;
@@ -27,10 +29,14 @@ export function NextActionCard({
   /** Link "Vì sao là chủ đề này?" (thường mở AI Coach). */
   whyHref?: string;
   pending?: boolean;
+  /** Nút nằm dưới nội dung (card nửa cột); mặc định nút nằm bên phải. */
+  stacked?: boolean;
 }) {
   return (
     <Card>
-      <CardContent className="flex flex-wrap items-center gap-6">
+      <CardContent
+        className={cn("flex flex-wrap gap-6", stacked ? "flex-col gap-4" : "items-center")}
+      >
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <span className="flex items-center gap-1.5 text-xs font-bold text-foreground">
             <Sparkles className="size-4 text-secondary" />
@@ -42,7 +48,12 @@ export function NextActionCard({
           </div>
           <p className="text-sm text-muted-foreground">{reason}</p>
         </div>
-        <div className="flex flex-col items-stretch gap-1">
+        <div
+          className={cn(
+            "flex gap-1",
+            stacked ? "flex-wrap items-center gap-2 pt-2" : "flex-col items-stretch",
+          )}
+        >
           {actionHref ? (
             <Button size="lg" render={<Link href={actionHref} />} nativeButton={false}>
               {actionLabel}

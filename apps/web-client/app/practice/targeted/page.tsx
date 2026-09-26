@@ -31,6 +31,8 @@ function TargetedPracticeContent() {
       }
 
       const topicId = parseInt(topicIdStr, 10);
+      const limit = parseInt(searchParams.get("n") ?? "", 10) || 20;
+      const difficulty = searchParams.get("difficulty") ?? undefined;
 
       try {
         const res = await apiFetch("/api/content-svc/tests/generate-targeted", {
@@ -42,7 +44,8 @@ function TargetedPracticeContent() {
             topicId,
             topicType,
             topicName,
-            limit: 20, // 20 questions for a targeted practice
+            limit,
+            difficulty, // content-svc chưa hỗ trợ thì bỏ qua (whitelist)
           }),
         });
 

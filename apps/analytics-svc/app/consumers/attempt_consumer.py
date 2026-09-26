@@ -20,6 +20,7 @@ import uuid
 from datetime import datetime
 
 import aio_pika
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
@@ -97,6 +98,12 @@ async def handle_message(message: aio_pika.IncomingMessage):
 
         db: Session = SessionLocal()
         try:
+            # Khoá cùng key với POST /admin/recompute — 2 luồng ghi mastery không được
+            # xen kẽ nhau (recompute xoá/replay toàn cục question_calibration).
+            db.execute(
+                text("SELECT pg_advisory_xact_lock(hashtext('analytics_mastery_write')::bigint)")
+            )
+
             # ---- F2: idempotency — claim attemptId trước khi làm bất cứ điều gì khác ----
             claim = db.execute(
                 pg_insert(ProcessedAttempt)

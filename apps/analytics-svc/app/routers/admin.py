@@ -1,0 +1,191 @@
+"""
+POST /admin/recompute — replay toàn bộ answer_events (theo submitted_at) để tính lại
+skill_mastery / skill_mastery_history / question_calibration từ đầu, dùng đúng các hàm
+thuần ở app/services/mastery.py (khớp 100% với logic consumer).
+
+question_calibration LUÔN replay toàn cục (mọi user) vì b là độ khó dùng chung cho mọi
+người trả lời cùng 1 câu hỏi — chỉ giới hạn theo user_id ở phần skill_mastery/history được
+GHI LẠI, không giới hạn dữ liệu được xét khi tính toán (nếu không sẽ làm sai lệch độ khó
+câu hỏi cho tất cả user khác).
+"""
+import os
+import time
+import uuid
+from typing import Optional
+
+from fastapi import APIRouter, Header, HTTPException
+from pydantic import BaseModel
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app.core.database import SessionLocal
+from app.models.mastery import (
+    AnswerEvent,
+    SkillMastery,
+    SkillMasteryHistory,
+    QuestionCalibration,
+)
+from app.services import mastery
+
+router = APIRouter()
+
+INTERNAL_SECRET = os.getenv("INTERNAL_SECRET", "lexgo-internal-secret-2026")
+
+
+class RecomputeRequest(BaseModel):
+    user_id: Optional[uuid.UUID] = None
+
+
+def _check_internal_secret(secret: Optional[str]):
+    if secret != INTERNAL_SECRET:
+        raise HTTPException(status_code=401, detail="Sai hoặc thiếu x-internal-secret")
+
+
+@router.post("/admin/recompute")
+def recompute(
+    body: RecomputeRequest = RecomputeRequest(),
+    x_internal_secret: Optional[str] = Header(None),
+):
+    _check_internal_secret(x_internal_secret)
+    start = time.monotonic()
+
+    db: Session = SessionLocal()
+    try:
+        # Khoá để không đụng độ với consumer đang xử lý event trực tiếp (xem cùng lock
+        # ở attempt_consumer.py) — recompute và luồng live không được xen kẽ ghi đè nhau.
+        db.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext('analytics_mastery_write')::bigint)")
+        )
+
+        db.query(QuestionCalibration).delete()
+
+        skill_mastery_q = db.query(SkillMastery)
+        history_q = db.query(SkillMasteryHistory)
+        if body.user_id is not None:
+            skill_mastery_q = skill_mastery_q.filter(SkillMastery.user_id == body.user_id)
+            history_q = history_q.filter(SkillMasteryHistory.user_id == body.user_id)
+        skill_mastery_q.delete(synchronize_session=False)
+        history_q.delete(synchronize_session=False)
+
+        events = db.query(AnswerEvent).order_by(AnswerEvent.submitted_at.asc()).all()
+
+        calib_cache: dict = {}  # question_id -> {b, n_responses, n_correct}
+        mastery_cache: dict = {}  # (user_id, dim_type, dim_id) -> {theta, se, n_answers}
+
+        def get_mastery_state(uid, dim_type, dim_id):
+            key = (uid, dim_type, dim_id)
+            if key not in mastery_cache:
+                mastery_cache[key] = {"theta": 0.0, "se": None, "n_answers": 0}
+            return mastery_cache[key]
+
+        def flush_history(attempt_id, attempt_user_id, snapshot_at, touched):
+            if attempt_id is None or body.user_id is not None and attempt_user_id != body.user_id:
+                return
+            for dim_type, dim_id in touched:
+                state = mastery_cache[(attempt_user_id, dim_type, dim_id)]
+                mean_b = _mean_b_from_cache(calib_cache, dim_type, dim_id, events)
+                db.add(SkillMasteryHistory(
+                    user_id=attempt_user_id,
+                    dimension_type=dim_type,
+                    dimension_id=dim_id,
+                    theta=state["theta"],
+                    mastery_pct=mastery.mastery_pct(state["theta"], mean_b),
+                    n_answers=state["n_answers"],
+                    attempt_id=attempt_id,
+                    snapshot_at=snapshot_at,
+                ))
+
+        users_in_scope = set()
+        current_attempt_id = None
+        current_attempt_user = None
+        current_attempt_submitted_at = None
+        touched_this_attempt: set = set()
+
+        for e in events:
+            if current_attempt_id is not None and e.attempt_id != current_attempt_id:
+                flush_history(current_attempt_id, current_attempt_user, current_attempt_submitted_at, touched_this_attempt)
+                touched_this_attempt = set()
+
+            current_attempt_id = e.attempt_id
+            current_attempt_user = e.user_id
+            current_attempt_submitted_at = e.submitted_at
+
+            if e.question_id not in calib_cache:
+                calib_cache[e.question_id] = {
+                    "b": mastery.init_b(e.difficulty),
+                    "n_responses": 0,
+                    "n_correct": 0,
+                    "part_id": e.part_id,
+                    "grammar_topic_ids": list(e.grammar_topic_ids or []),
+                }
+            calib = calib_cache[e.question_id]
+            b_before = calib["b"]
+            c = mastery.c_for_part(e.part_id)
+            y = 1 if e.is_correct else 0
+
+            part_state = get_mastery_state(e.user_id, "part", e.part_id)
+            p_part = mastery.prob(part_state["theta"], b_before, c)
+
+            calib["b"] = mastery.update_b(b_before, calib["n_responses"], y, p_part)
+            calib["n_responses"] += 1
+            calib["n_correct"] += y
+
+            part_state["theta"] = mastery.update_theta(part_state["theta"], part_state["n_answers"], y, p_part)
+            part_state["se"] = mastery.se_from_sum_pq(mastery.accumulate_sum_pq(part_state["se"], p_part))
+            part_state["n_answers"] += 1
+
+            in_scope = body.user_id is None or e.user_id == body.user_id
+            if in_scope:
+                users_in_scope.add(e.user_id)
+                touched_this_attempt.add(("part", e.part_id))
+
+            for gid in e.grammar_topic_ids or []:
+                topic_state = get_mastery_state(e.user_id, "grammar_topic", gid)
+                p_topic = mastery.prob(topic_state["theta"], b_before, c)
+                topic_state["theta"] = mastery.update_theta(topic_state["theta"], topic_state["n_answers"], y, p_topic)
+                topic_state["se"] = mastery.se_from_sum_pq(mastery.accumulate_sum_pq(topic_state["se"], p_topic))
+                topic_state["n_answers"] += 1
+                if in_scope:
+                    touched_this_attempt.add(("grammar_topic", gid))
+
+        flush_history(current_attempt_id, current_attempt_user, current_attempt_submitted_at, touched_this_attempt)
+
+        for qid, c in calib_cache.items():
+            db.add(QuestionCalibration(
+                question_id=qid, b=c["b"], n_responses=c["n_responses"], n_correct=c["n_correct"]
+            ))
+
+        for (uid, dim_type, dim_id), state in mastery_cache.items():
+            if state["n_answers"] == 0:
+                continue
+            if body.user_id is not None and uid != body.user_id:
+                continue
+            db.add(SkillMastery(
+                user_id=uid, dimension_type=dim_type, dimension_id=dim_id,
+                theta=state["theta"], se=state["se"], n_answers=state["n_answers"],
+            ))
+
+        db.commit()
+        duration_ms = int((time.monotonic() - start) * 1000)
+        return {
+            "users": len(users_in_scope),
+            "answers": len(events),
+            "duration_ms": duration_ms,
+        }
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
+def _mean_b_from_cache(calib_cache: dict, dim_type: str, dim_id: int, events) -> float:
+    """Bản in-memory của compute_mean_b (aggregates.py query DB, ở đây replay chưa commit
+    nên phải tính từ calib_cache đang xử lý dở trong RAM)."""
+    b_values = []
+    for qid, c in calib_cache.items():
+        if dim_type == "part" and c["part_id"] == dim_id:
+            b_values.append(c["b"])
+        elif dim_type == "grammar_topic" and dim_id in (c["grammar_topic_ids"] or []):
+            b_values.append(c["b"])
+    return sum(b_values) / len(b_values) if b_values else 0.0

@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { BarChart3, Flame, Sparkles } from "lucide-react";
+import { BarChart3 } from "lucide-react";
+import { CraneIcon } from "@/components/lexgo/crane-icon";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -98,6 +99,17 @@ export function PredictionCard({ data }: { data: Loadable<Prediction> }) {
 
 // ---------- Học gì tiếp ----------
 
+/** Link mở bài luyện theo gợi ý của AI. */
+export function nextActionHref(a: NextAction) {
+  return targetedPracticeHref({
+    type: a.dimension_type === "grammar_topic" ? "grammar" : "part",
+    id: a.dimension_id,
+    name: a.name,
+    n: a.suggested.n_questions,
+    difficulty: a.suggested.difficulty,
+  });
+}
+
 export function NextActionBlock({ data }: { data: Loadable<NextAction> }) {
   if (data === undefined) {
     return (
@@ -119,7 +131,7 @@ export function NextActionBlock({ data }: { data: Loadable<NextAction> }) {
         </CardHeader>
         <CardContent>
           <EmptyState
-            icon={Sparkles}
+            icon={CraneIcon}
             message="Chưa có gợi ý. Làm vài bài luyện để AI biết bạn đang yếu ở đâu."
             action={
               <Button variant="outline" render={<Link href="/practice/reading" />} nativeButton={false}>
@@ -131,7 +143,6 @@ export function NextActionBlock({ data }: { data: Loadable<NextAction> }) {
       </Card>
     );
   }
-  const type = data.dimension_type === "grammar_topic" ? "grammar" : "part";
   const title = data.dimension_type === "part" ? partLabel(data.dimension_id) : data.name;
   return (
     <NextActionCard
@@ -140,13 +151,7 @@ export function NextActionBlock({ data }: { data: Loadable<NextAction> }) {
       tag={data.dimension_type === "grammar_topic" && data.part_id ? `Part ${data.part_id}` : undefined}
       reason={data.reasons.join(" · ")}
       actionLabel={`Luyện ${data.suggested.n_questions} câu`}
-      actionHref={targetedPracticeHref({
-        type,
-        id: data.dimension_id,
-        name: data.name,
-        n: data.suggested.n_questions,
-        difficulty: data.suggested.difficulty,
-      })}
+      actionHref={nextActionHref(data)}
       whyHref={`/ai-coach?q=${encodeURIComponent(`Vì sao tôi nên luyện ${data.name}?`)}`}
     />
   );
@@ -158,11 +163,9 @@ export type DailyGoalRow = { key: string; name: string; done: number; total: num
 
 export function TodayCard({
   goals,
-  streak,
   onEditGoals,
 }: {
   goals: DailyGoalRow[] | undefined;
-  streak: number | null | undefined;
   onEditGoals: () => void;
 }) {
   return (
@@ -186,7 +189,7 @@ export function TodayCard({
           goals.map((g) => (
             <div
               key={g.key}
-              className="grid grid-cols-[88px_minmax(0,1fr)_72px] items-center gap-4 text-sm"
+              className="grid grid-cols-[64px_minmax(0,1fr)_56px] items-center gap-3 text-sm"
             >
               <span className="font-semibold">{g.name}</span>
               <Progress
@@ -198,21 +201,6 @@ export function TodayCard({
               </span>
             </div>
           ))
-        )}
-        {streak != null && (
-          <>
-            <Separator />
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Flame className="size-4 text-primary" />
-              {streak > 0 ? (
-                <span>
-                  Chuỗi <b className="text-foreground">{streak} ngày</b> liên tục
-                </span>
-              ) : (
-                <span>Làm một bài hôm nay để bắt đầu chuỗi ngày học</span>
-              )}
-            </div>
-          </>
         )}
       </CardContent>
     </Card>
@@ -247,7 +235,7 @@ export function WeakSkillsCard({ data }: { data: Loadable<Mastery> }) {
         <CardTitle className="text-xl font-bold">Cần cải thiện</CardTitle>
         {rows.length > 0 && (
           <CardAction>
-            <CardLink href="/analytics">Xem toàn bộ năng lực</CardLink>
+            <CardLink href="/analytics">Xem tất cả</CardLink>
           </CardAction>
         )}
       </CardHeader>

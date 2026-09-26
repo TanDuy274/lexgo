@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LogOut, User as UserIcon, Search, Bell, Sparkles } from "lucide-react";
+import { LogOut, User as UserIcon, Search, Bell } from "lucide-react";
+import { CraneIcon } from "@/components/lexgo/crane-icon";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -48,7 +49,7 @@ export function TopBar() {
           render={<Link href="/ai-coach" />}
           nativeButton={false}
         >
-          <Sparkles className="text-secondary" /> Hỏi AI Coach
+          <CraneIcon className="text-secondary" /> Hỏi AI Coach
         </Button>
         <Button variant="ghost" size="icon" aria-label="Thông báo">
           <Bell />

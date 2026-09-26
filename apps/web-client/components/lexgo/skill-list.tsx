@@ -32,7 +32,7 @@ export function SkillList({
       {rows.map((r) => {
         const low = r.value < PRIORITY_THRESHOLD;
         const name = (
-          <span className="truncate text-sm font-semibold">{r.name}</span>
+          <span className="text-sm leading-5 font-semibold text-pretty">{r.name}</span>
         );
         return (
           <div
@@ -45,7 +45,7 @@ export function SkillList({
             )}
           >
             {r.href ? (
-              <Link href={r.href} className="min-w-0 truncate hover:underline">
+              <Link href={r.href} className="min-w-0 hover:underline">
                 {name}
               </Link>
             ) : (

@@ -9,7 +9,6 @@ import {
   BookOpen,
   FileText,
   BarChart3,
-  Sparkles,
   Target,
   ChevronDown,
   Flame,
@@ -38,8 +37,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { apiFetch } from "@/lib/api";
 import { LogoMark } from "@/components/lexgo/logo";
-
-const STREAK_GOAL_DAYS = 7;
+import { CraneIcon } from "@/components/lexgo/crane-icon";
+import { fetchStreak } from "@/lib/streak";
 
 const learn = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard },
@@ -51,7 +50,7 @@ const learn = [
 const insights = [
   { title: "Lộ trình học", url: "/journey", icon: Map },
   { title: "Năng lực của tôi", url: "/analytics", icon: BarChart3 },
-  { title: "AI Coach", url: "/ai-coach", icon: Sparkles },
+  { title: "AI Coach", url: "/ai-coach", icon: CraneIcon },
   { title: "Mục tiêu", url: "/goal-setting", icon: Target },
 ];
 
@@ -68,10 +67,7 @@ export function AppSidebar() {
   const [targetScore, setTargetScore] = useState<string | null>(null);
 
   useEffect(() => {
-    apiFetch("/api/practice-svc/attempts/analytics/dashboard?timeframe=today")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => setStreak(data?.streak ?? 0))
-      .catch(() => setStreak(null));
+    fetchStreak().then((s) => setStreak(s?.current ?? null));
     apiFetch("/api/user-svc/exam-goals/1")
       .then((res) => (res.ok ? res.json() : null))
       .then((goal) => setTargetScore(goal?.targetScore ?? null))
@@ -164,23 +160,13 @@ export function AppSidebar() {
 
       {streak !== null && (
         <SidebarFooter className="border-t border-sidebar-border p-3 group-data-[collapsible=icon]:hidden">
-          <div className="flex flex-col gap-2 rounded-lg bg-sidebar-accent p-3 text-sidebar-foreground">
-            <div className="flex items-center gap-2 text-xs font-semibold">
-              <Flame className="size-4" />
-              Chuỗi {streak} ngày
-            </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-sidebar-border">
-              <div
-                className="h-full rounded-full bg-sidebar-primary"
-                style={{ width: `${(Math.min(streak, STREAK_GOAL_DAYS) / STREAK_GOAL_DAYS) * 100}%` }}
-              />
-            </div>
-            <div className="text-xs text-sidebar-foreground/70">
-              {streak >= STREAK_GOAL_DAYS
-                ? "Đã giữ chuỗi trọn một tuần"
-                : `Mục tiêu ${STREAK_GOAL_DAYS} ngày liên tục`}
-            </div>
-          </div>
+          <Link
+            href="/"
+            className="flex items-center gap-2 rounded-lg bg-sidebar-accent px-3 py-2.5 text-xs font-semibold text-sidebar-foreground transition-colors hover:bg-sidebar-accent/70"
+          >
+            <Flame className="size-4 text-sidebar-primary" />
+            {streak > 0 ? `Chuỗi ${streak} ngày` : "Bắt đầu chuỗi ngày học"}
+          </Link>
         </SidebarFooter>
       )}
     </Sidebar>

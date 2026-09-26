@@ -12,14 +12,19 @@ import {
   type NextAction,
   type Prediction,
 } from "@/lib/analytics-api";
-import { Badge } from "@/components/ui/badge";
+import { CalendarDays } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ScoreTrack } from "@/components/lexgo/score-track";
 import { Button } from "@/components/ui/button";
 import {
   DailyGoalModal,
   defaultDailyGoalConfig,
   type DailyGoalConfig,
 } from "@/components/dashboard/DailyGoalModal";
+import { StreakCard } from "@/components/dashboard/streak-card";
+import { fetchStreak, type StreakInfo } from "@/lib/streak";
 import {
+  nextActionHref,
   NextActionBlock,
   PredictionCard,
   TodayCard,
@@ -32,20 +37,21 @@ type ExamGoal = {
   targetScore?: string | null;
   targetDate?: string | null;
   dailyGoalConfig?: DailyGoalConfig | null;
+  dailyMinutes?: number | string | null;
   [k: string]: unknown;
 };
 
 type TodayStats = {
-  streak?: number;
   dailyProgress?: Partial<Record<keyof DailyGoalConfig, number>>;
 };
 
-const GOAL_ROWS: { key: keyof DailyGoalConfig; name: string; unit: string }[] = [
-  { key: "reading", name: "Đọc", unit: "câu" },
-  { key: "listening", name: "Nghe", unit: "câu" },
-  { key: "vocab", name: "Từ vựng", unit: "từ" },
-  { key: "practice", name: "Luyện đề", unit: "câu" },
-];
+const GOAL_ROWS: { key: keyof DailyGoalConfig; name: string; unit: string }[] =
+  [
+    { key: "reading", name: "Đọc", unit: "câu" },
+    { key: "listening", name: "Nghe", unit: "câu" },
+    { key: "vocab", name: "Từ vựng", unit: "từ" },
+    { key: "practice", name: "Luyện đề", unit: "câu" },
+  ];
 
 async function getJsonOrNull<T>(url: string): Promise<T | null> {
   try {
@@ -74,12 +80,14 @@ export default function Dashboard() {
   const [prediction, setPrediction] = useState<Loadable<Prediction>>(undefined);
   const [nextAction, setNextAction] = useState<Loadable<NextAction>>(undefined);
   const [mastery, setMastery] = useState<Loadable<Mastery>>(undefined);
+  const [streak, setStreak] = useState<Loadable<StreakInfo>>(undefined);
   const [goalModalOpen, setGoalModalOpen] = useState(false);
 
   useEffect(() => {
-    getJsonOrNull<TodayStats>("/api/practice-svc/attempts/analytics/dashboard?timeframe=today").then(
-      setToday,
-    );
+    getJsonOrNull<TodayStats>(
+      "/api/practice-svc/attempts/analytics/dashboard?timeframe=today",
+    ).then(setToday);
+    fetchStreak().then(setStreak);
     getNextActions()
       .then((r) => setNextAction(r.actions[0] ?? null))
       .catch(() => setNextAction(null));
@@ -127,12 +135,14 @@ export default function Dashboard() {
         <NextActionBlock data={nextAction} />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <TodayCard
-          goals={goals}
-          streak={today === undefined ? undefined : (today?.streak ?? null)}
-          onEditGoals={() => setGoalModalOpen(true)}
+      <div className="grid items-start gap-6 md:grid-cols-2 xl:grid-cols-3">
+        <StreakCard
+          data={streak}
+          practiceHref={
+            nextAction ? nextActionHref(nextAction) : "/practice/reading"
+          }
         />
+        <TodayCard goals={goals} onEditGoals={() => setGoalModalOpen(true)} />
         <WeakSkillsCard data={mastery} />
       </div>
 
@@ -157,45 +167,140 @@ function Hero({
 }) {
   const target = parseInt(goal?.targetScore ?? "", 10) || null;
   const days = daysUntil(goal?.targetDate);
-  const dateLabel = goal?.targetDate ? new Date(goal.targetDate).toLocaleDateString("vi-VN") : null;
+  const dateLabel = goal?.targetDate
+    ? new Date(goal.targetDate).toLocaleDateString("vi-VN")
+    : null;
+  const minutes = Number(goal?.dailyMinutes) || null;
   const hello = name ? `Chào ${name}` : "Chào bạn";
 
-  const title =
-    days != null && days > 0
-      ? `${hello}, còn ${days} ngày đến kỳ thi`
-      : `${hello}, hôm nay mình luyện gì?`;
-
-  let line: string | null = null;
-  if (prediction && target) {
-    const gap = target - prediction.total.point;
-    line =
-      gap > 0
-        ? `Bạn cần thêm khoảng ${gap} điểm để đạt mục tiêu ${target}.`
-        : `Điểm dự đoán đã chạm mục tiêu ${target}. Giữ nhịp luyện đều nhé.`;
-  } else if (prediction === null) {
-    line = "Làm một bài Full Test để hệ thống ước lượng điểm hiện tại của bạn.";
+  let title = `${hello}, hôm nay luyện tiếp nhé`;
+  let line: string | null = minutes
+    ? `Nhịp học bạn đã đặt: ${minutes} phút mỗi ngày.`
+    : null;
+  if (days != null) {
+    if (days > 1) title = `${hello}, còn ${days} ngày đến kỳ thi`;
+    else if (days === 1) title = `${hello}, mai là ngày thi`;
+    else if (days === 0) {
+      title = `${hello}, hôm nay là ngày thi`;
+      line = "Chúc bạn bình tĩnh và thi thật tốt!";
+    } else {
+      title = `${hello}, kỳ thi đã qua`;
+      line = "Đặt mục tiêu mới để AI dựng lộ trình tiếp theo.";
+    }
   }
 
-  const badge = [target && `Mục tiêu ${target}`, dateLabel && `Thi ${dateLabel}`]
-    .filter(Boolean)
-    .join(" · ");
-
   return (
-    <section className="flex flex-wrap items-center gap-6 rounded-xl bg-muted p-6 sm:p-8">
-      <div className="flex min-w-0 flex-1 flex-col gap-3">
-        {badge && (
-          <Badge variant="outline" className="bg-card">
-            {badge}
-          </Badge>
+    <section className="grid items-center gap-8 rounded-xl bg-muted p-6 sm:p-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] md:gap-10">
+      <div className="flex min-w-0 flex-col gap-3">
+        {dateLabel && (
+          <span className="flex items-center gap-1.5 text-sm font-semibold text-muted-foreground">
+            <CalendarDays className="size-4" />
+            Thi ngày {dateLabel}
+          </span>
         )}
-        <h1 className="font-display text-[32px] leading-10 font-bold text-balance">{title}</h1>
+        <h1 className="font-display text-[32px] leading-10 font-bold text-balance">
+          {title}
+        </h1>
         {line && <p className="text-base text-muted-foreground">{line}</p>}
       </div>
-      {goal !== undefined && (!target || !dateLabel) && (
-        <Button variant="outline" size="lg" render={<Link href="/goal-setting" />} nativeButton={false}>
-          {target ? "Đặt ngày thi" : "Đặt mục tiêu"}
-        </Button>
-      )}
+      <GoalGap
+        target={target}
+        goalLoaded={goal !== undefined}
+        prediction={prediction}
+        pastExam={days != null && days < 0}
+      />
     </section>
+  );
+}
+
+/** Nửa phải của hero: còn bao nhiêu điểm tới mục tiêu, trên thang 10–990. */
+function GoalGap({
+  target,
+  goalLoaded,
+  prediction,
+  pastExam,
+}: {
+  target: number | null;
+  goalLoaded: boolean;
+  prediction: Loadable<Prediction>;
+  pastExam: boolean;
+}) {
+  if (!goalLoaded || (target && prediction === undefined)) {
+    return (
+      <div
+        className="flex flex-col gap-4"
+        aria-busy="true"
+        aria-label="Đang tải"
+      >
+        <Skeleton className="h-11 w-64" />
+        <Skeleton className="h-3 w-full rounded-full" />
+        <Skeleton className="h-8 w-full" />
+      </div>
+    );
+  }
+  if (!target || pastExam) {
+    return (
+      <div className="flex flex-col items-start gap-3">
+        <p className="text-base text-muted-foreground">
+          {target ? "Kỳ thi trước đã kết thúc." : "Bạn chưa đặt điểm mục tiêu."}{" "}
+          Đặt mục tiêu để hệ thống đo khoảng cách và gợi ý bài luyện vừa sức.
+        </p>
+        <Button
+          variant="outline"
+          size="lg"
+          render={<Link href="/goal-setting" />}
+          nativeButton={false}
+        >
+          Đặt mục tiêu
+        </Button>
+      </div>
+    );
+  }
+  if (!prediction) {
+    return (
+      <div className="flex flex-col gap-4">
+        <p className="text-sm text-muted-foreground">
+          Mục tiêu <b className="text-foreground">{target}</b>. Làm một bài Full
+          Test để biết bạn đang ở đâu so với mục tiêu.
+        </p>
+        <ScoreTrack target={target} />
+        <Button
+          variant="outline"
+          className="self-start"
+          render={<Link href="/practice/full-test" />}
+          nativeButton={false}
+        >
+          Làm Full Test
+        </Button>
+      </div>
+    );
+  }
+  const gap = target - prediction.total.point;
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+        {gap > 0 ? (
+          <>
+            <span className="font-display text-[40px] leading-11 font-bold text-primary tabular-nums">
+              +{gap}
+            </span>
+            <span className="text-sm font-semibold text-muted-foreground">
+              điểm nữa để chạm mục tiêu {target}
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="font-display text-2xl font-bold text-primary">
+              Đã chạm mục tiêu
+            </span>
+            <span className="text-sm font-semibold text-muted-foreground">
+              dự đoán {prediction.total.point} ≥ {target}. Giữ nhịp luyện đều
+              nhé.
+            </span>
+          </>
+        )}
+      </div>
+      <ScoreTrack current={prediction.total.point} target={target} />
+    </div>
   );
 }

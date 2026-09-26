@@ -1,5 +1,4 @@
-import type { LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /**
@@ -11,7 +10,8 @@ export function EmptyState({
   message,
   action,
 }: {
-  icon: LucideIcon;
+  /** Icon lucide hoặc icon riêng (CraneIcon), nhận className. */
+  icon: ComponentType<{ className?: string }>;
   message: ReactNode;
   action?: ReactNode;
 }) {

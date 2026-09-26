@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Sparkles } from "lucide-react";
+import { CraneIcon } from "@/components/lexgo/crane-icon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -39,7 +39,7 @@ export function NextActionCard({
       >
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <span className="flex items-center gap-1.5 text-xs font-bold text-foreground">
-            <Sparkles className="size-4 text-secondary" />
+            <CraneIcon className="size-4 text-secondary" />
             Gợi ý của AI
           </span>
           <div className="flex flex-wrap items-center gap-2">

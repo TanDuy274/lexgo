@@ -90,7 +90,9 @@ async function seed() {
         ('not-stated',             'Không được đề cập'),
         ('grammar-tense',          'Ngữ pháp - Thì động từ'),
         ('grammar-part-of-speech', 'Ngữ pháp - Từ loại'),
-        ('grammar-conjunction',    'Ngữ pháp - Liên từ / Giới từ')
+        ('grammar-conjunction',    'Ngữ pháp - Liên từ / Giới từ'),
+        -- Part 5/6: câu ngữ pháp (gắn thêm chủ đề ngữ pháp) hoặc câu từ vựng (vocabulary-in-context + chủ đề từ vựng)
+        ('grammar',                'Ngữ pháp')
       ON CONFLICT (code) DO NOTHING
     `);
 

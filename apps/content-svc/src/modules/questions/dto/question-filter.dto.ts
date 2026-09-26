@@ -42,6 +42,20 @@ export class QuestionFilterDto extends PaginationDto {
   @IsBoolean()
   isAiGenerated?: boolean;
 
+  /** Lọc theo kỹ năng của Part (làm ở server, trước khi phân trang) */
+  @IsOptional()
+  @IsIn(['listening', 'reading'])
+  skill?: string;
+
+  /**
+   * Lọc câu thiếu dữ liệu:
+   * - labels: thiếu độ khó, hoặc Part 5/6 chưa có chủ đề ngữ pháp lẫn chủ đề từ vựng
+   * - explanation: chưa có giải thích
+   */
+  @IsOptional()
+  @IsIn(['labels', 'explanation'])
+  missing?: string;
+
   /** Tìm kiếm full-text trong content câu hỏi */
   @IsOptional()
   @IsString()

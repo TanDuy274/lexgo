@@ -52,6 +52,7 @@ export default function ExamRoom({
 
   const [groups, setGroups] = useState<QuestionGroup[]>(sampleGroups);
   const [examInfo, setExamInfo] = useState<any>(null);
+  const [testTitle, setTestTitle] = useState<string>("");
   const [loading, setLoading] = useState(true);
 
   const [current, setCurrent] = useState(0);
@@ -225,6 +226,7 @@ export default function ExamRoom({
         }
         if (res.ok) {
           const testData = await res.json();
+          if (testData.title) setTestTitle(testData.title);
           if (testData.exam) {
             setExamInfo(testData.exam);
           }
@@ -487,7 +489,7 @@ export default function ExamRoom({
           <div className="hidden h-5 w-px bg-border sm:block" />
           <div className="min-w-0">
             <h1 className="truncate font-display font-semibold sm:text-lg">
-              ETS 2024 Test 1
+              {testTitle || "Bài làm"}
             </h1>
             <p className="truncate text-xs text-muted-foreground">
               {scopeLabel}

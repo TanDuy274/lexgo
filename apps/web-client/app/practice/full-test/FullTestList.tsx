@@ -1,13 +1,12 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Search, Filter, Sparkles, ChevronRight, Loader2 } from "lucide-react";
+import { Search, Filter, ChevronRight, Loader2 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
 import { apiFetch } from "@/lib/api";
+import { fetchMyTestStats, isRecentlyCreated } from "@/lib/attempt-stats";
 
 import type { Test } from "@/types/practice";
 import { TestCard } from "@/components/practice/full-test/TestCard";
@@ -17,15 +16,15 @@ export default function FullTestList() {
   const [loading, setLoading] = useState(true);
   const [openTest, setOpenTest] = useState<Test | null>(null);
   const [query, setQuery] = useState("");
-  const [series, setSeries] = useState<string>("all");
   const [testType, setTestType] = useState<string>("all");
 
   useEffect(() => {
     async function fetchTests() {
       try {
-        const [fullRes, miniRes] = await Promise.all([
+        const [fullRes, miniRes, myStats] = await Promise.all([
           apiFetch("/api/content-svc/tests?type=full_test&limit=50"),
-          apiFetch("/api/content-svc/tests?type=mini_test&limit=50")
+          apiFetch("/api/content-svc/tests?type=mini_test&limit=50"),
+          fetchMyTestStats(),
         ]);
         
         let fetchedData: any[] = [];
@@ -44,14 +43,13 @@ export default function FullTestList() {
         const mappedTests: Test[] = fetchedData.map((t: any) => ({
           id: t.id,
           title: t.title,
-          series: "ETS", // Fallback since API doesn't return series yet
           year: new Date(t.createdAt).getFullYear(),
           difficulty: t.difficulty || "medium",
           totalQuestions: t.totalQuestions,
           durationMinutes: t.durationMinutes,
-          attempts: Math.floor(Math.random() * 5000) + 1000,
-          rating: 4.8,
-          isNew: true,
+          myAttempts: myStats[t.id]?.count,
+          bestResult: myStats[t.id]?.best ?? undefined,
+          isNew: isRecentlyCreated(t.createdAt),
           type: t.type,
         }));
         setTests(mappedTests);
@@ -66,7 +64,6 @@ export default function FullTestList() {
 
   const filtered = tests.filter(
     (t) =>
-      (series === "all" || t.series === series) &&
       (testType === "all" || t.type === testType || (testType === "mini_test" && t.type !== "full_test")) &&
       (query === "" || t.title.toLowerCase().includes(query.toLowerCase())),
   );
@@ -86,17 +83,8 @@ export default function FullTestList() {
               Ngân hàng đề TOEIC
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              {tests.length} đề thi · Cập nhật theo bộ ETS, Economy, Hackers
+              {tests.length} đề thi · Full Test và Mini Test theo cấu trúc TOEIC Listening & Reading
             </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Badge
-              variant="outline"
-              className="gap-1 border-accent/40 bg-accent/10"
-            >
-              <Sparkles className="h-3 w-3 text-accent" /> AI đề xuất ETS 2024 ·
-              Test 1
-            </Badge>
           </div>
         </div>
 
@@ -107,24 +95,12 @@ export default function FullTestList() {
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Tìm đề theo tên, năm, bộ sách…"
+              placeholder="Tìm đề theo tên…"
               className="h-9 border-transparent bg-muted/60 pl-9 focus-visible:bg-background"
             />
           </div>
           <div className="flex items-center gap-1.5">
             <Filter className="h-3.5 w-3.5 text-muted-foreground" />
-            {["all", "ETS", "Economy", "Hackers"].map((s) => (
-              <Button
-                key={s}
-                variant={series === s ? "default" : "outline"}
-                size="sm"
-                onClick={() => setSeries(s)}
-                className="h-8 rounded-full text-xs font-medium"
-              >
-                {s === "all" ? "Tất cả" : s}
-              </Button>
-            ))}
-            <div className="h-6 w-px bg-border mx-2" />
             {[
               { id: "all", label: "Tất cả loại" },
               { id: "full_test", label: "Full Test (200 câu)" },

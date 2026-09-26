@@ -37,6 +37,7 @@ import {
   DropdownMenuGroup,
 } from "@/components/ui/dropdown-menu";
 import { apiFetch } from "@/lib/api";
+import { LogoMark } from "@/components/lexgo/logo";
 
 const STREAK_GOAL_DAYS = 7;
 
@@ -79,11 +80,13 @@ export function AppSidebar() {
 
   return (
     <Sidebar collapsible="icon" className="border-r-0">
-      <SidebarHeader className="border-b border-sidebar-border px-4 py-4">
-        <Link href="/" className="flex items-center gap-2.5">
-          <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground">
-            <span className="font-display text-lg font-bold">L</span>
-          </div>
+      <SidebarHeader className="border-b border-sidebar-border px-4 py-4 group-data-[collapsible=icon]:px-2">
+        <Link
+          href="/"
+          aria-label="Lexgo, về Dashboard"
+          className="flex items-center gap-2.5 group-data-[collapsible=icon]:justify-center"
+        >
+          <LogoMark className="size-9 group-data-[collapsible=icon]:size-8" />
           <div className="min-w-0 group-data-[collapsible=icon]:hidden">
             <div className="font-display text-base font-bold text-sidebar-foreground">
               Lexgo

@@ -148,15 +148,23 @@ export class UattemptsService {
 
     // Detailed Attempt Review
     // 1. Slow Questions
+    // LƯU Ý: content_svc.questions.part_id là FK tới content_svc.parts.id (SERIAL, tăng
+    // dần qua NHIỀU exam — KHÔNG phải số Part 1-7). Số Part thật nằm ở parts.code
+    // ('P1'..'P7'), phải join qua bảng parts và tách số ra, không dùng q.part_id trực tiếp
+    // (bug đã gặp: hiển thị "Part 29" thay vì "Part 1").
     const slowQuestionsRes = await this.attemptRepository.manager.query(
-      `SELECT ans.question_id, ans.time_spent_seconds, q.part_id 
-       FROM practice_svc.attempt_answers ans
-       JOIN content_svc.questions q ON q.id = ans.question_id
-       WHERE ans.attempt_id = $1 AND 
-             ((q.part_id IN (1,2,3,4) AND ans.time_spent_seconds > 45) OR 
-              (q.part_id IN (5,6) AND ans.time_spent_seconds > 30) OR 
-              (q.part_id = 7 AND ans.time_spent_seconds > 60))
-       ORDER BY ans.time_spent_seconds DESC`,
+      `SELECT * FROM (
+         SELECT ans.question_id, ans.time_spent_seconds,
+                (regexp_match(p.code, '\\d+'))[1]::int AS part_id
+         FROM practice_svc.attempt_answers ans
+         JOIN content_svc.questions q ON q.id = ans.question_id
+         JOIN content_svc.parts p ON p.id = q.part_id
+         WHERE ans.attempt_id = $1
+       ) sub
+       WHERE (part_id IN (1,2,3,4) AND time_spent_seconds > 45) OR
+             (part_id IN (5,6) AND time_spent_seconds > 30) OR
+             (part_id = 7 AND time_spent_seconds > 60)
+       ORDER BY time_spent_seconds DESC`,
       [attemptId],
     );
 
@@ -173,13 +181,14 @@ export class UattemptsService {
     );
 
     const weakestPartRes = await this.attemptRepository.manager.query(
-      `SELECT q.part_id, 
-              COUNT(ans.id) as total_count, 
+      `SELECT (regexp_match(p.code, '\\d+'))[1]::int AS part_id,
+              COUNT(ans.id) as total_count,
               SUM(CASE WHEN ans.is_correct THEN 1 ELSE 0 END) as correct_count
        FROM practice_svc.attempt_answers ans
        JOIN content_svc.questions q ON ans.question_id = q.id
+       JOIN content_svc.parts p ON p.id = q.part_id
        WHERE ans.attempt_id = $1
-       GROUP BY q.part_id`,
+       GROUP BY p.code`,
       [attemptId]
     );
 
@@ -618,13 +627,17 @@ export class UattemptsService {
       const newVocabCount = parseInt(vocabRes[0]?.count || '0', 10);
 
       // 5. Detailed Stats by Part
+      // Join qua parts.code để lấy đúng số Part 1-7 (q.part_id là FK tới parts.id, SERIAL
+      // tăng dần qua nhiều exam) — group theo code cũng gộp đúng nhiều exam về cùng 1 Part
+      // thay vì tách rời như group theo part_id/id thô.
       const partsRes = await this.attemptRepository.manager.query(
-        `SELECT q.part_id, COUNT(ans.id) as count
+        `SELECT (regexp_match(p.code, '\\d+'))[1]::int AS part_id, COUNT(ans.id) as count
          FROM practice_svc.attempt_answers ans
          JOIN practice_svc.attempts a ON ans.attempt_id = a.id
          JOIN content_svc.questions q ON ans.question_id = q.id
+         JOIN content_svc.parts p ON p.id = q.part_id
          WHERE a.user_id = $1 ${tfCondition}
-         GROUP BY q.part_id`,
+         GROUP BY p.code`,
         [userId],
       );
 
@@ -666,12 +679,13 @@ export class UattemptsService {
 
       // 6. Daily Progress (always for today, regardless of tfCondition)
       const dailyPartsRes = await this.attemptRepository.manager.query(
-        `SELECT q.part_id, COUNT(ans.id) as count
+        `SELECT (regexp_match(p.code, '\\d+'))[1]::int AS part_id, COUNT(ans.id) as count
          FROM practice_svc.attempt_answers ans
          JOIN practice_svc.attempts a ON ans.attempt_id = a.id
          JOIN content_svc.questions q ON ans.question_id = q.id
+         JOIN content_svc.parts p ON p.id = q.part_id
          WHERE a.user_id = $1 AND a.submitted_at >= CURRENT_DATE
-         GROUP BY q.part_id`,
+         GROUP BY p.code`,
         [userId],
       );
 

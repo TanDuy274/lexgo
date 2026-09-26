@@ -1,9 +1,4 @@
-import {
-  Entity,
-  PrimaryGeneratedColumn,
-  Column,
-  CreateDateColumn,
-} from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column } from 'typeorm';
 
 @Entity('attempts', { schema: 'practice_svc' })
 export class Attempt {
@@ -29,7 +24,10 @@ export class Attempt {
   @Column({ name: 'time_limit_seconds', nullable: true })
   timeLimitSeconds!: number;
 
-  @CreateDateColumn({ name: 'started_at' })
+  // Cột DB có DEFAULT now(), nhưng dùng @Column (không phải @CreateDateColumn) để service có
+  // thể tự tính và gán giá trị thật (submittedAt - totalTimeSpent) — @CreateDateColumn luôn
+  // ép giá trị = thời điểm insert thật, bỏ qua giá trị được gán tay, nên seed back-date sẽ sai.
+  @Column({ name: 'started_at', type: 'timestamp' })
   startedAt!: Date;
 
   @Column({ name: 'submitted_at', type: 'timestamp', nullable: true })

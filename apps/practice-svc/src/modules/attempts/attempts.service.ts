@@ -24,15 +24,22 @@ export class UattemptsService {
 
   async submitAttempt(dto: SubmitAttemptDto, userId: string) {
     // 1. Create Attempt record
+    const submittedAt = new Date(dto.submittedAt || Date.now());
+    // Chưa có luồng theo dõi 'in_progress' riêng, nên ước lượng startedAt từ
+    // submittedAt - totalTimeSpent (best-effort, nhưng chính xác hơn nhiều so với việc
+    // luôn dùng thời điểm insert thật — cần cho seed back-date của persona sau này).
+    const startedAt = dto.totalTimeSpent
+      ? new Date(submittedAt.getTime() - dto.totalTimeSpent * 1000)
+      : submittedAt;
+
     const attempt = this.attemptRepository.create({
       userId,
       testId: dto.examId,
       mode: dto.mode,
       scope: dto.scope,
       status: 'submitted',
-      submittedAt: new Date(dto.submittedAt || Date.now()),
-      // Note: startedAt would normally be fetched from an existing 'in_progress' attempt,
-      // but here we just set it to the past for testing purposes if not tracked.
+      startedAt,
+      submittedAt,
     });
 
     const savedAttempt = await this.attemptRepository.save(attempt);
@@ -88,6 +95,7 @@ export class UattemptsService {
         attemptId: savedAttempt.id,
         mode: dto.mode,
         scope: dto.scope,
+        submittedAt: savedAttempt.submittedAt.toISOString(),
         answers: scores?.detailedAnswers || dto.answers,
         scores: scores?.scaled,
         totalTimeSpent: dto.totalTimeSpent || 0,

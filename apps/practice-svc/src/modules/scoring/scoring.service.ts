@@ -101,6 +101,47 @@ export class UscoringService {
       return;
     }
 
+    // FR-15: chấm theo đúng "phiên bản câu hỏi" tại thời điểm nộp bài, không phải bảng
+    // sống — phòng trường hợp hiếm admin sửa đáp án đúng NGAY giữa lúc học viên đang làm
+    // bài. revisionMap/choiceLabelMap chỉ có dữ liệu cho câu hỏi ĐÃ có revision (tạo qua
+    // UI admin hoặc AI-generate); câu hỏi seed thẳng từ mock-test (đa số dữ liệu demo)
+    // không có revision nào — các câu đó tự động rơi về chấm theo bảng sống như cũ.
+    let revisionMap: Record<
+      string,
+      { revisionId: string; choicesSnapshot: any[] }
+    > = {};
+    let choiceLabelMap: Record<string, string> = {};
+    try {
+      const revisionRows = await this.dataSource.query(
+        `SELECT q.id as question_id, qr.id as revision_id, qr.choices_snapshot
+         FROM content_svc.questions q
+         LEFT JOIN content_svc.question_revisions qr
+           ON qr.question_id = q.id AND qr.version_no = q.current_version_no
+         WHERE q.id = ANY($1)`,
+        [questionIds],
+      );
+      revisionRows.forEach((row: any) => {
+        if (row.revision_id && row.choices_snapshot) {
+          revisionMap[row.question_id] = {
+            revisionId: row.revision_id,
+            choicesSnapshot: row.choices_snapshot,
+          };
+        }
+      });
+
+      const choiceRows = await this.dataSource.query(
+        `SELECT id, label FROM content_svc.choices WHERE question_id = ANY($1)`,
+        [questionIds],
+      );
+      choiceRows.forEach((row: any) => {
+        choiceLabelMap[row.id] = row.label;
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Could not resolve question revisions, chấm theo bảng sống: ${error}`,
+      );
+    }
+
     let listeningCorrect = 0;
     let readingCorrect = 0;
 
@@ -113,9 +154,24 @@ export class UscoringService {
         continue;
       }
 
-      const isCorrect = ans.selectedChoiceId === correctData.choiceId;
-      
+      const revisionInfo = revisionMap[ans.questionId];
+      let isCorrect: boolean;
+      if (revisionInfo && ans.selectedChoiceId) {
+        const selectedLabel = choiceLabelMap[ans.selectedChoiceId];
+        const snapshotChoice = selectedLabel
+          ? revisionInfo.choicesSnapshot.find(
+              (sc: any) => sc.label === selectedLabel,
+            )
+          : undefined;
+        isCorrect = snapshotChoice
+          ? !!snapshotChoice.isCorrect
+          : ans.selectedChoiceId === correctData.choiceId;
+      } else {
+        isCorrect = ans.selectedChoiceId === correctData.choiceId;
+      }
+
       ans.isCorrect = isCorrect;
+      ans.questionRevisionId = revisionInfo?.revisionId;
       answersToUpdate.push(ans);
 
       const grading = this.attemptAnswerGradingRepository.create({

@@ -364,15 +364,9 @@ export class UattemptsService {
       weaknesses = sortedParts
         .slice(-2)
         .map(([scope]) => scope.replace('parts-', 'Part '));
-
-      // If we don't have enough parts, fallback
-      if (strengths.length === 0) strengths = ['Part 1', 'Part 5'];
-      if (weaknesses.length === 0) weaknesses = ['Part 3', 'Part 7'];
-    } else {
-      // Default mock if no parts data
-      strengths = ['Part 1', 'Part 5'];
-      weaknesses = ['Part 3', 'Part 7'];
     }
+    // Không đủ dữ liệu (chưa có bài luyện theo part) thì strengths/weaknesses
+    // giữ nguyên mảng rỗng, không dùng giá trị giả ('Part 1'/'Part 5'...).
 
     let predictedScore = currentScore + (average_accuracy - 0.5) * 100;
     predictedScore = Math.max(0, Math.min(990, Math.round(predictedScore)));
@@ -418,12 +412,23 @@ export class UattemptsService {
       let weakTopics: any[] = [];
 
       if (Array.isArray(statsData) && statsData.length > 0) {
-        statsData.forEach((stat: any) => {
-          const idx = stat.part_id - 1;
-          if (idx >= 0 && idx < 7) {
-            skillData[idx].score = Math.round(stat.accuracy || 0);
-          }
-        });
+        // /skill-stats trả cả dòng part-only lẫn dòng theo grammar/vocab/difficulty
+        // (cùng chia sẻ part_id). skillData của radar chart chỉ được lấy từ dòng
+        // part thuần (grammar_topic_id/vocab_topic_id/difficulty đều NULL), nếu
+        // không sẽ bị ghi đè bởi accuracy theo chủ đề ngữ pháp/từ vựng.
+        statsData
+          .filter(
+            (stat: any) =>
+              !stat.grammar_topic_id &&
+              !stat.vocab_topic_id &&
+              !stat.difficulty,
+          )
+          .forEach((stat: any) => {
+            const idx = stat.part_id - 1;
+            if (idx >= 0 && idx < 7) {
+              skillData[idx].score = Math.round(stat.accuracy || 0);
+            }
+          });
 
         if (dashData.weaknesses && dashData.weaknesses.length > 0) {
           weakTopics = dashData.weaknesses.map((w: any) => {
@@ -567,6 +572,22 @@ export class UattemptsService {
       const studyTimeMinutes = Math.floor((totalSeconds % 3600) / 60);
       const studyTimeStr = `${studyTimeHours}h ${studyTimeMinutes}m`;
 
+      // 3b. Total questions done + overall accuracy (trang Thống kê)
+      const accuracyRes = await this.attemptRepository.manager.query(
+        `SELECT COUNT(ans.id) as total,
+                SUM(CASE WHEN ans.is_correct = true THEN 1 ELSE 0 END) as correct
+         FROM practice_svc.attempt_answers ans
+         JOIN practice_svc.attempts a ON ans.attempt_id = a.id
+         WHERE a.user_id = $1 ${tfCondition}`,
+        [userId],
+      );
+      const totalQuestionsDone = parseInt(accuracyRes[0]?.total || '0', 10);
+      const totalCorrectAnswers = parseInt(accuracyRes[0]?.correct || '0', 10);
+      const overallAccuracy =
+        totalQuestionsDone > 0
+          ? Math.round((totalCorrectAnswers / totalQuestionsDone) * 100)
+          : 0;
+
       // 4. New Vocab (Distinct Vocab Topics encountered)
       const vocabRes = await this.attemptRepository.manager.query(
         `SELECT COUNT(DISTINCT qvt.topic_id) as count
@@ -688,13 +709,9 @@ export class UattemptsService {
           const avgScore = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
           weeklyProgress.push({ d: week, score: avgScore });
         }
-      } else {
-        // Fallback mock if no attempts
-        weeklyProgress.push(
-          { d: "Tuần 1", score: 0 },
-          { d: "Tuần 2", score: 0 }
-        );
       }
+      // Chưa có bài full/mini test nào thì weeklyProgress giữ nguyên mảng rỗng
+      // (không dùng "Tuần 1"/"Tuần 2" = 0 giả).
 
       return {
         detailedStats,
@@ -705,6 +722,8 @@ export class UattemptsService {
         streak,
         questionsDoneThisWeek,
         studyTimeStr,
+        totalQuestionsDone,
+        overallAccuracy,
         newVocabCount,
         vocabReviewCount,
         progressData: weeklyProgress.length > 0 ? weeklyProgress : dashData.progress_data || [],
@@ -727,6 +746,8 @@ export class UattemptsService {
         streak: 0,
         questionsDoneThisWeek: 0,
         studyTimeStr: '0h 0m',
+        totalQuestionsDone: 0,
+        overallAccuracy: 0,
         newVocabCount: 0,
         vocabReviewCount: 0,
         progressData: [],

@@ -212,6 +212,24 @@ def get_prediction(
         .all()
     }
 
+    # Chưa có câu trả lời nào (theta/se toàn là giá trị mặc định) thì không có gì để dự
+    # đoán — trả null thay vì một con số tính ra từ theta=0/se=1 mặc định (nhìn như điểm
+    # thật nhưng vô nghĩa, đặc biệt nguy hiểm khi AI Coach đọc thẳng field này).
+    n_answers = sum(r.n_answers for r in part_rows.values())
+    if n_answers == 0:
+        return {
+            "method": "irt_expected",
+            "confidence": "none",
+            "listening": None,
+            "reading": None,
+            "total": None,
+            "wma_total": None,
+            "target_score": None,
+            "gap_to_target": None,
+            "n_answers": 0,
+            "predicted_at": _iso_z(datetime.utcnow()),
+        }
+
     def expected_raw(part_id: int, theta: float) -> float:
         mean_b = compute_mean_b(db, "part", part_id)
         c = mastery.c_for_part(part_id)
@@ -220,8 +238,10 @@ def get_prediction(
 
     def skill_bounds(part_ids: set):
         point = low = high = 0.0
+        skill_n_answers = 0
         for pid in part_ids:
             row = part_rows.get(pid)
+            skill_n_answers += row.n_answers if row else 0
             theta = float(row.theta) if row else 0.0
             se = float(row.se) if row and row.se is not None else 1.0
             theta_lo = max(mastery.THETA_MIN, theta - 1.28 * se)
@@ -229,29 +249,38 @@ def get_prediction(
             point += expected_raw(pid, theta)
             low += expected_raw(pid, theta_lo)
             high += expected_raw(pid, theta_hi)
-        return point, low, high
+        return point, low, high, skill_n_answers
 
-    l_point, l_low, l_high = skill_bounds(LISTENING_PARTS)
-    r_point, r_low, r_high = skill_bounds(READING_PARTS)
+    l_point, l_low, l_high, l_n = skill_bounds(LISTENING_PARTS)
+    r_point, r_low, r_high, r_n = skill_bounds(READING_PARTS)
 
-    listening = {
-        "point": raw_to_scaled(l_point),
-        "low": raw_to_scaled(l_low),
-        "high": raw_to_scaled(l_high),
-    }
-    reading = {
-        "point": raw_to_scaled(r_point),
-        "low": raw_to_scaled(r_low),
-        "high": raw_to_scaled(r_high),
-    }
-    total_point = listening["point"] + reading["point"]
-    total = {
-        "point": total_point,
-        "low": listening["low"] + reading["low"],
-        "high": listening["high"] + reading["high"],
-    }
+    # Chưa làm câu nào của riêng 1 kỹ năng thì trả null cho kỹ năng đó (không suy ra điểm
+    # từ theta=0/se=1 mặc định) — vd. user chỉ luyện Reading thì Listening vẫn phải là null,
+    # dù n_answers TỔNG > 0 nên không rơi vào nhánh "chưa có dữ liệu gì" phía trên.
+    listening = (
+        {"point": raw_to_scaled(l_point), "low": raw_to_scaled(l_low), "high": raw_to_scaled(l_high), "n_answers": l_n}
+        if l_n > 0
+        else None
+    )
+    reading = (
+        {"point": raw_to_scaled(r_point), "low": raw_to_scaled(r_low), "high": raw_to_scaled(r_high), "n_answers": r_n}
+        if r_n > 0
+        else None
+    )
 
-    n_answers = sum(r.n_answers for r in part_rows.values())
+    # total chỉ có ý nghĩa khi CẢ HAI kỹ năng đều có dữ liệu thật — cộng 1 nửa thật với 1
+    # nửa suy diễn sẽ ra một "điểm tổng" trông như thật nhưng vô căn cứ.
+    if listening is not None and reading is not None:
+        total_point = listening["point"] + reading["point"]
+        total = {
+            "point": total_point,
+            "low": listening["low"] + reading["low"],
+            "high": listening["high"] + reading["high"],
+        }
+    else:
+        total_point = None
+        total = None
+
     confidence = "low" if n_answers < 30 else ("medium" if n_answers <= 100 else "high")
 
     recent_preds = (
@@ -269,8 +298,8 @@ def get_prediction(
         "reading": reading,
         "total": total,
         "wma_total": compute_wma_total(recent_preds),
-        "target_score": target,
-        "gap_to_target": (target - total_point) if target is not None else None,
+        "target_score": target if total_point is not None else None,
+        "gap_to_target": (target - total_point) if (target is not None and total_point is not None) else None,
         "n_answers": n_answers,
         "predicted_at": _iso_z(datetime.utcnow()),
     }

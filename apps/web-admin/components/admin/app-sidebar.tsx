@@ -1,20 +1,17 @@
 "use client";
 
-import * as React from "react";
+import { useEffect, useState, type ComponentType } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
-  LineChart,
-  FileText,
-  HelpCircle,
-  ClipboardList,
-  BookType,
   Library,
+  ClipboardList,
+  BookOpen,
+  Database,
   Users,
-  Settings,
+  Tags,
   LogOut,
-  ChevronDown
 } from "lucide-react";
 
 import {
@@ -26,124 +23,135 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarSeparator,
 } from "@/components/ui/sidebar";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { Skeleton } from "@/components/ui/skeleton";
+import { LogoMark } from "@/components/lexgo/logo";
+import { CraneIcon } from "@/components/lexgo/crane-icon";
 import { fetchApi } from "@/lib/api";
+import { useCurrentUser, roleLabel } from "@/lib/current-user";
 
-const menuGroups = [
+type Item = {
+  title: string;
+  url: string;
+  icon: ComponentType<{ className?: string }>;
+  /** Khóa số lượng chờ duyệt hiện cạnh mục */
+  badge?: "questions" | "vocabulary";
+};
+
+// Menu 8 mục theo docs/pham_vi_admin.md §2
+const groups: { label?: string; items: Item[] }[] = [
+  { items: [{ title: "Tổng quan", url: "/dashboard", icon: LayoutDashboard }] },
   {
-    label: "TỔNG QUAN",
+    label: "Nội dung",
     items: [
-      { name: "Dashboard", url: "/dashboard", icon: LayoutDashboard },
-      { name: "Analytics", url: "/dashboard/analytics", icon: LineChart },
+      { title: "Ngân hàng câu hỏi", url: "/dashboard/content/questions", icon: Library, badge: "questions" },
+      { title: "Đề thi", url: "/dashboard/content/tests", icon: ClipboardList },
+      { title: "Từ vựng", url: "/dashboard/content/vocabulary", icon: BookOpen, badge: "vocabulary" },
     ],
   },
   {
-    label: "NỘI DUNG TOEIC",
+    label: "AI",
     items: [
-      { name: "Passages", url: "/dashboard/content/passages", icon: FileText },
-      { name: "Questions", url: "/dashboard/content/questions", icon: HelpCircle },
-      { name: "Tests", url: "/dashboard/content/tests", icon: ClipboardList },
-      { name: "Vocabulary", url: "/dashboard/content/vocabulary", icon: BookType },
-      { name: "Knowledge Base", url: "/dashboard/knowledge-base", icon: BookType },
+      { title: "Sinh bằng AI", url: "/dashboard/content/questions/generate-ai", icon: CraneIcon },
+      { title: "Kho tri thức", url: "/dashboard/knowledge-base", icon: Database },
     ],
   },
   {
-    label: "HỆ THỐNG (DÙNG CHUNG)",
+    label: "Hệ thống",
     items: [
-      { name: "Taxonomy", url: "/dashboard/taxonomy", icon: Library },
-      { name: "Users", url: "/dashboard/users", icon: Users },
-      { name: "Settings", url: "/dashboard/settings", icon: Settings },
+      { title: "Người dùng", url: "/dashboard/users", icon: Users },
+      { title: "Phân loại", url: "/dashboard/taxonomy", icon: Tags },
     ],
   },
 ];
 
+const allUrls = groups.flatMap((g) => g.items.map((i) => i.url));
+
+/** Mục khớp đường dẫn dài nhất, để "Sinh bằng AI" không làm sáng luôn "Ngân hàng câu hỏi". */
+function activeUrl(pathname: string) {
+  return allUrls
+    .filter((u) => pathname === u || (u !== "/dashboard" && pathname.startsWith(u + "/")))
+    .sort((a, b) => b.length - a.length)[0];
+}
+
+/** Số mục đang chờ duyệt (câu hỏi, từ vựng) để hiện badge trên menu. */
+function usePendingCounts() {
+  const [counts, setCounts] = useState<{ questions?: number; vocabulary?: number }>({});
+  useEffect(() => {
+    Promise.all([
+      fetchApi("/content-svc/questions/stats").catch(() => null),
+      fetchApi("/content-svc/vocabulary?reviewStatus=pending&limit=1").catch(() => null),
+    ]).then(([q, v]) =>
+      setCounts({ questions: q?.pending, vocabulary: v?.meta?.total }),
+    );
+  }, []);
+  return counts;
+}
+
 export function AppSidebar() {
   const pathname = usePathname();
+  const current = activeUrl(pathname);
+  const pending = usePendingCounts();
+  const user = useCurrentUser();
 
   const handleLogout = async () => {
     try {
       await fetchApi("/auth/logout", { method: "POST" });
-    } catch (error) {
-      console.error("Logout error", error);
     } finally {
       window.location.href = "/admin/login";
     }
   };
 
   return (
-    <Sidebar className="border-r-0">
-      <SidebarHeader className="p-4 border-b border-white/5">
-        <DropdownMenu>
-          <DropdownMenuTrigger className="outline-none w-full border-none bg-transparent p-0 m-0">
-            <div className="flex items-center gap-3 bg-white/5 p-2.5 rounded-xl cursor-pointer hover:bg-white/10 transition-colors outline-none">
-              <div className="w-9 h-9 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-sm shadow-inner shrink-0">
-                Lx
-              </div>
-              <div className="flex-1 min-w-0">
-                <h2 className="text-sm font-semibold text-white truncate">TOEIC</h2>
-                <p className="text-[11px] text-slate-400 truncate">Phạm vi nội dung</p>
-              </div>
-              <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
-            </div>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent className="w-64 bg-slate-900 border-white/10 text-slate-300 ml-4 p-1 shadow-lg" align="start">
-            <DropdownMenuGroup>
-              <DropdownMenuLabel className="text-xs font-normal text-slate-400 p-2 leading-relaxed">
-                Chỉ lọc các trang Nội dung theo phạm vi đã chọn, các trang khác giữ nguyên.
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator className="bg-white/10" />
-              <DropdownMenuItem className="focus:bg-white/10 focus:text-white cursor-pointer py-2.5 px-3 rounded-md">
-                <span className="font-medium text-white">TOEIC</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem disabled className="opacity-50 py-2.5 px-3 rounded-md flex items-center justify-between data-[disabled]:pointer-events-none data-[disabled]:opacity-50">
-                <span className="font-medium text-slate-300">IELTS</span>
-                <span className="text-[10px] text-indigo-300 font-semibold tracking-wider bg-indigo-500/20 px-1.5 py-0.5 rounded">SẮP CÓ</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem disabled className="opacity-50 py-2.5 px-3 rounded-md flex items-center justify-between data-[disabled]:pointer-events-none data-[disabled]:opacity-50">
-                <span className="font-medium text-slate-300">HSK</span>
-                <span className="text-[10px] text-indigo-300 font-semibold tracking-wider bg-indigo-500/20 px-1.5 py-0.5 rounded">SẮP CÓ</span>
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+    <Sidebar collapsible="icon">
+      <SidebarHeader className="border-b border-sidebar-border px-4 py-4 group-data-[collapsible=icon]:px-2">
+        <Link
+          href="/dashboard"
+          aria-label="Lexgo Quản trị, về Tổng quan"
+          className="flex items-center gap-2.5 group-data-[collapsible=icon]:justify-center"
+        >
+          {/* Logo navy: hạc tông sáng trên ô primary, giống favicon */}
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary">
+            <LogoMark tone="dark" className="size-6" />
+          </span>
+          <div className="flex min-w-0 items-center gap-2 group-data-[collapsible=icon]:hidden">
+            <span className="font-display text-base font-bold">Lexgo</span>
+            <span className="rounded-md bg-primary px-1.5 py-0.5 text-[11px] font-semibold text-primary-foreground">
+              Quản trị
+            </span>
+          </div>
+        </Link>
       </SidebarHeader>
 
-      <SidebarContent className="px-2 py-4 gap-6">
-        {menuGroups.map((group) => (
-          <SidebarGroup key={group.label} className="p-0">
-            <SidebarGroupLabel className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase mb-2 px-3">
-              {group.label}
-            </SidebarGroupLabel>
+      <SidebarContent className="px-2 group-data-[collapsible=icon]:px-0">
+        {groups.map((group, gi) => (
+          <SidebarGroup key={group.label ?? gi}>
+            {group.label && <SidebarGroupLabel>{group.label}</SidebarGroupLabel>}
             <SidebarGroupContent>
               <SidebarMenu>
                 {group.items.map((item) => {
-                  const isActive = pathname === item.url || (pathname.startsWith(item.url) && item.url !== "/dashboard");
+                  const count = item.badge ? pending[item.badge] : undefined;
                   return (
-                    <SidebarMenuItem key={item.name}>
+                    <SidebarMenuItem key={item.url}>
                       <SidebarMenuButton
                         render={<Link href={item.url} />}
-                        isActive={isActive}
-                        className={`h-10 px-3 rounded-lg transition-colors ${
-                          isActive 
-                            ? "bg-indigo-600/10 text-indigo-400 font-medium" 
-                            : "text-slate-300 hover:bg-white/5 hover:text-white"
-                        }`}
+                        isActive={current === item.url}
+                        tooltip={item.title}
                       >
-                        <item.icon className={`mr-2 h-4 w-4 ${isActive ? "text-indigo-400" : "text-slate-400"}`} />
-                        <span>{item.name}</span>
+                        <item.icon />
+                        <span>{item.title}</span>
                       </SidebarMenuButton>
+                      {!!count && (
+                        <SidebarMenuBadge
+                          title={`${count} mục chờ duyệt`}
+                          className="rounded-full bg-warning/20 text-warning-foreground"
+                        >
+                          {count}
+                        </SidebarMenuBadge>
+                      )}
                     </SidebarMenuItem>
                   );
                 })}
@@ -153,24 +161,38 @@ export function AppSidebar() {
         ))}
       </SidebarContent>
 
-      <div className="mt-auto p-4">
-        <div className="flex items-center gap-3 bg-white/5 p-3 rounded-xl">
-          <div className="w-10 h-10 rounded-full bg-slate-800 text-slate-300 flex items-center justify-center font-bold text-sm border border-white/10 shrink-0">
-            MA
-          </div>
-          <div className="flex-1 min-w-0">
-            <h3 className="text-sm font-semibold text-white truncate">Mai Anh</h3>
-            <p className="text-[11px] text-slate-400 truncate">Super admin</p>
-          </div>
-          <button 
+      <SidebarFooter className="border-t border-sidebar-border p-3 group-data-[collapsible=icon]:p-2">
+        <div className="flex items-center gap-2.5 group-data-[collapsible=icon]:justify-center">
+          {user ? (
+            <>
+              <div className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
+                {user.username.slice(0, 2).toUpperCase()}
+              </div>
+              <div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
+                <div className="truncate text-sm font-semibold">{user.username}</div>
+                <div className="truncate text-xs text-muted-foreground">{roleLabel(user.roles)}</div>
+              </div>
+            </>
+          ) : (
+            <>
+              <Skeleton className="size-8 shrink-0 rounded-full" />
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5 group-data-[collapsible=icon]:hidden">
+                <Skeleton className="h-3.5 w-24" />
+                <Skeleton className="h-3 w-16" />
+              </div>
+            </>
+          )}
+          <button
+            type="button"
             onClick={handleLogout}
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-400 hover:bg-rose-400/10 transition-colors shrink-0 cursor-pointer"
-            title="Logout"
+            title="Đăng xuất"
+            aria-label="Đăng xuất"
+            className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive group-data-[collapsible=icon]:hidden"
           >
-            <LogOut className="w-4 h-4" />
+            <LogOut className="size-4" />
           </button>
         </div>
-      </div>
+      </SidebarFooter>
     </Sidebar>
   );
 }

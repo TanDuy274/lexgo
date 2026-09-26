@@ -78,6 +78,19 @@ export class VocabularyController {
     return this.vocabularyService.findAllVocab(filter, roles);
   }
 
+  // Route tĩnh phải khai báo trước ':id', nếu không bị ParseUUIDPipe chặn (400)
+  @Get('my-stats')
+  @UseGuards(JwtAuthGuard)
+  getMyStats(@Req() req: any) {
+    return this.vocabularyService.getMyStats(req.user.sub);
+  }
+
+  @Get('due')
+  @UseGuards(JwtAuthGuard)
+  getDue(@Req() req: any) {
+    return this.vocabularyService.getDueVocabulary(req.user.sub);
+  }
+
   @Get(':id')
   findOne(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
     const roles: string[] = req.user?.roles ?? [];
@@ -102,18 +115,6 @@ export class VocabularyController {
     @Body() dto: ReviewVocabularyDto,
   ) {
     return this.vocabularyService.reviewVocab(id, dto.status);
-  }
-
-  @Get('my-stats')
-  @UseGuards(JwtAuthGuard)
-  getMyStats(@Req() req: any) {
-    return this.vocabularyService.getMyStats(req.user.sub);
-  }
-
-  @Get('due')
-  @UseGuards(JwtAuthGuard)
-  getDue(@Req() req: any) {
-    return this.vocabularyService.getDueVocabulary(req.user.sub);
   }
 
   @Post('evaluate')

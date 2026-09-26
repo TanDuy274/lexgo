@@ -2,17 +2,20 @@
 
 import { ReactNode } from "react";
 import { SidebarProvider } from "@/components/ui/sidebar";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppSidebar } from "@/components/admin/app-sidebar";
 import { AppHeader } from "@/components/admin/app-header";
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   return (
-    <SidebarProvider>
-      <AppSidebar />
-      <div className="flex-1 flex flex-col min-w-0 bg-slate-50">
-        <AppHeader />
-        <main className="flex-1 p-6 md:p-8 overflow-y-auto">{children}</main>
-      </div>
-    </SidebarProvider>
+    <TooltipProvider>
+      <SidebarProvider style={{ "--sidebar-width": "15rem" } as React.CSSProperties}>
+        <AppSidebar />
+        <div className="flex min-w-0 flex-1 flex-col bg-background">
+          <AppHeader />
+          <main className="flex-1 overflow-y-auto p-6 md:p-8">{children}</main>
+        </div>
+      </SidebarProvider>
+    </TooltipProvider>
   );
 }

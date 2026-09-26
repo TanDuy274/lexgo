@@ -3,6 +3,9 @@ import { NextResponse } from 'next/server';
 const AI_SVC_URL = process.env.AI_SVC_URL || 'http://ai-svc:8000';
 const CONTENT_SVC_URL = process.env.CONTENT_SVC_URL || 'http://content-svc:3002';
 
+/** Chuyển tiếp cookie đăng nhập để content-svc kiểm quyền admin / content manager. */
+const authHeaders = (req: Request) => ({ cookie: req.headers.get('cookie') ?? '' });
+
 export async function POST(req: Request) {
   try {
     const { title, content } = await req.json();
@@ -28,7 +31,7 @@ export async function POST(req: Request) {
     // 2. Save to content-svc
     const saveRes = await fetch(`${CONTENT_SVC_URL}/internal/knowledge-base`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...authHeaders(req) },
       body: JSON.stringify({ title, content, embedding: vector }),
     });
 
@@ -45,11 +48,11 @@ export async function POST(req: Request) {
   }
 }
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
-    const res = await fetch(`${CONTENT_SVC_URL}/internal/knowledge-base`);
+    const res = await fetch(`${CONTENT_SVC_URL}/internal/knowledge-base`, { headers: authHeaders(req) });
     if (!res.ok) {
-      return NextResponse.json({ message: 'Failed to fetch knowledge bases' }, { status: 500 });
+      return NextResponse.json({ message: 'Failed to fetch knowledge bases' }, { status: res.status });
     }
     const data = await res.json();
     return NextResponse.json(data);

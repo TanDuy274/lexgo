@@ -1,8 +1,9 @@
 import uuid
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.core.auth import get_current_user
 from app.core.database import get_db
 from app.models.analytics import UserSkillStat, UserFormatStat, ScorePrediction
 from app.schemas.analytics import UserSkillStatOut, UserFormatStatOut, ScorePredictionOut
@@ -11,8 +12,15 @@ from app.services.wma import compute_wma_total
 router = APIRouter()
 
 
+def require_staff(user: dict = Depends(get_current_user)) -> dict:
+    """Chỉ admin / content manager xem số liệu toàn hệ thống."""
+    if not {"admin", "content_manager"} & set(user.get("roles") or []):
+        raise HTTPException(status_code=403, detail="Chỉ admin được xem số liệu toàn hệ thống")
+    return user
+
+
 @router.get("/platform/summary")
-def get_platform_summary(db: Session = Depends(get_db)):
+def get_platform_summary(db: Session = Depends(get_db), _user: dict = Depends(require_staff)):
     """
     Platform-wide analytics summary for admin dashboard.
     """

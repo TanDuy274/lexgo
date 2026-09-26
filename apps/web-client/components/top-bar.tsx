@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { LogOut, User as UserIcon, Search, Bell, Sparkles } from "lucide-react";
 import { SidebarTrigger } from "@/components/ui/sidebar";
@@ -41,15 +42,16 @@ export function TopBar() {
         />
       </div>
       <div className="ml-auto flex items-center gap-2">
-        <Badge
-          variant="outline"
-          className="hidden gap-1 border-accent/40 bg-accent/10 text-accent-foreground sm:flex"
-        >
-          <Sparkles className="h-3 w-3 text-accent" /> AI Coach đang bật
-        </Badge>
+        <Link href="/ai-coach" className="hidden sm:flex">
+          <Badge
+            variant="outline"
+            className="gap-1 border-accent/40 bg-accent/10 text-accent-foreground hover:bg-accent/20"
+          >
+            <Sparkles className="h-3 w-3 text-accent" /> Hỏi AI Coach
+          </Badge>
+        </Link>
         <Button variant="ghost" size="icon" className="relative">
           <Bell className="h-4 w-4" />
-          <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-destructive" />
         </Button>
         {user ? (
           <DropdownMenu>

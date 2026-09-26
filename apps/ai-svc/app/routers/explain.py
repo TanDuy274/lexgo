@@ -29,12 +29,12 @@ def explain_answer(payload: ExplainRequest, db: Session = Depends(get_db)):
         attempt_answer_id=payload.attempt_answer_id,
         user_id=payload.user_id,
         ai_explanation=explanation,
-        model_used="gpt-4o-mini",
+        model_used=llm_client.model,
     )
     db.add(record)
     db.commit()
 
-    return ExplainResponse(ai_explanation=explanation, model_used="gpt-4o-mini")
+    return ExplainResponse(ai_explanation=explanation, model_used=llm_client.model)
 
 import httpx
 import os
@@ -80,4 +80,4 @@ def explain_question(payload: ExplainQuestionRequest):
     # 4. Sinh giải thích
     explanation = llm_client.generate(prompt, user_prompt)
 
-    return ExplainResponse(ai_explanation=explanation, model_used="gpt-4o-mini-rag")
+    return ExplainResponse(ai_explanation=explanation, model_used=f"{llm_client.model}-rag")

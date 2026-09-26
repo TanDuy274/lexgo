@@ -270,10 +270,13 @@ export default function Dashboard() {
             ) : (
               <>
                 <div className="text-sm font-medium text-slate-600 mb-3">Chưa đặt ngày thi</div>
-                <Button size="sm" className="bg-blue-600 hover:bg-blue-700 text-white rounded-full px-6" asChild>
-                  <Link href="/goal-setting">
-                    <CalendarDays className="w-4 h-4 mr-2" /> Đặt ngày thi
-                  </Link>
+                <Button
+                  size="sm"
+                  className="bg-blue-600 hover:bg-blue-700 text-white rounded-full px-6"
+                  render={<Link href="/goal-setting" />}
+                  nativeButton={false}
+                >
+                  <CalendarDays className="w-4 h-4 mr-2" /> Đặt ngày thi
                 </Button>
               </>
             )}
@@ -293,7 +296,7 @@ export default function Dashboard() {
                 <div>
                   <div className="text-[10px] text-slate-500 font-medium">Chuỗi ngày</div>
                   <div className="text-xl font-bold text-slate-800 leading-none mt-1">{streak} <span className="text-sm font-normal">ngày</span></div>
-                  <div className="text-[10px] text-slate-400 mt-1">Dài nhất: {streak || 1} ngày</div>
+                  <div className="text-[10px] text-slate-400 mt-1">Số ngày học liên tiếp</div>
                 </div>
               </div>
 
@@ -302,9 +305,9 @@ export default function Dashboard() {
                   <Target className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="text-[10px] text-slate-500 font-medium">XP trọn đời</div>
-                  <div className="text-xl font-bold text-slate-800 leading-none mt-1">0 <span className="text-sm font-normal">XP</span></div>
-                  <div className="text-[10px] text-slate-400 mt-1">Tích lũy từ khi bắt đầu</div>
+                  <div className="text-[10px] text-slate-500 font-medium">Câu đã làm</div>
+                  <div className="text-xl font-bold text-slate-800 leading-none mt-1">{questionsDone} <span className="text-sm font-normal">câu</span></div>
+                  <div className="text-[10px] text-slate-400 mt-1">Trong 7 ngày qua</div>
                 </div>
               </div>
             </div>

@@ -3,8 +3,9 @@ import json
 import os
 import aio_pika
 from pydantic import BaseModel, Field
-from openai import AsyncOpenAI
 import httpx
+
+from app.core.llm_client import llm_client
 
 # Models (tương tự test_prompt.py)
 class LearningPathTaskSchema(BaseModel):
@@ -93,17 +94,13 @@ async def process_message(message: aio_pika.IncomingMessage):
 
         system_prompt = f"Bạn là một chuyên gia luyện thi TOEIC.\nDANH SÁCH CONTENT (ID thật):\n{available_content}\n\nHƯỚNG DẪN ĐẶC BIÊT:\n1. Tuyệt đối chỉ sử dụng ID từ danh sách trên để sinh lộ trình học.\n2. Nếu người dùng có `grammar_weaknesses` (vd: Từ loại, Thì động từ), hãy ĐẶC BIỆT chú trọng tạo các task `part_practice` hoặc đề xuất chặng học tập trung vào chủ điểm ngữ pháp đó.\n3. Nếu người dùng có `pacing_weaknesses` (làm bài quá chậm ở Part 7, Part 6), HÃY TẠO RIÊNG một chặng học tập trung vào 'Tốc độ làm bài' hoặc ghi chú cho người học.\n4. Hãy dựa vào tỉ lệ % accuracy trong `strengths`, `weaknesses` và đặc biệt là `difficulty_stats` (nhóm câu Dễ, Trung bình, Khó) để phân tích mức độ ưu tiên. Nếu học viên sai nhiều câu Khó nhưng đúng câu Dễ, hãy đưa ra lời khuyên phù hợp."
 
-        # 2. Gọi Gemini
-        api_key = os.getenv("LLM_API_KEY") or os.getenv("OPENAI_API_KEY", "dummy")
-        client = AsyncOpenAI(
-            api_key=api_key,
-            base_url="https://generativelanguage.googleapis.com/v1beta/openai/"
-        )
+        # 2. Gọi LLM (provider/model theo LLM_PROVIDER, dùng chung cấu hình với llm_client)
+        client = llm_client.async_client()
 
         try:
             print("🚀 Gọi AI sinh lộ trình...", flush=True)
             completion = await client.chat.completions.create(
-                model="gemini-3.6-flash",
+                model=llm_client.model,
                 messages=[
                     {"role": "system", "content": system_prompt + "\n\nBạn phải trả về output dưới định dạng JSON theo schema: " + json.dumps(LearningPathSchema.model_json_schema())},
                     {"role": "user", "content": f"User Profile: {user_profile_json}"}
@@ -116,7 +113,7 @@ async def process_message(message: aio_pika.IncomingMessage):
             payload = json.loads(learning_path_json)
             payload['userId'] = user_id
             payload['goalId'] = goal_id
-            payload['ai_model_version'] = 'gemini-3.6-flash'
+            payload['ai_model_version'] = llm_client.model
 
             # 3. Gửi lại kết quả sang practice-svc
 

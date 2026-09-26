@@ -62,17 +62,44 @@ export default function JourneyPage() {
     );
   }
 
-  const targetScore = examGoal?.targetScore ? parseInt(examGoal.targetScore, 10) : 850;
+  const targetScore = examGoal?.targetScore ? parseInt(examGoal.targetScore, 10) : null;
 
   // Xử lý current task từ learning path
-  let currentTask = null;
-  let currentModule = null;
+  let currentTask: any = null;
+  let currentModule: any = null;
   if (learningPath) {
     currentModule = learningPath.modules.find((m: any) => m.status === "in_progress") || learningPath.modules[0];
     if (currentModule) {
-      currentTask = currentModule.tasks[0]; // Giả định task đầu tiên đang làm
+      // Task đang làm = task đầu tiên (theo thứ tự) chưa hoàn thành
+      currentTask =
+        [...(currentModule.tasks || [])]
+          .sort((a: any, b: any) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0))
+          .find((t: any) => t.status !== "completed") || null;
     }
   }
+
+  // Link mở đúng nội dung của task (reference_id trỏ tới test hoặc bộ từ vựng)
+  const taskHref = (task: any): string => {
+    if (!task?.referenceId) return "/practice/full-test";
+    switch (task.taskType) {
+      case "mini_test":
+      case "full_test":
+      case "part_practice":
+        return `/exam/${task.referenceId}`;
+      case "vocab_practice":
+        return "/library/vocab";
+      default:
+        return "/practice/full-test";
+    }
+  };
+
+  const TASK_LABELS: Record<string, string> = {
+    mini_test: "Làm Mini Test",
+    full_test: "Làm Full Test",
+    part_practice: "Luyện theo Part",
+    vocab_practice: "Ôn từ vựng",
+    lesson: "Bài học",
+  };
 
   return (
     <div className="mx-auto max-w-4xl space-y-8 p-4 sm:p-6 lg:p-8">
@@ -93,7 +120,9 @@ export default function JourneyPage() {
           <Card className="border-0 shadow-sm bg-primary/5">
             <CardHeader className="pb-3">
               <div className="flex justify-between items-center">
-                <CardTitle className="text-lg">Mục tiêu: {targetScore} điểm TOEIC</CardTitle>
+                <CardTitle className="text-lg">
+                  {targetScore ? `Mục tiêu: ${targetScore} điểm TOEIC` : "Chưa đặt mục tiêu điểm"}
+                </CardTitle>
                 <Badge variant="outline" className="bg-white/50">{examGoal?.targetDate ? format(new Date(examGoal.targetDate), "dd/MM/yyyy") : "Chưa xác định"}</Badge>
               </div>
             </CardHeader>
@@ -116,11 +145,16 @@ export default function JourneyPage() {
                 <div className="rounded-lg bg-card border p-4 flex items-center justify-between">
                   <div>
                     <div className="font-medium text-sm flex items-center gap-2">
-                      <Brain className="h-4 w-4 text-primary" /> {currentTask?.title || "Nhiệm vụ tiếp theo"}
+                      <Brain className="h-4 w-4 text-primary" />{" "}
+                      {currentTask
+                        ? `${TASK_LABELS[currentTask.taskType] || "Nhiệm vụ"}${currentTask.estimatedDurationMinutes ? ` · ~${currentTask.estimatedDurationMinutes} phút` : ""}`
+                        : "Đã hoàn thành chặng này"}
                     </div>
                     <div className="text-xs text-muted-foreground mt-1">Gợi ý bởi AI dựa trên phân tích điểm yếu gần nhất của bạn.</div>
                   </div>
-                  <Button size="sm" onClick={() => router.push("/practice/full-test")}>Luyện ngay</Button>
+                  {currentTask && (
+                    <Button size="sm" onClick={() => router.push(taskHref(currentTask))}>Luyện ngay</Button>
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -183,7 +217,7 @@ export default function JourneyPage() {
                     <Button 
                       variant="link" 
                       className="h-auto p-0 text-xs mt-2 pl-5"
-                      onClick={() => router.push("/practice/targeted")}
+                      onClick={() => router.push("/assessment")}
                     >
                       Luyện tập khắc phục lỗi này <ArrowRight className="h-3 w-3 ml-1" />
                     </Button>

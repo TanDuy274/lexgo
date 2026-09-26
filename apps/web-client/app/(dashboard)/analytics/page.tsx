@@ -86,7 +86,7 @@ export default function AnalyticsPage() {
                   Điểm hiện tại
                 </p>
                 <p className="text-3xl font-bold">
-                  {analytics?.currentScore || 760}
+                  {analytics?.currentScore || "—"}
                 </p>
               </div>
               <div className="grid h-12 w-12 place-items-center rounded-xl bg-primary/10 text-primary">
@@ -103,7 +103,7 @@ export default function AnalyticsPage() {
                   Tổng thời gian
                 </p>
                 <p className="text-3xl font-bold">
-                  {analytics?.studyTimeStr || "12h 30m"}
+                  {analytics?.studyTimeStr || "—"}
                 </p>
               </div>
               <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-500/10 text-blue-500">
@@ -120,7 +120,7 @@ export default function AnalyticsPage() {
                   Câu đã làm
                 </p>
                 <p className="text-3xl font-bold">
-                  {analytics?.totalQuestionsDone || 450}
+                  {analytics?.totalQuestionsDone ?? "—"}
                 </p>
               </div>
               <div className="grid h-12 w-12 place-items-center rounded-xl bg-green-500/10 text-green-500">
@@ -137,9 +137,9 @@ export default function AnalyticsPage() {
                   Độ chính xác
                 </p>
                 <p className="text-3xl font-bold">
-                  {analytics?.overallAccuracy
+                  {analytics?.overallAccuracy != null
                     ? `${analytics.overallAccuracy}%`
-                    : "68%"}
+                    : "—"}
                 </p>
               </div>
               <div className="grid h-12 w-12 place-items-center rounded-xl bg-orange-500/10 text-orange-500">
@@ -323,11 +323,9 @@ export default function AnalyticsPage() {
                             ↳ {topic.insight}
                           </span>
                         )}
-                        {topic.previous_accuracy !== undefined && (
-                          <div className="mt-2 text-[10px] font-medium text-emerald-600 bg-emerald-50 px-2 py-1 rounded-md self-start border border-emerald-100">
-                            Trước đúng {topic.previous_accuracy}% ➔ Nay đúng {topic.accuracy}%
-                          </div>
-                        )}
+                        {/* Badge "Trước → Nay" tạm ẩn: backend chưa lưu lịch sử độ chính xác
+                            (previous_accuracy hiện là giá trị giả). Sẽ thay bằng trend_7d
+                            từ /me/mastery khi analytics-svc v2 xong. */}
                       </div>
                       <div className="flex items-center gap-4 shrink-0 mt-1">
                         <div className="flex items-center gap-2 w-[100px]">

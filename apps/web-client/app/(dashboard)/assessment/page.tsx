@@ -108,7 +108,12 @@ export default function AssessmentPage() {
   }
 
   const weakTopics = analytics?.weakTopics || [];
-  
+  // Điểm mạnh = 2 Part có độ chính xác cao nhất (chỉ tính Part đã có dữ liệu)
+  const strengths = [...(analytics?.skillData || [])]
+    .filter((s: { score: number }) => s.score > 0)
+    .sort((a: { score: number }, b: { score: number }) => b.score - a.score)
+    .slice(0, 2);
+
   return (
     <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
       <div className="flex items-center gap-4">
@@ -135,20 +140,21 @@ export default function AssessmentPage() {
             <CardDescription>Tiếp tục phát huy những phần này</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="flex items-center gap-3">
-              <Badge variant="outline" className="bg-success/10 text-success border-success/20">Part 1</Badge>
-              <div className="flex-1">
-                <Progress value={85} className="h-2" />
-              </div>
-              <span className="text-sm font-medium">85%</span>
-            </div>
-            <div className="flex items-center gap-3">
-              <Badge variant="outline" className="bg-success/10 text-success border-success/20">Part 5</Badge>
-              <div className="flex-1">
-                <Progress value={78} className="h-2" />
-              </div>
-              <span className="text-sm font-medium">78%</span>
-            </div>
+            {strengths.length > 0 ? (
+              strengths.map((s: { skill: string; score: number }) => (
+                <div key={s.skill} className="flex items-center gap-3">
+                  <Badge variant="outline" className="bg-success/10 text-success border-success/20">{s.skill}</Badge>
+                  <div className="flex-1">
+                    <Progress value={s.score} className="h-2" />
+                  </div>
+                  <span className="text-sm font-medium">{s.score}%</span>
+                </div>
+              ))
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Chưa đủ dữ liệu. Hãy luyện thêm vài Part để hệ thống xác định điểm mạnh.
+              </p>
+            )}
           </CardContent>
         </Card>
 
@@ -162,7 +168,12 @@ export default function AssessmentPage() {
           </CardHeader>
           <CardContent>
             <p className="text-sm leading-relaxed text-muted-foreground">
-              Hệ thống phát hiện bạn đang gặp khó khăn với một số phần nghe hiểu và ngữ pháp nhất định. Tập trung khắc phục các điểm yếu này sẽ giúp bạn tăng nhanh 50-100 điểm.
+              {weakTopics.length > 0
+                ? `Ưu tiên khắc phục: ${weakTopics
+                    .slice(0, 3)
+                    .map((t: any) => `${t.name} (sai ${t.err}%)`)
+                    .join(", ")}. Đây là các phần bạn đang mất điểm nhiều nhất.`
+                : "Chưa đủ dữ liệu để đưa ra khuyến nghị. Hãy làm một bài mini test để hệ thống phân tích."}
             </p>
           </CardContent>
         </Card>

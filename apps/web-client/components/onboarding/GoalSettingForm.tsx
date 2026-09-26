@@ -474,7 +474,7 @@ export function GoalSettingForm() {
               <Check className="w-6 h-6 text-blue-600" />
             </div>
             <h2 className="text-2xl font-bold text-slate-900">Mục tiêu của bạn</h2>
-            <p className="text-slate-500">Dưới đây là lộ trình AI đang thiết kế riêng cho bạn.</p>
+            <p className="text-slate-500">AI dùng các thông tin này cùng kết quả làm bài để thiết kế lộ trình riêng cho bạn.</p>
           </div>
           
           <div className="border border-slate-200 rounded-2xl overflow-hidden divide-y divide-slate-100 bg-white shadow-sm">
@@ -508,12 +508,21 @@ export function GoalSettingForm() {
             </div>
           </div>
 
-          <Button
-            onClick={() => setIsEditing(true)}
-            className="w-full py-6 bg-primary hover:bg-primary/90 text-white rounded-xl font-bold shadow-lg transition-all"
-          >
-            Chỉnh sửa mục tiêu
-          </Button>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Button
+              variant="outline"
+              onClick={() => router.push("/journey")}
+              className="w-full py-6 rounded-xl font-bold"
+            >
+              Xem lộ trình AI
+            </Button>
+            <Button
+              onClick={() => setIsEditing(true)}
+              className="w-full py-6 bg-primary hover:bg-primary/90 text-white rounded-xl font-bold shadow-lg transition-all"
+            >
+              Chỉnh sửa mục tiêu
+            </Button>
+          </div>
         </div>
       </Card>
     );

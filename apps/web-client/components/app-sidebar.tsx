@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -37,6 +38,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuGroup,
 } from "@/components/ui/dropdown-menu";
+import { apiFetch } from "@/lib/api";
+
+const STREAK_GOAL_DAYS = 7;
 
 const learn = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard },
@@ -46,14 +50,14 @@ const learn = [
 ];
 
 const insights = [
-  // { title: "Hành trình học tập", url: "/journey", icon: Map },
+  { title: "Lộ trình học", url: "/journey", icon: Map },
   { title: "Phân tích năng lực", url: "/analytics", icon: BarChart3 },
   { title: "AI Coach", url: "/ai-coach", icon: Sparkles },
   { title: "Mục tiêu", url: "/goal-setting", icon: Target },
 ];
 
 const library = [
-  { title: "Ngân hàng đề", url: "/library/tests", icon: Library },
+  { title: "Ngân hàng đề", url: "/practice/full-test", icon: Library },
   { title: "Từ vựng của tôi", url: "/library/vocab", icon: BookOpen },
 ];
 
@@ -61,6 +65,20 @@ export function AppSidebar() {
   const pathname = usePathname();
   const isActive = (url: string) =>
     url === "/" ? pathname === "/" : pathname?.startsWith(url);
+
+  const [streak, setStreak] = useState<number | null>(null);
+  const [targetScore, setTargetScore] = useState<string | null>(null);
+
+  useEffect(() => {
+    apiFetch("/api/practice-svc/attempts/analytics/dashboard?timeframe=today")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => setStreak(data?.streak ?? 0))
+      .catch(() => setStreak(null));
+    apiFetch("/api/user-svc/exam-goals/1")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((goal) => setTargetScore(goal?.targetScore ?? null))
+      .catch(() => setTargetScore(null));
+  }, []);
 
   return (
     <Sidebar collapsible="icon" className="border-r-0">
@@ -74,14 +92,14 @@ export function AppSidebar() {
               Lexgo
             </div>
             <div className="text-[11px] text-sidebar-foreground/60">
-              TOEIC · IELTS · HSK
+              Luyện thi TOEIC thích ứng
             </div>
           </div>
         </Link>
       </SidebarHeader>
 
       <SidebarContent className="px-2">
-        <ExamSwitcher />
+        <ExamSwitcher targetScore={targetScore} />
 
         <SidebarGroup>
           <SidebarGroupLabel>Học tập</SidebarGroupLabel>
@@ -145,18 +163,25 @@ export function AppSidebar() {
       </SidebarContent>
 
       <SidebarFooter className="border-t border-sidebar-border/60 p-3">
-        <div className="rounded-xl bg-sidebar-accent p-3 group-data-[collapsible=icon]:hidden">
-          <div className="flex items-center gap-2 text-xs font-medium text-sidebar-foreground">
-            <Flame className="h-3.5 w-3.5 text-accent" />
-            Chuỗi 12 ngày
+        {streak !== null && (
+          <div className="rounded-xl bg-sidebar-accent p-3 group-data-[collapsible=icon]:hidden">
+            <div className="flex items-center gap-2 text-xs font-medium text-sidebar-foreground">
+              <Flame className="h-3.5 w-3.5 text-accent" />
+              Chuỗi {streak} ngày
+            </div>
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-sidebar-border/40">
+              <div
+                className="h-full rounded-full bg-linear-to-r from-accent to-secondary"
+                style={{ width: `${(Math.min(streak, STREAK_GOAL_DAYS) / STREAK_GOAL_DAYS) * 100}%` }}
+              />
+            </div>
+            <div className="mt-1.5 text-[11px] text-sidebar-foreground/60">
+              {streak >= STREAK_GOAL_DAYS
+                ? "Tuyệt vời — đã giữ lửa trọn tuần!"
+                : `Mục tiêu ${STREAK_GOAL_DAYS} ngày liên tục`}
+            </div>
           </div>
-          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-sidebar-border/40">
-            <div className="h-full w-3/4 rounded-full bg-linear-to-r from-accent to-secondary" />
-          </div>
-          <div className="mt-1.5 text-[11px] text-sidebar-foreground/60">
-            Giữ lửa nào — còn 2 bài hôm nay
-          </div>
-        </div>
+        )}
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton tooltip="Cài đặt">
@@ -170,7 +195,7 @@ export function AppSidebar() {
   );
 }
 
-function ExamSwitcher() {
+function ExamSwitcher({ targetScore }: { targetScore: string | null }) {
   return (
     <div className="px-2 py-3 group-data-[collapsible=icon]:hidden">
       <DropdownMenu>
@@ -183,7 +208,7 @@ function ExamSwitcher() {
               <div className="min-w-0 flex-1">
                 <div className="truncate text-xs font-semibold">TOEIC LR</div>
                 <div className="truncate text-[10px] text-sidebar-foreground/60">
-                  Mục tiêu 850
+                  {targetScore ? `Mục tiêu ${targetScore}` : "Chưa đặt mục tiêu"}
                 </div>
               </div>
               <ChevronDown className="h-4 w-4 shrink-0 text-sidebar-foreground/60" />
@@ -194,18 +219,16 @@ function ExamSwitcher() {
           <DropdownMenuGroup>
             <DropdownMenuLabel>Kỳ thi đang theo</DropdownMenuLabel>
             <DropdownMenuItem>TOEIC Listening & Reading</DropdownMenuItem>
-            <DropdownMenuItem>TOEIC Speaking & Writing</DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
-            <DropdownMenuLabel>Khác</DropdownMenuLabel>
-            <DropdownMenuItem>IELTS Academic</DropdownMenuItem>
-            <DropdownMenuItem>HSK 4</DropdownMenuItem>
-            <DropdownMenuItem>JLPT N3</DropdownMenuItem>
+            <DropdownMenuLabel>Sắp hỗ trợ</DropdownMenuLabel>
+            <DropdownMenuItem disabled>TOEIC Speaking & Writing</DropdownMenuItem>
+            <DropdownMenuItem disabled>IELTS · HSK · JLPT</DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
-          <DropdownMenuItem className="text-primary">
-            + Thêm kỳ thi mới
+          <DropdownMenuItem render={<Link href="/goal-setting" />}>
+            Chỉnh mục tiêu
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

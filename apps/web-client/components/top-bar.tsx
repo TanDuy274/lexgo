@@ -46,6 +46,7 @@ export function TopBar() {
           variant="ghost"
           className="hidden sm:inline-flex"
           render={<Link href="/ai-coach" />}
+          nativeButton={false}
         >
           <Sparkles className="text-secondary" /> Hỏi AI Coach
         </Button>

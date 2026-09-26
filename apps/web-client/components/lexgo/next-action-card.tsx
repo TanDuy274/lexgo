@@ -44,7 +44,7 @@ export function NextActionCard({
         </div>
         <div className="flex flex-col items-stretch gap-1">
           {actionHref ? (
-            <Button size="lg" render={<Link href={actionHref} />}>
+            <Button size="lg" render={<Link href={actionHref} />} nativeButton={false}>
               {actionLabel}
             </Button>
           ) : (
@@ -53,7 +53,7 @@ export function NextActionCard({
             </Button>
           )}
           {whyHref && (
-            <Button variant="link" render={<Link href={whyHref} />}>
+            <Button variant="link" render={<Link href={whyHref} />} nativeButton={false}>
               Vì sao là chủ đề này?
             </Button>
           )}

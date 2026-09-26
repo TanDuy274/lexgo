@@ -98,7 +98,7 @@ export function AppSidebar() {
         </Link>
       </SidebarHeader>
 
-      <SidebarContent className="px-2">
+      <SidebarContent className="px-2 group-data-[collapsible=icon]:px-0">
         <ExamSwitcher targetScore={targetScore} />
 
         <SidebarGroup>

@@ -173,7 +173,7 @@ export default function PracticeHistoryPage() {
           <CardDescription className="mt-2 mb-8 text-base">
             Bạn chưa hoàn thành bài thi hay luyện tập nào. Bắt đầu ngay hôm nay!
           </CardDescription>
-          <Button size="lg" render={<Link href="/practice/full-test" />}>
+          <Button size="lg" render={<Link href="/practice/full-test" />} nativeButton={false}>
             Bắt đầu luyện thi ngay <ArrowRight className="ml-2 h-4 w-4" />
           </Button>
         </Card>

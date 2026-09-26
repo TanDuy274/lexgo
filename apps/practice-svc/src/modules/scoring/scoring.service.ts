@@ -48,19 +48,19 @@ export class UscoringService {
     const questionIds = answers.map((a) => a.questionId);
 
     // Fetch correct choices and their skills from content_svc
-    let correctAnswersMap: Record<string, { choiceId: string; skill: string; partNum?: number; grammarTopicId?: number; vocabTopicId?: number; difficulty?: string }> = {};
+    let correctAnswersMap: Record<string, { choiceId: string; skill: string; partNum?: number; grammarTopicIds: number[]; vocabTopicId?: number; difficulty?: string }> = {};
     try {
       const correctAnswersRaw = await this.dataSource.query(
-        `SELECT c.question_id, 
-                c.id as choice_id, 
-                p.skill, 
+        `SELECT c.question_id,
+                c.id as choice_id,
+                p.skill,
                 p.name as part_name,
-                MIN(qgt.topic_id) as grammar_topic_id,
+                array_agg(DISTINCT qgt.topic_id) FILTER (WHERE qgt.topic_id IS NOT NULL) as grammar_topic_ids,
                 MIN(qvt.topic_id) as vocab_topic_id,
                 q.difficulty
-         FROM content_svc.choices c 
-         JOIN content_svc.questions q ON q.id = c.question_id 
-         JOIN content_svc.parts p ON p.id = q.part_id 
+         FROM content_svc.choices c
+         JOIN content_svc.questions q ON q.id = c.question_id
+         JOIN content_svc.parts p ON p.id = q.part_id
          LEFT JOIN content_svc.question_grammar_topics qgt ON qgt.question_id = q.id
          LEFT JOIN content_svc.question_vocab_topics qvt ON qvt.question_id = q.id
          WHERE c.question_id = ANY($1) AND c.is_correct = true
@@ -74,12 +74,12 @@ export class UscoringService {
           const match = row.part_name.match(/Part (\d+)/);
           if (match) pNum = parseInt(match[1], 10);
         }
-        
+
         correctAnswersMap[row.question_id] = {
           choiceId: row.choice_id,
           skill: row.skill,
           partNum: pNum,
-          grammarTopicId: row.grammar_topic_id,
+          grammarTopicIds: row.grammar_topic_ids || [],
           vocabTopicId: row.vocab_topic_id,
           difficulty: row.difficulty,
         };
@@ -185,7 +185,8 @@ export class UscoringService {
         answerText: ans.answerText,
         isCorrect: ans.isCorrect,
         partId: correctData?.partNum,
-        grammarTopicId: correctData?.grammarTopicId,
+        grammarTopicId: correctData?.grammarTopicIds?.[0],
+        grammarTopicIds: correctData?.grammarTopicIds || [],
         vocabTopicId: correctData?.vocabTopicId,
         difficulty: correctData?.difficulty,
         timeSpentSeconds: ans.timeSpentSeconds,

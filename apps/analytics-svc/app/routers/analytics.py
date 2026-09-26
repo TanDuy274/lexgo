@@ -281,13 +281,13 @@ def get_dashboard_analytics(user_id: uuid.UUID, db: Session = Depends(get_db)):
         time_management_data.sort(key=lambda x: x["part"])
 
         # Top 2 cao nhất
-        strengths = [{"id": s.part_id, "name": f"Part {s.part_id}", "accuracy": float(s.accuracy or 0)} for s in valid_stats[:2]]
-        
+        strengths = [{"id": s.part_id, "name": f"Part {s.part_id}", "accuracy": float(s.accuracy or 0), "count": s.total_attempts} for s in valid_stats[:2]]
+
         # Top 2 thấp nhất (đảo ngược mảng)
         if len(valid_stats) > 2:
-            weaknesses = [{"id": s.part_id, "name": f"Part {s.part_id}", "accuracy": float(s.accuracy or 0), "insight": PART_INSIGHTS.get(s.part_id, "Cần ôn tập thêm phần này.")} for s in reversed(valid_stats[-2:])]
+            weaknesses = [{"id": s.part_id, "name": f"Part {s.part_id}", "accuracy": float(s.accuracy or 0), "count": s.total_attempts, "insight": PART_INSIGHTS.get(s.part_id, "Cần ôn tập thêm phần này.")} for s in reversed(valid_stats[-2:])]
         else:
-            weaknesses = [{"id": s.part_id, "name": f"Part {s.part_id}", "accuracy": float(s.accuracy or 0), "insight": PART_INSIGHTS.get(s.part_id, "Cần ôn tập thêm phần này.")} for s in reversed(valid_stats)]
+            weaknesses = [{"id": s.part_id, "name": f"Part {s.part_id}", "accuracy": float(s.accuracy or 0), "count": s.total_attempts, "insight": PART_INSIGHTS.get(s.part_id, "Cần ôn tập thêm phần này.")} for s in reversed(valid_stats)]
             # Nếu chỉ có 1-2 part, thì weaknesses = strengths, filter out
             weak_ids = [w["id"] for w in weaknesses]
             str_ids = [s["id"] for s in strengths]
@@ -317,7 +317,7 @@ def get_dashboard_analytics(user_id: uuid.UUID, db: Session = Depends(get_db)):
                         if key.lower() in name.lower() or name.lower() in key.lower():
                             insight = val
                             break
-                    grammar_weaknesses.append({"id": s.grammar_topic_id, "name": name, "accuracy": float(s.accuracy or 0), "insight": insight})
+                    grammar_weaknesses.append({"id": s.grammar_topic_id, "name": name, "accuracy": float(s.accuracy or 0), "count": s.total_attempts, "insight": insight})
 
         except Exception as e:
             print("Error fetching grammar topic names:", e)

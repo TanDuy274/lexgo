@@ -455,8 +455,7 @@ export class UattemptsService {
               part: 'Kỹ năng yếu',
               err: 100 - Math.round(w.accuracy || 0),
               accuracy: Math.round(w.accuracy || 0),
-              previous_accuracy: Math.max(0, Math.round(w.accuracy || 0) - 15), // Mock for Progress Badge
-              count: 10, // Assuming 10 for display purposes or pass actual count
+              count: w.count || 0, // Số lần đã làm thật, từ analytics-svc (UserSkillStat.total_attempts)
               type: 'part',
               insight: w.insight
             };
@@ -473,8 +472,7 @@ export class UattemptsService {
               part: 'Ngữ pháp',
               err: 100 - Math.round(g.accuracy || 0),
               accuracy: Math.round(g.accuracy || 0),
-              previous_accuracy: Math.max(0, Math.round(g.accuracy || 0) - 10), // Mock for Progress Badge
-              count: 10,
+              count: g.count || 0,
               type: 'grammar',
               insight: g.insight
             });
@@ -490,42 +488,13 @@ export class UattemptsService {
               name: `Vấn đề tốc độ ${idx + 1}`,
               part: p,
               err: 100, // Visual indicator
-              count: 10,
             });
           });
         }
       }
-
-      // Fallback weak topics if none
-      if (weakTopics.length === 0) {
-        weakTopics.push({
-          id: 5,
-          name: 'Vocabulary',
-          part: 'Part 5',
-          err: 68,
-          count: 24,
-          type: 'part',
-          insight: 'Lỗi ngữ pháp & từ vựng: Hổng kiến thức cấu trúc câu và từ vựng ngữ cảnh. Cần luyện dịch nhanh.'
-        });
-        weakTopics.push({
-          id: 7,
-          name: 'Reading Comprehension',
-          part: 'Part 7',
-          err: 61,
-          count: 31,
-          type: 'part',
-          insight: 'Lỗi đọc hiểu & tốc độ: Đọc chậm hoặc quét sai thông tin. Cần rèn kỹ năng Scan & Skim.'
-        });
-      }
-
-      let timeManagementData = dashData.time_management_data || [];
-      if (timeManagementData.length === 0) {
-        timeManagementData = [
-          { part: 'Part 5', avgTime: 35, recommended: 30 },
-          { part: 'Part 6', avgTime: 32, recommended: 30 },
-          { part: 'Part 7', avgTime: 65, recommended: 60 },
-        ];
-      }
+      // Không có dữ liệu thật thì weakTopics/timeManagementData giữ nguyên mảng rỗng
+      // (không dùng "Vocabulary Part 5"/"Part 5 35s" giả).
+      const timeManagementData = dashData.time_management_data || [];
 
       // ==========================================
       // Calculate Real Stats (Streak, Questions, Time, Vocab)
@@ -812,6 +781,15 @@ export class UattemptsService {
         }
         if (details.slowQuestions && details.slowQuestions.length > 0) {
           mistakes.push(`Xử lý chậm ở Part ${details.slowQuestions[0].part_id}`);
+        }
+        // Đa số câu hỏi chưa được gắn chủ đề ngữ pháp, nên 2 rule trên thường không bắt
+        // được câu sai thật. weakestPart tính trên toàn bộ câu trả lời của attempt (không
+        // cần gắn topic) nên luôn có dữ liệu khi accuracy Part đó thấp — tránh hiển thị
+        // "Hoàn thành tốt" cho những bài làm sai nhiều nhưng câu sai không gắn ngữ pháp.
+        if (details.weakestPart && details.weakestPart.accuracy < 70) {
+          mistakes.push(
+            `Yếu Part ${details.weakestPart.partId} (${details.weakestPart.accuracy}% đúng trên ${details.weakestPart.total} câu)`,
+          );
         }
 
         let scoreDelta = 0;

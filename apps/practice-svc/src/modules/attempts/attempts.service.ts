@@ -24,15 +24,22 @@ export class UattemptsService {
 
   async submitAttempt(dto: SubmitAttemptDto, userId: string) {
     // 1. Create Attempt record
+    const submittedAt = new Date(dto.submittedAt || Date.now());
+    // Chưa có luồng theo dõi 'in_progress' riêng, nên ước lượng startedAt từ
+    // submittedAt - totalTimeSpent (best-effort, nhưng chính xác hơn nhiều so với việc
+    // luôn dùng thời điểm insert thật — cần cho seed back-date của persona sau này).
+    const startedAt = dto.totalTimeSpent
+      ? new Date(submittedAt.getTime() - dto.totalTimeSpent * 1000)
+      : submittedAt;
+
     const attempt = this.attemptRepository.create({
       userId,
       testId: dto.examId,
       mode: dto.mode,
       scope: dto.scope,
       status: 'submitted',
-      submittedAt: new Date(dto.submittedAt || Date.now()),
-      // Note: startedAt would normally be fetched from an existing 'in_progress' attempt,
-      // but here we just set it to the past for testing purposes if not tracked.
+      startedAt,
+      submittedAt,
     });
 
     const savedAttempt = await this.attemptRepository.save(attempt);
@@ -88,6 +95,7 @@ export class UattemptsService {
         attemptId: savedAttempt.id,
         mode: dto.mode,
         scope: dto.scope,
+        submittedAt: savedAttempt.submittedAt.toISOString(),
         answers: scores?.detailedAnswers || dto.answers,
         scores: scores?.scaled,
         totalTimeSpent: dto.totalTimeSpent || 0,
@@ -140,15 +148,23 @@ export class UattemptsService {
 
     // Detailed Attempt Review
     // 1. Slow Questions
+    // LƯU Ý: content_svc.questions.part_id là FK tới content_svc.parts.id (SERIAL, tăng
+    // dần qua NHIỀU exam — KHÔNG phải số Part 1-7). Số Part thật nằm ở parts.code
+    // ('P1'..'P7'), phải join qua bảng parts và tách số ra, không dùng q.part_id trực tiếp
+    // (bug đã gặp: hiển thị "Part 29" thay vì "Part 1").
     const slowQuestionsRes = await this.attemptRepository.manager.query(
-      `SELECT ans.question_id, ans.time_spent_seconds, q.part_id 
-       FROM practice_svc.attempt_answers ans
-       JOIN content_svc.questions q ON q.id = ans.question_id
-       WHERE ans.attempt_id = $1 AND 
-             ((q.part_id IN (1,2,3,4) AND ans.time_spent_seconds > 45) OR 
-              (q.part_id IN (5,6) AND ans.time_spent_seconds > 30) OR 
-              (q.part_id = 7 AND ans.time_spent_seconds > 60))
-       ORDER BY ans.time_spent_seconds DESC`,
+      `SELECT * FROM (
+         SELECT ans.question_id, ans.time_spent_seconds,
+                (regexp_match(p.code, '\\d+'))[1]::int AS part_id
+         FROM practice_svc.attempt_answers ans
+         JOIN content_svc.questions q ON q.id = ans.question_id
+         JOIN content_svc.parts p ON p.id = q.part_id
+         WHERE ans.attempt_id = $1
+       ) sub
+       WHERE (part_id IN (1,2,3,4) AND time_spent_seconds > 45) OR
+             (part_id IN (5,6) AND time_spent_seconds > 30) OR
+             (part_id = 7 AND time_spent_seconds > 60)
+       ORDER BY time_spent_seconds DESC`,
       [attemptId],
     );
 
@@ -165,13 +181,14 @@ export class UattemptsService {
     );
 
     const weakestPartRes = await this.attemptRepository.manager.query(
-      `SELECT q.part_id, 
-              COUNT(ans.id) as total_count, 
+      `SELECT (regexp_match(p.code, '\\d+'))[1]::int AS part_id,
+              COUNT(ans.id) as total_count,
               SUM(CASE WHEN ans.is_correct THEN 1 ELSE 0 END) as correct_count
        FROM practice_svc.attempt_answers ans
        JOIN content_svc.questions q ON ans.question_id = q.id
+       JOIN content_svc.parts p ON p.id = q.part_id
        WHERE ans.attempt_id = $1
-       GROUP BY q.part_id`,
+       GROUP BY p.code`,
       [attemptId]
     );
 
@@ -438,8 +455,7 @@ export class UattemptsService {
               part: 'Kỹ năng yếu',
               err: 100 - Math.round(w.accuracy || 0),
               accuracy: Math.round(w.accuracy || 0),
-              previous_accuracy: Math.max(0, Math.round(w.accuracy || 0) - 15), // Mock for Progress Badge
-              count: 10, // Assuming 10 for display purposes or pass actual count
+              count: w.count || 0, // Số lần đã làm thật, từ analytics-svc (UserSkillStat.total_attempts)
               type: 'part',
               insight: w.insight
             };
@@ -456,8 +472,7 @@ export class UattemptsService {
               part: 'Ngữ pháp',
               err: 100 - Math.round(g.accuracy || 0),
               accuracy: Math.round(g.accuracy || 0),
-              previous_accuracy: Math.max(0, Math.round(g.accuracy || 0) - 10), // Mock for Progress Badge
-              count: 10,
+              count: g.count || 0,
               type: 'grammar',
               insight: g.insight
             });
@@ -473,42 +488,13 @@ export class UattemptsService {
               name: `Vấn đề tốc độ ${idx + 1}`,
               part: p,
               err: 100, // Visual indicator
-              count: 10,
             });
           });
         }
       }
-
-      // Fallback weak topics if none
-      if (weakTopics.length === 0) {
-        weakTopics.push({
-          id: 5,
-          name: 'Vocabulary',
-          part: 'Part 5',
-          err: 68,
-          count: 24,
-          type: 'part',
-          insight: 'Lỗi ngữ pháp & từ vựng: Hổng kiến thức cấu trúc câu và từ vựng ngữ cảnh. Cần luyện dịch nhanh.'
-        });
-        weakTopics.push({
-          id: 7,
-          name: 'Reading Comprehension',
-          part: 'Part 7',
-          err: 61,
-          count: 31,
-          type: 'part',
-          insight: 'Lỗi đọc hiểu & tốc độ: Đọc chậm hoặc quét sai thông tin. Cần rèn kỹ năng Scan & Skim.'
-        });
-      }
-
-      let timeManagementData = dashData.time_management_data || [];
-      if (timeManagementData.length === 0) {
-        timeManagementData = [
-          { part: 'Part 5', avgTime: 35, recommended: 30 },
-          { part: 'Part 6', avgTime: 32, recommended: 30 },
-          { part: 'Part 7', avgTime: 65, recommended: 60 },
-        ];
-      }
+      // Không có dữ liệu thật thì weakTopics/timeManagementData giữ nguyên mảng rỗng
+      // (không dùng "Vocabulary Part 5"/"Part 5 35s" giả).
+      const timeManagementData = dashData.time_management_data || [];
 
       // ==========================================
       // Calculate Real Stats (Streak, Questions, Time, Vocab)
@@ -610,13 +596,17 @@ export class UattemptsService {
       const newVocabCount = parseInt(vocabRes[0]?.count || '0', 10);
 
       // 5. Detailed Stats by Part
+      // Join qua parts.code để lấy đúng số Part 1-7 (q.part_id là FK tới parts.id, SERIAL
+      // tăng dần qua nhiều exam) — group theo code cũng gộp đúng nhiều exam về cùng 1 Part
+      // thay vì tách rời như group theo part_id/id thô.
       const partsRes = await this.attemptRepository.manager.query(
-        `SELECT q.part_id, COUNT(ans.id) as count
+        `SELECT (regexp_match(p.code, '\\d+'))[1]::int AS part_id, COUNT(ans.id) as count
          FROM practice_svc.attempt_answers ans
          JOIN practice_svc.attempts a ON ans.attempt_id = a.id
          JOIN content_svc.questions q ON ans.question_id = q.id
+         JOIN content_svc.parts p ON p.id = q.part_id
          WHERE a.user_id = $1 ${tfCondition}
-         GROUP BY q.part_id`,
+         GROUP BY p.code`,
         [userId],
       );
 
@@ -658,12 +648,13 @@ export class UattemptsService {
 
       // 6. Daily Progress (always for today, regardless of tfCondition)
       const dailyPartsRes = await this.attemptRepository.manager.query(
-        `SELECT q.part_id, COUNT(ans.id) as count
+        `SELECT (regexp_match(p.code, '\\d+'))[1]::int AS part_id, COUNT(ans.id) as count
          FROM practice_svc.attempt_answers ans
          JOIN practice_svc.attempts a ON ans.attempt_id = a.id
          JOIN content_svc.questions q ON ans.question_id = q.id
+         JOIN content_svc.parts p ON p.id = q.part_id
          WHERE a.user_id = $1 AND a.submitted_at >= CURRENT_DATE
-         GROUP BY q.part_id`,
+         GROUP BY p.code`,
         [userId],
       );
 
@@ -790,6 +781,15 @@ export class UattemptsService {
         }
         if (details.slowQuestions && details.slowQuestions.length > 0) {
           mistakes.push(`Xử lý chậm ở Part ${details.slowQuestions[0].part_id}`);
+        }
+        // Đa số câu hỏi chưa được gắn chủ đề ngữ pháp, nên 2 rule trên thường không bắt
+        // được câu sai thật. weakestPart tính trên toàn bộ câu trả lời của attempt (không
+        // cần gắn topic) nên luôn có dữ liệu khi accuracy Part đó thấp — tránh hiển thị
+        // "Hoàn thành tốt" cho những bài làm sai nhiều nhưng câu sai không gắn ngữ pháp.
+        if (details.weakestPart && details.weakestPart.accuracy < 70) {
+          mistakes.push(
+            `Yếu Part ${details.weakestPart.partId} (${details.weakestPart.accuracy}% đúng trên ${details.weakestPart.total} câu)`,
+          );
         }
 
         let scoreDelta = 0;

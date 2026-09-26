@@ -3,18 +3,39 @@ Consumer lắng nghe queue "attempt.submitted" do practice-svc publish mỗi khi
 Chạy riêng process này (không chung process với uvicorn) — xem hướng dẫn chạy ở cuối file.
 
     python -m app.consumers.attempt_consumer
+
+Mỗi event được xử lý theo thứ tự:
+  1. F2 — claim attemptId (idempotency): attempt đã xử lý rồi thì bỏ qua, ack bình thường.
+  2. F1 — logic dashboard cũ (ScorePrediction/UserSkillStat), chỉ ghi ScorePrediction khi
+     mode=exam & scope=full & có câu trả lời thật.
+  3. M — engine năng lực mới: answer_events, question_calibration, skill_mastery,
+     skill_mastery_history (xem app/services/mastery.py cho công thức).
+Lỗi ở bất kỳ bước nào -> rollback + raise, để aio-pika tự nack(requeue=False) thay vì âm
+thầm ack một message đã xử lý thất bại (bug cũ).
 """
 import asyncio
 import json
 import logging
 import uuid
+from datetime import datetime
 
 import aio_pika
+from sqlalchemy import text
 from sqlalchemy.orm import Session
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models.analytics import ScorePrediction, UserSkillStat
+from app.models.mastery import (
+    AnswerEvent,
+    SkillMastery,
+    SkillMasteryHistory,
+    QuestionCalibration,
+    ProcessedAttempt,
+)
+from app.services import mastery
+from app.services.aggregates import compute_mean_b
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("attempt_consumer")
@@ -22,114 +43,271 @@ logger = logging.getLogger("attempt_consumer")
 QUEUE_NAME = "attempt.submitted"
 
 
+def _parse_submitted_at(value) -> datetime:
+    if value:
+        try:
+            dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+            return dt.replace(tzinfo=None)  # cột TIMESTAMP WITHOUT TIME ZONE, coi như UTC
+        except ValueError:
+            pass
+    return datetime.utcnow()
+
+
+def _normalize_grammar_ids(ans: dict) -> list[int]:
+    ids = ans.get("grammarTopicIds")
+    if not ids:
+        single = ans.get("grammarTopicId")
+        ids = [single] if single else []
+    return sorted({g for g in ids if g is not None})
+
+
 async def handle_message(message: aio_pika.IncomingMessage):
     async with message.process():
         payload = json.loads(message.body)
-        
+
         # NestJS RMQ messages usually wrap payload in {"pattern": "...", "data": {...}}
         if "data" in payload and isinstance(payload["data"], dict):
             data = payload["data"]
         else:
             data = payload
-            
+
         logger.info("Nhận sự kiện attempt.submitted: %s", data)
-        
-        user_id_str = data.get('userId')
-        mode = data.get('mode')
-        scores = data.get('scores', {})
-        
-        if not user_id_str:
-            logger.warning("Không có userId trong payload, bỏ qua event.")
+
+        user_id_str = data.get("userId")
+        attempt_id_str = data.get("attemptId")
+        mode = data.get("mode")
+        scope = data.get("scope")
+        scores = data.get("scores") or {}
+        answers = data.get("answers") or []
+        submitted_at = _parse_submitted_at(data.get("submittedAt"))
+
+        if not user_id_str or not attempt_id_str:
+            logger.warning("Thiếu userId/attemptId trong payload, bỏ qua event.")
             return
-            
+
         try:
             user_id = uuid.UUID(user_id_str)
+            attempt_id = uuid.UUID(attempt_id_str)
         except ValueError:
+            logger.warning(
+                "userId/attemptId không hợp lệ, bỏ qua event: %s / %s",
+                user_id_str,
+                attempt_id_str,
+            )
             return
 
         db: Session = SessionLocal()
         try:
-            total_score = 0
-            if mode in ['full_test', 'mini_test', 'exam'] and scores:
-                total_score = scores.get('totalScaled', 0)
-            
-            predicted_score = total_score
-            
-            # 1. Update Score Prediction
-            prediction = ScorePrediction(
-                user_id=user_id,
-                predicted_scores={"total": predicted_score},
-                model_version="v1_heuristic"
+            # Khoá cùng key với POST /admin/recompute — 2 luồng ghi mastery không được
+            # xen kẽ nhau (recompute xoá/replay toàn cục question_calibration).
+            db.execute(
+                text("SELECT pg_advisory_xact_lock(hashtext('analytics_mastery_write')::bigint)")
             )
-            db.add(prediction)
-            
-            # 2. Update UserSkillStats
-            answers = data.get('answers', [])
-            stats_map = {} # (part_id, grammar_id, vocab_id) -> {total: X, correct: Y}
-            
+
+            # ---- F2: idempotency — claim attemptId trước khi làm bất cứ điều gì khác ----
+            claim = db.execute(
+                pg_insert(ProcessedAttempt)
+                .values(attempt_id=attempt_id, user_id=user_id)
+                .on_conflict_do_nothing(index_elements=["attempt_id"])
+            )
+            if claim.rowcount == 0:
+                db.rollback()
+                logger.info(
+                    "Attempt %s đã được xử lý trước đó, bỏ qua (idempotent).",
+                    attempt_id,
+                )
+                return
+
+            # ---- F1: ScorePrediction (dashboard cũ) — chỉ ghi cho bài exam/full có câu trả lời ----
+            if mode == "exam" and scope == "full" and answers and scores:
+                prediction = ScorePrediction(
+                    user_id=user_id,
+                    predicted_scores={"total": scores.get("totalScaled", 0)},
+                    model_version="v1_heuristic",
+                )
+                db.add(prediction)
+
+            # ---- UserSkillStat (dashboard cũ) + M (engine năng lực mới), 1 lượt duyệt answers ----
+            stats_map: dict[tuple, dict] = {}
+            touched_dimensions: set[tuple[str, int]] = set()
+
             for ans in answers:
-                part_id = ans.get('partId')
+                part_id = ans.get("partId")
                 if part_id is None:
                     continue
-                grammar_id = ans.get('grammarTopicId')
-                vocab_id = ans.get('vocabTopicId')
-                difficulty = ans.get('difficulty')
-                is_correct = ans.get('isCorrect', False)
-                time_spent = ans.get('timeSpentSeconds', 0)
-                
-                # We track combinations of (part_id, grammar_id, vocab_id, difficulty)
-                # To avoid combinatorial explosion, we track them independently:
-                # 1. Base Part stat
+
+                grammar_ids = _normalize_grammar_ids(ans)
+                vocab_id = ans.get("vocabTopicId")
+                difficulty = ans.get("difficulty")
+                is_correct = bool(ans.get("isCorrect", False))
+                time_spent = ans.get("timeSpentSeconds", 0)
+                y = 1 if is_correct else 0
+
+                # -- F5: UserSkillStat combos, giờ lặp qua TỪNG topic trong mảng thay vì 1 topic --
                 keys_to_track = [(part_id, None, None, None)]
-                
-                # 2. Grammar stat (independent of difficulty)
-                if grammar_id:
-                    keys_to_track.append((part_id, grammar_id, None, None))
-                    
-                # 3. Vocab stat (independent of difficulty)
+                for gid in grammar_ids:
+                    keys_to_track.append((part_id, gid, None, None))
                 if vocab_id:
                     keys_to_track.append((part_id, None, vocab_id, None))
-                    
-                # 4. Difficulty stat (independent of grammar/vocab)
                 if difficulty:
                     keys_to_track.append((part_id, None, None, difficulty))
-                    
+
                 for key in keys_to_track:
                     if key not in stats_map:
-                        stats_map[key] = {'total': 0, 'correct': 0, 'time': 0}
-                    stats_map[key]['total'] += 1
-                    stats_map[key]['time'] += time_spent
+                        stats_map[key] = {"total": 0, "correct": 0, "time": 0}
+                    stats_map[key]["total"] += 1
+                    stats_map[key]["time"] += time_spent
                     if is_correct:
-                        stats_map[key]['correct'] += 1
-            
+                        stats_map[key]["correct"] += 1
+
+                # -- M: engine năng lực mới — cần questionId hợp lệ --
+                question_id_str = ans.get("questionId")
+                if not question_id_str:
+                    continue
+                try:
+                    question_id = uuid.UUID(question_id_str)
+                except ValueError:
+                    continue
+
+                c = mastery.c_for_part(part_id)
+
+                db.add(
+                    AnswerEvent(
+                        user_id=user_id,
+                        attempt_id=attempt_id,
+                        question_id=question_id,
+                        part_id=part_id,
+                        grammar_topic_ids=grammar_ids,
+                        difficulty=difficulty,
+                        is_correct=is_correct,
+                        time_spent_seconds=time_spent,
+                        mode=mode,
+                        submitted_at=submitted_at,
+                    )
+                )
+
+                calib = (
+                    db.query(QuestionCalibration)
+                    .filter_by(question_id=question_id)
+                    .with_for_update()
+                    .first()
+                )
+                if calib is None:
+                    calib = QuestionCalibration(
+                        question_id=question_id,
+                        b=mastery.init_b(difficulty),
+                        n_responses=0,
+                        n_correct=0,
+                    )
+                    db.add(calib)
+                    db.flush()
+                b_before = float(calib.b)
+
+                # Khoá part-row trước, rồi topic-row theo thứ tự dimension_id tăng dần
+                # (grammar_ids đã sorted) — tránh deadlock khi 2 message chạm cùng user.
+                part_row = (
+                    db.query(SkillMastery)
+                    .filter_by(user_id=user_id, dimension_type="part", dimension_id=part_id)
+                    .with_for_update()
+                    .first()
+                )
+                if part_row is None:
+                    part_row = SkillMastery(
+                        user_id=user_id,
+                        dimension_type="part",
+                        dimension_id=part_id,
+                        theta=0,
+                        se=None,
+                        n_answers=0,
+                    )
+                    db.add(part_row)
+                    db.flush()
+
+                # p tính 1 lần từ part-theta, dùng chung cho update b (đúng 1 lần/câu) và
+                # update theta của part — câu nhiều topic thì mỗi topic tính p riêng bằng
+                # b_before (độ khó câu hỏi TRƯỚC khi bị update bởi chính câu trả lời này).
+                p_part = mastery.prob(float(part_row.theta), b_before, c)
+
+                calib.b = mastery.update_b(b_before, calib.n_responses, y, p_part)
+                calib.n_responses += 1
+                calib.n_correct += y
+
+                part_row.theta = mastery.update_theta(
+                    float(part_row.theta), part_row.n_answers, y, p_part
+                )
+                prev_se = float(part_row.se) if part_row.se is not None else None
+                part_row.se = mastery.se_from_sum_pq(
+                    mastery.accumulate_sum_pq(prev_se, p_part)
+                )
+                part_row.n_answers += 1
+                touched_dimensions.add(("part", part_id))
+
+                for gid in grammar_ids:
+                    topic_row = (
+                        db.query(SkillMastery)
+                        .filter_by(
+                            user_id=user_id,
+                            dimension_type="grammar_topic",
+                            dimension_id=gid,
+                        )
+                        .with_for_update()
+                        .first()
+                    )
+                    if topic_row is None:
+                        topic_row = SkillMastery(
+                            user_id=user_id,
+                            dimension_type="grammar_topic",
+                            dimension_id=gid,
+                            theta=0,
+                            se=None,
+                            n_answers=0,
+                        )
+                        db.add(topic_row)
+                        db.flush()
+
+                    p_topic = mastery.prob(float(topic_row.theta), b_before, c)
+                    topic_row.theta = mastery.update_theta(
+                        float(topic_row.theta), topic_row.n_answers, y, p_topic
+                    )
+                    prev_se_topic = (
+                        float(topic_row.se) if topic_row.se is not None else None
+                    )
+                    topic_row.se = mastery.se_from_sum_pq(
+                        mastery.accumulate_sum_pq(prev_se_topic, p_topic)
+                    )
+                    topic_row.n_answers += 1
+                    touched_dimensions.add(("grammar_topic", gid))
+
+            # -- Ghi UserSkillStat (dashboard cũ), không đổi hành vi ngoài việc grammar giờ
+            # lặp qua mảng thay vì chỉ 1 topic --
             for key, stat in stats_map.items():
                 p_id, g_id, v_id, diff = key
-                
-                # Build filter query dynamically because checking for NULL is different
+
                 query = db.query(UserSkillStat).filter(
-                    UserSkillStat.user_id == user_id, 
-                    UserSkillStat.part_id == p_id
+                    UserSkillStat.user_id == user_id,
+                    UserSkillStat.part_id == p_id,
                 )
-                if g_id:
-                    query = query.filter(UserSkillStat.grammar_topic_id == g_id)
-                else:
-                    query = query.filter(UserSkillStat.grammar_topic_id.is_(None))
-                    
-                if v_id:
-                    query = query.filter(UserSkillStat.vocab_topic_id == v_id)
-                else:
-                    query = query.filter(UserSkillStat.vocab_topic_id.is_(None))
-                    
-                if diff:
-                    query = query.filter(UserSkillStat.difficulty == diff)
-                else:
-                    query = query.filter(UserSkillStat.difficulty.is_(None))
-                    
+                query = query.filter(
+                    UserSkillStat.grammar_topic_id == g_id
+                    if g_id
+                    else UserSkillStat.grammar_topic_id.is_(None)
+                )
+                query = query.filter(
+                    UserSkillStat.vocab_topic_id == v_id
+                    if v_id
+                    else UserSkillStat.vocab_topic_id.is_(None)
+                )
+                query = query.filter(
+                    UserSkillStat.difficulty == diff
+                    if diff
+                    else UserSkillStat.difficulty.is_(None)
+                )
+
                 user_stat = query.first()
                 if user_stat:
-                    user_stat.total_attempts += stat['total']
-                    user_stat.total_correct += stat['correct']
-                    user_stat.total_time_spent = (user_stat.total_time_spent or 0) + stat['time']
+                    user_stat.total_attempts += stat["total"]
+                    user_stat.total_correct += stat["correct"]
+                    user_stat.total_time_spent = (user_stat.total_time_spent or 0) + stat["time"]
                 else:
                     user_stat = UserSkillStat(
                         user_id=user_id,
@@ -137,23 +315,54 @@ async def handle_message(message: aio_pika.IncomingMessage):
                         grammar_topic_id=g_id,
                         vocab_topic_id=v_id,
                         difficulty=diff,
-                        total_attempts=stat['total'],
-                        total_correct=stat['correct'],
-                        total_time_spent=stat['time']
+                        total_attempts=stat["total"],
+                        total_correct=stat["correct"],
+                        total_time_spent=stat["time"],
                     )
                     db.add(user_stat)
-                
-                # Cập nhật accuracy
-                if user_stat.total_attempts > 0:
-                    user_stat.accuracy = (user_stat.total_correct / user_stat.total_attempts) * 100
-                else:
-                    user_stat.accuracy = 0
-                    
+
+                user_stat.accuracy = (
+                    (user_stat.total_correct / user_stat.total_attempts) * 100
+                    if user_stat.total_attempts > 0
+                    else 0
+                )
+
+            # -- Snapshot skill_mastery_history: đúng 1 dòng/chiều năng lực đã đụng tới
+            # trong CẢ attempt này (không phải mỗi câu) --
+            db.flush()
+            for dim_type, dim_id in touched_dimensions:
+                row = (
+                    db.query(SkillMastery)
+                    .filter_by(
+                        user_id=user_id, dimension_type=dim_type, dimension_id=dim_id
+                    )
+                    .first()
+                )
+                mean_b = compute_mean_b(db, dim_type, dim_id)
+                theta_value = float(row.theta)
+                db.add(
+                    SkillMasteryHistory(
+                        user_id=user_id,
+                        dimension_type=dim_type,
+                        dimension_id=dim_id,
+                        theta=theta_value,
+                        mastery_pct=mastery.mastery_pct(theta_value, mean_b),
+                        n_answers=row.n_answers,
+                        attempt_id=attempt_id,
+                        snapshot_at=submitted_at,
+                    )
+                )
+
             db.commit()
-            logger.info("Đã cập nhật ScorePrediction & UserSkillStat cho user %s", user_id)
+            logger.info(
+                "Đã xử lý attempt %s cho user %s (dashboard cũ + mastery).",
+                attempt_id,
+                user_id,
+            )
         except Exception as e:
-            logger.error(f"Lỗi khi lưu DB: {e}")
+            logger.error(f"Lỗi khi xử lý attempt {attempt_id}: {e}", exc_info=True)
             db.rollback()
+            raise  # để message.process() tự nack(requeue=False), không âm thầm ack lỗi
         finally:
             db.close()
 
@@ -168,7 +377,7 @@ async def start_consumer():
             await asyncio.sleep(5)
     else:
         raise Exception("Failed to connect to RabbitMQ after 10 retries")
-        
+
     channel = await connection.channel()
     await channel.set_qos(prefetch_count=10)
     queue = await channel.declare_queue(QUEUE_NAME, durable=True)

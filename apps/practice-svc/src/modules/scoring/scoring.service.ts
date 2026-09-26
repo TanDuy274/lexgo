@@ -47,20 +47,32 @@ export class UscoringService {
 
     const questionIds = answers.map((a) => a.questionId);
 
+    // Bảng quy đổi điểm phụ thuộc exam_id (mỗi đề/format TOEIC có 1 bảng riêng)
+    let examId: number | undefined;
+    try {
+      const examRow = await this.dataSource.query(
+        `SELECT exam_id FROM content_svc.tests WHERE id = $1`,
+        [attempt.testId],
+      );
+      examId = examRow[0]?.exam_id;
+    } catch (error) {
+      this.logger.warn(`Could not resolve exam_id for test ${attempt.testId}: ${error}`);
+    }
+
     // Fetch correct choices and their skills from content_svc
-    let correctAnswersMap: Record<string, { choiceId: string; skill: string; partNum?: number; grammarTopicId?: number; vocabTopicId?: number; difficulty?: string }> = {};
+    let correctAnswersMap: Record<string, { choiceId: string; skill: string; partNum?: number; grammarTopicIds: number[]; vocabTopicId?: number; difficulty?: string }> = {};
     try {
       const correctAnswersRaw = await this.dataSource.query(
-        `SELECT c.question_id, 
-                c.id as choice_id, 
-                p.skill, 
+        `SELECT c.question_id,
+                c.id as choice_id,
+                p.skill,
                 p.name as part_name,
-                MIN(qgt.topic_id) as grammar_topic_id,
+                array_agg(DISTINCT qgt.topic_id) FILTER (WHERE qgt.topic_id IS NOT NULL) as grammar_topic_ids,
                 MIN(qvt.topic_id) as vocab_topic_id,
                 q.difficulty
-         FROM content_svc.choices c 
-         JOIN content_svc.questions q ON q.id = c.question_id 
-         JOIN content_svc.parts p ON p.id = q.part_id 
+         FROM content_svc.choices c
+         JOIN content_svc.questions q ON q.id = c.question_id
+         JOIN content_svc.parts p ON p.id = q.part_id
          LEFT JOIN content_svc.question_grammar_topics qgt ON qgt.question_id = q.id
          LEFT JOIN content_svc.question_vocab_topics qvt ON qvt.question_id = q.id
          WHERE c.question_id = ANY($1) AND c.is_correct = true
@@ -74,12 +86,12 @@ export class UscoringService {
           const match = row.part_name.match(/Part (\d+)/);
           if (match) pNum = parseInt(match[1], 10);
         }
-        
+
         correctAnswersMap[row.question_id] = {
           choiceId: row.choice_id,
           skill: row.skill,
           partNum: pNum,
-          grammarTopicId: row.grammar_topic_id,
+          grammarTopicIds: row.grammar_topic_ids || [],
           vocabTopicId: row.vocab_topic_id,
           difficulty: row.difficulty,
         };
@@ -142,8 +154,18 @@ export class UscoringService {
         return scaled;
       };
 
-      const listeningScaled = await this.getScaledScore('listening', listeningCorrect, calcFallbackScaled(listeningCorrect));
-      const readingScaled = await this.getScaledScore('reading', readingCorrect, calcFallbackScaled(readingCorrect));
+      const listeningScaled = await this.getScaledScore(
+        'listening',
+        listeningCorrect,
+        examId,
+        calcFallbackScaled(listeningCorrect),
+      );
+      const readingScaled = await this.getScaledScore(
+        'reading',
+        readingCorrect,
+        examId,
+        calcFallbackScaled(readingCorrect),
+      );
       const totalScaled = listeningScaled + readingScaled;
 
       const lScore = manager.create(AttemptScore, {
@@ -185,7 +207,8 @@ export class UscoringService {
         answerText: ans.answerText,
         isCorrect: ans.isCorrect,
         partId: correctData?.partNum,
-        grammarTopicId: correctData?.grammarTopicId,
+        grammarTopicId: correctData?.grammarTopicIds?.[0],
+        grammarTopicIds: correctData?.grammarTopicIds || [],
         vocabTopicId: correctData?.vocabTopicId,
         difficulty: correctData?.difficulty,
         timeSpentSeconds: ans.timeSpentSeconds,
@@ -205,12 +228,17 @@ export class UscoringService {
   private async getScaledScore(
     skill: string,
     rawScore: number,
+    examId: number | undefined,
     fallbackValue: number,
   ): Promise<number> {
+    if (!examId) {
+      return fallbackValue;
+    }
     try {
       const conversionRow = await this.scoreConversionTableRepository
         .createQueryBuilder('c')
         .where('c.skill = :skill', { skill })
+        .andWhere('c.exam_id = :examId', { examId })
         .andWhere(':rawScore >= c.raw_score_min', { rawScore })
         .andWhere(':rawScore <= c.raw_score_max', { rawScore })
         .getOne();

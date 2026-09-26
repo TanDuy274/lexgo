@@ -25,5 +25,8 @@ venv/
 docker-compose.override.yml
 data/
 
+# Eval scripts — output sinh ra lúc chạy, không commit
+scripts/eval/*/output/
+
 # Antigravity Workspace Configs
 .agents/

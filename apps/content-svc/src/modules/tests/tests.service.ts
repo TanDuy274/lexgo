@@ -15,7 +15,15 @@ import { CreateTestDto } from './dto/create-test.dto';
 import { UpdateTestDto } from './dto/update-test.dto';
 import { TestFilterDto } from './dto/test-filter.dto';
 import { ReorderQuestionsDto } from './dto/reorder-questions.dto';
+import { GenerateTargetedDto } from './dto/generate-targeted.dto';
 import { paginate } from '../../common/dto/pagination.dto';
+
+// Thứ tự ưu tiên bù độ khó lân cận khi không đủ câu đúng độ khó yêu cầu (N).
+const DIFFICULTY_NEIGHBORS: Record<string, string[]> = {
+  easy: ['easy', 'medium', 'hard'],
+  medium: ['medium', 'easy', 'hard'],
+  hard: ['hard', 'medium', 'easy'],
+};
 
 @Injectable()
 export class TestsService {
@@ -675,15 +683,7 @@ export class TestsService {
   // TARGETED PRACTICE GENERATION
   // ──────────────────────────────────────────────
 
-  async generateTargeted(
-    dto: {
-      topicId?: number;
-      topicType?: string;
-      topicName?: string;
-      limit?: number;
-    },
-    userId: string,
-  ) {
+  async generateTargeted(dto: GenerateTargetedDto, userId: string) {
     const limit = dto.limit || 20;
 
     const qb = this.questionRepo
@@ -705,15 +705,41 @@ export class TestsService {
       );
     }
 
+    // MỚI (N): bỏ qua câu vừa làm (vd. đã luyện trong 24h qua)
+    if (dto.excludeQuestionIds && dto.excludeQuestionIds.length > 0) {
+      qb.andWhere('q.id NOT IN (:...excludeIds)', {
+        excludeIds: dto.excludeQuestionIds,
+      });
+    }
+
     // Do not use qb.orderBy('RANDOM()').take(limit) to avoid Postgres SELECT DISTINCT error
     const allQuestions = await qb.getMany();
     const shuffled = allQuestions.sort(() => 0.5 - Math.random());
-    const questions = shuffled.slice(0, limit);
+
+    // MỚI (N): ưu tiên đúng độ khó yêu cầu, thiếu câu thì bù độ khó lân cận
+    // (easy ↔ medium ↔ hard), còn lại (không rõ độ khó...) xếp cuối cùng.
+    let questions: Question[];
+    if (dto.difficulty) {
+      const priorityOrder = DIFFICULTY_NEIGHBORS[dto.difficulty];
+      const buckets = new Map<string, Question[]>(
+        priorityOrder.map((d) => [d, []]),
+      );
+      const others: Question[] = [];
+      for (const q of shuffled) {
+        const bucket = buckets.get(q.difficulty);
+        if (bucket) bucket.push(q);
+        else others.push(q);
+      }
+      const prioritized = priorityOrder
+        .flatMap((d) => buckets.get(d) || [])
+        .concat(others);
+      questions = prioritized.slice(0, limit);
+    } else {
+      questions = shuffled.slice(0, limit);
+    }
 
     if (questions.length === 0) {
-      throw new BadRequestException(
-        'Không tìm thấy câu hỏi nào cho chủ đề này.',
-      );
+      throw new NotFoundException('Chưa có câu hỏi cho chủ đề này');
     }
 
     // Determine skill based on parts
@@ -744,7 +770,7 @@ export class TestsService {
       type: 'part_practice',
       skill,
       durationMinutes: Math.ceil((questions.length * 45) / 60), // estimate 45s per question
-      difficulty: 'medium',
+      difficulty: dto.difficulty || 'medium',
       totalQuestions: questions.length,
       isAiGenerated: true,
       status: 'published',

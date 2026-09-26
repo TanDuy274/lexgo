@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.models.analytics import UserSkillStat, UserFormatStat, ScorePrediction
 from app.schemas.analytics import UserSkillStatOut, UserFormatStatOut, ScorePredictionOut
+from app.services.wma import compute_wma_total
 
 router = APIRouter()
 
@@ -147,16 +148,9 @@ def get_dashboard_analytics(user_id: uuid.UUID, db: Session = Depends(get_db)):
     predicted_score = 0
     if len(recent_preds) > 0:
         current_score = recent_preds[0].predicted_scores.get('total', 0)
-        
-        # Cập nhật thuật toán thành Weighted Moving Average (WMA)
-        n = len(recent_preds)
-        # Vì recent_preds được sort desc (mới nhất ở index 0), 
-        # ta cấp trọng số cao nhất (n) cho index 0, giảm dần về 1 cho bài cũ nhất.
-        weights = list(range(n, 0, -1))
-        total_weight = sum(weights)
-        
-        wma_sum = sum(p.predicted_scores.get('total', 0) * w for p, w in zip(recent_preds, weights))
-        predicted_score = int(round(wma_sum / total_weight))
+        # WMA (Weighted Moving Average) — recent_preds sort desc, bài mới nhất trọng số cao nhất.
+        # Cùng hàm với /me/prediction (app/services/wma.py) để 2 nơi luôn khớp nhau.
+        predicted_score = compute_wma_total(recent_preds) or 0
 
     # Lấy dữ liệu cho biểu đồ 7 ngày gần nhất
     import datetime
@@ -287,13 +281,13 @@ def get_dashboard_analytics(user_id: uuid.UUID, db: Session = Depends(get_db)):
         time_management_data.sort(key=lambda x: x["part"])
 
         # Top 2 cao nhất
-        strengths = [{"id": s.part_id, "name": f"Part {s.part_id}", "accuracy": float(s.accuracy or 0)} for s in valid_stats[:2]]
-        
+        strengths = [{"id": s.part_id, "name": f"Part {s.part_id}", "accuracy": float(s.accuracy or 0), "count": s.total_attempts} for s in valid_stats[:2]]
+
         # Top 2 thấp nhất (đảo ngược mảng)
         if len(valid_stats) > 2:
-            weaknesses = [{"id": s.part_id, "name": f"Part {s.part_id}", "accuracy": float(s.accuracy or 0), "insight": PART_INSIGHTS.get(s.part_id, "Cần ôn tập thêm phần này.")} for s in reversed(valid_stats[-2:])]
+            weaknesses = [{"id": s.part_id, "name": f"Part {s.part_id}", "accuracy": float(s.accuracy or 0), "count": s.total_attempts, "insight": PART_INSIGHTS.get(s.part_id, "Cần ôn tập thêm phần này.")} for s in reversed(valid_stats[-2:])]
         else:
-            weaknesses = [{"id": s.part_id, "name": f"Part {s.part_id}", "accuracy": float(s.accuracy or 0), "insight": PART_INSIGHTS.get(s.part_id, "Cần ôn tập thêm phần này.")} for s in reversed(valid_stats)]
+            weaknesses = [{"id": s.part_id, "name": f"Part {s.part_id}", "accuracy": float(s.accuracy or 0), "count": s.total_attempts, "insight": PART_INSIGHTS.get(s.part_id, "Cần ôn tập thêm phần này.")} for s in reversed(valid_stats)]
             # Nếu chỉ có 1-2 part, thì weaknesses = strengths, filter out
             weak_ids = [w["id"] for w in weaknesses]
             str_ids = [s["id"] for s in strengths]
@@ -323,7 +317,7 @@ def get_dashboard_analytics(user_id: uuid.UUID, db: Session = Depends(get_db)):
                         if key.lower() in name.lower() or name.lower() in key.lower():
                             insight = val
                             break
-                    grammar_weaknesses.append({"id": s.grammar_topic_id, "name": name, "accuracy": float(s.accuracy or 0), "insight": insight})
+                    grammar_weaknesses.append({"id": s.grammar_topic_id, "name": name, "accuracy": float(s.accuracy or 0), "count": s.total_attempts, "insight": insight})
 
         except Exception as e:
             print("Error fetching grammar topic names:", e)

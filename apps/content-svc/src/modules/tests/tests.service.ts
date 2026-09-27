@@ -17,7 +17,9 @@ import { TestFilterDto } from './dto/test-filter.dto';
 import { ReorderQuestionsDto } from './dto/reorder-questions.dto';
 import { GenerateTargetedDto } from './dto/generate-targeted.dto';
 import { paginate } from '../../common/dto/pagination.dto';
-import { defaultDuration, inferSkill, publishIssues } from './test-rules';
+import { defaultDuration, inferSkill } from './test-rules';
+import { checkTest, targetsFor, type PartCode } from './test-blueprint';
+import { pickPart7, pickSimple, type Candidate } from './test-autofill';
 
 // Thứ tự ưu tiên bù độ khó lân cận khi không đủ câu đúng độ khó yêu cầu (N).
 const DIFFICULTY_NEIGHBORS: Record<string, string[]> = {
@@ -79,6 +81,7 @@ export class TestsService {
       durationMinutes:
         dto.durationMinutes ?? defaultDuration(dto.type, questions),
       difficulty: dto.difficulty || 'medium',
+      blueprint: dto.type === 'full_test' ? null : (dto.blueprint ?? null),
       totalQuestions: 0,
       status: 'draft',
       createdBy: userId,
@@ -190,7 +193,24 @@ export class TestsService {
       .take(limit);
 
     const [data, total] = await qb.getManyAndCount();
-    return paginate(data, total, page, limit);
+    if (!isPrivileged || data.length === 0)
+      return paginate(data, total, page, limit);
+    const rows: { test_id: string; n: number }[] =
+      await this.testRepo.manager.query(
+        `SELECT tq.test_id, count(*)::int AS n
+         FROM content_svc.test_questions tq
+         JOIN content_svc.questions q ON q.id = tq.question_id
+         WHERE tq.test_id = ANY($1) AND q.review_status <> 'approved'
+         GROUP BY tq.test_id`,
+        [data.map((t) => t.id)],
+      );
+    const pending = new Map(rows.map((r) => [r.test_id, r.n]));
+    return paginate(
+      data.map((t) => ({ ...t, pendingCount: pending.get(t.id) ?? 0 })),
+      total,
+      page,
+      limit,
+    );
   }
 
   // ──────────────────────────────────────────────
@@ -309,6 +329,8 @@ export class TestsService {
     if (dto.durationMinutes !== undefined)
       test.durationMinutes = dto.durationMinutes;
     if (dto.difficulty !== undefined) test.difficulty = dto.difficulty;
+    if (dto.blueprint !== undefined)
+      test.blueprint = test.type === 'full_test' ? null : dto.blueprint;
 
     await this.testRepo.save(test);
     await this._refreshDerived(id);
@@ -343,11 +365,11 @@ export class TestsService {
       );
     }
     if (status === 'published') {
-      const issues = await this.publishCheck(id);
-      if (issues.length > 0) {
+      const { blocking } = await this.publishCheck(id);
+      if (blocking.length > 0) {
         throw new BadRequestException({
           message: 'Đề chưa đủ điều kiện publish.',
-          issues,
+          issues: blocking,
         });
       }
     }
@@ -357,19 +379,21 @@ export class TestsService {
   }
 
   /** Nhân bản đề (giữ thứ tự câu) thành bản nháp mới — cách duy nhất để sửa đề đã publish. */
-  async duplicate(id: string, userId: string) {
+  async duplicate(id: string, userId: string, title?: string) {
     const src = await this.testRepo.findOne({ where: { id } });
     if (!src) throw new NotFoundException(`Test ${id} not found`);
+    const newTitle = title?.trim() || (await this._copyTitle(src.title));
     const pivots = await this.testQuestionRepo.find({
       where: { testId: id },
       order: { orderNo: 'ASC' },
     });
     const copy = await this.testRepo.save(
       this.testRepo.create({
-        title: `${src.title} (bản sao)`,
+        title: newTitle,
         examId: src.examId,
         type: src.type,
         skill: src.skill,
+        blueprint: src.blueprint,
         durationMinutes: src.durationMinutes,
         difficulty: src.difficulty,
         totalQuestions: pivots.length,
@@ -389,12 +413,189 @@ export class TestsService {
     return this._findOneRaw(copy.id);
   }
 
-  /** Danh sách lỗi chặn publish (rỗng = publish được). Admin UI gọi để hiện checklist. */
+  /** Lỗi chặn publish và cảnh báo theo khung đề. */
   async publishCheck(id: string) {
+    const { blocking, warnings } = await this.builder(id);
+    return { blocking, warnings };
+  }
+
+  /**
+   * Trình tạo đề: tiến độ từng Part so với khung, các mục đã có (câu lẻ / nhóm câu, theo thứ tự),
+   * lỗi chặn và cảnh báo (docs/chuan_de_toeic_lr.md §2).
+   */
+  async builder(id: string) {
     const test = await this.testRepo.findOne({ where: { id } });
     if (!test) throw new NotFoundException(`Test ${id} not found`);
-    const questions = await this._orderedQuestions(id);
-    return publishIssues(test, questions);
+    const questions = await this._orderedQuestions(id, true);
+    const check = checkTest(test, questions);
+    const overlap = await this._overlapWarning(
+      id,
+      questions.map((q) => q.id),
+    );
+    if (overlap) check.warnings.push(overlap);
+    return {
+      test: {
+        id: test.id,
+        title: test.title,
+        type: test.type,
+        skill: test.skill,
+        status: test.status,
+        durationMinutes: test.durationMinutes,
+        blueprint: test.blueprint,
+        totalQuestions: test.totalQuestions,
+      },
+      ...check,
+    };
+  }
+
+  /** Cảnh báo khi nhiều câu của đề đã nằm trong các đề đang publish khác (học viên sẽ gặp lại). */
+  private async _overlapWarning(id: string, questionIds: string[]) {
+    if (questionIds.length === 0) return null;
+    const [row]: { shared: number; tests: number }[] =
+      await this.testRepo.manager.query(
+        `SELECT count(DISTINCT tq.question_id)::int AS shared, count(DISTINCT tq.test_id)::int AS tests
+         FROM content_svc.test_questions tq
+         JOIN content_svc.tests t ON t.id = tq.test_id
+         WHERE tq.question_id = ANY($1) AND tq.test_id <> $2
+           AND t.status = 'published' AND t.deleted_at IS NULL AND NOT t.is_ai_generated`,
+        [questionIds, id],
+      );
+    const pct = Math.round((row.shared / questionIds.length) * 100);
+    return pct >= 30
+      ? `${pct}% câu của đề này đã có trong ${row.tests} đề đang publish khác; học viên làm nhiều đề sẽ gặp lại câu cũ.`
+      : null;
+  }
+
+  /** "Đề A (bản sao 2)": bỏ hậu tố bản sao cũ rồi đánh số tiếp theo. */
+  private async _copyTitle(title: string) {
+    const base = title.replace(/\s*\(bản sao(?: \d+)?\)$/, '');
+    const rows: { title: string }[] = await this.testRepo.manager.query(
+      `SELECT title FROM content_svc.tests WHERE deleted_at IS NULL AND title LIKE $1`,
+      [`${base} (bản sao%`],
+    );
+    const used = rows.map((r) => {
+      const m = r.title.match(/\(bản sao(?: (\d+))?\)$/);
+      return m ? Number(m[1] ?? 1) : 0;
+    });
+    const next = used.length ? Math.max(...used) + 1 : 1;
+    return next === 1 ? `${base} (bản sao)` : `${base} (bản sao ${next})`;
+  }
+
+  /**
+   * Tự lấp các ô còn trống bằng câu / nhóm đã duyệt, ít được dùng nhất, đúng cấu trúc Part.
+   * Trả số mục đã thêm và những Part không đủ câu trong ngân hàng.
+   */
+  async autofill(id: string) {
+    const test = await this.testRepo.findOne({ where: { id } });
+    if (!test) throw new NotFoundException(`Test ${id} not found`);
+    this._assertEditable(test);
+    const { parts } = await this.builder(id);
+    const targets = targetsFor(test);
+    const ids: string[] = [];
+    const shortages: string[] = [];
+
+    for (const code of Object.keys(targets) as PartCode[]) {
+      const target = targets[code] ?? {};
+      const progress = parts.find((p) => p.code === code);
+      const cur = progress?.current ?? { questions: 0, groups: 0 };
+      const isGroup = ['P3', 'P4', 'P6', 'P7'].includes(code);
+      const missing = isGroup
+        ? (target.groups ?? 0) - cur.groups
+        : (target.questions ?? 0) - cur.questions;
+      if (missing <= 0) continue;
+
+      const cands = await this._candidates(id, code, isGroup);
+      let picked: Candidate[];
+      if (code === 'P7' && test.type === 'full_test') {
+        const items = progress?.items ?? [];
+        const singlesNow = items.filter((x) => x.size < 5);
+        const multisNow = items.filter((x) => x.size === 5);
+        picked = pickPart7(cands, {
+          singles: 10 - singlesNow.length,
+          singleQuestions: 29 - singlesNow.reduce((s, x) => s + x.size, 0),
+          doubles: Math.max(
+            0,
+            2 - multisNow.filter((x) => x.documents === 2).length,
+          ),
+          triples: Math.max(
+            0,
+            3 - multisNow.filter((x) => x.documents !== 2).length,
+          ),
+        });
+      } else {
+        picked = pickSimple(cands, {
+          items: missing,
+          size: { P3: 3, P4: 3, P6: 4 }[code as string],
+        });
+      }
+      ids.push(...picked.flatMap((c) => c.questionIds));
+      const got = picked.length;
+      if (got < missing)
+        shortages.push(
+          `${code.replace('P', 'Part ')}: ngân hàng chỉ còn ${got}/${missing} ${isGroup ? 'nhóm' : 'câu'} đã duyệt phù hợp.`,
+        );
+    }
+
+    if (ids.length) await this.addQuestions(id, ids);
+    return { added: ids.length, shortages, ...(await this.builder(id)) };
+  }
+
+  /** Ứng viên đã duyệt của một Part, chưa có trong đề, kèm số đề đang dùng. */
+  private async _candidates(
+    testId: string,
+    partCode: PartCode,
+    isGroup: boolean,
+  ): Promise<Candidate[]> {
+    const usage = `(SELECT count(DISTINCT t.id) FROM content_svc.test_questions u
+                     JOIN content_svc.tests t ON t.id = u.test_id
+                     WHERE u.question_id = q.id AND t.deleted_at IS NULL AND NOT t.is_ai_generated)`;
+    const notInTest = `NOT EXISTS (SELECT 1 FROM content_svc.test_questions x
+                        WHERE x.test_id = $2 AND x.question_id = q.id)`;
+    if (!isGroup) {
+      const rows: { id: string; usage: number }[] =
+        await this.testRepo.manager.query(
+          `SELECT q.id, ${usage}::int AS usage
+           FROM content_svc.questions q JOIN content_svc.parts pt ON pt.id = q.part_id
+           WHERE pt.code = $1 AND q.passage_id IS NULL AND q.deleted_at IS NULL
+             AND q.review_status = 'approved' AND ${notInTest}`,
+          [partCode, testId],
+        );
+      return rows.map((r) => ({
+        id: r.id,
+        questionIds: [r.id],
+        size: 1,
+        documents: null,
+        usage: r.usage,
+      }));
+    }
+    const rows: {
+      id: string;
+      qids: string[];
+      size: number;
+      docs: number | null;
+      usage: number;
+    }[] = await this.testRepo.manager.query(
+      `SELECT p.id,
+              array_agg(q.id ORDER BY (SELECT MIN(o.order_no) FROM content_svc.test_questions o
+                                       WHERE o.question_id = q.id) NULLS LAST, q.created_at, q.id) AS qids,
+              count(*)::int AS size,
+              CASE WHEN p.documents IS NULL THEN NULL ELSE jsonb_array_length(p.documents) END AS docs,
+              MAX(${usage})::int AS usage
+       FROM content_svc.passages p
+       JOIN content_svc.parts pt ON pt.id = p.part_id
+       JOIN content_svc.questions q ON q.passage_id = p.id AND q.deleted_at IS NULL
+       WHERE pt.code = $1 AND p.deleted_at IS NULL AND ${notInTest}
+       GROUP BY p.id
+       HAVING bool_and(q.review_status = 'approved')`,
+      [partCode, testId],
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      questionIds: r.qids,
+      size: r.size,
+      documents: r.docs,
+      usage: r.usage,
+    }));
   }
 
   // ──────────────────────────────────────────────
@@ -445,7 +646,8 @@ export class TestsService {
 
     if (newPivots.length > 0) {
       await this.testQuestionRepo.save(newPivots);
-      await this._refreshDerived(id);
+      await this._normalizeOrder(id);
+      await this._refreshDerived(id, true);
     }
 
     return this._findOneRaw(id);
@@ -491,6 +693,25 @@ export class TestsService {
     return { message: 'Question removed from test', testId: id, questionId };
   }
 
+  /** Gỡ nhiều câu khỏi đề nháp rồi đánh lại số liên tục. */
+  async removeQuestions(id: string, questionIds: string[]) {
+    const test = await this.testRepo.findOne({ where: { id } });
+    if (!test) throw new NotFoundException(`Test ${id} not found`);
+    this._assertEditable(test);
+    await this.testQuestionRepo.delete({
+      testId: id,
+      questionId: In(questionIds),
+    });
+    const remaining = await this.testQuestionRepo.find({
+      where: { testId: id },
+      order: { orderNo: 'ASC' },
+    });
+    remaining.forEach((tq, i) => (tq.orderNo = i + 1));
+    if (remaining.length) await this.testQuestionRepo.save(remaining);
+    await this._refreshDerived(id, true);
+    return this.builder(id);
+  }
+
   // ──────────────────────────────────────────────
   // REORDER QUESTIONS
   // ──────────────────────────────────────────────
@@ -525,6 +746,7 @@ export class TestsService {
     });
 
     await this.testQuestionRepo.save(updates);
+    await this._normalizeOrder(id);
     return this._findOneRaw(id);
   }
 
@@ -535,6 +757,12 @@ export class TestsService {
   async remove(id: string) {
     const test = await this.testRepo.findOne({ where: { id } });
     if (!test) throw new NotFoundException(`Test ${id} not found`);
+    // Đề đã publish có thể đã có bài làm; trang kết quả của học viên cần đọc lại đề → chỉ lưu trữ
+    if (test.status !== 'draft') {
+      throw new BadRequestException(
+        'Chỉ xóa được đề nháp. Đề đã publish hãy lưu trữ để giữ lịch sử làm bài của học viên.',
+      );
+    }
 
     await this.testRepo.softDelete(id);
     return { message: 'Test deleted successfully', id };
@@ -558,22 +786,71 @@ export class TestsService {
   }
 
   /** Câu hỏi của đề theo order_no, kèm part + passage (để kiểm tra khung, audio). */
-  private async _orderedQuestions(id: string) {
+  private async _orderedQuestions(id: string, withDetails = false) {
     const tqs = await this.testQuestionRepo.find({
       where: { testId: id },
-      relations: { question: { part: true, passage: true } },
+      relations: withDetails
+        ? {
+            question: {
+              part: true,
+              passage: { type: true },
+              questionFormats: true,
+            },
+          }
+        : { question: { part: true, passage: true } },
       order: { orderNo: 'ASC' },
     });
     return tqs.map((tq) => tq.question);
   }
 
+  /**
+   * Xếp lại order_no: theo Part 1 → 7, giữ thứ tự tương đối của các mục trong Part,
+   * và các câu của một nhóm luôn liền một khối (đặt tại vị trí câu đầu tiên của nhóm).
+   */
+  private async _normalizeOrder(id: string) {
+    const pivots = await this.testQuestionRepo.find({
+      where: { testId: id },
+      relations: { question: { part: true, passage: true } },
+      order: { orderNo: 'ASC' },
+    });
+    const key = (tq: TestQuestion) =>
+      tq.question.passage?.id ?? `q:${tq.questionId}`;
+    const firstPos = new Map<string, number>();
+    pivots.forEach((tq, i) => {
+      if (!firstPos.has(key(tq))) firstPos.set(key(tq), i);
+    });
+    const sorted = pivots
+      .map((tq, i) => ({ tq, i }))
+      .sort(
+        (a, b) =>
+          a.tq.question.part.code.localeCompare(b.tq.question.part.code) ||
+          firstPos.get(key(a.tq))! - firstPos.get(key(b.tq))! ||
+          a.i - b.i,
+      )
+      .map((x) => x.tq);
+    const changed = sorted.filter((tq, i) => tq.orderNo !== i + 1);
+    if (changed.length === 0) return;
+    sorted.forEach((tq, i) => (tq.orderNo = i + 1));
+    await this.testQuestionRepo.save(sorted);
+  }
+
   /** Cập nhật lại totalQuestions và skill sau khi thêm/gỡ câu. */
-  private async _refreshDerived(id: string) {
+  /**
+   * Cập nhật totalQuestions và skill. `withDuration`: khi thêm / gỡ câu, thời lượng của đề không phải
+   * Full test được tính lại theo số câu (admin sửa lại được sau khi dựng xong).
+   */
+  private async _refreshDerived(id: string, withDuration = false) {
     const questions = await this._orderedQuestions(id);
-    await this.testRepo.update(id, {
+    const patch: Partial<Test> = {
       totalQuestions: questions.length,
       skill: inferSkill(questions) as any,
-    });
+    };
+    if (withDuration) {
+      const test = await this.testRepo.findOne({ where: { id } });
+      if (test && test.type !== 'full_test')
+        patch.durationMinutes = defaultDuration(test.type, questions);
+    }
+    await this.testRepo.update(id, patch);
   }
 
   /** Load test kèm questions theo order_no, không filter theo status/role (dùng nội bộ) */

@@ -1,4 +1,4 @@
-import { IsString, IsNumber, IsOptional, IsIn } from 'class-validator';
+import { IsObject, IsString, IsNumber, IsOptional, IsIn } from 'class-validator';
 import { TEST_TYPES } from './create-test.dto';
 import type { TestType } from './create-test.dto';
 
@@ -26,4 +26,9 @@ export class UpdateTestDto {
   @IsOptional()
   @IsIn(['easy', 'medium', 'hard'])
   difficulty?: string;
+
+  /** Khung đề: { parts: { P3: { groups: 4 }, P5: { questions: 10 } } } (bỏ qua với full_test) */
+  @IsOptional()
+  @IsObject()
+  blueprint?: { parts: Record<string, { questions?: number; groups?: number }> };
 }

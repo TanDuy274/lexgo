@@ -454,6 +454,17 @@ export class QuestionsService {
       qb.andWhere('part.skill = :skill', { skill: filter.skill });
     if (filter.source)
       qb.andWhere('q.source = :source', { source: filter.source });
+    if (filter.unused)
+      qb.andWhere(
+        `NOT EXISTS (SELECT 1 FROM content_svc.test_questions utq
+           JOIN content_svc.tests ut ON ut.id = utq.test_id
+           WHERE utq.question_id = q.id AND ut.deleted_at IS NULL AND NOT ut.is_ai_generated)`,
+      );
+    if (filter.excludeTestId)
+      qb.andWhere(
+        'NOT EXISTS (SELECT 1 FROM content_svc.test_questions etq WHERE etq.question_id = q.id AND etq.test_id = :excludeTestId)',
+        { excludeTestId: filter.excludeTestId },
+      );
     if (filter.missing === 'labels') qb.andWhere(MISSING_LABELS_SQL);
     if (filter.missing === 'explanation') qb.andWhere(MISSING_EXPLANATION_SQL);
   }

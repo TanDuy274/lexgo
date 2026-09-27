@@ -105,8 +105,51 @@ export class TestsController {
   @Post(':id/duplicate')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'content_manager')
-  duplicate(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
-    return this.testsService.duplicate(id, req.user.sub);
+  duplicate(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body('title') title: string | undefined,
+    @Req() req: any,
+  ) {
+    return this.testsService.duplicate(id, req.user.sub, title);
+  }
+
+  /**
+   * POST /tests/:id/autofill
+   * Tự lấp các ô trống của khung bằng câu đã duyệt, ít được dùng nhất.
+   * Quyền: admin, content_manager
+   */
+  @Post(':id/autofill')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'content_manager')
+  autofill(@Param('id', ParseUUIDPipe) id: string) {
+    return this.testsService.autofill(id);
+  }
+
+  /**
+   * GET /tests/:id/builder
+   * Trình tạo đề: tiến độ theo khung, các mục đã có, lỗi chặn và cảnh báo.
+   * Quyền: admin, content_manager
+   */
+  @Get(':id/builder')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'content_manager')
+  builder(@Param('id', ParseUUIDPipe) id: string) {
+    return this.testsService.builder(id);
+  }
+
+  /**
+   * POST /tests/:id/questions/remove
+   * Gỡ nhiều câu khỏi đề nháp (vd. cả một nhóm câu).
+   * Quyền: admin, content_manager
+   */
+  @Post(':id/questions/remove')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'content_manager')
+  removeQuestions(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AddQuestionsDto,
+  ) {
+    return this.testsService.removeQuestions(id, dto.questionIds);
   }
 
   /**
@@ -128,7 +171,7 @@ export class TestsController {
    */
   @Delete(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'content_manager')
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.testsService.remove(id);
   }

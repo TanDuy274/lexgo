@@ -16,6 +16,9 @@ class ExplainRequest(BaseModel):
 class ExplainQuestionRequest(BaseModel):
     question_content: str
     choices: list[dict]
+    # Để RAG lọc theo Part và lấy trước tài liệu cùng chủ đề ngữ pháp đã gắn cho câu
+    part_code: Optional[str] = None
+    grammar_topic_codes: list[str] = []
 
 
 class ExplainResponse(BaseModel):

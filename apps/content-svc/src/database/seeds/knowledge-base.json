@@ -1,0 +1,389 @@
+{
+  "note": "Kho tri thức RAG do nhóm Lexgo tự soạn (không trích tài liệu có bản quyền). Nạp bằng npm run seed:knowledge; khóa theo slug nên chạy lại chỉ cập nhật.",
+  "items": [
+    {
+      "slug": "tense-signal-words",
+      "title": "Dấu hiệu nhận biết thì của động từ",
+      "kind": "grammar", "parts": [5, 6], "grammarTopicCode": "tense", "formatCode": "grammar",
+      "content": "Khi 4 phương án là cùng một động từ ở các thì khác nhau, tìm **trạng từ / cụm thời gian** trong câu:\n- **Hiện tại đơn**: usually, every week, always → thói quen, lịch trình.\n- **Hiện tại tiếp diễn**: currently, at the moment, now.\n- **Quá khứ đơn**: yesterday, last month, ago, in 2020.\n- **Hiện tại hoàn thành**: since, for (+ khoảng thời gian tính đến nay), already, recently, so far, over the past …\n- **Tương lai**: next week, tomorrow, upcoming, soon.\n- **Quá khứ hoàn thành**: by the time + quá khứ, before + quá khứ (hành động xảy ra trước).\nKhông có dấu hiệu thì xét chủ ngữ (số ít / số nhiều) và dạng chủ động / bị động để loại bớt.",
+      "examples": "Ms. Tran has worked at the branch since 2019.\nThe shipment arrived two days ago.\nThe board will review the proposal next Monday.",
+      "keywords": "verb tense, since, for, ago, next week, currently, by the time, already, recently"
+    },
+    {
+      "slug": "tense-time-clause-future",
+      "title": "Mệnh đề thời gian / điều kiện nói về tương lai dùng thì hiện tại",
+      "kind": "grammar", "parts": [5, 6], "grammarTopicCode": "tense", "formatCode": "grammar",
+      "content": "Sau **when, before, after, as soon as, until, once, if, unless** mà nói về tương lai, động từ trong mệnh đề này để ở **hiện tại đơn** (hoặc hiện tại hoàn thành), **không dùng will**. Mệnh đề chính vẫn dùng will / please / câu mệnh lệnh.\nĐây là bẫy rất hay gặp ở Part 5: phương án \"will arrive\" nghe đúng nghĩa nhưng sai ngữ pháp.",
+      "examples": "Please call me as soon as the shipment arrives.\nWe will start the meeting once everyone has signed in.\nIf the price increases, we will look for another supplier.",
+      "keywords": "as soon as, once, until, when, before, after, if, present simple for future, will"
+    },
+    {
+      "slug": "tense-perfect-by-the-time",
+      "title": "Thì hoàn thành: hiện tại hoàn thành, quá khứ hoàn thành, tương lai hoàn thành",
+      "kind": "grammar", "parts": [5, 6], "grammarTopicCode": "tense", "formatCode": "grammar",
+      "content": "- **have/has + V3**: việc bắt đầu trong quá khứ, còn liên quan tới hiện tại (since, for, so far, over the past year, recently).\n- **had + V3**: việc xảy ra **trước** một mốc / việc khác trong quá khứ (by the time + quá khứ đơn, before, prior to).\n- **will have + V3**: việc sẽ hoàn tất **trước** một mốc tương lai (by next Friday, by the end of the month, by the time + hiện tại đơn).\nMẹo: thấy \"by + mốc thời gian\" thì nghĩ ngay tới thì hoàn thành, chọn hiện tại / quá khứ / tương lai theo mốc đó.",
+      "examples": "By the time the director arrived, the meeting had already started.\nBy the end of this month, we will have hired ten new engineers.\nSales have increased steadily over the past three quarters.",
+      "keywords": "present perfect, past perfect, future perfect, by the time, by the end of, had already, will have"
+    },
+    {
+      "slug": "pos-noun-position",
+      "title": "Từ loại: vị trí của danh từ",
+      "kind": "grammar", "parts": [5, 6], "grammarTopicCode": "part-of-speech", "formatCode": "grammar",
+      "content": "Chỗ trống cần **danh từ** khi đứng:\n- sau mạo từ / từ hạn định: a, an, the, this, their, each, several …\n- sau tính từ: a **significant** ___\n- sau giới từ: in ___, for ___, without ___\n- làm chủ ngữ hoặc tân ngữ của động từ.\nPhân biệt danh từ chỉ **người** (applicant, supervisor, consultant) và danh từ chỉ **việc / vật** (application, supervision, consultation): xét nghĩa và mạo từ (a/an + danh từ đếm được số ít).\nHậu tố danh từ hay gặp: -tion, -sion, -ment, -ness, -ity, -ance/-ence, -er/-or, -ant/-ent (người), -ship.",
+      "examples": "The committee approved the expansion of the warehouse.\nAll applicants must submit two references.\nThank you for your cooperation.",
+      "keywords": "noun, part of speech, word form, -tion, -ment, -ance, applicant, application, determiner"
+    },
+    {
+      "slug": "pos-adjective-adverb",
+      "title": "Từ loại: tính từ hay trạng từ",
+      "kind": "grammar", "parts": [5, 6], "grammarTopicCode": "part-of-speech", "formatCode": "grammar",
+      "content": "- **Tính từ** bổ nghĩa cho danh từ (đứng trước danh từ) hoặc đứng sau **be, become, remain, seem, stay, keep, find + O**.\n- **Trạng từ** (thường -ly) bổ nghĩa cho động từ, tính từ, trạng từ khác hoặc cả câu. Vị trí hay gặp: giữa trợ động từ và động từ chính (has **recently** opened), giữa be và V3 của bị động (was **carefully** reviewed), sau động từ + tân ngữ, trước tính từ (**extremely** popular).\nCâu đã đủ thành phần (chủ ngữ + động từ + tân ngữ) mà còn chỗ trống → gần như chắc chắn là trạng từ.\nLưu ý: hard, late, fast, early vừa là tính từ vừa là trạng từ; hardly / lately mang nghĩa khác.",
+      "examples": "The new policy was approved unanimously by the board.\nThe results remain uncertain.\nSales have increased significantly this quarter.",
+      "keywords": "adjective, adverb, -ly, linking verb, remain, become, modify verb, unanimously, significantly"
+    },
+    {
+      "slug": "pos-participle-adjective",
+      "title": "Tính từ đuôi -ing và -ed",
+      "kind": "grammar", "parts": [5, 6], "grammarTopicCode": "part-of-speech", "formatCode": "grammar",
+      "content": "- **-ing**: mang tính chủ động, **gây ra** cảm xúc / tính chất cho người khác: an **interesting** report, **exciting** news, the **remaining** seats.\n- **-ed**: mang tính bị động, **chịu** tác động hoặc **cảm thấy**: **interested** customers, the **attached** file, a **detailed** plan, **qualified** candidates.\nMẹo: hỏi \"danh từ này tự làm hành động hay bị làm?\" — tài liệu được đính kèm → attached; ghế còn lại → remaining; ứng viên có đủ trình độ → qualified.",
+      "examples": "Please review the attached document before the meeting.\nThe presentation was very informative, and the audience was impressed.\nOnly qualified applicants will be contacted.",
+      "keywords": "participle adjective, -ing, -ed, attached, remaining, interested, interesting, qualified, detailed"
+    },
+    {
+      "slug": "pos-word-form-suffixes",
+      "title": "Nhận diện từ loại qua hậu tố",
+      "kind": "grammar", "parts": [5, 6], "grammarTopicCode": "part-of-speech", "formatCode": "grammar",
+      "content": "Khi 4 phương án cùng gốc từ, xác định chỗ trống cần từ loại gì rồi chọn theo hậu tố:\n- **Danh từ**: -tion, -sion, -ment, -ness, -ity, -ance, -ence, -ship, -er/-or/-ant/-ee (người).\n- **Động từ**: -ize/-ise, -ify, -en, -ate.\n- **Tính từ**: -able/-ible, -ful, -ous, -ive, -al, -ic, -less, -ent/-ant.\n- **Trạng từ**: tính từ + -ly.\nNgoại lệ cần nhớ: friendly, costly, timely, likely, orderly là **tính từ**; delivery, proposal, approval, arrival là **danh từ**.",
+      "examples": "The manager was impressed by the accuracy of the report.\nWe need to finalize the budget by Friday.\nThe hotel offers affordable rates for business travelers.",
+      "keywords": "suffix, word form, -tion, -ize, -able, -ive, -ly, costly, timely, approval, delivery"
+    },
+    {
+      "slug": "pos-pronouns",
+      "title": "Đại từ: they / them / their / theirs / themselves",
+      "kind": "grammar", "parts": [5, 6], "grammarTopicCode": "part-of-speech", "formatCode": "grammar",
+      "content": "- **Chủ ngữ** (I, you, he, she, it, we, they): đứng trước động từ.\n- **Tân ngữ** (me, him, her, us, them): sau động từ hoặc giới từ.\n- **Tính từ sở hữu** (my, his, her, its, our, their): **luôn đi kèm danh từ** phía sau.\n- **Đại từ sở hữu** (mine, his, hers, ours, theirs): đứng một mình, thay cho \"tính từ sở hữu + danh từ\".\n- **Phản thân** (myself, themselves): khi chủ ngữ và tân ngữ là cùng một người, hoặc nhấn mạnh; **by + phản thân** = tự làm một mình.\nMẹo: thấy danh từ ngay sau chỗ trống → tính từ sở hữu. Its (của nó) khác it's (it is).",
+      "examples": "All visitors must return their badges before leaving.\nMs. Kim prepared the report by herself.\nOur prices are lower than theirs.",
+      "keywords": "pronoun, possessive adjective, their, them, theirs, themselves, reflexive, by herself, its"
+    },
+    {
+      "slug": "conj-preposition-vs-conjunction",
+      "title": "Giới từ hay liên từ: despite / although, because of / because, during / while",
+      "kind": "grammar", "parts": [5, 6], "grammarTopicCode": "conjunction", "formatCode": "grammar",
+      "content": "Nhìn phía sau chỗ trống:\n- **Mệnh đề** (chủ ngữ + động từ chia) → **liên từ**: although, even though, because, since, while, whereas, unless, once.\n- **Danh từ / cụm danh từ / V-ing** → **giới từ**: despite, in spite of, because of, due to, owing to, during, in addition to, prior to.\nCác cặp cùng nghĩa khác loại: although ↔ despite; because ↔ because of / due to; while ↔ during.\nTrạng từ nối (however, therefore) không nối được hai mệnh đề bằng dấu phẩy — xem mục trạng từ nối.",
+      "examples": "Although the weather was bad, the event was well attended.\nDespite the bad weather, the event was well attended.\nThe flight was delayed due to heavy fog.",
+      "keywords": "although, despite, in spite of, because, because of, due to, during, while, conjunction, preposition"
+    },
+    {
+      "slug": "conj-correlative",
+      "title": "Liên từ tương quan: both…and, either…or, neither…nor, not only…but also",
+      "kind": "grammar", "parts": [5, 6], "grammarTopicCode": "conjunction", "formatCode": "grammar",
+      "content": "Các cặp đi cố định, thấy một vế là đoán được vế kia:\n- **both** A **and** B (cả hai) → động từ số nhiều.\n- **either** A **or** B (một trong hai), **neither** A **nor** B (không cái nào) → động từ chia theo **B** (danh từ gần nhất).\n- **not only** A **but (also)** B → động từ chia theo B.\n- **whether** A **or** B / **whether or not**.\nHai vế A, B phải cùng loại (cùng danh từ, cùng tính từ, cùng V-ing…).",
+      "examples": "Neither the manager nor the assistants were informed of the change.\nApplications can be submitted either online or by mail.\nThe course is not only affordable but also flexible.",
+      "keywords": "correlative conjunction, both and, either or, neither nor, not only but also, whether or"
+    },
+    {
+      "slug": "conj-transition-adverbs",
+      "title": "Trạng từ nối câu: however, therefore, moreover, otherwise…",
+      "kind": "grammar", "parts": [5, 6], "grammarTopicCode": "conjunction", "formatCode": "grammar",
+      "content": "Hay gặp ở **Part 6**: chỗ trống ở đầu câu, sau dấu chấm hoặc chấm phẩy, cần một trạng từ nối đúng **quan hệ nghĩa** với câu trước:\n- Đối lập: **however, nevertheless, on the other hand, in contrast**.\n- Kết quả: **therefore, as a result, consequently, thus**.\n- Thêm ý: **moreover, in addition, furthermore, also**.\n- Điều kiện ngược: **otherwise** (nếu không thì).\n- Ví dụ / thời gian: **for example, meanwhile, afterward, in the meantime**.\nPhải đọc **câu trước và câu sau** để xác định quan hệ; chỉ đọc câu chứa chỗ trống rất dễ sai.",
+      "examples": "The seminars on May 14 are full. However, seats are still available on May 21.\nPlease confirm your attendance by Friday. Otherwise, your seat may be given to another participant.\nThe system will be offline tonight. As a result, online orders will be processed tomorrow.",
+      "keywords": "however, therefore, otherwise, moreover, in addition, as a result, nevertheless, transition, Part 6"
+    },
+    {
+      "slug": "prep-time-and-deadlines",
+      "title": "Giới từ thời gian và hạn chót: in / on / at, by / until, within, during",
+      "kind": "grammar", "parts": [5, 6], "grammarTopicCode": "conjunction", "formatCode": "grammar",
+      "content": "- **at** + giờ (at 5 P.M.), **on** + ngày / thứ (on Monday, on May 3), **in** + tháng, năm, mùa, buổi (in June, in the morning).\n- **by** + mốc: **hạn chót**, xong trước / muộn nhất vào lúc đó (submit by Friday).\n- **until / till** + mốc: việc **kéo dài liên tục** tới lúc đó (open until 9 P.M.).\n- **within** + khoảng: trong vòng (within 24 hours).\n- **during** + danh từ: trong suốt (during the meeting); **for** + khoảng thời gian (for three weeks).\n- **prior to** = before; **as of / effective** + ngày = kể từ ngày.",
+      "examples": "The report must be submitted by Friday.\nThe store will remain open until 9 P.M.\nRefunds are processed within five business days.",
+      "keywords": "preposition of time, by, until, within, during, prior to, as of, deadline, in on at"
+    },
+    {
+      "slug": "agreement-subject-verb",
+      "title": "Hòa hợp chủ ngữ – động từ",
+      "kind": "grammar", "parts": [5, 6], "grammarTopicCode": "agreement", "formatCode": "grammar",
+      "content": "Tìm **chủ ngữ thật** rồi chia động từ, bỏ qua cụm xen giữa:\n- Cụm giới từ không đổi số: The list **of items** is …; The manager, **along with / as well as** her assistants, is …\n- **each, every, either, neither, one of + N số nhiều** → số ít.\n- **the number of** → số ít; **a number of** → số nhiều.\n- Danh từ không đếm được (equipment, information, furniture, luggage, feedback) → số ít.\n- Mệnh đề quan hệ: động từ chia theo danh từ đứng trước who / which / that.\nCâu có chủ ngữ số nhiều thì loại ngay phương án động từ thêm -s.",
+      "examples": "One of the printers is out of order.\nThe number of applicants has increased this year.\nThe equipment in the lab was replaced last month.",
+      "keywords": "subject-verb agreement, one of, each, every, the number of, a number of, along with, uncountable noun"
+    },
+    {
+      "slug": "agreement-quantifiers",
+      "title": "Lượng từ: each, every, all, few, little, much, many, most",
+      "kind": "grammar", "parts": [5, 6], "grammarTopicCode": "agreement", "formatCode": "grammar",
+      "content": "- **each / every / another** + danh từ **số ít**.\n- **all / most / some / several / many / few / a few / both** + danh từ **số nhiều** (all, most, some cũng đi với không đếm được).\n- **much / little / a little / a great deal of** + danh từ **không đếm được**.\n- **few / little** = rất ít (nghĩa phủ định); **a few / a little** = một vài (nghĩa khẳng định).\n- **each of / most of / all of** + **the / their / these** + danh từ (phải có từ hạn định).\n- **almost** là trạng từ: almost all employees, không dùng \"almost employees\".",
+      "examples": "Each participant will receive a certificate.\nMost of the staff members attended the training.\nThere is little evidence that the plan will work.",
+      "keywords": "quantifier, each, every, few, a few, little, much, most of, almost all, countable, uncountable"
+    },
+    {
+      "slug": "relative-pronouns",
+      "title": "Đại từ quan hệ: who, whom, whose, which, that",
+      "kind": "grammar", "parts": [5, 6], "grammarTopicCode": "relative-clause", "formatCode": "grammar",
+      "content": "- **who**: thay cho người, làm chủ ngữ (who + động từ).\n- **whom**: thay cho người, làm tân ngữ (whom + chủ ngữ + động từ), hay đi sau giới từ (to whom, with whom).\n- **whose + danh từ**: sở hữu (người hoặc vật).\n- **which**: thay cho vật; dùng được sau dấu phẩy và sau giới từ (in which).\n- **that**: người / vật, **không** dùng sau dấu phẩy và sau giới từ.\n- **where / when**: nơi chốn / thời gian = in which / at which.\nMẹo: nhìn ngay sau chỗ trống — động từ → who/which/that; chủ ngữ mới → whom/which/that; danh từ không mạo từ → whose.",
+      "examples": "Candidates whose applications are incomplete will not be considered.\nThe consultant whom we hired last year has left the firm.\nThe conference room in which the seminar will be held seats 80 people.",
+      "keywords": "relative pronoun, who, whom, whose, which, that, in which, relative clause"
+    },
+    {
+      "slug": "relative-reduced",
+      "title": "Rút gọn mệnh đề quan hệ bằng V-ing và V3",
+      "kind": "grammar", "parts": [5, 6], "grammarTopicCode": "relative-clause", "formatCode": "grammar",
+      "content": "Mệnh đề quan hệ có thể rút gọn thành cụm phân từ đứng ngay sau danh từ:\n- **V-ing** khi danh từ **tự làm** hành động: employees **working** in Building B (= who work).\n- **V3/-ed** khi danh từ **bị** tác động: the documents **submitted** yesterday (= which were submitted).\n- **to V** sau the first / the last / the only: the first person **to arrive**.\nNếu câu đã có động từ chính, chỗ trống sau danh từ thường là dạng rút gọn chứ không phải động từ chia thì.",
+      "examples": "Customers wishing to return an item must present a receipt.\nThe proposal submitted by the marketing team was approved.\nMr. Lee was the first employee to complete the training.",
+      "keywords": "reduced relative clause, participle, V-ing, past participle, submitted, wishing, the first to"
+    },
+    {
+      "slug": "conditional-types",
+      "title": "Câu điều kiện loại 1, 2, 3",
+      "kind": "grammar", "parts": [5, 6], "grammarTopicCode": "conditional", "formatCode": "grammar",
+      "content": "- **Loại 1** (có thể xảy ra): If + hiện tại đơn, will / can / may + V.\n- **Loại 2** (trái hiện tại, giả định): If + quá khứ đơn (were cho mọi ngôi), would / could + V.\n- **Loại 3** (trái quá khứ): If + had + V3, would have + V3.\nChọn loại theo vế còn lại: thấy \"would have + V3\" ở mệnh đề chính → vế if cần \"had + V3\".",
+      "examples": "If the shipment arrives today, we will start production tomorrow.\nIf we had more staff, we could open on weekends.\nIf the team had tested the software, the error would have been found.",
+      "keywords": "conditional, if clause, first conditional, second conditional, third conditional, would have, had + past participle"
+    },
+    {
+      "slug": "conditional-unless-provided",
+      "title": "Điều kiện với unless, provided that, as long as và đảo ngữ Should / Had",
+      "kind": "grammar", "parts": [5, 6], "grammarTopicCode": "conditional", "formatCode": "grammar",
+      "content": "- **unless** = if … not: Unless you register, you cannot attend.\n- **provided (that) / providing / as long as / on condition that** = miễn là.\n- **in case** = phòng khi (không phải \"nếu\").\n- Đảo ngữ bỏ if (rất hay gặp trong email trang trọng):\n  - **Should** + S + V = If + S + should / hiện tại: Should you have any questions, please contact us.\n  - **Had** + S + V3 = If + S + had V3 (loại 3).\n  - **Were** + S + to V / tính từ = If + S + were.",
+      "examples": "Should you require further assistance, please call our help desk.\nYou may use the lounge as long as you show your boarding pass.\nHad the order been placed earlier, it would have arrived on time.",
+      "keywords": "unless, provided that, as long as, in case, should you, had we, inversion conditional"
+    },
+    {
+      "slug": "passive-voice",
+      "title": "Câu bị động và cấu trúc nhờ vả (have / get something done)",
+      "kind": "grammar", "parts": [5, 6], "grammarTopicCode": "passive", "formatCode": "grammar",
+      "content": "Bị động = **be + V3** (be chia theo thì: is / was / has been / will be / is being).\nCách chọn chủ động hay bị động:\n- Sau chỗ trống **có tân ngữ** → thường là chủ động.\n- **Không có tân ngữ**, hoặc có **by + người làm** → bị động.\n- Chủ ngữ là vật / tài liệu / sự kiện (report, order, meeting) mà động từ cần người làm → bị động.\nCấu trúc nhờ vả: **have / get + vật + V3** (nhờ người khác làm): We had the carpets cleaned.\nMột số động từ không có bị động: happen, occur, arrive, remain, rise.",
+      "examples": "The contract will be signed next week.\nAll orders are shipped within two business days.\nWe need to have the projector repaired before the presentation.",
+      "keywords": "passive voice, be + past participle, by, has been, will be, have something done, get something fixed"
+    },
+    {
+      "slug": "comparison-forms",
+      "title": "So sánh hơn, so sánh nhất, so sánh bằng",
+      "kind": "grammar", "parts": [5, 6], "grammarTopicCode": "comparison", "formatCode": "grammar",
+      "content": "- **So sánh hơn**: adj-er / more + adj **than** (thấy than → so sánh hơn).\n- **So sánh nhất**: **the** + adj-est / the most + adj, thường có **of / in / among / ever**.\n- **So sánh bằng**: **as + adj/adv (nguyên mẫu) + as**; not as/so … as.\n- Bất quy tắc: good/well → better → best; bad → worse → worst; far → farther/further; little → less → least; many/much → more → most.\n- Không dùng \"more\" với tính từ đã có -er (more cheaper là sai).",
+      "examples": "The new model is lighter than the previous one.\nThis is the most reliable supplier we have ever worked with.\nThe second quarter was not as profitable as the first.",
+      "keywords": "comparative, superlative, than, the most, as as, better, less, further, comparison"
+    },
+    {
+      "slug": "comparison-intensifiers",
+      "title": "Nhấn mạnh so sánh và so sánh kép",
+      "kind": "grammar", "parts": [5, 6], "grammarTopicCode": "comparison", "formatCode": "grammar",
+      "content": "- Nhấn mạnh so sánh hơn: **much, far, even, still, a lot, significantly, considerably** + adj-er / more + adj. **Không** dùng very trước so sánh hơn.\n- Nhấn mạnh so sánh nhất: **by far** the best, the **very** best.\n- So sánh kép: **The + so sánh hơn …, the + so sánh hơn …** (càng … càng …).\n- Bội số: **twice / three times as + adj + as**.\n- **more and more** / **less and less**: ngày càng.",
+      "examples": "The new software is considerably faster than the old version.\nThe earlier you register, the lower the fee.\nThis year's attendance was twice as high as last year's.",
+      "keywords": "much more, far better, even, considerably, by far, the more the more, twice as, intensifier"
+    },
+    {
+      "slug": "modal-verbs",
+      "title": "Động từ khiếm khuyết (can, must, should, may…) và sau nó là gì",
+      "kind": "grammar", "parts": [5, 6], "grammarTopicCode": "modal", "formatCode": "grammar",
+      "content": "Sau **can, could, will, would, shall, should, may, might, must** luôn là **động từ nguyên mẫu** không to (hoặc be + V3 cho bị động, have + V3 cho quá khứ).\nNghĩa hay dùng trong TOEIC:\n- must / have to: bắt buộc; should / ought to: nên; may / might: có thể (khả năng, xin phép).\n- **should have + V3**: lẽ ra đã nên; **must have + V3**: chắc hẳn đã.\n- Tương đương: be able to (can), be required to / be supposed to (phải), be likely to (có khả năng).",
+      "examples": "All visitors must sign in at the front desk.\nThe package should arrive by Thursday.\nThe files may be downloaded from the company intranet.",
+      "keywords": "modal verb, must, should, may, can, bare infinitive, should have, be required to, be likely to"
+    },
+    {
+      "slug": "subjunctive-that-clause",
+      "title": "Thể giả định: ask / suggest / recommend / require that + động từ nguyên mẫu",
+      "kind": "grammar", "parts": [5, 6], "grammarTopicCode": "modal", "formatCode": "grammar",
+      "content": "Sau các động từ / cụm yêu cầu, đề nghị + **that**, động từ trong mệnh đề that để ở **dạng nguyên mẫu** cho mọi chủ ngữ (không thêm -s, không chia quá khứ; phủ định là not + V):\n- ask, request, require, recommend, suggest, propose, insist, demand, advise, urge + that.\n- It is **essential / important / necessary / imperative / mandatory** that …\nBị động: that + S + **be** + V3.\nBẫy: phương án \"attends\" / \"attended\" nghe hợp chủ ngữ nhưng sai; đáp án là \"attend\".",
+      "examples": "The manager asked that all staff attend the safety training.\nIt is essential that every form be signed before submission.\nThe consultant recommended that the company not expand this year.",
+      "keywords": "subjunctive, ask that, suggest that, recommend that, require that, it is essential that, bare infinitive, be signed"
+    },
+    {
+      "slug": "inversion",
+      "title": "Đảo ngữ: Only after, Not until, Rarely, Never, No sooner",
+      "kind": "grammar", "parts": [5, 6], "grammarTopicCode": "inversion", "formatCode": "grammar",
+      "content": "Khi câu mở đầu bằng trạng từ / cụm mang nghĩa phủ định hoặc giới hạn, trợ động từ đảo lên trước chủ ngữ:\n- **Rarely / Seldom / Never / Hardly ever** + trợ động từ + S + V.\n- **Only after / Only when / Only if / Not until** + mệnh đề, + trợ động từ + S + V.\n- **No sooner** had S V3 **than** …; **Hardly / Scarcely** had S V3 **when** …\n- **Not only** + trợ động từ + S + V, **but also** …\nĐảo ngữ điều kiện (Should / Had / Were) xem mục câu điều kiện.",
+      "examples": "Only after the payment is received will the order be shipped.\nRarely does the company receive complaints about its service.\nNot until the audit was complete did the team notice the error.",
+      "keywords": "inversion, only after, not until, rarely, seldom, never, no sooner than, hardly when, auxiliary"
+    },
+    {
+      "slug": "gerund-infinitive",
+      "title": "Động từ + V-ing hay to V",
+      "kind": "grammar", "parts": [5, 6], "grammarTopicCode": null, "formatCode": "grammar",
+      "content": "- **+ V-ing**: avoid, consider, recommend, suggest, finish, postpone, delay, mind, enjoy, include, involve; sau **giới từ** (for, by, before, after, without, **look forward to, be committed to, be used to, object to**).\n- **+ to V**: plan, decide, agree, hope, expect, want, need, offer, refuse, fail, afford, aim, strive; **be able / eager / willing / likely / pleased to**; **in order to**.\n- **+ O + to V**: ask, allow, encourage, require, remind, invite, enable, advise + người + to V.\nBẫy: \"to\" trong look forward to / be committed to là giới từ → theo sau là V-ing.",
+      "examples": "We look forward to meeting you at the conference.\nThe company plans to open two new branches.\nThe new system allows employees to track their hours online.",
+      "keywords": "gerund, infinitive, look forward to, be committed to, avoid, consider, plan to, allow to, encourage to"
+    },
+    {
+      "slug": "vocab-collocations",
+      "title": "Cụm từ cố định hay gặp trong TOEIC",
+      "kind": "vocabulary", "parts": [5, 6, 7], "grammarTopicCode": null, "formatCode": "vocabulary",
+      "content": "Câu hỏi từ vựng thường thử **từ đi kèm** chứ không chỉ nghĩa:\n- meet / miss a **deadline**; place / fill / process an **order**; conduct a **survey / inspection**; submit an **application / proposal**.\n- make a **reservation / payment / decision**; give a **presentation**; hold a **meeting**; reach an **agreement**.\n- raise **awareness / funds**; launch a **product / campaign**; take **measures / advantage of**.\n- **highly** recommended / qualified; **strictly** prohibited; **widely** used; **fully** refundable.\nChọn đáp án theo cụm quen thuộc, sau đó kiểm tra lại nghĩa cả câu.",
+      "examples": "The team worked overtime to meet the deadline.\nSmoking is strictly prohibited in the building.\nThe marketing department will conduct a customer survey next month.",
+      "keywords": "collocation, meet a deadline, place an order, conduct a survey, strictly prohibited, highly recommended"
+    },
+    {
+      "slug": "vocab-preposition-collocations",
+      "title": "Từ đi với giới từ cố định",
+      "kind": "vocabulary", "parts": [5, 6], "grammarTopicCode": null, "formatCode": "vocabulary",
+      "content": "Nhóm hay ra:\n- **responsible for, eligible for, qualified for, in charge of, familiar with, comply with, in accordance with, subject to, prior to, regardless of, on behalf of, in response to, with regard to**.\n- **apply for** (xin) / **apply to** (áp dụng cho); **agree with** (người) / **agree to** (đề nghị); **interested in, involved in, specialize in, participate in**.\n- **depend on, rely on, focus on, based on, insist on**.\nNếu 4 phương án là 4 giới từ, đọc từ đứng trước và sau chỗ trống để nhận ra cụm.",
+      "examples": "Employees are eligible for paid leave after six months.\nAll products must comply with safety standards.\nPrices are subject to change without notice.",
+      "keywords": "preposition collocation, responsible for, eligible for, comply with, subject to, in accordance with, on behalf of"
+    },
+    {
+      "slug": "vocab-confusables",
+      "title": "Các cặp từ dễ nhầm",
+      "kind": "vocabulary", "parts": [5, 6], "grammarTopicCode": null, "formatCode": "vocabulary",
+      "content": "- **affect** (động từ: ảnh hưởng) / **effect** (danh từ: tác động).\n- **rise** (tự tăng, không tân ngữ) / **raise** (nâng, cần tân ngữ).\n- **lend** (cho mượn) / **borrow** (mượn); **remind** (nhắc ai) / **remember** (nhớ).\n- **especially** (nhất là) / **specially** (dành riêng).\n- **economic** (thuộc kinh tế) / **economical** (tiết kiệm).\n- **considerable** (đáng kể) / **considerate** (chu đáo); **reliable** (đáng tin) / **reliant** (phụ thuộc).\n- **almost** (gần như) / **most** (phần lớn).",
+      "examples": "The new policy will affect all employees.\nThe company plans to raise prices next year.\nThis car is more economical than the old model.",
+      "keywords": "confusing words, affect effect, rise raise, lend borrow, economic economical, considerable considerate"
+    },
+    {
+      "slug": "strategy-part5",
+      "title": "Chiến thuật Part 5: phân loại câu trước khi đọc",
+      "kind": "strategy", "parts": [5], "grammarTopicCode": null, "formatCode": "grammar",
+      "content": "Trung bình khoảng **20–25 giây / câu** để dành thời gian cho Part 7.\n1. **Nhìn 4 phương án trước**:\n   - cùng gốc từ, khác hậu tố → câu **từ loại**: chỉ cần đọc vài từ quanh chỗ trống;\n   - cùng động từ, khác thì / dạng → câu **ngữ pháp động từ**: tìm chủ ngữ, dấu hiệu thời gian, tân ngữ;\n   - 4 từ khác nghĩa → câu **từ vựng**: phải đọc cả câu, chú ý cụm cố định.\n2. Câu từ loại và ngữ pháp làm nhanh; câu từ vựng khó thì đoán và đánh dấu, không mắc kẹt.\n3. Không để trống: không trừ điểm câu sai.",
+      "examples": "(A) approve (B) approval (C) approved (D) approving → câu từ loại.\n(A) will arrive (B) arrives (C) arrived (D) arriving → câu ngữ pháp động từ.",
+      "keywords": "Part 5 strategy, incomplete sentences, time per question, word form question, vocabulary question, skim choices"
+    },
+    {
+      "slug": "strategy-part6-context",
+      "title": "Chiến thuật Part 6: đọc theo ngữ cảnh cả đoạn",
+      "kind": "strategy", "parts": [6], "grammarTopicCode": null, "formatCode": null,
+      "content": "Part 6 giống Part 5 nhưng nhiều câu **chỉ trả lời được khi đọc câu trước / sau**:\n- **Thì của động từ**: xem mốc thời gian của cả văn bản (email gửi trước sự kiện → tương lai; thông báo sau sự kiện → quá khứ).\n- **Đại từ / từ hạn định**: chỉ ai, cái gì đã nhắc ở câu trước.\n- **Trạng từ nối**: quan hệ giữa hai câu (đối lập, kết quả, thêm ý).\n- **Từ vựng**: chọn từ khớp chủ đề đoạn văn.\nĐọc lướt đoạn văn từ đầu (tiêu đề, người gửi, mục đích) rồi làm lần lượt; mỗi đoạn 4 câu nên dành khoảng 2 phút.",
+      "examples": "Email mời tham dự hội thảo tuần sau → \"The workshop ___ place in Room 204\": chọn will take.\nCâu trước nói giá tăng, câu sau nói vẫn nhiều khách → chọn However.",
+      "keywords": "Part 6 strategy, text completion, context, tense of the passage, pronoun reference, transition word"
+    },
+    {
+      "slug": "strategy-part6-sentence-insertion",
+      "title": "Part 6: câu chèn câu (chọn câu phù hợp điền vào đoạn)",
+      "kind": "strategy", "parts": [6], "grammarTopicCode": null, "formatCode": "sentence-insertion",
+      "content": "Mỗi đoạn Part 6 có một câu mà 4 phương án là **4 câu hoàn chỉnh**.\n- Đọc kỹ **câu ngay trước và ngay sau** chỗ trống; câu đúng phải nối được cả hai.\n- Tìm **từ nối logic**: đại từ (this, these, it, they), từ chỉ định (such, the same), trạng từ nối (also, however, as a result) trong câu phương án phải có thứ nó chỉ tới ở câu trước.\n- Loại phương án **đúng chủ đề nhưng lạc ý**, hoặc nhắc tới người / sự việc chưa hề xuất hiện.\n- Nếu chưa chắc, làm 3 câu còn lại của đoạn trước để nắm nội dung rồi quay lại.",
+      "examples": "Câu trước: \"We have redesigned our website.\" Phương án \"It now includes a live chat feature.\" nối được vì It = website.",
+      "keywords": "sentence insertion, Part 6, choose the sentence, pronoun reference, this these, logical connection, cohesion"
+    },
+    {
+      "slug": "strategy-part1-photos",
+      "title": "Chiến thuật Part 1: mô tả tranh",
+      "kind": "strategy", "parts": [1], "grammarTopicCode": null, "formatCode": null,
+      "content": "- Trước khi nghe, nhìn tranh 3–5 giây: **ai** (một người / nhiều người / không người), **đang làm gì**, **vật gì, ở đâu**.\n- Tranh có người: tập trung vào **động từ hành động** (is holding, are walking); bẫy hay gặp là động từ đúng người nhưng sai hành động.\n- Tranh không người: hay dùng **bị động hiện tại / hoàn thành** mô tả vị trí trạng thái: \"Chairs **have been stacked**\", \"Some boxes **are being** loaded\" (being = đang có người làm → sai nếu tranh không người).\n- Loại phương án có **từ nghe giống nhau** (copy / coffee) hoặc nhắc vật không có trong tranh.",
+      "examples": "The woman is holding a cup. (đúng hành động)\nSome chairs have been arranged in a row. (tranh không người)",
+      "keywords": "Part 1 strategy, photographs, action verb, passive, has been, is being, similar sounds, listening"
+    },
+    {
+      "slug": "strategy-part2-responses",
+      "title": "Chiến thuật Part 2: hỏi – đáp",
+      "kind": "strategy", "parts": [2], "grammarTopicCode": null, "formatCode": null,
+      "content": "- **Nghe thật kỹ từ để hỏi đầu câu** (Who / When / Where / Why / How long / How much…); nhiều câu chỉ cần từ này là loại được 2 phương án.\n- Bẫy phổ biến:\n  - lặp lại **từ giống** hoặc **âm gần giống** trong câu hỏi (thường là sai);\n  - trả lời đúng loại thông tin nhưng **lạc câu hỏi** (hỏi When → trả lời địa điểm);\n  - câu hỏi Yes/No mà đáp án tự nhiên lại **không có Yes/No**.\n- Đáp án đúng thường là **câu trả lời gián tiếp**: \"I'll check with Ms. Park.\", \"It hasn't been decided yet.\", \"Didn't you get the e-mail?\"\n- Câu đề nghị / yêu cầu (Could you…? Why don't we…?) → đáp án kiểu Sure / I'd be happy to / Sorry, I'm busy.",
+      "examples": "Q: When will the new printer arrive? — (Correct) It should be here by Friday. (Trap) Near the copy room.\nQ: Who's leading the training? — (Correct) It hasn't been decided yet.",
+      "keywords": "Part 2 strategy, question-response, wh-question, indirect answer, similar sound trap, yes no question"
+    },
+    {
+      "slug": "strategy-part34-preview",
+      "title": "Chiến thuật Part 3/4: đọc trước câu hỏi, nghe theo thứ tự",
+      "kind": "strategy", "parts": [3, 4], "grammarTopicCode": null, "formatCode": "detail",
+      "content": "- Tận dụng thời gian đọc hướng dẫn và lúc máy đọc 3 câu hỏi của nhóm trước để **đọc trước 3 câu hỏi (không cần đọc hết đáp án)** của nhóm tiếp theo; gạch từ khóa: who, where, what problem, what will … do next.\n- Thứ tự thông tin trong bài **gần như theo thứ tự câu hỏi**: câu 1 ở đầu, câu 3 ở cuối.\n- Đáp án đúng thường **diễn đạt lại** (paraphrase) chứ không lặp nguyên từ: \"the printer isn't working\" → \"a device is broken\".\n- Chọn đáp án **ngay khi nghe** thông tin, không đợi hết bài; bỏ lỡ một câu thì đoán và chuyển sang đọc câu hỏi nhóm sau.",
+      "examples": "Question: What does the man say he will do? → chú ý câu cuối của người nam: \"I'll send you the updated schedule this afternoon.\"",
+      "keywords": "Part 3 strategy, Part 4 strategy, preview questions, keywords, paraphrase, order of information, conversation, talk"
+    },
+    {
+      "slug": "strategy-part34-gist",
+      "title": "Part 3/4: câu hỏi ý chính, mục đích, người nói là ai, ở đâu",
+      "kind": "strategy", "parts": [3, 4], "grammarTopicCode": null, "formatCode": "main-idea",
+      "content": "Câu hỏi tổng quát thường là **câu đầu** của nhóm: What is the conversation mainly about? / What is the purpose of the call? / Where most likely are the speakers? / Who is the speaker?\n- Thông tin nằm ở **1–2 câu đầu** bài nghe: lời chào, giới thiệu, lý do gọi (\"I'm calling about…\", \"Welcome to…\").\n- Câu hỏi nơi chốn / nghề nghiệp: nghe **từ vựng đặc trưng** (check-in, boarding pass → sân bay; prescription → nhà thuốc).\n- Không chọn phương án chỉ đúng một chi tiết nhỏ; ý chính phải bao được cả bài.",
+      "examples": "\"Hi, I'm calling about the apartment listed on your Web site.\" → Mục đích: to inquire about a rental.",
+      "keywords": "main idea, purpose, where are the speakers, who is the speaker, first sentence, gist question, listening"
+    },
+    {
+      "slug": "strategy-part34-next-action",
+      "title": "Part 3/4: câu hỏi suy luận, đề nghị, việc sẽ làm tiếp",
+      "kind": "strategy", "parts": [3, 4], "grammarTopicCode": null, "formatCode": "inference",
+      "content": "- **What will the man most likely do next? / What does the woman offer to do? / What does the speaker suggest?** → thông tin thường ở **cuối** bài.\n- Nghe các mẫu câu: \"I'll…\", \"Let me…\", \"Why don't you…\", \"You should…\", \"I suggest…\", \"Could you…\".\n- Câu **most likely / probably** là câu suy luận: đáp án không được nói thẳng nhưng suy ra chắc chắn từ bài; loại phương án chỉ dựa trên một từ nghe được.\n- Chú ý **ai** nói câu đó (người nam hay nữ) vì câu hỏi hỏi đúng một người.",
+      "examples": "\"Let me print out a copy of the contract for you.\" → What will the woman do next? Print a document.",
+      "keywords": "inference, next action, suggest, offer, most likely, what will do next, request, listening"
+    },
+    {
+      "slug": "strategy-part34-graphic",
+      "title": "Part 3/4: câu hỏi có hình (Look at the graphic)",
+      "kind": "strategy", "parts": [3, 4], "grammarTopicCode": null, "formatCode": "graphic",
+      "content": "- Khi đọc trước câu hỏi, **nhìn hình** (bảng, lịch, bản đồ, bảng giá) và xem 4 phương án thuộc **cột nào** của hình.\n- Đáp án nằm ở cột kia: nếu phương án là **tên người** thì bài nghe sẽ nói **giờ / phòng / giá** tương ứng, và ngược lại. Hãy nghe thông tin ở cột **không có** trong phương án.\n- Chú ý **thay đổi** trong bài: \"The 2 P.M. session was moved to Room B\", \"The discount doesn't apply to…\" — đáp án thường là thông tin sau khi đã đổi.",
+      "examples": "Phương án là 4 ngày trong tuần, hình là lịch có tên nhiếp ảnh gia → nghe tên người được nhắc rồi dò ngày trên lịch.",
+      "keywords": "graphic question, look at the graphic, table, schedule, map, price list, Part 3, Part 4"
+    },
+    {
+      "slug": "strategy-implied-meaning",
+      "title": "Câu hỏi hàm ý: What does the speaker mean when she says …?",
+      "kind": "strategy", "parts": [3, 4, 7], "grammarTopicCode": null, "formatCode": "implied-meaning",
+      "content": "Câu hỏi trích nguyên một câu nói, hỏi **ý định** thực sự của người nói trong tình huống.\n- Đọc trước câu được trích; khi nghe (hoặc đọc chuỗi tin nhắn Part 7), chú ý **câu ngay trước và sau** nó.\n- Nghĩa đen hiếm khi là đáp án: \"The painters start on Wednesday\" có thể mang ý \"phải xong việc trước thứ Tư\" hoặc \"chưa sơn được bây giờ\".\n- Đặt câu vào cuộc hội thoại: người nói đang **đồng ý, từ chối, lo ngại, gợi ý, ngạc nhiên** hay **sửa lại** điều người kia nói?\n- Part 7 (chuỗi tin nhắn): dựa vào tin nhắn liền trước để hiểu \"Sure, I'll look into it\" là đồng ý làm việc gì.",
+      "examples": "A: \"Should we order more chairs for the event?\" B: \"Only 40 people signed up.\" → ý B: không cần đặt thêm ghế.",
+      "keywords": "implied meaning, what does the speaker mean, why does the speaker say, intention, quotation, context, text message"
+    },
+    {
+      "slug": "strategy-part3-three-speakers",
+      "title": "Part 3: hội thoại 3 người",
+      "kind": "strategy", "parts": [3], "grammarTopicCode": null, "formatCode": null,
+      "content": "- Câu dẫn \"with three speakers\" báo trước có 3 người (thường 2 nam 1 nữ hoặc ngược lại).\n- Câu hỏi hay chỉ rõ **the men / the women / Ms. X** → theo dõi **ai nói câu nào**, nhất là khi hai người cùng giới.\n- Tên riêng được gọi trong bài (\"Right, Tom?\") là manh mối để biết ai đang nói.\n- Nội dung thường là thảo luận nhóm: một người nêu vấn đề, hai người đưa ý kiến / phân công việc.",
+      "examples": "\"What do the men agree to do?\" → cần nghe cả hai giọng nam cùng đồng ý một việc.",
+      "keywords": "three speakers, Part 3, conversation, the men, the women, who says what, listening"
+    },
+    {
+      "slug": "strategy-part7-approach",
+      "title": "Chiến thuật Part 7: đọc câu hỏi trước, đọc lướt rồi dò chi tiết",
+      "kind": "strategy", "parts": [7], "grammarTopicCode": null, "formatCode": "detail",
+      "content": "- **Đọc câu hỏi trước**, gạch từ khóa (tên riêng, số, ngày, danh từ đặc biệt).\n- **Đọc lướt (skimming)** tiêu đề, người gửi / nhận, câu đầu mỗi đoạn để nắm loại văn bản và mục đích.\n- **Dò (scanning)** tìm từ khóa để trả lời câu chi tiết; đáp án thường **diễn đạt lại** thông tin trong bài.\n- Câu hỏi cùng nhóm thường đi **theo thứ tự** văn bản.\n- Làm bài đơn ngắn trước, bộ đôi / ba sau; không dành quá 1 phút cho một câu.",
+      "examples": "\"According to the e-mail, when will the renovation begin?\" → scan ngày tháng trong email.",
+      "keywords": "Part 7 strategy, skimming, scanning, keywords, detail question, paraphrase, reading comprehension"
+    },
+    {
+      "slug": "strategy-part7-main-idea",
+      "title": "Part 7: câu hỏi mục đích / ý chính của văn bản",
+      "kind": "strategy", "parts": [7], "grammarTopicCode": null, "formatCode": "main-idea",
+      "content": "Câu hỏi: What is the purpose of the e-mail? / Why was the notice written? / What is the article mainly about?\n- Mục đích thường ở **tiêu đề (Subject / Re:)** và **1–2 câu đầu**: \"I am writing to…\", \"We are pleased to announce…\", \"This is to remind…\".\n- Với email trả lời, mục đích nằm ở việc **trả lời điều gì** (\"Thank you for your inquiry about…\").\n- Loại phương án chỉ nhắc một chi tiết phụ ở cuối văn bản.",
+      "examples": "Subject: Change to your subscription — \"We are writing to confirm that your plan has been upgraded…\" → To confirm a change to a subscription.",
+      "keywords": "purpose, main idea, why was the e-mail written, I am writing to, subject line, Part 7"
+    },
+    {
+      "slug": "strategy-part7-not-true",
+      "title": "Part 7: câu hỏi NOT / TRUE / EXCEPT",
+      "kind": "strategy", "parts": [7], "grammarTopicCode": null, "formatCode": "not-true",
+      "content": "Câu hỏi: What is NOT mentioned…? / What is true about…? / What is indicated about…?\n- Không có một chỗ cố định: phải **đối chiếu từng phương án** với văn bản.\n- Với NOT: tìm và gạch 3 phương án **có** trong bài (thường ở các chỗ liệt kê, gạch đầu dòng, bảng); phương án còn lại là đáp án.\n- Với TRUE / indicated: đáp án là thông tin được **diễn đạt lại**; phương án sai thường đúng một nửa (đúng người sai ngày, đúng sự việc sai số lượng).\n- Dạng câu này tốn thời gian: có thể làm sau cùng trong nhóm.",
+      "examples": "\"What is NOT included in the general admission price?\" → dò đoạn liệt kê những gì vé bao gồm, loại dần.",
+      "keywords": "NOT true question, EXCEPT, what is indicated, what is true, eliminate options, Part 7"
+    },
+    {
+      "slug": "strategy-part7-inference",
+      "title": "Part 7: câu hỏi suy luận (suggested / implied / most likely)",
+      "kind": "strategy", "parts": [7], "grammarTopicCode": null, "formatCode": "inference",
+      "content": "Câu hỏi: What is suggested about…? / What is implied…? / Who most likely is Ms. X? / Where would this notice most likely be posted?\n- Đáp án **không nói thẳng** nhưng phải **chắc chắn suy ra được** từ bài; không suy diễn quá xa.\n- Tìm các dấu hiệu gián tiếp: chức danh, lời nhắn, hoạt động người đó làm, đối tượng văn bản nhắm tới.\n- Loại phương án dùng lại nguyên từ trong bài nhưng nói sai mối quan hệ, hoặc quá tuyệt đối (always, all, never).",
+      "examples": "Email ký tên \"Member Services Manager\" và trả lời về gói tập → Ms. X most likely works for a fitness club.",
+      "keywords": "inference, suggested, implied, most likely, probably, Part 7, reading"
+    },
+    {
+      "slug": "strategy-part7-sentence-insertion",
+      "title": "Part 7: câu hỏi chèn câu vào vị trí [1]–[4]",
+      "kind": "strategy", "parts": [7], "grammarTopicCode": null, "formatCode": "sentence-insertion",
+      "content": "Câu hỏi: In which of the positions marked [1], [2], [3], and [4] does the following sentence best belong?\n- Đọc kỹ câu cần chèn, tìm **từ nối logic**: this / these / such / it / they, also, however, as a result, for example.\n- Những từ đó phải chỉ tới điều **vừa nói ngay trước** vị trí chèn.\n- Kiểm tra câu **sau** vị trí đó cũng nối mạch được.\n- Nên làm câu này **sau cùng** trong nhóm, khi đã đọc hiểu văn bản.",
+      "examples": "Câu chèn: \"This rate still allows you to save considerably.\" → đặt ngay sau câu nêu giá mới ($12 per lesson).",
+      "keywords": "sentence insertion, positions marked, where does the sentence belong, cohesion, this, these, Part 7"
+    },
+    {
+      "slug": "strategy-part7-cross-reference",
+      "title": "Part 7: bộ đôi / bộ ba văn bản và câu hỏi nối thông tin",
+      "kind": "strategy", "parts": [7], "grammarTopicCode": null, "formatCode": "cross-reference",
+      "content": "Mỗi bộ đôi / bộ ba thường có **1–2 câu cần ghép thông tin từ 2 văn bản**.\n- Đọc lướt để biết **quan hệ** giữa các văn bản: quảng cáo + email đặt hàng, lịch + email thay đổi, bài báo + đánh giá.\n- Dấu hiệu câu nối thông tin: câu hỏi nhắc tới người / sự việc của văn bản này nhưng đáp án (giá, ngày, địa điểm) nằm ở văn bản kia.\n- Cách làm: tìm dữ kiện ở văn bản 1 (vd. Ms. X gửi 3 bút, chọn dịch vụ nhanh), dò bảng giá / điều kiện ở văn bản 2 để tính ra đáp án.\n- Hay có **mâu thuẫn cài sẵn** (gửi nhầm địa chỉ, thanh toán sai phí) chính là đáp án.",
+      "examples": "Tờ gấp ghi phí sửa nhanh £14/bút; email nói gửi 3 bút kèm £42 → khách chọn dịch vụ nhanh.",
+      "keywords": "cross-reference, double passage, triple passage, multiple documents, connect information, Part 7"
+    },
+    {
+      "slug": "strategy-part7-vocab-in-context",
+      "title": "Part 7: từ đồng nghĩa theo ngữ cảnh",
+      "kind": "strategy", "parts": [7], "grammarTopicCode": null, "formatCode": "vocabulary-in-context",
+      "content": "Câu hỏi: In the e-mail, the word \"covers\" in paragraph 2, line 3, is closest in meaning to …\n- Không chọn nghĩa phổ biến nhất của từ; đọc **cả câu chứa từ** rồi thay từng phương án vào xem câu có giữ nghĩa không.\n- Từ hay ra có nhiều nghĩa: cover (bao gồm / trả tiền / đưa tin), run (vận hành / kéo dài), address (giải quyết / phát biểu), meet (đáp ứng), term (thời hạn / điều khoản), figure (số liệu / nhân vật).",
+      "examples": "\"The fee covers all materials.\" → covers ≈ includes (không phải protects).",
+      "keywords": "closest in meaning, vocabulary in context, synonym, word meaning, Part 7"
+    },
+    {
+      "slug": "tip-time-management",
+      "title": "Phân bổ thời gian phần Reading",
+      "kind": "tip", "parts": [5, 6, 7], "grammarTopicCode": null, "formatCode": null,
+      "content": "Reading có 100 câu trong 75 phút. Gợi ý phân bổ:\n- **Part 5**: khoảng 10–12 phút (20–25 giây / câu).\n- **Part 6**: khoảng 8 phút (2 phút / đoạn).\n- **Part 7**: khoảng 55 phút; bài đơn ~1 phút / câu, bộ đôi / ba ~ 1 phút 15 giây / câu.\nNguyên tắc: không dừng quá lâu ở một câu; đánh dấu, đoán tạm rồi quay lại. **Không bỏ trống** câu nào vì sai không bị trừ điểm. Người mới nên luyện Part 5–6 để có thời gian cho Part 7.",
+      "examples": "Còn 15 phút mà chưa làm bộ ba cuối: đọc câu hỏi, dò nhanh câu chi tiết trước, đoán các câu còn lại.",
+      "keywords": "time management, Reading 75 minutes, pacing, time per question, guess, do not leave blank"
+    },
+    {
+      "slug": "tip-listening-practice",
+      "title": "Cách luyện nghe cho Part 1–4",
+      "kind": "tip", "parts": [1, 2, 3, 4], "grammarTopicCode": null, "formatCode": null,
+      "content": "- **Nghe lại câu sai với transcript**: xác định vì sao sai (không nghe ra từ, nghe ra nhưng không hiểu, bị bẫy âm giống).\n- **Shadowing**: nghe từng câu rồi nói lặp lại theo đúng ngữ điệu; giúp quen tốc độ và nối âm.\n- **Học theo chủ đề**: văn phòng, du lịch, mua sắm, nhà hàng; từ vựng Part 3/4 lặp lại rất nhiều.\n- Làm quen **nhiều giọng** (Mỹ, Anh, Úc, Canada).\n- Luyện đều mỗi ngày 20–30 phút hiệu quả hơn nghe dồn một buổi.",
+      "examples": "Sai câu Part 2 vì chọn phương án có từ \"copy\" giống câu hỏi → ghi lại lỗi \"bẫy âm giống\" và nghe lại 3 lần.",
+      "keywords": "listening practice, shadowing, transcript, accents, how to improve listening, Part 3, Part 4"
+    }
+  ]
+}

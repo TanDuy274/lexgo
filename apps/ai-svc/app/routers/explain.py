@@ -30,12 +30,12 @@ def explain_answer(payload: ExplainRequest, db: Session = Depends(get_db)):
         attempt_answer_id=payload.attempt_answer_id,
         user_id=payload.user_id,
         ai_explanation=explanation,
-        model_used=llm_client.model,
+        model_used=llm_client.last_model,
     )
     db.add(record)
     db.commit()
 
-    return ExplainResponse(ai_explanation=explanation, model_used=llm_client.model)
+    return ExplainResponse(ai_explanation=explanation, model_used=llm_client.last_model)
 
 import httpx
 import os
@@ -45,16 +45,21 @@ CONTENT_SVC_URL = os.getenv("CONTENT_SVC_URL", "http://content-svc:3002")
 
 @router.post("/explain-question", response_model=ExplainResponse)
 def explain_question(payload: ExplainQuestionRequest):
-    # 1. Nhúng nội dung câu hỏi thành vector
-    vector = llm_client.embed(payload.question_content)
-    
+    # 1. Nhúng câu hỏi + các phương án thành vector (điểm ngữ pháp thường nằm ở phương án)
+    choices_text = " ".join(f"({c.get('label')}) {c.get('content')}" for c in payload.choices)
+    vector = llm_client.embed(f"{payload.question_content}\n{choices_text}")
+    search = {"vector": vector, "limit": 2, "topicCodes": payload.grammar_topic_codes,
+              "kinds": ["grammar", "strategy", "vocabulary"]}
+    if payload.part_code and payload.part_code[-1].isdigit():
+        search["parts"] = [int(payload.part_code[-1])]
+
     # 2. Truy xuất tài liệu ngữ pháp (RAG) từ content-svc
     context_str = ""
     try:
         with httpx.Client() as client:
             res = client.post(
                 f"{CONTENT_SVC_URL}/internal/knowledge-base/search",
-                json={"vector": vector, "limit": 2},
+                json=search,
                 headers={"X-Internal-Secret": settings.internal_secret},
                 timeout=5.0
             )
@@ -82,4 +87,4 @@ def explain_question(payload: ExplainQuestionRequest):
     # 4. Sinh giải thích
     explanation = llm_client.generate(prompt, user_prompt)
 
-    return ExplainResponse(ai_explanation=explanation, model_used=f"{llm_client.model}-rag")
+    return ExplainResponse(ai_explanation=explanation, model_used=f"{llm_client.last_model}-rag")

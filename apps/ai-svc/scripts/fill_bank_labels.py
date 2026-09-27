@@ -172,7 +172,7 @@ def main():
     ap.add_argument("--model", help="Model khác model mặc định (hạn mức free tính riêng theo model)")
     args = ap.parse_args()
     if args.model:
-        llm_client._model = args.model
+        llm_client.use_model(args.model)
 
     grammar, vocab, format_ids = taxonomy()
     questions = get("/questions/internal/for-tagging", limit=args.limit, withExplanation=1)

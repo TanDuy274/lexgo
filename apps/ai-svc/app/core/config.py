@@ -6,6 +6,9 @@ class Settings(BaseSettings):
     rabbitmq_url: str
     llm_provider: str = "openai"   # openai | gemini | ollama
     llm_api_key: str = ""
+    # Danh sách model chat theo thứ tự ưu tiên, ngăn bằng dấu phẩy; rỗng = mặc định theo provider
+    # (Gemini: xoay vòng nhiều model vì hạn mức free tính riêng từng model, xem llm_client.py)
+    llm_models: str = ""
 
     # URL nội bộ Docker để ai-svc gọi content-svc (không qua api-gateway)
     # Port 3002 khớp với PORT=3002 trong docker-compose.yml của content-svc

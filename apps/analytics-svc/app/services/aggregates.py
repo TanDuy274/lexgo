@@ -123,6 +123,33 @@ def dominant_part_for_topic(db: Session, dimension_id: int) -> Optional[int]:
     return row[0] if row else None
 
 
+MIN_QUESTIONS_FOR_RECOMMENDATION = 3
+
+
+def available_question_count(db: Session, dimension_type: str, dimension_id: int) -> int:
+    """Số câu đã duyệt (review_status='approved', chưa xóa) hiện có trong content_svc cho 1
+    chiều năng lực — dùng ở next-actions để không gợi ý luyện một chủ đề mà ngân hàng câu hỏi
+    không đủ câu (vd. chủ đề "So sánh" chỉ có 1 câu, gợi ý "Luyện 10 câu" sẽ sai)."""
+    if dimension_type == "part":
+        count = db.execute(
+            text(
+                "SELECT count(*) FROM content_svc.questions "
+                "WHERE part_id = :dim_id AND review_status = 'approved' AND deleted_at IS NULL"
+            ),
+            {"dim_id": dimension_id},
+        ).scalar()
+    else:
+        count = db.execute(
+            text(
+                "SELECT count(DISTINCT q.id) FROM content_svc.questions q "
+                "JOIN content_svc.question_grammar_topics qgt ON qgt.question_id = q.id "
+                "WHERE qgt.topic_id = :dim_id AND q.review_status = 'approved' AND q.deleted_at IS NULL"
+            ),
+            {"dim_id": dimension_id},
+        ).scalar()
+    return int(count or 0)
+
+
 def get_grammar_topic_names(db: Session, topic_ids: list[int]) -> dict[int, str]:
     """Tra tên chủ đề ngữ pháp từ content_svc — chỉ đọc để hiển thị (display-name join),
     không phải FK, giống pattern đã dùng ở routers/analytics.py."""

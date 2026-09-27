@@ -324,7 +324,8 @@ export default function ExamRoom({
                   t: c.content,
                   translation: c.translation,
                 })),
-                correct: correctChoice?.label || "A",
+                // Tài khoản học viên không có isCorrect → để trống, không đoán (trước đây mặc định "A")
+                correct: correctChoice?.label,
                 explanation: q.explanation,
               };
 

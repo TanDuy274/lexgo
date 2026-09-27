@@ -2,7 +2,7 @@ import { CheckCircle2, Bookmark } from "lucide-react";
 import { CraneIcon } from "@/components/lexgo/crane-icon";
 import { cn } from "@/lib/utils";
 import { QuestionGroup, QuestionData } from "@/types/exam";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Switch } from "@/components/ui/switch";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -29,7 +29,44 @@ export function QuestionListPane({
   const [showOTrans, setShowOTrans] = useState<Record<string, boolean>>({});
   const [showExp, setShowExp] = useState<Record<string, boolean>>({});
   const [aiExps, setAiExps] = useState<Record<string, string>>({});
+  // Giải thích của người soạn: API đề thi không gửi cho học viên (tránh lộ đáp án), lấy qua /explain
+  const [authorExps, setAuthorExps] = useState<Record<string, string>>({});
   const [loadingAi, setLoadingAi] = useState<Record<string, boolean>>({});
+
+  // Đáp án đúng: API đề thi không gửi cho học viên → lấy khi câu đã được phép hiện đáp án
+  // (luyện: sau khi chọn; xem lại: luôn). Chế độ thi không bao giờ gọi.
+  const [answerKey, setAnswerKey] = useState<Record<string, string>>({});
+  const correctOf = (qd: QuestionData) => qd.correct ?? answerKey[qd.id];
+  const needKey = isPractice
+    ? g.questions
+        .filter(
+          (q) =>
+            !q.correct &&
+            !answerKey[q.id] &&
+            (isReview || answers[q.n] != null),
+        )
+        .map((q) => q.id)
+    : [];
+  const needKeyStr = needKey.join(",");
+  useEffect(() => {
+    if (!needKeyStr) return;
+    let cancelled = false;
+    import("@/lib/api")
+      .then(({ apiFetch }) =>
+        apiFetch("/api/content-svc/questions/answer-key", {
+          method: "POST",
+          body: JSON.stringify({ ids: needKeyStr.split(",") }),
+        }),
+      )
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((keys: Record<string, string>) => {
+        if (!cancelled) setAnswerKey((k) => ({ ...k, ...keys }));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [needKeyStr]);
 
   const isGroupCompleted =
     isReview ||
@@ -41,27 +78,40 @@ export function QuestionListPane({
     setShowQTrans((prev) => ({ ...prev, [id]: !prev[id] }));
   const toggleOTrans = (id: string) =>
     setShowOTrans((prev) => ({ ...prev, [id]: !prev[id] }));
-  const toggleExp = async (id: string, initialAiExp?: string) => {
+  /** `ai`: hỏi AI giải thích thêm (RAG + nguồn tham chiếu), sinh lần đầu rồi server cache lại */
+  const fetchExplanation = async (id: string, ai: boolean) => {
+    setLoadingAi((prev) => ({ ...prev, [id]: true }));
+    try {
+      const { apiFetch } = await import("@/lib/api");
+      const res = await apiFetch(
+        `/api/content-svc/questions/${id}/explain${ai ? "?ai=1" : ""}`,
+        {
+          method: "POST",
+        },
+      );
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.kind === "author") {
+        setAuthorExps((prev) => ({ ...prev, [id]: data.explanation }));
+      } else {
+        setAiExps((prev) => ({
+          ...prev,
+          [id]:
+            res.ok && data?.explanation
+              ? data.explanation
+              : "AI chưa giải thích được câu này, bạn thử lại sau nhé.",
+        }));
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoadingAi((prev) => ({ ...prev, [id]: false }));
+    }
+  };
+  const toggleExp = (id: string) => {
     const willShow = !showExp[id];
     setShowExp((prev) => ({ ...prev, [id]: willShow }));
-    
-    if (willShow && !aiExps[id] && !initialAiExp) {
-      setLoadingAi((prev) => ({ ...prev, [id]: true }));
-      try {
-        const { apiFetch } = await import("@/lib/api");
-        const res = await apiFetch(`/api/content-svc/questions/${id}/explain`, {
-          method: "POST",
-        });
-        if (res.ok) {
-          const data = await res.json();
-          setAiExps((prev) => ({ ...prev, [id]: data.explanation }));
-        }
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setLoadingAi((prev) => ({ ...prev, [id]: false }));
-      }
-    }
+    // Lần đầu mở: lấy giải thích của người soạn (câu chưa có thì server trả giải thích AI)
+    if (willShow && !authorExps[id] && !aiExps[id]) fetchExplanation(id, false);
   };
 
   return (
@@ -97,8 +147,11 @@ export function QuestionListPane({
             <div className="space-y-2.5">
               {qd.options.map((opt) => {
                 const selected = answers[qd.n] === opt.k;
-                const isCorrect = revealed && opt.k === qd.correct;
-                const isWrong = revealed && selected && opt.k !== qd.correct;
+                const correct = correctOf(qd);
+                // Chưa có đáp án (đang tải) thì chưa tô màu
+                const isCorrect = revealed && !!correct && opt.k === correct;
+                const isWrong =
+                  revealed && !!correct && selected && opt.k !== correct;
                 const isPart12 =
                   g.partCode === "part_1" ||
                   g.partCode === "P1" ||
@@ -185,15 +238,14 @@ export function QuestionListPane({
                 <Switch
                   id={`exp-${qd.id}`}
                   checked={showExp[qd.id] || false}
-                  onCheckedChange={() => toggleExp(qd.id, qd.aiExplanation)}
+                  onCheckedChange={() => toggleExp(qd.id)}
                   disabled={!isGroupCompleted || loadingAi[qd.id]}
                 />
                 <label
                   htmlFor={`exp-${qd.id}`}
                   className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer flex items-center gap-1.5"
                 >
-                  <CraneIcon className="size-3.5 text-secondary" />
-                  AI Giải thích
+                  Giải thích
                 </label>
               </div>
             </div>
@@ -236,76 +288,116 @@ export function QuestionListPane({
                 )}
 
               {/* AI explanation */}
-              {revealed &&
-                (showExp[qd.id] || showTranslation) && (
-                  <div className="mt-2 rounded-xl border bg-linear-to-br from-primary/5 to-accent/5 p-4">
-                    <div className="mb-2 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <div className="grid h-7 w-7 place-items-center rounded-lg bg-primary text-primary-foreground">
-                          <CraneIcon className="size-3.5" />
-                        </div>
-                        <div className="text-sm font-display font-semibold">
-                          AI giải thích
-                        </div>
+              {revealed && (showExp[qd.id] || showTranslation) && (
+                <div className="mt-2 rounded-xl border bg-linear-to-br from-primary/5 to-accent/5 p-4">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <div className="grid h-7 w-7 place-items-center rounded-lg bg-primary text-primary-foreground">
+                        <CraneIcon className="size-3.5" />
                       </div>
-                      <button 
-                        type="button" 
-                        title="Lưu câu này vào Thư viện từ vựng (Flashcard)"
-                        className="flex items-center gap-1.5 rounded-md bg-accent/10 px-2 py-1 text-xs font-medium text-accent hover:bg-accent/20 transition-colors"
-                        onClick={async () => {
-                          try {
-                            const { apiFetch } = await import("@/lib/api");
-                            const correctOption = qd.options.find((o) => o.k === qd.correct);
-                            const wordToSave = correctOption?.t || `Question ${qd.n}`;
-                            
-                            const res = await apiFetch('/api/content-svc/vocabulary-sets/quick-save', {
-                              method: 'POST',
+                      <div className="text-sm font-display font-semibold">
+                        Giải thích
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      title="Lưu câu này vào Thư viện từ vựng (Flashcard)"
+                      className="flex items-center gap-1.5 rounded-md bg-accent/10 px-2 py-1 text-xs font-medium text-accent hover:bg-accent/20 transition-colors"
+                      onClick={async () => {
+                        try {
+                          const { apiFetch } = await import("@/lib/api");
+                          const correctOption = qd.options.find(
+                            (o) => o.k === correctOf(qd),
+                          );
+                          const wordToSave =
+                            correctOption?.t || `Question ${qd.n}`;
+
+                          const res = await apiFetch(
+                            "/api/content-svc/vocabulary-sets/quick-save",
+                            {
+                              method: "POST",
                               body: JSON.stringify({
                                 word: wordToSave,
-                                meaningVi: qd.aiExplanation || aiExps[qd.id] || qd.explanation || '',
+                                meaningVi:
+                                  qd.aiExplanation ||
+                                  aiExps[qd.id] ||
+                                  qd.explanation ||
+                                  "",
                               }),
-                            });
-                            
-                            if (res.ok) {
-                              alert(`Đã lưu "${wordToSave}" vào Sổ tay lưu trữ!`);
-                            } else {
-                              alert('Lưu thất bại!');
-                            }
-                          } catch (err) {
-                            console.error(err);
-                            alert('Lỗi hệ thống');
+                            },
+                          );
+
+                          if (res.ok) {
+                            alert(`Đã lưu "${wordToSave}" vào Sổ tay lưu trữ!`);
+                          } else {
+                            alert("Lưu thất bại!");
                           }
-                        }}
-                      >
-                        <Bookmark className="h-3.5 w-3.5" />
-                        Lưu vào Thư viện
-                      </button>
-                    </div>
-                    <div className="text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap">
+                        } catch (err) {
+                          console.error(err);
+                          alert("Lỗi hệ thống");
+                        }
+                      }}
+                    >
+                      <Bookmark className="h-3.5 w-3.5" />
+                      Lưu vào Thư viện
+                    </button>
+                  </div>
+                  <div className="text-sm leading-relaxed text-foreground/90">
+                    {correctOf(qd) && (
                       <div className="mb-1">
                         Đáp án đúng:{" "}
                         <span className="font-semibold text-success">
-                          {qd.correct}
+                          {correctOf(qd)}
                         </span>
                       </div>
-                      {loadingAi[qd.id] ? (
-                        <div className="flex items-center gap-2 mt-2">
-                          <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-                          <span className="text-sm text-muted-foreground animate-pulse">AI đang phân tích câu hỏi...</span>
+                    )}
+                    {(authorExps[qd.id] || qd.explanation)?.trim() && (
+                      <div className="rich-text mt-2">
+                        <ReactMarkdown
+                          remarkPlugins={[remarkGfm, remarkMath]}
+                          rehypePlugins={[rehypeKatex]}
+                        >
+                          {authorExps[qd.id] || qd.explanation}
+                        </ReactMarkdown>
+                      </div>
+                    )}
+                    {loadingAi[qd.id] ? (
+                      <div className="mt-3 flex items-center gap-2">
+                        <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                        <span className="animate-pulse text-sm text-muted-foreground">
+                          AI đang tra kho tri thức và giải thích…
+                        </span>
+                      </div>
+                    ) : aiExps[qd.id] ? (
+                      <div className="mt-3 border-t pt-3">
+                        <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-primary">
+                          <CraneIcon className="size-3.5" />
+                          AI giải thích thêm
                         </div>
-                      ) : (
-                        <div className="mt-2 prose prose-sm sm:prose-base dark:prose-invert max-w-none">
+                        <div className="rich-text">
                           <ReactMarkdown
                             remarkPlugins={[remarkGfm, remarkMath]}
                             rehypePlugins={[rehypeKatex]}
                           >
-                            {aiExps[qd.id] || qd.aiExplanation || qd.explanation || "Không có giải thích."}
+                            {aiExps[qd.id]}
                           </ReactMarkdown>
                         </div>
-                      )}
-                    </div>
+                      </div>
+                    ) : (
+                      (authorExps[qd.id] || qd.explanation)?.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => fetchExplanation(qd.id, true)}
+                          className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-muted"
+                        >
+                          <CraneIcon className="size-3.5 text-secondary" />
+                          Hỏi AI giải thích thêm
+                        </button>
+                      )
+                    )}
                   </div>
-                )}
+                </div>
+              )}
             </div>
           </div>
         );

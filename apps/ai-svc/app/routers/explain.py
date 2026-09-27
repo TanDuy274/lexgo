@@ -37,54 +37,56 @@ def explain_answer(payload: ExplainRequest, db: Session = Depends(get_db)):
 
     return ExplainResponse(ai_explanation=explanation, model_used=llm_client.last_model)
 
-import httpx
+import logging
 import os
-from fastapi import APIRouter, Depends
 
+import httpx
+
+logger = logging.getLogger(__name__)
 CONTENT_SVC_URL = os.getenv("CONTENT_SVC_URL", "http://content-svc:3002")
+
+EXPLAIN_PROMPT = (
+    "Bạn là gia sư TOEIC. Giải thích bằng tiếng Việt, ngắn gọn (3-5 câu), vì sao đáp án đúng là đúng và "
+    "các phương án còn lại sai (bẫy gì). Nếu có 'Kiến thức tham khảo' liên quan trực tiếp thì dựa vào đó và "
+    "nêu quy tắc; không liên quan thì bỏ qua, không bịa quy tắc. Không dùng LaTeX. Không nhắc số thứ tự câu. "
+    "Dùng Markdown đơn giản, đi thẳng vào vấn đề."
+)
+
 
 @router.post("/explain-question", response_model=ExplainResponse)
 def explain_question(payload: ExplainQuestionRequest):
-    # 1. Nhúng câu hỏi + các phương án thành vector (điểm ngữ pháp thường nằm ở phương án)
-    choices_text = " ".join(f"({c.get('label')}) {c.get('content')}" for c in payload.choices)
-    vector = llm_client.embed(f"{payload.question_content}\n{choices_text}")
-    search = {"vector": vector, "limit": 2, "topicCodes": payload.grammar_topic_codes,
-              "kinds": ["grammar", "strategy", "vocabulary"]}
-    if payload.part_code and payload.part_code[-1].isdigit():
-        search["parts"] = [int(payload.part_code[-1])]
+    choices_text = "\n".join(
+        f"({c.get('label')}) {c.get('content')}" + ("  ← đáp án đúng" if c.get("isCorrect") else "")
+        for c in payload.choices
+    )
 
-    # 2. Truy xuất tài liệu ngữ pháp (RAG) từ content-svc
-    context_str = ""
-    try:
-        with httpx.Client() as client:
-            res = client.post(
-                f"{CONTENT_SVC_URL}/internal/knowledge-base/search",
-                json=search,
-                headers={"X-Internal-Secret": settings.internal_secret},
-                timeout=5.0
-            )
+    # 1. RAG: tài liệu theo Part + chủ đề đã gắn cho câu, bù bằng độ giống nội dung (câu + phương án)
+    rules: list[dict] = []
+    if payload.use_rag:
+        try:
+            vector = llm_client.embed(f"{payload.question_content}\n{choices_text}")
+            search = {"vector": vector, "limit": 2, "topicCodes": payload.grammar_topic_codes,
+                      "kinds": ["grammar", "strategy", "vocabulary"]}
+            if payload.part_code and payload.part_code[-1].isdigit():
+                search["parts"] = [int(payload.part_code[-1])]
+            res = httpx.post(f"{CONTENT_SVC_URL}/internal/knowledge-base/search", json=search,
+                             headers={"X-Internal-Secret": settings.internal_secret}, timeout=10.0)
             if res.status_code == 200:
                 rules = res.json()
-                if rules:
-                    context_str = "\n\nKiến thức tham khảo:\n"
-                    for rule in rules:
-                        context_str += f"- {rule['title']}: {rule['content']}\n"
-    except Exception as e:
-        print(f"Lỗi khi truy xuất RAG: {e}")
+        except Exception as e:
+            logger.warning("Lỗi khi truy xuất RAG: %s", e)
 
-    # 3. Tạo Prompt
-    user_prompt = (
-        f"Câu hỏi: {payload.question_content}\n"
-        f"Các lựa chọn: {payload.choices}"
-        f"{context_str}"
-    )
-    prompt = (
-        "Bạn là gia sư TOEIC. Hãy giải thích thật ngắn gọn, súc tích (tối đa 3-4 câu) tại sao đáp án đúng là đúng, và các đáp án khác là sai.\n"
-        "Tuyệt đối KHÔNG dùng cú pháp LaTeX (dấu $) để viết công thức.\n"
-        "Chỉ sử dụng và trích dẫn nguyên văn 'Kiến thức tham khảo' (nếu có liên quan trực tiếp đến ngữ pháp của câu). Dùng định dạng Markdown, đi thẳng vào vấn đề không lan man."
-    )
-    
-    # 4. Sinh giải thích
-    explanation = llm_client.generate(prompt, user_prompt)
+    # 2. Prompt
+    context = ""
+    if payload.passage_content:
+        context += f"Đoạn văn / transcript:\n{payload.passage_content[:3000]}\n\n"
+    user_prompt = f"{context}Câu hỏi: {payload.question_content or '(không in, xem phương án)'}\nPhương án:\n{choices_text}"
+    if rules:
+        user_prompt += "\n\nKiến thức tham khảo:\n" + "\n".join(f"- {r['title']}: {r['content']}" for r in rules)
 
-    return ExplainResponse(ai_explanation=explanation, model_used=f"{llm_client.last_model}-rag")
+    explanation = llm_client.generate(EXPLAIN_PROMPT, user_prompt)
+    return ExplainResponse(
+        ai_explanation=explanation.strip(),
+        model_used=f"{llm_client.last_model}{'-rag' if payload.use_rag else ''}",
+        sources=[{"id": r["id"], "title": r["title"]} for r in rules],
+    )

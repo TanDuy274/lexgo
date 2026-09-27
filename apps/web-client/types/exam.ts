@@ -5,7 +5,8 @@ export type QuestionData = {
   content: string;
   translation?: string;
   options: { id?: string; k: string; t: string; translation?: string }[];
-  correct: string;
+  /** Nhãn đáp án đúng; học viên không nhận từ API đề thi, trang lấy qua /questions/answer-key khi cần hiện */
+  correct?: string;
   explanation?: string;
   aiExplanation?: string;
 };

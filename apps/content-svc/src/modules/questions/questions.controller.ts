@@ -1,4 +1,5 @@
 import {
+  HttpCode,
   Controller,
   Get,
   Post,
@@ -137,6 +138,17 @@ export class QuestionsController {
   }
 
   /** POST /api/questions/check — kiểm bản nháp trong trình soạn (không lưu) */
+  /**
+   * POST /questions/answer-key { ids } → { [id]: nhãn đáp án đúng }. API đề thi không gửi đáp án cho học
+   * viên; trang làm bài chỉ gọi khi cần hiện đáp án (luyện: sau khi chọn; xem lại: sau khi nộp).
+   */
+  @Post('answer-key')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard)
+  answerKey(@Body() body: { ids?: string[] }) {
+    return this.questionsService.answerKey(body?.ids ?? []);
+  }
+
   @Post('check')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'content_manager')
@@ -200,10 +212,13 @@ export class QuestionsController {
     return this.questionsService.findRevisions(id);
   }
 
-  /** POST /api/questions/:id/explain — Giải thích câu hỏi bằng AI */
+  /** POST /api/questions/:id/explain[?ai=1] — Giải thích câu hỏi (ai=1: giải thích AI có RAG + nguồn) */
   @Post(':id/explain')
   @UseGuards(OptionalJwtAuthGuard)
-  explainQuestion(@Param('id', ParseUUIDPipe) id: string) {
-    return this.questionsService.explainQuestion(id);
+  explainQuestion(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('ai') ai?: string,
+  ) {
+    return this.questionsService.explainQuestion(id, ai === '1');
   }
 }

@@ -8,6 +8,9 @@ class UpdateChoiceDto {
 }
 
 export class UpdateQuestionDto {
+  /** true = "Gửi duyệt": kiểm tra cấu trúc rồi chuyển Chờ duyệt */
+  @IsOptional() @IsBoolean() submit?: boolean;
+
   @IsOptional() @IsString() content?: string;
   @IsOptional() @IsUrl({ require_tld: false }) audioUrl?: string;
   @IsOptional() @IsUrl({ require_tld: false }) imageUrl?: string;

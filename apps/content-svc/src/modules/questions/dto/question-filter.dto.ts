@@ -34,7 +34,7 @@ export class QuestionFilterDto extends PaginationDto {
   difficulty?: string;
 
   @IsOptional()
-  @IsIn(['pending', 'approved', 'rejected'])
+  @IsIn(['draft', 'pending', 'approved', 'rejected'])
   reviewStatus?: string;
 
   @IsOptional()

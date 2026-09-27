@@ -35,7 +35,7 @@ export class Passage {
    * khi đó toàn bộ nội dung nằm ở `content`.
    */
   @Column({ type: 'jsonb', nullable: true })
-  documents!: { type: string; content: string }[] | null;
+  documents!: { type: string; content: string; translation?: string }[] | null;
 
   /** Số người nói (Part 3: 2 hoặc 3) */
   @Column({ name: 'speaker_count', type: 'smallint', nullable: true })

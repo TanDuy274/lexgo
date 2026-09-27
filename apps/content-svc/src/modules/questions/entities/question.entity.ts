@@ -31,6 +31,10 @@ export class Question {
   @JoinColumn({ name: 'passage_id' })
   passage!: Passage | null;
 
+  /** Thứ tự câu trong nhóm (1, 2, …); null với câu lẻ */
+  @Column({ name: 'group_order', type: 'smallint', nullable: true })
+  groupOrder!: number | null;
+
   @ManyToOne(() => Part)
   @JoinColumn({ name: 'part_id' })
   part!: Part;
@@ -81,10 +85,14 @@ export class Question {
   @Column({
     name: 'review_status',
     type: 'enum',
-    enum: ['pending', 'approved', 'rejected'],
+    enum: ['draft', 'pending', 'approved', 'rejected'],
     default: 'pending',
   })
   reviewStatus!: string;
+
+  /** Lý do admin trả lại (bắt buộc khi rejected); người soạn thấy trong trình soạn */
+  @Column({ name: 'review_note', type: 'text', nullable: true })
+  reviewNote!: string | null;
 
   // Cross-schema reference to User
   @Column({ name: 'reviewed_by', type: 'uuid', nullable: true })

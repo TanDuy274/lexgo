@@ -576,7 +576,7 @@ export class TestsService {
       usage: number;
     }[] = await this.testRepo.manager.query(
       `SELECT p.id,
-              array_agg(q.id ORDER BY (SELECT MIN(o.order_no) FROM content_svc.test_questions o
+              array_agg(q.id ORDER BY q.group_order NULLS LAST, (SELECT MIN(o.order_no) FROM content_svc.test_questions o
                                        WHERE o.question_id = q.id) NULLS LAST, q.created_at, q.id) AS qids,
               count(*)::int AS size,
               CASE WHEN p.documents IS NULL THEN NULL ELSE jsonb_array_length(p.documents) END AS docs,

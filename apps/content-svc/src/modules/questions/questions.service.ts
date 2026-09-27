@@ -5,7 +5,13 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, Repository, SelectQueryBuilder } from 'typeorm';
+import {
+  DataSource,
+  EntityManager,
+  In,
+  Repository,
+  SelectQueryBuilder,
+} from 'typeorm';
 import { Question } from './entities/question.entity';
 import { Choice } from './entities/choice.entity';
 import { Passage } from './entities/passage.entity';
@@ -22,10 +28,16 @@ import { ReviewQuestionDto } from './dto/review-question.dto';
 import { BatchCreateQuestionDto } from './dto/batch-create-question.dto';
 import { ApplyLabelsDto } from './dto/apply-labels.dto';
 import { PassageType } from '../taxonomy/entities/passage-type.entity';
-import { TestQuestion } from '../tests/entities/test-question.entity';
 import { nextItemCode } from './item-code';
 import { paginate } from '../../common/dto/pagination.dto';
-import { approvalIssues, choiceIssues } from './question-rules';
+import {
+  approvalIssues,
+  choiceIssues,
+  groupStructureIssues,
+  structureIssues,
+} from './question-rules';
+import { GroupQuestionDto, SaveGroupDto } from './dto/save-group.dto';
+import { CheckDraftDto } from './dto/check-draft.dto';
 
 /**
  * Câu "thiếu nhãn": chưa có độ khó, hoặc Part 5/6 chưa có chủ đề ngữ pháp lẫn chủ đề từ vựng.
@@ -76,6 +88,23 @@ export class QuestionsService {
           ? await nextItemCode(em, taxonomies.part.code)
           : null;
 
+      if (!taxonomies.questionType)
+        taxonomies.questionType = await this._defaultQuestionType(
+          em,
+          !!taxonomies.passage,
+        );
+      if (dto.submit) {
+        const issues = structureIssues(
+          { ...dto, part: taxonomies.part, passage: taxonomies.passage },
+          dto.choices,
+        );
+        if (issues.length)
+          throw new BadRequestException({
+            message: 'Câu hỏi chưa đủ điều kiện gửi duyệt.',
+            issues,
+          });
+      }
+
       // Save Question
       const question = em.create(Question, {
         source: 'manual',
@@ -87,7 +116,7 @@ export class QuestionsService {
         translation: dto.translation,
         explanation: dto.explanation,
         currentVersionNo: 1,
-        reviewStatus: 'pending',
+        reviewStatus: dto.submit ? 'pending' : 'draft',
         isAiGenerated: false,
         ...taxonomies,
       });
@@ -119,6 +148,8 @@ export class QuestionsService {
     // Map: passageGroupKey → Passage entity đã tạo
     // Dùng để share passage giữa các câu hỏi cùng nhóm (P6/P7/P3/P4)
     const passageCache = new Map<string, Passage>();
+    // Thứ tự câu trong từng nhóm AI sinh (theo thứ tự trong lô)
+    const groupCount = new Map<string, number>();
 
     for (let i = 0; i < dto.questions.length; i++) {
       const item = dto.questions[i];
@@ -205,7 +236,12 @@ export class QuestionsService {
           question.reviewStatus = 'pending' as any;
           question.part = part;
           question.questionType = questionType;
-          if (passage) question.passage = passage;
+          if (passage) {
+            question.passage = passage;
+            const n = (groupCount.get(passage.id) ?? 0) + 1;
+            groupCount.set(passage.id, n);
+            question.groupOrder = n;
+          }
           question.grammarTopics = grammarTopics;
           question.vocabTopics = vocabTopics;
           question.questionFormats = questionFormats;
@@ -262,12 +298,12 @@ export class QuestionsService {
       });
 
     if (filter.sort === 'oldest') {
-      // Theo số câu trong đề gốc; câu chưa nằm trong đề nào xếp cuối
-      qb.addSelect(
-        '(SELECT MIN(tqo.order_no) FROM content_svc.test_questions tqo WHERE tqo.question_id = q.id)',
-        'first_no',
-      ).orderBy('first_no', 'ASC', 'NULLS LAST');
-      qb.addOrderBy('q.created_at', 'ASC');
+      // Theo mã (cấp theo thứ tự nguồn: dữ liệu mẫu theo đề gốc, câu mới theo lúc tạo),
+      // không phụ thuộc vị trí của câu trong các đề
+      qb.orderBy('q.code', 'ASC', 'NULLS LAST').addOrderBy(
+        'q.created_at',
+        'ASC',
+      );
     } else {
       qb.orderBy('q.created_at', 'DESC');
     }
@@ -329,13 +365,13 @@ export class QuestionsService {
       .getRawOne<{ n: string }>();
     const idRows = await base
       .clone()
-      .leftJoin(TestQuestion, 'tqo', 'tqo.question_id = q.id')
       .select('passage.id', 'id')
-      .addSelect('MIN(tqo.order_no)', 'first_no')
+      .addSelect('passage.code', 'code')
       .addSelect('MIN(passage.created_at)', 'created')
       .groupBy('passage.id')
+      // Mặc định theo mã nhóm (thứ tự nguồn); "newest" theo lúc tạo
       .orderBy(
-        filter.sort === 'newest' ? 'created' : 'first_no',
+        filter.sort === 'newest' ? 'created' : 'code',
         filter.sort === 'newest' ? 'DESC' : 'ASC',
         'NULLS LAST',
       )
@@ -348,6 +384,12 @@ export class QuestionsService {
     const passageIds = idRows.map((r) => r.id);
     if (passageIds.length === 0) return paginate([], total, page, limit);
 
+    const data = await this._groupsByIds(passageIds);
+    return paginate(data, total, page, limit);
+  }
+
+  /** Dựng dữ liệu nhóm câu (đoạn văn / bài nghe + câu con theo thứ tự) cho các passage. */
+  private async _groupsByIds(passageIds: string[]) {
     // Hiện đủ mọi câu của nhóm, không chỉ câu khớp bộ lọc
     const questions = await this.questionRepo.find({
       where: { passage: { id: In(passageIds) } },
@@ -361,11 +403,11 @@ export class QuestionsService {
       },
       order: { createdAt: 'ASC', id: 'ASC' },
     });
+    // Thứ tự câu trong nhóm: group_order; câu cũ chưa có thì theo số câu trong đề
     const firstNo = await this._firstOrderNo(questions.map((q) => q.id));
-    questions.sort(
-      (a, b) =>
-        (firstNo.get(a.id) ?? Infinity) - (firstNo.get(b.id) ?? Infinity),
-    );
+    const rank = (q: Question) =>
+      q.groupOrder ?? 1000 + (firstNo.get(q.id) ?? 1000);
+    questions.sort((a, b) => rank(a) - rank(b));
     const qIds = questions.map((q) => q.id);
     const choices = qIds.length
       ? await this.choiceRepo.find({
@@ -407,14 +449,280 @@ export class QuestionsService {
         // Trạng thái nhóm = trạng thái "xấu" nhất trong các câu con
         reviewStatus: statuses.has('rejected')
           ? 'rejected'
-          : statuses.has('pending')
-            ? 'pending'
-            : 'approved',
+          : statuses.has('draft')
+            ? 'draft'
+            : statuses.has('pending')
+              ? 'pending'
+              : 'approved',
         issueCount: items.filter((i) => i.issues.length > 0).length,
         usage: Math.max(0, ...items.map((i) => i.usage)),
       };
     });
-    return paginate(data, total, page, limit);
+    return data;
+  }
+
+  /** GET /questions/groups/:passageId — một nhóm câu cho trình soạn */
+  async getGroup(passageId: string) {
+    const [group] = await this._groupsByIds([passageId]);
+    if (!group)
+      throw new NotFoundException(`Nhóm câu ${passageId} không tồn tại`);
+    return group;
+  }
+
+  /**
+   * Lưu một nhóm câu trong một transaction: đoạn văn / bài nghe + câu con theo thứ tự.
+   * - Lưu nháp: câu mới là draft; câu đã duyệt bị sửa nội dung (chưa nằm trong đề publish) → pending.
+   * - Gửi duyệt (submit): kiểm cấu trúc nhóm theo chuẩn, mọi câu → pending.
+   * - Câu bị bỏ khỏi nhóm: xóa mềm, trừ khi đang nằm trong đề publish.
+   */
+  async saveGroup(passageId: string | null, dto: SaveGroupDto, userId: string) {
+    const savedId = await this.dataSource.transaction(async (em) => {
+      const part = await em.findOne(Part, { where: { id: dto.partId } });
+      if (!part || !['P3', 'P4', 'P6', 'P7'].includes(part.code))
+        throw new BadRequestException('Nhóm câu chỉ dùng cho Part 3, 4, 6, 7.');
+      const listening = part.code === 'P3' || part.code === 'P4';
+
+      let passage: Passage;
+      if (passageId) {
+        const found = await em.findOne(Passage, { where: { id: passageId } });
+        if (!found)
+          throw new NotFoundException(`Nhóm câu ${passageId} không tồn tại`);
+        passage = found;
+      } else {
+        passage = em.create(Passage);
+        passage.source = 'manual';
+        passage.code = await nextItemCode(em, part.code);
+      }
+      const docs = listening
+        ? []
+        : (dto.documents ?? []).filter((d) => d.content.trim());
+      passage.part = part;
+      passage.type = dto.typeId
+        ? await em.findOne(PassageType, { where: { id: dto.typeId } })
+        : null;
+      passage.documents = listening ? null : docs;
+      // content giữ bản ghép để client hiện được trước khi hỗ trợ nhiều văn bản
+      passage.content = listening
+        ? (dto.transcript ?? '')
+        : docs.map((d) => d.content).join('\n\n---\n\n');
+      passage.transcript = dto.transcript ?? (null as any);
+      // Bài nghe: một bản dịch cho transcript. Đoạn văn: bản dịch theo từng văn bản, ghép lại
+      // vào translation để trang làm bài hiện tại vẫn hiển thị được
+      passage.translation = listening
+        ? (dto.translation ?? (null as any))
+        : docs.some((d) => d.translation?.trim())
+          ? docs.map((d) => d.translation ?? '').join('\n\n---\n\n')
+          : (dto.translation ?? (null as any));
+      passage.audioUrl = dto.audioUrl || (null as any);
+      passage.imageUrl = dto.imageUrl || (null as any);
+      passage.speakerCount =
+        part.code === 'P3'
+          ? (dto.speakerCount ?? null)
+          : part.code === 'P4'
+            ? 1
+            : null;
+      passage.format = listening
+        ? null
+        : docs.length >= 3
+          ? 'triple'
+          : docs.length === 2
+            ? 'double'
+            : 'single';
+      passage = await em.save(passage);
+
+      const formatCodes = await this._formatCodes(
+        em,
+        dto.questions.flatMap((q) => q.questionFormatIds ?? []),
+      );
+      if (dto.submit) {
+        const issues = groupStructureIssues(
+          part.code,
+          passage,
+          dto.questions.map((q) => ({
+            content: q.content,
+            choices: q.choices,
+            formats: (q.questionFormatIds ?? []).map(
+              (id) => formatCodes.get(id) ?? '',
+            ),
+          })),
+          passage.source === 'mock',
+        );
+        if (issues.length)
+          throw new BadRequestException({
+            message: 'Nhóm câu chưa đủ điều kiện gửi duyệt.',
+            issues,
+          });
+      }
+
+      const existing = await em.find(Question, {
+        where: { passage: { id: passage.id } },
+      });
+      const existingChoices = existing.length
+        ? await em.find(Choice, {
+            where: { question: { id: In(existing.map((q) => q.id)) } },
+            relations: { question: true },
+          })
+        : [];
+      const keep = new Set(dto.questions.map((q) => q.id).filter(Boolean));
+      for (const old of existing.filter((q) => !keep.has(q.id))) {
+        if ((await this._publishedTestCount(old.id)) > 0)
+          throw new BadRequestException(
+            `Câu ${old.code ?? ''} đang nằm trong đề đã publish, không bỏ khỏi nhóm được.`,
+          );
+        await em.softDelete(Question, old.id);
+      }
+
+      const groupType = await this._defaultQuestionType(em, true);
+      for (const [i, dq] of dto.questions.entries()) {
+        let q = dq.id ? existing.find((x) => x.id === dq.id) : undefined;
+        if (dq.id && !q)
+          throw new BadRequestException(`Câu ${dq.id} không thuộc nhóm này.`);
+        const isNew = !q;
+        const oldChoices = q
+          ? existingChoices.filter((c) => c.question?.id === q!.id)
+          : [];
+        const published = q
+          ? (await this._publishedTestCount(q.id)) > 0
+          : false;
+        const oldCorrect = oldChoices.find((c) => c.isCorrect)?.label;
+        const newCorrect = dq.choices.find((c) => c.isCorrect)?.label;
+        if (published && oldCorrect !== newCorrect)
+          throw new BadRequestException(
+            `Câu ${i + 1} đang nằm trong đề đã publish, không đổi được đáp án đúng.`,
+          );
+        const choicesChanged =
+          JSON.stringify(
+            oldChoices.map((c) => [c.label, c.content, c.isCorrect]).sort(),
+          ) !==
+          JSON.stringify(
+            dq.choices.map((c) => [c.label, c.content, c.isCorrect]).sort(),
+          );
+        const changed =
+          isNew ||
+          choicesChanged ||
+          (dq.content ?? '') !== (q!.content ?? '') ||
+          (dq.explanation ?? '') !== (q!.explanation ?? '');
+
+        if (!q) {
+          q = em.create(Question);
+          q.source = 'manual';
+          q.isAiGenerated = false;
+          q.currentVersionNo = 1;
+          q.reviewStatus = 'draft';
+        } else if (changed) {
+          q.currentVersionNo += 1;
+        }
+        q.part = part;
+        q.passage = passage;
+        q.groupOrder = i + 1;
+        q.questionType = q.questionType ?? (groupType as QuestionType);
+        q.content = dq.content ?? '';
+        q.translation = dq.translation ?? (null as any);
+        q.audioUrl = dq.audioUrl || (null as any);
+        q.explanation = dq.explanation ?? (null as any);
+        q.difficulty = dq.difficulty ?? (null as any);
+        Object.assign(
+          q,
+          await this._resolveTaxonomies(
+            {
+              grammarTopicIds: dq.grammarTopicIds ?? [],
+              vocabTopicIds: dq.vocabTopicIds ?? [],
+              questionFormatIds: dq.questionFormatIds ?? [],
+            },
+            em,
+          ),
+        );
+        if (dto.submit) {
+          q.reviewStatus =
+            q.reviewStatus === 'approved' && !changed ? 'approved' : 'pending';
+          if (q.reviewStatus === 'pending') q.reviewNote = null;
+        } else if (
+          !isNew &&
+          changed &&
+          q.reviewStatus === 'approved' &&
+          !published
+        ) {
+          q.reviewStatus = 'pending';
+        }
+        q = await em.save(q);
+        if (isNew || choicesChanged) await this._syncChoices(q, dq.choices, em);
+        if (changed)
+          await em.save(QuestionRevision, {
+            question: q,
+            versionNo: q.currentVersionNo,
+            content: q.content,
+            audioUrl: q.audioUrl,
+            explanation: q.explanation,
+            choicesSnapshot: dq.choices,
+            createdBy: userId,
+          });
+      }
+      return passage.id;
+    });
+    return this.getGroup(savedId);
+  }
+
+  /** Kiểm tra bản nháp trong trình soạn (không lưu): lỗi chặn gửi duyệt + điều kiện duyệt. */
+  async check(dto: CheckDraftDto) {
+    const part = await this.partRepo.findOne({ where: { id: dto.partId } });
+    if (!part) throw new BadRequestException('Chưa chọn Part.');
+    const formatCodes = await this._formatCodes(
+      this.dataSource.manager,
+      (dto.questions ?? []).flatMap((q) => q.questionFormatIds ?? []),
+    );
+    const labelIssues = (q: GroupQuestionDto) =>
+      approvalIssues(
+        {
+          part,
+          difficulty: q.difficulty,
+          explanation: q.explanation,
+          grammarTopics: q.grammarTopicIds ?? [],
+          vocabTopics: q.vocabTopicIds ?? [],
+          content: q.content,
+          passage: {},
+        },
+        q.choices,
+      ).filter((m) => /độ khó|chủ đề|giải thích/.test(m));
+
+    if (!['P3', 'P4', 'P6', 'P7'].includes(part.code)) {
+      const q = dto.questions?.[0];
+      if (!q) return { structure: ['Chưa có câu hỏi.'], approval: [] };
+      const single = {
+        part,
+        content: q.content,
+        audioUrl: q.audioUrl,
+        imageUrl: dto.imageUrl,
+      };
+      return {
+        structure: structureIssues(single, q.choices),
+        approval: labelIssues(q),
+      };
+    }
+    const questions = dto.questions ?? [];
+    return {
+      structure: groupStructureIssues(
+        part.code,
+        dto,
+        questions.map((q) => ({
+          content: q.content,
+          choices: q.choices,
+          formats: (q.questionFormatIds ?? []).map(
+            (id) => formatCodes.get(id) ?? '',
+          ),
+        })),
+        dto.legacy === true,
+      ),
+      approval: questions.flatMap((q, i) =>
+        labelIssues(q).map((m) => `Câu ${i + 1}: ${m}`),
+      ),
+    };
+  }
+
+  /** id → mã dạng câu (question_formats) */
+  private async _formatCodes(em: EntityManager, ids: number[]) {
+    if (!ids.length) return new Map<number, string>();
+    const rows = await em.findBy(QuestionFormat, { id: In([...new Set(ids)]) });
+    return new Map(rows.map((f) => [f.id, f.code]));
   }
 
   /** Bộ lọc dùng chung cho danh sách câu và danh sách nhóm (không gồm tìm kiếm, sắp xếp). */
@@ -574,6 +882,30 @@ export class QuestionsService {
         finalChoices = await this._syncChoices(question, dto.choices, em);
       }
 
+      // Trạng thái: "Gửi duyệt" → kiểm cấu trúc rồi pending; câu đã duyệt bị sửa nội dung mà
+      // chưa nằm trong đề publish → quay về pending (docs: chốt đợt A trình soạn)
+      if (dto.submit) {
+        const fresh = await this._findOneWithRelations(id, em);
+        const issues = structureIssues(fresh, finalChoices);
+        if (issues.length)
+          throw new BadRequestException({
+            message: 'Câu hỏi chưa đủ điều kiện gửi duyệt.',
+            issues,
+          });
+        if (question.reviewStatus !== 'approved' || contentChanged) {
+          question.reviewStatus = 'pending';
+          question.reviewNote = null;
+          await em.save(question);
+        }
+      } else if (
+        contentChanged &&
+        question.reviewStatus === 'approved' &&
+        (await this._publishedTestCount(id)) === 0
+      ) {
+        question.reviewStatus = 'pending';
+        await em.save(question);
+      }
+
       // Save revision for the new version
       if (contentChanged) {
         await em.save(QuestionRevision, {
@@ -616,8 +948,14 @@ export class QuestionsService {
         });
       }
     }
+    if (dto.status === 'rejected' && !dto.reason?.trim()) {
+      throw new BadRequestException(
+        'Trả lại câu hỏi cần ghi lý do cho người soạn.',
+      );
+    }
     question.reviewStatus = dto.status;
     question.reviewedBy = reviewerId;
+    question.reviewNote = dto.status === 'rejected' ? dto.reason!.trim() : null;
     await this.questionRepo.save(question);
     return { id, status: dto.status, reviewedBy: reviewerId };
   }
@@ -706,6 +1044,7 @@ export class QuestionsService {
              count(*) FILTER (WHERE ${MISSING_TOPIC_SQL})::int        AS missing_topic,
              count(*) FILTER (WHERE ${MISSING_EXPLANATION_SQL})::int  AS missing_explanation,
              count(*) FILTER (WHERE q.review_status = 'pending')::int AS pending,
+             count(*) FILTER (WHERE q.review_status = 'draft')::int   AS drafts,
              count(*) FILTER (WHERE q.is_ai_generated)::int           AS ai_generated
       FROM content_svc.questions q
       LEFT JOIN content_svc.parts part ON part.id = q.part_id
@@ -729,6 +1068,7 @@ export class QuestionsService {
       missingTopic: row.missing_topic,
       missingExplanation: row.missing_explanation,
       pending: row.pending,
+      drafts: row.drafts,
       aiGenerated: row.ai_generated,
     };
   }
@@ -808,6 +1148,13 @@ export class QuestionsService {
     const issues = choiceIssues(partCode, choices);
     if (issues.length > 0)
       throw new BadRequestException({ message: issues[0], issues });
+  }
+
+  /** QuestionType mặc định: 'group' nếu thuộc nhóm câu, 'single' nếu là câu lẻ. */
+  async _defaultQuestionType(em: EntityManager, inGroup: boolean) {
+    return em.findOne(QuestionType, {
+      where: { code: inGroup ? 'group' : 'single' },
+    });
   }
 
   /** Số đề đã publish đang chứa câu này. */
@@ -927,6 +1274,7 @@ export class QuestionsService {
       ...this._toPublicDto(question, choices),
       explanation: question.explanation,
       reviewStatus: question.reviewStatus,
+      reviewNote: question.reviewNote,
       reviewedBy: question.reviewedBy,
       isAiGenerated: question.isAiGenerated,
       code: question.code,

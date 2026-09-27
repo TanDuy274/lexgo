@@ -38,9 +38,15 @@ export class CreateQuestionDto {
   @IsNumber()
   partId: number;
 
-  /** ID của QuestionType (single/group/fill-blank) */
+  /** ID của QuestionType; bỏ trống thì suy ra từ Part (câu lẻ / câu thuộc nhóm) */
+  @IsOptional()
   @IsNumber()
-  questionTypeId: number;
+  questionTypeId?: number;
+
+  /** true = "Gửi duyệt" (kiểm tra cấu trúc rồi chuyển Chờ duyệt); false/bỏ trống = lưu nháp */
+  @IsOptional()
+  @IsBoolean()
+  submit?: boolean;
 
   /** UUID của Passage nếu câu hỏi thuộc 1 passage */
   @IsOptional()

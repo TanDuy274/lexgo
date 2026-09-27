@@ -136,15 +136,20 @@ File JSON cần tuân thủ cấu trúc phân cấp: `Test -> Parts -> Passages 
 ### Chạy Script Seeder
 Để đẩy dữ liệu vào Database Postgres và MinIO, hãy làm theo các bước sau trong terminal:
 
+Script nạp **chuẩn hóa** dữ liệu về quy ước nội dung (`docs/chuan_de_toeic_lr.md` §4b): HTML → Markdown, chỗ trống Part 6 `{{1}}…{{4}}`, Part 7 tách văn bản, transcript `W:/M:`. Sau đó script tạo bộ đề chuẩn gồm 1 Full test, 7 đề luyện Part và 3 Mini test. Câu nạp vào được gắn nguồn `mock`.
+
 ```bash
+# 1. Xóa dữ liệu người học cũ (lượt làm bài, analytics, lộ trình), vì các bảng này trỏ tới id câu cũ
+docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < scripts/dev/reset-learner-data.sql
+
 cd apps/content-svc
+# 2. Danh mục (idempotent)
+npm run seed:taxonomy
 
-# 1. (Tùy chọn) Xoá sạch toàn bộ dữ liệu đề thi cũ trong Database và bucket MinIO nếu muốn làm lại từ đầu
-npm run seed:clean
-
-# 2. Chạy seed mặc định (Script tự động đọc `data/final_test_1.json` và thư mục media `data/media/test_1`)
-npm run seed:mock-test
-
-# 3. (Tùy chọn) Chạy seed cho một bộ đề khác bằng cách truyền tham số đường dẫn (tính từ thư mục content-svc)
-npm run seed:mock-test -- ../../data/final_test_2.json ../../data/media/test_2
+# 3. Nạp lại ngân hàng + bộ đề. Mặc định đọc data/final_b7f26702-….json + data/media/b7f26702-…
+#    --reset: xóa ngân hàng câu hỏi và đề cũ (giữ taxonomy, từ vựng, kho tri thức)
+npm run seed:content -- --reset
+# Bộ đề khác: npm run seed:content -- --reset <json> <mediaDir>
 ```
+
+`npm run seed:clean` xóa **toàn bộ** bucket MinIO và cả taxonomy. Chỉ dùng khi muốn làm lại từ con số 0.

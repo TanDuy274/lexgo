@@ -21,8 +21,8 @@
     "migration:generate": "typeorm-ts-node-commonjs migration:generate -d data-source.ts src/database/migrations/init",
     "migration:run": "typeorm-ts-node-commonjs migration:run -d data-source.ts",
     "seed:taxonomy": "ts-node -r tsconfig-paths/register src/database/seeds/taxonomy.seed.ts",
-    "seed:mock-test": "ts-node src/scripts/seed-mock-test.ts",
-    "seed:clean": "ts-node src/scripts/seed-clean.ts"
+    "seed:clean": "ts-node src/scripts/seed-clean.ts",
+    "seed:content": "ts-node src/scripts/seed-content.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",

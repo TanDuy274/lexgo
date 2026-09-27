@@ -52,7 +52,7 @@ Python services have no test/lint setup; run with `uvicorn app.main:app --reload
 
 ### Seeding
 - `user-svc`: `npm run seed:users`
-- `content-svc`: `npm run seed:taxonomy`, `npm run seed:mock-test [-- <json> <mediaDir>]` (defaults to `../../data/final_test_1.json` + `../../data/media/test_1`; uploads media to MinIO), `npm run seed:clean`. The expected JSON format (Test → Parts → Passages → Questions → Choices) is documented in README.md. `data/` is gitignored.
+- `content-svc`: `npm run seed:taxonomy`, `npm run seed:content -- --reset [<json> <mediaDir>]` (defaults to `../../data/final_b7f26702-….json` + matching media dir; normalizes to the content conventions, uploads media to MinIO, builds the standard test set; `--reset` wipes bank + tests but keeps taxonomy/vocabulary/KB). Run `scripts/dev/reset-learner-data.sql` first (see README.md), since learner data references question ids. `npm run seed:clean` wipes the whole MinIO bucket and taxonomy. `data/` is gitignored.
 - `ai-svc`: `scripts/seed_rag.py` loads the RAG knowledge base.
 
 ## Architecture

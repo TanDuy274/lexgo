@@ -94,7 +94,7 @@ CREATE TABLE vocab_topics (
 );
 ```
 
-**Seed:** `cd apps/content-svc && npm run seed:taxonomy` tạo exam, 7 part và các lookup. Script `seed:mock-test` đọc `examCode`/`partCode` từ file JSON đề thi để tra ngược `exams`/`parts`.
+**Seed:** `cd apps/content-svc && npm run seed:taxonomy` tạo exam, 7 part và các lookup. Script `seed:content` đọc `partCode` từ file JSON đề thi để tra ngược `parts`, chuẩn hóa nội dung rồi tạo bộ đề chuẩn.
 
 ---
 

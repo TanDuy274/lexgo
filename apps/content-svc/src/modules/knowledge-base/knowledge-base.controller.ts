@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
   Req,
   UseGuards,
@@ -74,6 +75,15 @@ export class KnowledgeBaseController {
   @HttpCode(200)
   reembed() {
     return this.kb.reembedAll();
+  }
+
+  /** Tạo hoặc cập nhật theo slug (script seed chạy lại không tạo trùng) */
+  @Put('by-slug/:slug')
+  upsertBySlug(
+    @Param('slug') slug: string,
+    @Body() dto: CreateKnowledgeBaseDto,
+  ) {
+    return this.kb.upsertBySlug({ ...dto, slug });
   }
 
   @Post()

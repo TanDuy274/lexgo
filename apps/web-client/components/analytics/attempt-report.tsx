@@ -16,10 +16,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   ERROR_TYPE_LABEL,
   getAttemptReport,
+  getNextActions,
+  type NextAction,
   type AttemptReport,
   type ErrorType,
 } from "@/lib/analytics-api";
-import { partLabel, targetedPracticeHref } from "@/lib/toeic";
+import { partLabel } from "@/lib/toeic";
+import { nextActionHref } from "@/components/dashboard/dashboard-cards";
 import { cn } from "@/lib/utils";
 
 const ERROR_ORDER: ErrorType[] = [
@@ -64,6 +67,14 @@ export function AttemptReportBlock({
 }) {
   const [report, setReport] = useState<Report | null | undefined>(undefined);
   const [failed, setFailed] = useState(false);
+  const [actions, setActions] = useState<NextAction[]>([]);
+
+  useEffect(() => {
+    // Gợi ý luyện lấy từ next-actions: analytics đã bỏ chủ đề không đủ câu và tính đúng số câu
+    getNextActions()
+      .then((r) => setActions(r.actions))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -97,7 +108,7 @@ export function AttemptReportBlock({
   }
 
   const wrong = report.errors.filter((e) => !e.is_correct);
-  const practice = practiceSuggestion(report);
+  const practice = practiceSuggestion(report, actions);
 
   return (
     <div className="flex flex-col gap-6">
@@ -135,7 +146,7 @@ export function AttemptReportBlock({
               render={<Link href={practice.href} />}
               nativeButton={false}
             >
-              Luyện 10 câu {practice.name}
+              {practice.label}
             </Button>
           )}
         </CardContent>
@@ -331,37 +342,36 @@ function Delta({ value }: { value: number }) {
   );
 }
 
-/** Chủ đề / Part sai lặp lại nhiều nhất; không có thì Part đúng ít nhất trong bài. */
+/**
+ * Bài luyện nên làm, chỉ chọn trong next-actions (chủ đề đủ câu, số câu thật): ưu tiên chủ đề / Part
+ * đang sai lặp lại, rồi Part đúng ít nhất trong bài này, cuối cùng là gợi ý số 1.
+ */
 function practiceSuggestion(
   report: Report,
-): { name: string; href: string } | null {
-  const rec = [...report.recurring].sort(
-    (a, b) => b.wrong_in_last_10 - a.wrong_in_last_10,
-  )[0];
-  if (rec && rec.wrong_in_last_10 >= 3) {
-    const isPart = /^Part \d/.test(rec.name);
-    return {
-      name: isPart ? partLabel(rec.dimension_id) : rec.name,
-      href: targetedPracticeHref({
-        type: isPart ? "part" : "grammar",
-        id: rec.dimension_id,
-        name: rec.name,
-      }),
-    };
-  }
-  const weak = [...report.by_part]
-    .filter((p) => p.total >= 3 && p.correct / p.total < 0.7)
+  actions: NextAction[],
+): { label: string; href: string } | null {
+  if (!actions.length) return null;
+  const recurring = [...report.recurring]
+    .sort((a, b) => b.wrong_in_last_10 - a.wrong_in_last_10)
+    .map((r) => r.name);
+  const weakPart = [...report.by_part]
+    .filter((p) => p.total >= 3)
     .sort((a, b) => a.correct / a.total - b.correct / b.total)[0];
-  return weak
-    ? {
-        name: partLabel(weak.dimension_id),
-        href: targetedPracticeHref({
-          type: "part",
-          id: weak.dimension_id,
-          name: `Part ${weak.dimension_id}`,
-        }),
-      }
-    : null;
+  const pick =
+    recurring.map((n) => actions.find((a) => a.name === n)).find(Boolean) ??
+    actions.find(
+      (a) =>
+        weakPart &&
+        a.dimension_type === "part" &&
+        a.dimension_id === weakPart.dimension_id,
+    ) ??
+    actions[0];
+  const name =
+    pick.dimension_type === "part" ? partLabel(pick.dimension_id) : pick.name;
+  return {
+    label: `Luyện ${pick.suggested.n_questions} câu ${name}`,
+    href: nextActionHref(pick),
+  };
 }
 
 // ---------- Chi tiết câu sai (thu gọn sẵn) ----------

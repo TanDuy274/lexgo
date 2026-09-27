@@ -178,7 +178,9 @@ class Tools:
         a = self._get("/next-actions")
         return [{"dimension_type": x["dimension_type"], "id": x["dimension_id"], "name": x["name"],
                  "mastery_pct": round(x["mastery_pct"]), "reasons": x["reasons"],
-                 "suggested_difficulty": x["suggested"]["difficulty"]} for x in a.get("actions", [])[:3]]
+                 "suggested_difficulty": x["suggested"]["difficulty"],
+                 # Số câu thực có trong ngân hàng (analytics đã bỏ chủ đề dưới 3 câu)
+                 "n_questions": x["suggested"].get("n_questions", 10)} for x in a.get("actions", [])[:3]]
 
     def get_score_prediction(self, **_):
         params = {"target": self.context.target_score} if self.context.target_score else None
@@ -366,9 +368,10 @@ def _display_name(top: dict) -> str:
 def _link_action(top: dict) -> CoachAction:
     """Nút mở trang luyện theo chủ đề (trang này tự tạo bài) cho một gợi ý của next-actions."""
     kind = "part" if top["dimension_type"] == "part" else "grammar"
+    n = top.get("n_questions") or 10
     href = "/practice/targeted?" + urlencode({"type": kind, "id": top["id"], "name": top["name"],
-                                              "n": 10, "difficulty": top["suggested_difficulty"]})
-    return CoachAction(type="open_link", label=f"Luyện 10 câu {_display_name(top)}", href=href)
+                                              "n": n, "difficulty": top["suggested_difficulty"]})
+    return CoachAction(type="open_link", label=f"Luyện {n} câu {_display_name(top)}", href=href)
 
 
 ERROR_VI = {"knowledge_gap": "hổng kiến thức", "slip": "sơ suất", "guess_careless": "đoán / ẩu",
@@ -471,15 +474,16 @@ def chat(
         suggested = tools.memo.get("get_next_actions{}")
         if not actions and isinstance(suggested, list) and suggested:
             actions = [_link_action(suggested[0])]
-        # Hỏi về lỗi: gắn nút luyện chủ đề sai lặp lại nhiều nhất
+        # Hỏi về lỗi: gắn nút luyện, chỉ chọn trong next-actions (đã lọc chủ đề đủ câu), ưu tiên
+        # chủ đề đang sai lặp lại (không tốn lượt LLM)
         errors = next((v for k, v in tools.memo.items() if k.startswith("get_error_profile")), None)
         recurring = (errors or {}).get("recurring") if isinstance(errors, dict) else None
         if not actions and recurring:
-            top = max(recurring, key=lambda r: r["wrong_in_last_10"])
-            is_part = top["name"].startswith("Part ")
-            actions = [_link_action({"dimension_type": "part" if is_part else "grammar_topic",
-                                     "id": top["dimension_id"], "name": top["name"],
-                                     "suggested_difficulty": "easy"})]
+            options = tools.run("get_next_actions", {}, trace)
+            if isinstance(options, list) and options:
+                worst = [r["name"] for r in sorted(recurring, key=lambda r: -r["wrong_in_last_10"])]
+                pick = next((o for name in worst for o in options if o["name"] == name), options[0])
+                actions = [_link_action(pick)]
         response = ChatResponse(reply=reply, tool_trace=trace, model_used=llm_client.last_model, actions=actions)
     except Exception as e:
         logger.warning("Coach dùng fallback: %s", e)

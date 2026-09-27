@@ -91,7 +91,16 @@ export class QuestionsController {
 
   private assertInternal(secret: string) {
     const expected = process.env.INTERNAL_SECRET ?? 'change-me-in-env';
-    if (secret !== expected) throw new UnauthorizedException('Invalid internal secret');
+    if (secret !== expected)
+      throw new UnauthorizedException('Invalid internal secret');
+  }
+
+  /** GET /api/questions/groups — Ngân hàng Part 3/4/6/7: nhóm câu theo đoạn văn/bài nghe (admin, content_manager) */
+  @Get('groups')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'content_manager')
+  findGroups(@Query() filter: QuestionFilterDto) {
+    return this.questionsService.findGroups(filter);
   }
 
   /** GET /api/questions — List với filter (public, student thấy approved only) */

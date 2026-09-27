@@ -56,6 +56,16 @@ export class QuestionFilterDto extends PaginationDto {
   @IsIn(['labels', 'explanation'])
   missing?: string;
 
+  /** Nguồn: mock (dữ liệu mẫu) | ai | manual | import */
+  @IsOptional()
+  @IsIn(['mock', 'ai', 'manual', 'import'])
+  source?: string;
+
+  /** Thứ tự: newest (mặc định cho danh sách câu) hoặc oldest (đúng thứ tự nhập, như trong đề gốc) */
+  @IsOptional()
+  @IsIn(['newest', 'oldest'])
+  sort?: 'newest' | 'oldest';
+
   /** Tìm kiếm full-text trong content câu hỏi */
   @IsOptional()
   @IsString()

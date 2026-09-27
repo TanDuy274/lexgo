@@ -162,4 +162,9 @@ export class BatchCreateQuestionDto {
   @Type(() => BatchCreateQuestionItemDto)
   @ArrayMinSize(1)
   questions: BatchCreateQuestionItemDto[];
+
+  /** Id job AI đã sinh lô câu này, ghi vào source_ref */
+  @IsOptional()
+  @IsString()
+  sourceRef?: string;
 }

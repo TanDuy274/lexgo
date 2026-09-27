@@ -67,33 +67,55 @@ async function seed() {
     `);
 
     // ─── PassageTypes ─────────────────────────────────────────
+    // Theo docs/chuan_de_toeic_lr.md §3. label_en dùng để ghép
+    // "Questions X–Y refer to the following {label_en}." theo vị trí câu trong đề.
     await q.query(`
-      INSERT INTO ${DB_SCHEMA}.passage_types (code, name) VALUES
-        ('conversation',  'Đoạn hội thoại'),
-        ('article',       'Bài đọc'),
-        ('monologue',     'Bài nói độc thoại'),
-        ('email',         'Email / Thư tín'),
-        ('notice',        'Thông báo'),
-        ('advertisement', 'Quảng cáo'),
-        ('form',          'Biểu mẫu / Form')
-      ON CONFLICT (code) DO NOTHING
+      INSERT INTO ${DB_SCHEMA}.passage_types (code, name, label_en, applicable_parts) VALUES
+        ('conversation',         'Hội thoại',                'conversation',          '{3}'),
+        ('announcement',         'Thông báo (nói)',          'announcement',          '{4}'),
+        ('telephone-message',    'Tin nhắn thoại',           'telephone message',     '{4}'),
+        ('broadcast',            'Bản tin',                  'broadcast',             '{4}'),
+        ('talk',                 'Bài nói',                  'talk',                  '{4}'),
+        ('excerpt-from-meeting', 'Trích cuộc họp',           'excerpt from a meeting','{4}'),
+        ('tour-information',     'Thông tin tham quan',      'tour information',      '{4}'),
+        ('introduction',         'Lời giới thiệu',           'introduction',          '{4}'),
+        ('instructions',         'Hướng dẫn',                'instructions',          '{4,6,7}'),
+        ('advertisement',        'Quảng cáo',                'advertisement',         '{4,6,7}'),
+        ('email',                'Email',                    'e-mail',                '{6,7}'),
+        ('letter',               'Thư',                      'letter',                '{6,7}'),
+        ('memo',                 'Bản ghi nhớ',              'memo',                  '{6,7}'),
+        ('notice',               'Thông báo',                'notice',                '{6,7}'),
+        ('article',              'Bài báo',                  'article',               '{6,7}'),
+        ('form',                 'Biểu mẫu',                 'form',                  '{7}'),
+        ('invoice',              'Hóa đơn',                  'invoice',               '{7}'),
+        ('schedule',             'Lịch trình',               'schedule',              '{7}'),
+        ('web-page',             'Trang web',                'Web page',              '{7}'),
+        ('review',               'Bài đánh giá',             'review',                '{7}'),
+        ('text-message-chain',   'Chuỗi tin nhắn',           'text-message chain',    '{7}'),
+        ('online-chat',          'Trò chuyện trực tuyến',    'online chat discussion','{7}'),
+        ('information',          'Thông tin',                'information',           '{6,7}'),
+        ('coupon',               'Phiếu giảm giá',           'coupon',                '{7}')
+      ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, label_en = EXCLUDED.label_en,
+        applicable_parts = EXCLUDED.applicable_parts
     `);
 
-    // ─── QuestionFormats ──────────────────────────────────────
+    // ─── QuestionFormats (dạng câu) ───────────────────────────
+    // Dạng đặc biệt của định dạng mới (graphic, hàm ý, chèn câu, nối văn bản) để kiểm tra
+    // khung đề (vd. mỗi nhóm Part 6 có đúng 1 câu sentence-insertion) và để thống kê.
     await q.query(`
       INSERT INTO ${DB_SCHEMA}.question_formats (code, name) VALUES
-        ('main-idea',              'Ý chính'),
-        ('detail',                 'Chi tiết cụ thể'),
+        ('graphic',                'Câu có graphic'),
+        ('implied-meaning',        'Câu hàm ý (trích lời nói)'),
+        ('sentence-insertion',     'Chèn câu'),
+        ('cross-reference',        'Nối thông tin nhiều văn bản'),
+        ('not-true',               'Câu NOT / điều không đúng'),
+        ('grammar',                'Ngữ pháp'),
+        ('vocabulary',             'Từ vựng'),
+        ('main-idea',              'Ý chính / mục đích'),
+        ('detail',                 'Chi tiết'),
         ('inference',              'Suy luận'),
-        ('vocabulary-in-context',  'Từ vựng trong ngữ cảnh'),
-        ('purpose',                'Mục đích / Ý định'),
-        ('not-stated',             'Không được đề cập'),
-        ('grammar-tense',          'Ngữ pháp - Thì động từ'),
-        ('grammar-part-of-speech', 'Ngữ pháp - Từ loại'),
-        ('grammar-conjunction',    'Ngữ pháp - Liên từ / Giới từ'),
-        -- Part 5/6: câu ngữ pháp (gắn thêm chủ đề ngữ pháp) hoặc câu từ vựng (vocabulary-in-context + chủ đề từ vựng)
-        ('grammar',                'Ngữ pháp')
-      ON CONFLICT (code) DO NOTHING
+        ('vocabulary-in-context',  'Từ đồng nghĩa trong ngữ cảnh')
+      ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name
     `);
 
     // ─── GrammarTopics ────────────────────────────────────────

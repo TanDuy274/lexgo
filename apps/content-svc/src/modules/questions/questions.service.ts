@@ -5,7 +5,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, Repository } from 'typeorm';
+import { DataSource, In, Repository, SelectQueryBuilder } from 'typeorm';
 import { Question } from './entities/question.entity';
 import { Choice } from './entities/choice.entity';
 import { Passage } from './entities/passage.entity';
@@ -22,6 +22,8 @@ import { ReviewQuestionDto } from './dto/review-question.dto';
 import { BatchCreateQuestionDto } from './dto/batch-create-question.dto';
 import { ApplyLabelsDto } from './dto/apply-labels.dto';
 import { PassageType } from '../taxonomy/entities/passage-type.entity';
+import { TestQuestion } from '../tests/entities/test-question.entity';
+import { nextItemCode } from './item-code';
 import { paginate } from '../../common/dto/pagination.dto';
 import { approvalIssues, choiceIssues } from './question-rules';
 
@@ -68,9 +70,16 @@ export class QuestionsService {
     return this.dataSource.transaction(async (em) => {
       const taxonomies = await this._resolveTaxonomies(dto, em);
       this._assertChoices(taxonomies.part?.code, dto.choices);
+      // Câu lẻ có mã riêng; câu thuộc nhóm dùng mã của nhóm
+      const code =
+        !taxonomies.passage && taxonomies.part
+          ? await nextItemCode(em, taxonomies.part.code)
+          : null;
 
       // Save Question
       const question = em.create(Question, {
+        source: 'manual',
+        code,
         content: dto.content,
         audioUrl: dto.audioUrl,
         imageUrl: dto.imageUrl,
@@ -147,6 +156,10 @@ export class QuestionsService {
               newPassage.imageUrl = pData.imageUrl ?? (undefined as any);
               if (partForPassage) newPassage.part = partForPassage;
               if (passageType) newPassage.type = passageType;
+              newPassage.source = 'ai';
+              newPassage.sourceRef = dto.sourceRef ?? null;
+              if (partForPassage)
+                newPassage.code = await nextItemCode(em, partForPassage.code);
               passage = await em.save(newPassage);
               // Cache lại nếu có groupKey
               if (groupKey) {
@@ -186,6 +199,9 @@ export class QuestionsService {
           question.translation = item.translation as any;
           question.currentVersionNo = 1;
           question.isAiGenerated = true;
+          question.source = 'ai';
+          question.sourceRef = dto.sourceRef ?? null;
+          if (!passage) question.code = await nextItemCode(em, part.code);
           question.reviewStatus = 'pending' as any;
           question.part = part;
           question.questionType = questionType;
@@ -239,6 +255,174 @@ export class QuestionsService {
       .leftJoinAndSelect('q.vocabTopics', 'vocabTopics')
       .leftJoinAndSelect('q.questionFormats', 'questionFormats');
 
+    this._applyFilters(qb, filter, isPrivileged);
+    if (filter.search)
+      qb.andWhere('(q.content ILIKE :search OR q.code ILIKE :search)', {
+        search: `%${filter.search}%`,
+      });
+
+    if (filter.sort === 'oldest') {
+      // Theo số câu trong đề gốc; câu chưa nằm trong đề nào xếp cuối
+      qb.addSelect(
+        '(SELECT MIN(tqo.order_no) FROM content_svc.test_questions tqo WHERE tqo.question_id = q.id)',
+        'first_no',
+      ).orderBy('first_no', 'ASC', 'NULLS LAST');
+      qb.addOrderBy('q.created_at', 'ASC');
+    } else {
+      qb.orderBy('q.created_at', 'DESC');
+    }
+    qb.addOrderBy('q.id', 'ASC')
+      .skip((page - 1) * limit)
+      .take(limit);
+
+    const [questions, total] = await qb.getManyAndCount();
+
+    // Lấy choices riêng (không join trong list để tránh N+1)
+    const qIds = questions.map((q) => q.id);
+    const allChoices = qIds.length
+      ? await this.choiceRepo.find({
+          where: { question: { id: In(qIds) } },
+          relations: { question: true },
+        })
+      : [];
+    const usage = isPrivileged
+      ? await this._usageCounts(qIds)
+      : new Map<string, number>();
+
+    const data = questions.map((q) => {
+      const choices = allChoices.filter(
+        (c) =>
+          (c as any).question_id === q.id || (c.question as any)?.id === q.id,
+      );
+      return isPrivileged
+        ? { ...this._toAdminDto(q, choices), usage: usage.get(q.id) ?? 0 }
+        : this._toPublicDto(q, choices);
+    });
+
+    return paginate(data, total, page, limit);
+  }
+
+  // ──────────────────────────────────────────────
+  // FIND GROUPS — Ngân hàng, Part 3/4/6/7: mỗi dòng là một đoạn văn/bài nghe kèm câu con.
+  // Bộ lọc áp lên câu con: nhóm hiện ra nếu có ít nhất một câu khớp.
+  // ──────────────────────────────────────────────
+  async findGroups(filter: QuestionFilterDto) {
+    const { page = 1, limit = 20 } = filter;
+    const base = this.questionRepo
+      .createQueryBuilder('q')
+      .innerJoin('q.passage', 'passage')
+      .leftJoin('q.part', 'part')
+      .leftJoin('q.questionType', 'questionType')
+      .leftJoin('q.grammarTopics', 'grammarTopics')
+      .leftJoin('q.vocabTopics', 'vocabTopics')
+      .andWhere('passage.deleted_at IS NULL');
+    this._applyFilters(base, filter, true);
+    if (filter.search)
+      base.andWhere(
+        '(q.content ILIKE :search OR passage.content ILIKE :search OR passage.code ILIKE :search)',
+        { search: `%${filter.search}%` },
+      );
+
+    const countRow = await base
+      .clone()
+      .select('COUNT(DISTINCT passage.id)', 'n')
+      .getRawOne<{ n: string }>();
+    const idRows = await base
+      .clone()
+      .leftJoin(TestQuestion, 'tqo', 'tqo.question_id = q.id')
+      .select('passage.id', 'id')
+      .addSelect('MIN(tqo.order_no)', 'first_no')
+      .addSelect('MIN(passage.created_at)', 'created')
+      .groupBy('passage.id')
+      .orderBy(
+        filter.sort === 'newest' ? 'created' : 'first_no',
+        filter.sort === 'newest' ? 'DESC' : 'ASC',
+        'NULLS LAST',
+      )
+      .addOrderBy('created', 'ASC')
+      .addOrderBy('passage.id', 'ASC')
+      .offset((page - 1) * limit)
+      .limit(limit)
+      .getRawMany<{ id: string }>();
+    const total = Number(countRow?.n ?? 0);
+    const passageIds = idRows.map((r) => r.id);
+    if (passageIds.length === 0) return paginate([], total, page, limit);
+
+    // Hiện đủ mọi câu của nhóm, không chỉ câu khớp bộ lọc
+    const questions = await this.questionRepo.find({
+      where: { passage: { id: In(passageIds) } },
+      relations: {
+        part: true,
+        questionType: true,
+        passage: { part: true, type: true },
+        grammarTopics: true,
+        vocabTopics: true,
+        questionFormats: true,
+      },
+      order: { createdAt: 'ASC', id: 'ASC' },
+    });
+    const firstNo = await this._firstOrderNo(questions.map((q) => q.id));
+    questions.sort(
+      (a, b) =>
+        (firstNo.get(a.id) ?? Infinity) - (firstNo.get(b.id) ?? Infinity),
+    );
+    const qIds = questions.map((q) => q.id);
+    const choices = qIds.length
+      ? await this.choiceRepo.find({
+          where: { question: { id: In(qIds) } },
+          relations: { question: true },
+        })
+      : [];
+    const usage = await this._usageCounts(qIds);
+
+    const data = passageIds.map((pid) => {
+      const qs = questions.filter((q) => q.passage?.id === pid);
+      const items = qs.map((q) => ({
+        ...this._toAdminDto(
+          q,
+          choices.filter((c) => c.question?.id === q.id),
+        ),
+        usage: usage.get(q.id) ?? 0,
+      }));
+      const statuses = new Set(items.map((i) => i.reviewStatus));
+      const passage = qs[0].passage!;
+      return {
+        passage: {
+          id: passage.id,
+          content: passage.content,
+          transcript: passage.transcript,
+          translation: passage.translation,
+          audioUrl: passage.audioUrl,
+          imageUrl: passage.imageUrl,
+          format: passage.format,
+          type: passage.type,
+          part: passage.part,
+          code: passage.code,
+          source: passage.source,
+          sourceRef: passage.sourceRef,
+          documents: passage.documents,
+          speakerCount: passage.speakerCount,
+        },
+        questions: items,
+        // Trạng thái nhóm = trạng thái "xấu" nhất trong các câu con
+        reviewStatus: statuses.has('rejected')
+          ? 'rejected'
+          : statuses.has('pending')
+            ? 'pending'
+            : 'approved',
+        issueCount: items.filter((i) => i.issues.length > 0).length,
+        usage: Math.max(0, ...items.map((i) => i.usage)),
+      };
+    });
+    return paginate(data, total, page, limit);
+  }
+
+  /** Bộ lọc dùng chung cho danh sách câu và danh sách nhóm (không gồm tìm kiếm, sắp xếp). */
+  private _applyFilters(
+    qb: SelectQueryBuilder<Question>,
+    filter: QuestionFilterDto,
+    isPrivileged: boolean,
+  ) {
     // Student chỉ thấy câu hỏi approved
     if (!isPrivileged) {
       qb.andWhere('q.review_status = :status', { status: 'approved' });
@@ -266,40 +450,41 @@ export class QuestionsService {
       qb.andWhere('q.is_ai_generated = :aiGen', {
         aiGen: filter.isAiGenerated,
       });
-    if (filter.search)
-      qb.andWhere('q.content ILIKE :search', { search: `%${filter.search}%` });
     if (filter.skill)
       qb.andWhere('part.skill = :skill', { skill: filter.skill });
+    if (filter.source)
+      qb.andWhere('q.source = :source', { source: filter.source });
     if (filter.missing === 'labels') qb.andWhere(MISSING_LABELS_SQL);
     if (filter.missing === 'explanation') qb.andWhere(MISSING_EXPLANATION_SQL);
+  }
 
-    qb.orderBy('q.created_at', 'DESC')
-      .addOrderBy('q.id', 'ASC')
-      .skip((page - 1) * limit)
-      .take(limit);
-
-    const [questions, total] = await qb.getManyAndCount();
-
-    // Lấy choices riêng (không join trong list để tránh N+1)
-    const qIds = questions.map((q) => q.id);
-    const allChoices = qIds.length
-      ? await this.choiceRepo.find({
-          where: { question: { id: In(qIds) } },
-          relations: { question: true },
-        })
-      : [];
-
-    const data = questions.map((q) => {
-      const choices = allChoices.filter(
-        (c) =>
-          (c as any).question_id === q.id || (c.question as any)?.id === q.id,
+  /** Số thứ tự nhỏ nhất của câu trong các đề (dùng để xếp đúng thứ tự như đề gốc). */
+  private async _firstOrderNo(ids: string[]): Promise<Map<string, number>> {
+    if (ids.length === 0) return new Map();
+    const rows: { question_id: string; n: number }[] =
+      await this.dataSource.query(
+        `SELECT question_id, MIN(order_no)::int AS n
+         FROM content_svc.test_questions
+         WHERE question_id = ANY($1)
+         GROUP BY question_id`,
+        [ids],
       );
-      return isPrivileged
-        ? this._toAdminDto(q, choices)
-        : this._toPublicDto(q, choices);
-    });
+    return new Map(rows.map((r) => [r.question_id, r.n]));
+  }
 
-    return paginate(data, total, page, limit);
+  /** Số đề (không tính đề sinh riêng cho học viên) đang dùng từng câu. */
+  private async _usageCounts(ids: string[]): Promise<Map<string, number>> {
+    if (ids.length === 0) return new Map();
+    const rows: { question_id: string; n: number }[] =
+      await this.dataSource.query(
+        `SELECT tq.question_id, count(DISTINCT t.id)::int AS n
+         FROM content_svc.test_questions tq
+         JOIN content_svc.tests t ON t.id = tq.test_id
+         WHERE tq.question_id = ANY($1) AND t.deleted_at IS NULL AND NOT t.is_ai_generated
+         GROUP BY tq.question_id`,
+        [ids],
+      );
+    return new Map(rows.map((r) => [r.question_id, r.n]));
   }
 
   // ──────────────────────────────────────────────
@@ -514,7 +699,18 @@ export class QuestionsService {
       FROM content_svc.questions q
       LEFT JOIN content_svc.parts part ON part.id = q.part_id
       WHERE q.deleted_at IS NULL`);
+    const byPart: { code: string; questions: number; groups: number }[] =
+      await this.dataSource.query(`
+        SELECT part.code,
+               count(*)::int                     AS questions,
+               count(DISTINCT q.passage_id)::int AS groups
+        FROM content_svc.questions q
+        JOIN content_svc.parts part ON part.id = q.part_id
+        WHERE q.deleted_at IS NULL
+        GROUP BY part.code
+        ORDER BY part.code`);
     return {
+      byPart,
       total: row.total,
       labeled: row.total - row.missing_labels,
       missingLabels: row.missing_labels,
@@ -722,6 +918,9 @@ export class QuestionsService {
       reviewStatus: question.reviewStatus,
       reviewedBy: question.reviewedBy,
       isAiGenerated: question.isAiGenerated,
+      code: question.code,
+      source: question.source,
+      sourceRef: question.sourceRef,
       currentVersionNo: question.currentVersionNo,
       // Lý do chưa duyệt được (rỗng = đủ điều kiện). Admin hiện thành cờ "thiếu".
       issues: approvalIssues(question, choices),

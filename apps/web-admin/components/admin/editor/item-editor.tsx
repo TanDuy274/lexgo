@@ -12,8 +12,10 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   Eye,
+  Loader2,
   Plus,
   Send,
+  Sparkles,
   Undo2,
   XCircle,
 } from "lucide-react";
@@ -54,6 +56,7 @@ import {
   singlePayload,
   type Draft,
 } from "./editor-types";
+import { sendLabelFeedback, textToSpeech } from "./ai-assist";
 
 type PassageType = {
   id: number;
@@ -101,6 +104,7 @@ export function ItemEditor({
   // Thu gọn: soạn mới mở hết; mở nhóm có sẵn thì chỉ mở phần đoạn văn, câu hỏi thu gọn
   const [passageOpen, setPassageOpen] = useState(true);
   const [collapsed, setCollapsed] = useState<boolean[]>([]);
+  const [ttsBusy, setTtsBusy] = useState(false);
 
   useEffect(() => {
     Promise.all([
@@ -195,6 +199,7 @@ export function ItemEditor({
               method: "POST",
               body,
             });
+        sendLabelFeedback(part, res.questions ?? [], draft.questions);
         setDraft(draftFromGroup(res));
         if (!draft.groupId)
           router.replace(
@@ -209,6 +214,7 @@ export function ItemEditor({
               body,
             })
           : await fetchApi("/content-svc/questions", { method: "POST", body });
+        sendLabelFeedback(part, [res], draft.questions);
         setDraft(draftFromSingle(res));
         if (!q0.id) router.replace(`/dashboard/content/questions/${res.id}`);
       }
@@ -280,6 +286,32 @@ export function ItemEditor({
   const setAll = (value: boolean) => {
     setPassageOpen(!value);
     setCollapsed(draft.questions.map(() => value));
+  };
+
+  const aiContext = listening
+    ? { transcript: draft.transcript }
+    : isGroup
+      ? {
+          passage: draft.documents
+            .map((d) => d.content)
+            .filter((c) => c.trim())
+            .join("\n\n---\n\n"),
+        }
+      : {};
+  const transcriptAudio = async () => {
+    setTtsBusy(true);
+    try {
+      const { audioUrl } = await textToSpeech({
+        part,
+        transcript: draft.transcript,
+      });
+      update({ audioUrl });
+      toast.success("Đã tạo audio từ transcript, nghe lại trước khi gửi duyệt");
+    } catch {
+      // fetchApi đã báo lỗi
+    } finally {
+      setTtsBusy(false);
+    }
   };
 
   const docInserts =
@@ -489,7 +521,31 @@ export function ItemEditor({
 
                   {listening ? (
                     <>
-                      <Field label="Audio" required>
+                      <Field
+                        label="Audio"
+                        required
+                        hint={
+                          part === "P3"
+                            ? "Tải file lên, hoặc tạo từ transcript: mỗi người nói một giọng."
+                            : "Tải file lên, hoặc tạo từ transcript bằng một giọng đọc."
+                        }
+                        action={
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="xs"
+                            disabled={ttsBusy || !draft.transcript.trim()}
+                            onClick={transcriptAudio}
+                          >
+                            {ttsBusy ? (
+                              <Loader2 className="animate-spin" />
+                            ) : (
+                              <Sparkles />
+                            )}
+                            Tạo từ transcript
+                          </Button>
+                        }
+                      >
                         <MediaField
                           kind="audio"
                           folder="passages"
@@ -680,6 +736,7 @@ export function ItemEditor({
               q={q}
               onChange={(v) => setQuestion(i, v)}
               taxonomy={taxonomy}
+              aiContext={aiContext}
               inGroup={isGroup}
               collapsed={isGroup && isCollapsed(i)}
               onToggle={isGroup ? () => toggleQuestion(i) : undefined}

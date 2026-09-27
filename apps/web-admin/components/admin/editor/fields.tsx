@@ -15,19 +15,25 @@ export function Field({
   hint,
   children,
   className,
+  action,
 }: {
   label: string;
   required?: boolean;
   hint?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
+  /** Nút phụ bên phải nhãn (vd. nhờ AI) */
+  action?: React.ReactNode;
 }) {
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
-      <span className="text-sm font-semibold">
-        {label}
-        {required && <span className="text-destructive"> *</span>}
-      </span>
+      <div className="flex min-h-7 items-center gap-2">
+        <span className="text-sm font-semibold">
+          {label}
+          {required && <span className="text-destructive"> *</span>}
+        </span>
+        {action && <div className="ml-auto flex gap-1">{action}</div>}
+      </div>
       {children}
       {hint && <span className="text-xs leading-4 text-muted-foreground">{hint}</span>}
     </div>

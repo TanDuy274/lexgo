@@ -1,6 +1,14 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ChevronRight, Trash2 } from "lucide-react";
+import { useState } from "react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronRight,
+  Loader2,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ReviewBadge } from "@/components/admin/status";
@@ -20,6 +28,13 @@ import {
   MediaField,
 } from "./fields";
 import { FORMATS_BY_PART, type DraftQuestion } from "./editor-types";
+import {
+  draftExplanation,
+  suggestLabels,
+  textToSpeech,
+  type AiContext,
+  type ExplanationDraft,
+} from "./ai-assist";
 
 export type Taxonomy = {
   grammar: Topic[];
@@ -39,6 +54,7 @@ export function QuestionCard({
   onRemove,
   collapsed = false,
   onToggle,
+  aiContext = {},
 }: {
   part: PartCode;
   index: number;
@@ -51,11 +67,84 @@ export function QuestionCard({
   /** Thu gọn (chỉ dùng trong nhóm câu): chỉ hiện dòng tóm tắt */
   collapsed?: boolean;
   onToggle?: () => void;
+  /** Đoạn văn / transcript của nhóm, gửi kèm khi nhờ AI */
+  aiContext?: AiContext;
 }) {
   const set = <K extends keyof DraftQuestion>(k: K, v: DraftQuestion[K]) =>
     onChange({ ...q, [k]: v });
   const formats = taxonomy.formats.filter((f) =>
     FORMATS_BY_PART[part].includes(f.code),
+  );
+
+  // AI chỉ gợi ý: nhãn điền thẳng vào ô (người soạn sửa được), giải thích hiện bản nháp để chọn dùng
+  const [aiBusy, setAiBusy] = useState<"labels" | "explain" | "tts" | null>(
+    null,
+  );
+  const [labelNote, setLabelNote] = useState<string | null>(null);
+  const [explainDraft, setExplainDraft] = useState<ExplanationDraft | null>(
+    null,
+  );
+  const runAi = async (kind: NonNullable<typeof aiBusy>, fn: () => Promise<void>) => {
+    setAiBusy(kind);
+    try {
+      await fn();
+    } catch {
+      // fetchApi đã báo lỗi
+    } finally {
+      setAiBusy(null);
+    }
+  };
+  // Part 6 không có đề bài riêng → nói rõ câu này điền chỗ trống nào
+  const qForAi =
+    part === "P6" && !q.content.trim()
+      ? { ...q, content: `Điền vào chỗ trống {{${index + 1}}} trong đoạn văn.` }
+      : q;
+  const aiLabels = () =>
+    runAi("labels", async () => {
+      const s = await suggestLabels(part, qForAi, aiContext, {
+        grammar: taxonomy.grammar,
+        vocab: taxonomy.vocab,
+        formats,
+      });
+      const labels = {
+        difficulty: s.difficulty,
+        grammarTopicIds: s.grammarTopicIds,
+        vocabTopicIds: s.vocabTopicIds,
+        questionFormatIds: s.questionFormatIds,
+      };
+      onChange({ ...q, ...labels, difficulty: s.difficulty ?? "", aiLabels: labels });
+      setLabelNote(
+        `AI gợi ý · độ tin cậy ${s.confidence}%${s.reason ? ` · ${s.reason}` : ""}`,
+      );
+    });
+  const aiExplain = () =>
+    runAi("explain", async () =>
+      setExplainDraft(await draftExplanation(part, qForAi, aiContext)),
+    );
+  const aiAudio = () =>
+    runAi("tts", async () => {
+      const { audioUrl } = await textToSpeech({
+        part,
+        content: q.content,
+        choices: q.choices,
+      });
+      set("audioUrl", audioUrl);
+    });
+  const aiButton = (
+    kind: NonNullable<typeof aiBusy>,
+    label: string,
+    onClick: () => void,
+  ) => (
+    <Button
+      type="button"
+      variant="outline"
+      size="xs"
+      disabled={aiBusy !== null}
+      onClick={onClick}
+    >
+      {aiBusy === kind ? <Loader2 className="animate-spin" /> : <Sparkles />}
+      {label}
+    </Button>
   );
 
   const stem = (() => {
@@ -222,9 +311,10 @@ export function QuestionCard({
               required
               hint={
                 part === "P1"
-                  ? "Đọc 4 câu mô tả (A)–(D)."
-                  : "Đọc câu hỏi và 3 câu trả lời."
+                  ? "Đọc 4 câu mô tả (A)–(D). Có thể tải file lên hoặc tạo giọng đọc từ transcript bên dưới."
+                  : "Đọc câu hỏi và 3 câu trả lời. Có thể tải file lên hoặc tạo giọng đọc từ transcript bên dưới."
               }
+              action={aiButton("tts", "Tạo từ transcript", aiAudio)}
             >
               <MediaField
                 kind="audio"
@@ -257,6 +347,7 @@ export function QuestionCard({
           <Field
             label="Giải thích"
             hint="Học viên xem khi xem lại câu sai. Bắt buộc khi duyệt."
+            action={aiButton("explain", "AI viết giải thích", aiExplain)}
           >
             <textarea
               value={q.explanation}
@@ -264,7 +355,54 @@ export function QuestionCard({
               rows={3}
               className="rounded-lg border bg-card px-3 py-2 text-sm leading-6 outline-none focus:ring-3 focus:ring-ring/30"
             />
+            {explainDraft && (
+              <div className="flex flex-col gap-2 rounded-lg border border-dashed border-primary/50 bg-primary/5 px-3 py-2 text-sm">
+                <span className="text-xs font-semibold text-primary">
+                  Bản nháp của AI, đọc kỹ trước khi dùng
+                </span>
+                <p className="whitespace-pre-line leading-6">
+                  {explainDraft.explanation}
+                </p>
+                {explainDraft.sources.length > 0 && (
+                  <span className="text-xs text-muted-foreground">
+                    Tham khảo kho tri thức: {explainDraft.sources.join("; ")}
+                  </span>
+                )}
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    size="xs"
+                    onClick={() => {
+                      set("explanation", explainDraft.explanation);
+                      setExplainDraft(null);
+                    }}
+                  >
+                    {q.explanation.trim() ? "Thay bản hiện tại" : "Dùng bản này"}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="ghost"
+                    onClick={() => setExplainDraft(null)}
+                  >
+                    Bỏ
+                  </Button>
+                </div>
+              </div>
+            )}
           </Field>
+
+          <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+            <span className="text-sm font-semibold">Nhãn</span>
+            {labelNote && (
+              <span className="min-w-0 flex-1 text-xs leading-4 text-muted-foreground">
+                {labelNote}. Kiểm tra lại trước khi gửi duyệt.
+              </span>
+            )}
+            <div className="ml-auto">
+              {aiButton("labels", "AI gợi ý nhãn", aiLabels)}
+            </div>
+          </div>
 
           <div className="grid gap-4 md:grid-cols-[160px_1fr]">
             <Field label="Độ khó" hint="Bắt buộc khi duyệt.">

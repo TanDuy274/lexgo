@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { BarChart3 } from "lucide-react";
 import { CraneIcon } from "@/components/lexgo/crane-icon";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -13,6 +14,7 @@ import { NextActionCard } from "@/components/lexgo/next-action-card";
 import { SkillList, type SkillRow } from "@/components/lexgo/skill-list";
 import type { Mastery, NextAction, Prediction } from "@/lib/analytics-api";
 import { partLabel, targetedPracticeHref } from "@/lib/toeic";
+import { cn } from "@/lib/utils";
 
 /** Trạng thái tải của một card: undefined = đang tải, null = chưa có dữ liệu / lỗi. */
 export type Loadable<T> = T | null | undefined;
@@ -27,12 +29,19 @@ function CardLink({ href, children }: { href: string; children: React.ReactNode 
 
 // ---------- Dự đoán điểm ----------
 
-export function PredictionCard({ data }: { data: Loadable<Prediction> }) {
+export function PredictionCard({
+  data,
+  showDetailLink = true,
+}: {
+  data: Loadable<Prediction>;
+  /** Tắt khi đang ở chính trang chi tiết (/analytics) */
+  showDetailLink?: boolean;
+}) {
   return (
     <Card>
       <CardHeader>
         <CardTitle className="text-xl font-bold">Dự đoán điểm TOEIC</CardTitle>
-        {data && (
+        {data && showDetailLink && (
           <CardAction>
             <CardLink href="/analytics">Xem chi tiết</CardLink>
           </CardAction>
@@ -60,12 +69,21 @@ export function PredictionCard({ data }: { data: Loadable<Prediction> }) {
           <>
             {data.total ? (
               <div className="flex flex-wrap items-baseline gap-3">
-                <span className="font-display text-5xl leading-14 font-bold text-primary tabular-nums">
+                {/* Ít dữ liệu: số nhạt đi để không bị đọc như điểm chắc chắn */}
+                <span
+                  className={cn(
+                    "font-display text-5xl leading-14 font-bold tabular-nums",
+                    data.confidence === "low" ? "text-muted-foreground" : "text-primary",
+                  )}
+                >
                   {data.total.point}
                 </span>
                 <span className="text-sm text-muted-foreground">
                   khoảng {data.total.low} – {data.total.high}
                 </span>
+                {data.confidence === "low" && (
+                  <Badge variant="outline">Ước lượng sơ bộ</Badge>
+                )}
               </div>
             ) : (
               <p className="text-sm text-muted-foreground">

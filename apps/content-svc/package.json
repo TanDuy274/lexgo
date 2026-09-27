@@ -22,7 +22,8 @@
     "migration:run": "typeorm-ts-node-commonjs migration:run -d data-source.ts",
     "seed:taxonomy": "ts-node -r tsconfig-paths/register src/database/seeds/taxonomy.seed.ts",
     "seed:clean": "ts-node src/scripts/seed-clean.ts",
-    "seed:content": "ts-node src/scripts/seed-content.ts"
+    "seed:content": "ts-node src/scripts/seed-content.ts",
+    "seed:media": "ts-node src/scripts/seed-media.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",

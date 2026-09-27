@@ -143,13 +143,19 @@ Script nạp **chuẩn hóa** dữ liệu về quy ước nội dung (`docs/chua
 docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < scripts/dev/reset-learner-data.sql
 
 cd apps/content-svc
-# 2. Danh mục (idempotent)
+# 2. Danh mục (idempotent) + audio dùng chung (intro Listening, directions Part 1–4 → bucket MinIO `media`)
 npm run seed:taxonomy
+npm run seed:media
 
 # 3. Nạp lại ngân hàng + bộ đề. Mặc định đọc data/final_b7f26702-….json + data/media/b7f26702-…
 #    --reset: xóa ngân hàng câu hỏi và đề cũ (giữ taxonomy, từ vựng, kho tri thức)
 npm run seed:content -- --reset
 # Bộ đề khác: npm run seed:content -- --reset <json> <mediaDir>
+
+# 4. Điền nhãn còn thiếu (độ khó, chủ đề, dạng câu) + giải thích bằng LLM, gom nhiều câu mỗi lần gọi
+#    (~13 lần gọi cho 200 câu). Key free giới hạn lượt/ngày theo model → hết thì đổi --model hoặc chạy lại hôm sau
+docker compose exec ai-svc python scripts/fill_bank_labels.py --dry-run --limit 10   # xem thử
+docker compose exec ai-svc python scripts/fill_bank_labels.py [--model gemini-3.1-flash-lite]
 ```
 
 `npm run seed:clean` xóa **toàn bộ** bucket MinIO và cả taxonomy. Chỉ dùng khi muốn làm lại từ con số 0.

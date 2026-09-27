@@ -16,7 +16,13 @@ import {
 import { Field } from "@/components/admin/editor/fields";
 import { fetchApi } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { KB_BASE, KB_KIND_LABEL, type KbEntry, type KbKind, type KbStatus } from "./types";
+import {
+  KB_BASE,
+  KB_KIND_LABEL,
+  type KbEntry,
+  type KbKind,
+  type KbStatus,
+} from "./types";
 
 type Option = { code: string; name: string };
 type Draft = {
@@ -78,7 +84,8 @@ export function KbEditor({
   const [draft, setDraft] = useState<Draft>(entry ? fromEntry(entry) : empty);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
+  const set = <K extends keyof Draft>(k: K, v: Draft[K]) =>
+    setDraft((d) => ({ ...d, [k]: v }));
 
   const save = async () => {
     setBusy(true);
@@ -94,7 +101,9 @@ export function KbEditor({
         method: entry ? "PATCH" : "POST",
         body,
       });
-      toast.success(entry ? "Đã lưu và tạo lại vector" : "Đã thêm mục tri thức");
+      toast.success(
+        entry ? "Đã lưu và tạo lại vector" : "Đã thêm mục tri thức",
+      );
       onSaved();
     } catch {
       // fetchApi đã báo lỗi (vd. nội dung quá ngắn, không tạo được vector)
@@ -117,16 +126,26 @@ export function KbEditor({
     }
   };
 
-  const valid = draft.title.trim().length >= 3 && draft.content.trim().length >= 30;
+  const hasDetails = !!(
+    entry?.grammarTopicCode ||
+    entry?.formatCode ||
+    entry?.examples ||
+    entry?.keywords
+  );
+  const valid =
+    draft.title.trim().length >= 3 && draft.content.trim().length >= 30;
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle>{entry ? "Sửa mục tri thức" : "Thêm mục tri thức"}</DialogTitle>
+          <DialogTitle>
+            {entry ? "Sửa mục tri thức" : "Thêm mục tri thức"}
+          </DialogTitle>
           <DialogDescription>
-            AI dùng mục này làm tham chiếu khi giải thích câu hỏi và khi AI Coach trả lời. Chỉ mục{" "}
-            <b>Đã duyệt</b> được dùng. Viết ngắn gọn, đúng một điểm kiến thức, kèm ví dụ tiếng Anh.
+            AI dùng mục này làm tham chiếu khi giải thích câu hỏi và khi AI
+            Coach trả lời. Chỉ mục <b>Đã duyệt</b> được dùng. Viết ngắn gọn,
+            đúng một điểm kiến thức, kèm ví dụ tiếng Anh.
           </DialogDescription>
         </DialogHeader>
 
@@ -139,43 +158,23 @@ export function KbEditor({
             />
           </Field>
 
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Loại" required>
-              <select value={draft.kind} onChange={(e) => set("kind", e.target.value as KbKind)} className={SELECT}>
-                {Object.entries(KB_KIND_LABEL).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Chủ đề ngữ pháp" hint="Để AI ưu tiên đúng quy tắc của chủ đề câu hỏi.">
-              <select
-                value={draft.grammarTopicCode}
-                onChange={(e) => set("grammarTopicCode", e.target.value)}
-                className={SELECT}
-              >
-                <option value="">Không gắn</option>
-                {topics.map((t) => (
-                  <option key={t.code} value={t.code}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Dạng câu">
-              <select value={draft.formatCode} onChange={(e) => set("formatCode", e.target.value)} className={SELECT}>
-                <option value="">Không gắn</option>
-                {formats.map((f) => (
-                  <option key={f.code} value={f.code}>
-                    {f.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
-
-          <Field label="Part áp dụng" hint="Không chọn = dùng chung cho mọi Part.">
+          <Field label="Loại" required>
+            <select
+              value={draft.kind}
+              onChange={(e) => set("kind", e.target.value as KbKind)}
+              className={SELECT}
+            >
+              {Object.entries(KB_KIND_LABEL).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field
+            label="Part áp dụng"
+            hint="Không chọn = dùng chung cho mọi Part."
+          >
             <div className="flex flex-wrap gap-1.5">
               {[1, 2, 3, 4, 5, 6, 7].map((p) => {
                 const on = draft.parts.includes(p);
@@ -185,11 +184,18 @@ export function KbEditor({
                     type="button"
                     aria-pressed={on}
                     onClick={() =>
-                      set("parts", on ? draft.parts.filter((x) => x !== p) : [...draft.parts, p].sort())
+                      set(
+                        "parts",
+                        on
+                          ? draft.parts.filter((x) => x !== p)
+                          : [...draft.parts, p].sort(),
+                      )
                     }
                     className={cn(
                       "h-8 cursor-pointer rounded-lg border px-3 text-sm font-medium",
-                      on ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted",
+                      on
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "bg-card hover:bg-muted",
                     )}
                   >
                     Part {p}
@@ -199,7 +205,11 @@ export function KbEditor({
             </div>
           </Field>
 
-          <Field label="Nội dung" required hint="Markdown giới hạn (in đậm, gạch đầu dòng). Tối thiểu 30 ký tự.">
+          <Field
+            label="Nội dung"
+            required
+            hint="Markdown giới hạn (in đậm, gạch đầu dòng). Tối thiểu 30 ký tự."
+          >
             <textarea
               value={draft.content}
               onChange={(e) => set("content", e.target.value)}
@@ -208,22 +218,74 @@ export function KbEditor({
               placeholder="Sau các động từ ask, suggest, recommend, require… + that, động từ trong mệnh đề that để ở dạng nguyên mẫu (không chia theo chủ ngữ, không thêm -s)…"
             />
           </Field>
-          <Field label="Ví dụ" hint="Câu tiếng Anh kiểu đề TOEIC, mỗi ví dụ một dòng. Giúp AI khớp đúng câu hỏi.">
-            <textarea
-              value={draft.examples}
-              onChange={(e) => set("examples", e.target.value)}
-              rows={3}
-              className={TEXTAREA}
-              placeholder="The manager asked that all staff attend the meeting."
-            />
-          </Field>
-          <Field label="Từ khóa" hint="Ngăn bằng dấu phẩy, nên có từ khóa tiếng Anh.">
-            <Input
-              value={draft.keywords}
-              onChange={(e) => set("keywords", e.target.value)}
-              placeholder="subjunctive, ask that, suggest that, bare infinitive"
-            />
-          </Field>
+          <details
+            className="group rounded-lg border px-3 py-2"
+            open={hasDetails}
+          >
+            <summary className="cursor-pointer text-sm font-semibold">
+              Thêm chi tiết{" "}
+              <span className="font-normal text-muted-foreground">
+                (chủ đề, dạng câu, ví dụ, từ khóa: giúp AI tìm đúng mục)
+              </span>
+            </summary>
+            <div className="mt-3 flex flex-col gap-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field
+                  label="Chủ đề ngữ pháp"
+                  hint="Để AI ưu tiên đúng quy tắc của chủ đề câu hỏi."
+                >
+                  <select
+                    value={draft.grammarTopicCode}
+                    onChange={(e) => set("grammarTopicCode", e.target.value)}
+                    className={SELECT}
+                  >
+                    <option value="">Không gắn</option>
+                    {topics.map((t) => (
+                      <option key={t.code} value={t.code}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Dạng câu">
+                  <select
+                    value={draft.formatCode}
+                    onChange={(e) => set("formatCode", e.target.value)}
+                    className={SELECT}
+                  >
+                    <option value="">Không gắn</option>
+                    {formats.map((f) => (
+                      <option key={f.code} value={f.code}>
+                        {f.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+              <Field
+                label="Ví dụ"
+                hint="Câu tiếng Anh kiểu đề TOEIC, mỗi ví dụ một dòng. Giúp AI khớp đúng câu hỏi."
+              >
+                <textarea
+                  value={draft.examples}
+                  onChange={(e) => set("examples", e.target.value)}
+                  rows={3}
+                  className={TEXTAREA}
+                  placeholder="The manager asked that all staff attend the meeting."
+                />
+              </Field>
+              <Field
+                label="Từ khóa"
+                hint="Ngăn bằng dấu phẩy, nên có từ khóa tiếng Anh."
+              >
+                <Input
+                  value={draft.keywords}
+                  onChange={(e) => set("keywords", e.target.value)}
+                  placeholder="subjunctive, ask that, suggest that, bare infinitive"
+                />
+              </Field>
+            </div>
+          </details>
 
           <Field label="Trạng thái">
             <div className="flex gap-2">
@@ -242,7 +304,8 @@ export function KbEditor({
           </Field>
           {entry?.embeddingModel && (
             <p className="text-xs text-muted-foreground">
-              Vector hiện tại tạo bằng <code>{entry.embeddingModel}</code>. Lưu thay đổi nội dung sẽ tạo lại vector.
+              Vector hiện tại tạo bằng <code>{entry.embeddingModel}</code>. Lưu
+              thay đổi nội dung sẽ tạo lại vector.
             </p>
           )}
         </div>
@@ -250,11 +313,20 @@ export function KbEditor({
         <DialogFooter className="flex-row items-center">
           {entry &&
             (confirmDelete ? (
-              <Button variant="destructive" disabled={busy} onClick={remove} className="mr-auto">
+              <Button
+                variant="destructive"
+                disabled={busy}
+                onClick={remove}
+                className="mr-auto"
+              >
                 Bấm lần nữa để xóa
               </Button>
             ) : (
-              <Button variant="ghost" onClick={() => setConfirmDelete(true)} className="mr-auto">
+              <Button
+                variant="ghost"
+                onClick={() => setConfirmDelete(true)}
+                className="mr-auto"
+              >
                 <Trash2 />
                 Xóa
               </Button>

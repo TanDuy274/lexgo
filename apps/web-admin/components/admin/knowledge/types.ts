@@ -34,6 +34,8 @@ export type KbHit = {
   distance: number;
   /** Có được đưa vào prompt theo luật hiện hành không */
   used: boolean;
+  /** Lý do được dùng: cùng chủ đề với câu hỏi, hoặc đủ giống về nội dung */
+  matchedBy?: "topic" | "vector" | null;
 };
 
 export const KB_KIND_LABEL: Record<KbKind, string> = {

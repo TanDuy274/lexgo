@@ -23,7 +23,8 @@
     "seed:taxonomy": "ts-node -r tsconfig-paths/register src/database/seeds/taxonomy.seed.ts",
     "seed:clean": "ts-node src/scripts/seed-clean.ts",
     "seed:content": "ts-node src/scripts/seed-content.ts",
-    "seed:media": "ts-node src/scripts/seed-media.ts"
+    "seed:media": "ts-node src/scripts/seed-media.ts",
+    "seed:export-labels": "ts-node src/scripts/export-mock-labels.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",

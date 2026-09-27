@@ -7,7 +7,8 @@
  *   giới hạn, chỗ trống Part 6 → {{1}}…{{4}}, vị trí chèn câu Part 7 → [1]…[4], transcript Part 3
  *   theo dòng W:/M:/W2:/M2:, Part 7 tách thành documents[] theo loại văn bản, không lưu số câu.
  * - Tự gắn các dạng câu nhận ra chắc chắn từ câu chữ chuẩn của đề (graphic, hàm ý, chèn câu, NOT).
- *   Độ khó và chủ đề để trống: gắn bằng "AI gợi ý nhãn" rồi duyệt.
+ *   Độ khó, chủ đề, dạng câu còn lại và giải thích thiếu: áp từ src/database/seeds/mock-labels.json
+ *   (xem mock-labels.ts) để mọi máy có cùng nhãn mà không gọi lại LLM.
  * - Tạo bộ đề chuẩn: 1 Full test, 7 đề luyện Part, 3 Mini test (mixed / listening / reading).
  * - `--reset` xóa sạch ngân hàng + đề (giữ taxonomy, từ vựng, kho tri thức) trước khi nạp.
  *   Dữ liệu người học trỏ tới id câu cũ → chạy scripts/dev/reset-learner-data.sql trước.
@@ -27,6 +28,7 @@ import { Passage } from '../modules/questions/entities/passage.entity';
 import { Question } from '../modules/questions/entities/question.entity';
 import { Choice } from '../modules/questions/entities/choice.entity';
 import { nextItemCode } from '../modules/questions/item-code';
+import { applyMockLabels, explanationOf } from './mock-labels';
 
 // ─── Cấu hình ────────────────────────────────────────────────
 const args = process.argv.slice(2);
@@ -240,12 +242,6 @@ function detectFormats(
     out.push('sentence-insertion');
   return out;
 }
-
-const explanationOf = (q: SrcQuestion) =>
-  (q.preferAiExplanation && q.aiExplanation
-    ? q.aiExplanation
-    : q.explanation?.trim() || q.aiExplanation || ''
-  ).trim() || null;
 
 // ─── Nạp ngân hàng ───────────────────────────────────────────
 type Item = { partCode: string; questionIds: string[] };
@@ -616,6 +612,12 @@ async function run() {
       }
       console.log('📥 Nạp ngân hàng câu hỏi (nguồn mock)…');
       const items = await importBank(em, src.parts);
+      const labeled = await applyMockLabels(em);
+      console.log(
+        labeled
+          ? `🏷️  Áp nhãn cho ${labeled} câu từ src/database/seeds/mock-labels.json`
+          : '🏷️  Chưa có file nhãn → chạy ai-svc scripts/fill_bank_labels.py rồi npm run seed:export-labels',
+      );
       console.log('📝 Tạo bộ đề chuẩn…');
       await createTests(em, items);
     });

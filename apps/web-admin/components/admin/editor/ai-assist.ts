@@ -13,7 +13,12 @@ export type LabelSuggestion = LabelSet & { confidence: number; reason: string };
 export type ExplanationDraft = { explanation: string; sources: string[] };
 
 /** Ngữ cảnh nhóm gửi kèm để AI hiểu câu hỏi (đoạn văn / transcript) */
-export type AiContext = { passage?: string; transcript?: string };
+export type AiContext = {
+  passage?: string;
+  transcript?: string;
+  /** Mã chủ đề ngữ pháp đã gắn cho câu: RAG lấy trước tài liệu cùng chủ đề */
+  grammarTopicCodes?: string[];
+};
 
 type Option = { id: number; name: string; code?: string };
 
@@ -23,6 +28,7 @@ const body = (part: PartCode, q: DraftQuestion, ctx: AiContext) => ({
   choices: q.choices,
   passage: ctx.passage || undefined,
   transcript: ctx.transcript || undefined,
+  grammarTopicCodes: ctx.grammarTopicCodes ?? [],
 });
 
 export const suggestLabels = (
@@ -37,7 +43,11 @@ export const suggestLabels = (
       ...body(part, q, ctx),
       grammar: options.grammar.map(({ id, name }) => ({ id, name })),
       vocab: options.vocab.map(({ id, name }) => ({ id, name })),
-      formats: options.formats.map(({ id, name, code }) => ({ id, name, code })),
+      formats: options.formats.map(({ id, name, code }) => ({
+        id,
+        name,
+        code,
+      })),
     }),
   });
 

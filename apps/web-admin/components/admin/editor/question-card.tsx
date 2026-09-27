@@ -84,7 +84,10 @@ export function QuestionCard({
   const [explainDraft, setExplainDraft] = useState<ExplanationDraft | null>(
     null,
   );
-  const runAi = async (kind: NonNullable<typeof aiBusy>, fn: () => Promise<void>) => {
+  const runAi = async (
+    kind: NonNullable<typeof aiBusy>,
+    fn: () => Promise<void>,
+  ) => {
     setAiBusy(kind);
     try {
       await fn();
@@ -112,14 +115,26 @@ export function QuestionCard({
         vocabTopicIds: s.vocabTopicIds,
         questionFormatIds: s.questionFormatIds,
       };
-      onChange({ ...q, ...labels, difficulty: s.difficulty ?? "", aiLabels: labels });
+      onChange({
+        ...q,
+        ...labels,
+        difficulty: s.difficulty ?? "",
+        aiLabels: labels,
+      });
       setLabelNote(
         `AI gợi ý · độ tin cậy ${s.confidence}%${s.reason ? ` · ${s.reason}` : ""}`,
       );
     });
   const aiExplain = () =>
     runAi("explain", async () =>
-      setExplainDraft(await draftExplanation(part, qForAi, aiContext)),
+      setExplainDraft(
+        await draftExplanation(part, qForAi, {
+          ...aiContext,
+          grammarTopicCodes: taxonomy.grammar
+            .filter((t) => q.grammarTopicIds.includes(t.id) && t.code)
+            .map((t) => t.code!),
+        }),
+      ),
     );
   const aiAudio = () =>
     runAi("tts", async () => {
@@ -377,7 +392,9 @@ export function QuestionCard({
                       setExplainDraft(null);
                     }}
                   >
-                    {q.explanation.trim() ? "Thay bản hiện tại" : "Dùng bản này"}
+                    {q.explanation.trim()
+                      ? "Thay bản hiện tại"
+                      : "Dùng bản này"}
                   </Button>
                   <Button
                     type="button"

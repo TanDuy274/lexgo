@@ -58,6 +58,8 @@ class DraftQuestion(BaseModel):
     choices: list[Choice] = []
     passage: str | None = None
     transcript: str | None = None
+    # Mã chủ đề ngữ pháp đã gắn cho câu: RAG lấy trước tài liệu cùng chủ đề
+    grammarTopicCodes: list[str] = []
 
 
 def _question_text(q: DraftQuestion) -> str:
@@ -144,14 +146,14 @@ và vì sao các phương án còn lại sai (bẫy gì). Dựa vào "Kiến th�
 không bịa quy tắc. Không nhắc số thứ tự câu trong đề."""
 
 
-def _search_knowledge(text: str, part: str, limit: int = 3) -> list[dict]:
+def _search_knowledge(text: str, part: str, topic_codes: list[str], limit: int = 3) -> list[dict]:
     """Quy tắc / chiến thuật đã duyệt đủ gần câu hỏi (content-svc tự cắt theo ngưỡng khoảng cách)."""
     try:
         vector = llm_client.embed(text)
         res = httpx.post(
             f"{CONTENT_SVC_URL}/internal/knowledge-base/search",
             json={"vector": vector, "limit": limit, "parts": [int(part[1])],
-                  "kinds": ["grammar", "strategy", "vocabulary"]},
+                  "kinds": ["grammar", "strategy", "vocabulary"], "topicCodes": topic_codes},
             headers={"X-Internal-Secret": settings.internal_secret},
             timeout=10.0,
         )
@@ -166,7 +168,11 @@ def draft_explanation(req: DraftQuestion, _user: dict = Depends(require_staff)):
     if not any(c.isCorrect for c in req.choices):
         raise HTTPException(status_code=400, detail="Chọn đáp án đúng trước khi nhờ AI viết giải thích.")
     question = _question_text(req)
-    rules = _search_knowledge(f"{req.content}\n" + " ".join(c.content for c in req.choices), req.part)
+    rules = _search_knowledge(
+        f"{req.content}\n" + " ".join(f"({c.label}) {c.content}" for c in req.choices),
+        req.part,
+        req.grammarTopicCodes,
+    )
     context = "\n".join(f"- {r['title']}: {r['content']}" for r in rules)
     user_prompt = f"{question}\n\nKiến thức tham khảo:\n{context or '(không có)'}"
     try:

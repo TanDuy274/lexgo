@@ -1014,6 +1014,11 @@ export class QuestionsService {
             content: c.content,
             isCorrect: c.isCorrect,
           })),
+          // Để RAG lấy đúng tài liệu theo Part và chủ đề đã gắn cho câu
+          part_code: question.part?.code,
+          grammar_topic_codes: (question.grammarTopics ?? [])
+            .map((t) => t.code)
+            .filter(Boolean),
         }),
       });
 

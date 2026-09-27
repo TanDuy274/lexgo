@@ -26,8 +26,8 @@ const DEFAULT_MAX_DISTANCE = Number(process.env.KB_MAX_DISTANCE ?? 0.4);
  * tiếng Việt ngắn) → ngưỡng một mình không tách được, cần thêm lọc Part / chủ đề và nội dung có từ khóa.
  */
 const RELATIVE_GAP = 0.06;
-/** Mục cùng chủ đề ngữ pháp với câu hỏi được trừ khoảng cách này khi xếp hạng */
-const TOPIC_BONUS = 0.05;
+/** Số mục tối đa lấy theo nhãn chủ đề của câu hỏi */
+const TOPIC_LIMIT = 2;
 const KIND_LABEL: Record<string, string> = {
   grammar: 'Ngữ pháp',
   strategy: 'Chiến thuật làm bài',
@@ -168,8 +168,11 @@ export class KnowledgeBaseService {
   // ─── Tìm kiếm ──────────────────────────────────────────────
 
   /**
-   * Mục đã duyệt gần nhất với vector, kèm khoảng cách cosine. Lọc loại / Part (mục không gắn Part
-   * coi là chung); ưu tiên mục cùng chủ đề ngữ pháp; bỏ mục vượt ngưỡng khoảng cách.
+   * Tài liệu (đã duyệt) cho một câu hỏi, theo hai nguồn:
+   * 1. **Theo nhãn**: câu hỏi đã gắn chủ đề ngữ pháp (`topicCodes`) → lấy trước tối đa TOPIC_LIMIT mục
+   *    cùng chủ đề, gần nhất theo vector, không xét ngưỡng (nhãn đáng tin hơn độ giống câu chữ).
+   * 2. **Theo vector**: bù thêm mục đủ gần (≤ maxDistance và chênh ≤ RELATIVE_GAP so với mục gần nhất).
+   * Lọc loại / Part (mục không gắn Part là mục chung). `raw`: trả mọi mục theo khoảng cách (panel thử).
    */
   async search(
     vector: number[],
@@ -177,13 +180,9 @@ export class KnowledgeBaseService {
     { raw = false }: { raw?: boolean } = {},
   ) {
     if (!vector?.length) throw new BadRequestException('Thiếu vector');
-    // raw: không cắt ngưỡng / độ chênh (panel thử truy vấn cần xem cả mục bị loại)
-    const maxDistance = raw ? 2 : (f.maxDistance ?? DEFAULT_MAX_DISTANCE);
-    const params: unknown[] = [
-      JSON.stringify(vector),
-      maxDistance,
-      f.limit ?? 3,
-    ];
+    const maxDistance = f.maxDistance ?? DEFAULT_MAX_DISTANCE;
+    const limit = f.limit ?? 3;
+    const params: unknown[] = [JSON.stringify(vector)];
     const where = [`status = 'published'`, `embedding IS NOT NULL`];
     if (f.kinds?.length) {
       params.push(f.kinds);
@@ -195,8 +194,6 @@ export class KnowledgeBaseService {
         `(parts && $${params.length}::smallint[] OR cardinality(parts) = 0)`,
       );
     }
-    params.push(f.topicCodes ?? []);
-    const topicParam = `$${params.length}`;
     const rows: {
       id: string;
       title: string;
@@ -207,35 +204,50 @@ export class KnowledgeBaseService {
       examples: string | null;
       distance: number;
     }[] = await this.dataSource.query(
-      `SELECT * FROM (
-         SELECT id, title, kind, parts, grammar_topic_code, content, examples,
-                (embedding <=> $1::vector) AS distance
-         FROM content_svc.knowledge_bases
-         WHERE ${where.join(' AND ')}
-       ) s
-       WHERE distance <= $2
-       ORDER BY distance - CASE WHEN grammar_topic_code = ANY(${topicParam}::text[]) THEN ${TOPIC_BONUS} ELSE 0 END
-       LIMIT $3`,
+      `SELECT id, title, kind, parts, grammar_topic_code, content, examples,
+              (embedding <=> $1::vector) AS distance
+       FROM content_svc.knowledge_bases
+       WHERE ${where.join(' AND ')}
+       ORDER BY distance
+       LIMIT 30`,
       params,
     );
-    const best = rows.length ? Number(rows[0].distance) : 0;
-    return rows
-      .filter((r) => raw || Number(r.distance) <= best + RELATIVE_GAP)
-      .map((r) => ({
-        id: r.id,
-        title: r.title,
-        kind: r.kind,
-        parts: r.parts,
-        grammarTopicCode: r.grammar_topic_code,
-        content: r.content,
-        examples: r.examples,
-        distance: Math.round(Number(r.distance) * 1000) / 1000,
-      }));
+    const out = rows.map((r) => ({
+      id: r.id,
+      title: r.title,
+      kind: r.kind,
+      parts: r.parts,
+      grammarTopicCode: r.grammar_topic_code,
+      content: r.content,
+      examples: r.examples,
+      distance: Math.round(Number(r.distance) * 1000) / 1000,
+      matchedBy: null as 'topic' | 'vector' | null,
+    }));
+    if (raw) return out;
+
+    const topics = new Set(f.topicCodes ?? []);
+    const byTopic = out
+      .filter((r) => r.grammarTopicCode && topics.has(r.grammarTopicCode))
+      .slice(0, TOPIC_LIMIT)
+      .map((r) => ({ ...r, matchedBy: 'topic' as const }));
+    const taken = new Set(byTopic.map((r) => r.id));
+    const near = out.filter(
+      (r) => !taken.has(r.id) && r.distance <= maxDistance,
+    );
+    const best = near[0]?.distance ?? 0;
+    // Đã có mục theo chủ đề thì chỉ bù mục còn gần hơn chúng (tránh kéo mục "ăn theo")
+    const cap = byTopic.length
+      ? Math.min(...byTopic.map((r) => r.distance))
+      : best + RELATIVE_GAP;
+    const byVector = near
+      .filter((r) => r.distance <= Math.min(cap, best + RELATIVE_GAP))
+      .map((r) => ({ ...r, matchedBy: 'vector' as const }));
+    return [...byTopic, ...byVector].slice(0, Math.max(limit, byTopic.length));
   }
 
   /**
-   * Panel "Thử truy vấn" ở admin: tạo vector cho câu hỏi, trả 5 mục gần nhất kèm khoảng cách và
-   * cờ `used` = mục có thật sự được đưa vào prompt theo luật hiện hành (ngưỡng + độ chênh + bộ lọc).
+   * Panel "Thử AI tra cứu" ở admin: dùng đúng luật tìm kiếm thật; trả các mục AI sẽ dùng (kèm lý do:
+   * theo chủ đề / theo độ giống) rồi tới các mục gần nhưng không được dùng.
    */
   async searchText(query: string, f: KbSearchFilters = {}) {
     const { vector } = await this.embed(query);
@@ -245,14 +257,20 @@ export class KnowledgeBaseService {
       topicCodes: f.topicCodes,
     };
     const [all, used] = await Promise.all([
-      this.search(vector, { ...filters, limit: 5 }, { raw: true }),
+      this.search(vector, filters, { raw: true }),
       this.search(vector, { ...filters, limit: f.limit ?? 3 }),
     ]);
     const usedIds = new Set(used.map((r) => r.id));
     return {
       maxDistance: DEFAULT_MAX_DISTANCE,
       relativeGap: RELATIVE_GAP,
-      results: all.map((r) => ({ ...r, used: usedIds.has(r.id) })),
+      results: [
+        ...used.map((r) => ({ ...r, used: true })),
+        ...all
+          .filter((r) => !usedIds.has(r.id))
+          .slice(0, 4)
+          .map((r) => ({ ...r, used: false })),
+      ],
     };
   }
 

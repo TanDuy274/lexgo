@@ -989,19 +989,22 @@ export class QuestionsService {
   // ──────────────────────────────────────────────
   // AI EXPLANATION
   // ──────────────────────────────────────────────
-  async explainQuestion(id: string) {
+  /**
+   * Giải thích cho học viên.
+   * - Mặc định: giải thích do người soạn viết (`explanation`); chưa có thì dùng giải thích AI.
+   * - `ai = true` (nút "Hỏi AI giải thích thêm"): luôn trả giải thích AI có RAG, sinh lần đầu rồi cache
+   *   vào `ai_explanation`, kèm dòng "Nguồn tham chiếu" (tên mục kho tri thức đã dùng).
+   */
+  async explainQuestion(id: string, ai = false) {
     const question = await this._findOneWithRelations(id);
-    // Ưu tiên giải thích đã được admin duyệt, sau đó mới tới bản AI đã cache
-    if (question.explanation?.trim()) {
-      return { explanation: question.explanation };
+    if (!ai && question.explanation?.trim()) {
+      return { explanation: question.explanation, kind: 'author' as const };
     }
     if (question.aiExplanation) {
-      return { explanation: question.aiExplanation };
+      return { explanation: question.aiExplanation, kind: 'ai' as const };
     }
 
     const choices = await this.choiceRepo.find({ where: { question: { id } } });
-
-    // Call ai-svc
     const aiSvcUrl = process.env.AI_SVC_URL || 'http://ai-svc:8000';
     try {
       const response = await fetch(`${aiSvcUrl}/explain-question`, {
@@ -1009,31 +1012,38 @@ export class QuestionsService {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           question_content: question.content,
-          choices: choices.map((c) => ({
-            label: c.label,
-            content: c.content,
-            isCorrect: c.isCorrect,
-          })),
+          choices: choices
+            .sort((x, y) => x.label.localeCompare(y.label))
+            .map((c) => ({
+              label: c.label,
+              content: c.content,
+              isCorrect: c.isCorrect,
+            })),
           // Để RAG lấy đúng tài liệu theo Part và chủ đề đã gắn cho câu
           part_code: question.part?.code,
           grammar_topic_codes: (question.grammarTopics ?? [])
             .map((t) => t.code)
             .filter(Boolean),
+          passage_content:
+            question.passage?.transcript || question.passage?.content || null,
         }),
       });
-
       if (!response.ok) {
         throw new Error(`AI Service returned ${response.status}`);
       }
-
-      const data = await response.json();
-      question.aiExplanation = data.ai_explanation;
-      await this.questionRepo.save(question);
-
-      return { explanation: question.aiExplanation };
+      const data = (await response.json()) as {
+        ai_explanation: string;
+        sources?: { id: string; title: string }[];
+      };
+      const sources = (data.sources ?? []).map((s) => s.title);
+      const text = sources.length
+        ? `${data.ai_explanation}\n\n**Nguồn tham chiếu:** ${sources.join('; ')}`
+        : data.ai_explanation;
+      await this.questionRepo.update(id, { aiExplanation: text });
+      return { explanation: text, kind: 'ai' as const, sources };
     } catch (error: any) {
       throw new BadRequestException(
-        'Failed to generate AI explanation: ' + error.message,
+        'AI chưa giải thích được câu này, thử lại sau. (' + error.message + ')',
       );
     }
   }

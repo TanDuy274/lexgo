@@ -29,6 +29,8 @@ export function QuestionListPane({
   const [showOTrans, setShowOTrans] = useState<Record<string, boolean>>({});
   const [showExp, setShowExp] = useState<Record<string, boolean>>({});
   const [aiExps, setAiExps] = useState<Record<string, string>>({});
+  // Giải thích của người soạn: API đề thi không gửi cho học viên (tránh lộ đáp án), lấy qua /explain
+  const [authorExps, setAuthorExps] = useState<Record<string, string>>({});
   const [loadingAi, setLoadingAi] = useState<Record<string, boolean>>({});
 
   const isGroupCompleted =
@@ -41,27 +43,34 @@ export function QuestionListPane({
     setShowQTrans((prev) => ({ ...prev, [id]: !prev[id] }));
   const toggleOTrans = (id: string) =>
     setShowOTrans((prev) => ({ ...prev, [id]: !prev[id] }));
-  const toggleExp = async (id: string, initialAiExp?: string) => {
+  /** `ai`: hỏi AI giải thích thêm (RAG + nguồn tham chiếu), sinh lần đầu rồi server cache lại */
+  const fetchExplanation = async (id: string, ai: boolean) => {
+    setLoadingAi((prev) => ({ ...prev, [id]: true }));
+    try {
+      const { apiFetch } = await import("@/lib/api");
+      const res = await apiFetch(`/api/content-svc/questions/${id}/explain${ai ? "?ai=1" : ""}`, {
+        method: "POST",
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.kind === "author") {
+        setAuthorExps((prev) => ({ ...prev, [id]: data.explanation }));
+      } else {
+        setAiExps((prev) => ({
+          ...prev,
+          [id]: res.ok && data?.explanation ? data.explanation : "AI chưa giải thích được câu này, bạn thử lại sau nhé.",
+        }));
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoadingAi((prev) => ({ ...prev, [id]: false }));
+    }
+  };
+  const toggleExp = (id: string) => {
     const willShow = !showExp[id];
     setShowExp((prev) => ({ ...prev, [id]: willShow }));
-    
-    if (willShow && !aiExps[id] && !initialAiExp) {
-      setLoadingAi((prev) => ({ ...prev, [id]: true }));
-      try {
-        const { apiFetch } = await import("@/lib/api");
-        const res = await apiFetch(`/api/content-svc/questions/${id}/explain`, {
-          method: "POST",
-        });
-        if (res.ok) {
-          const data = await res.json();
-          setAiExps((prev) => ({ ...prev, [id]: data.explanation }));
-        }
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setLoadingAi((prev) => ({ ...prev, [id]: false }));
-      }
-    }
+    // Lần đầu mở: lấy giải thích của người soạn (câu chưa có thì server trả giải thích AI)
+    if (willShow && !authorExps[id] && !aiExps[id]) fetchExplanation(id, false);
   };
 
   return (
@@ -185,15 +194,14 @@ export function QuestionListPane({
                 <Switch
                   id={`exp-${qd.id}`}
                   checked={showExp[qd.id] || false}
-                  onCheckedChange={() => toggleExp(qd.id, qd.aiExplanation)}
+                  onCheckedChange={() => toggleExp(qd.id)}
                   disabled={!isGroupCompleted || loadingAi[qd.id]}
                 />
                 <label
                   htmlFor={`exp-${qd.id}`}
                   className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer flex items-center gap-1.5"
                 >
-                  <CraneIcon className="size-3.5 text-secondary" />
-                  AI Giải thích
+                  Giải thích
                 </label>
               </div>
             </div>
@@ -245,7 +253,7 @@ export function QuestionListPane({
                           <CraneIcon className="size-3.5" />
                         </div>
                         <div className="text-sm font-display font-semibold">
-                          AI giải thích
+                          Giải thích
                         </div>
                       </div>
                       <button 
@@ -281,27 +289,50 @@ export function QuestionListPane({
                         Lưu vào Thư viện
                       </button>
                     </div>
-                    <div className="text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap">
+                    <div className="text-sm leading-relaxed text-foreground/90">
                       <div className="mb-1">
                         Đáp án đúng:{" "}
                         <span className="font-semibold text-success">
                           {qd.correct}
                         </span>
                       </div>
-                      {loadingAi[qd.id] ? (
-                        <div className="flex items-center gap-2 mt-2">
-                          <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-                          <span className="text-sm text-muted-foreground animate-pulse">AI đang phân tích câu hỏi...</span>
-                        </div>
-                      ) : (
-                        <div className="mt-2 prose prose-sm sm:prose-base dark:prose-invert max-w-none">
-                          <ReactMarkdown
-                            remarkPlugins={[remarkGfm, remarkMath]}
-                            rehypePlugins={[rehypeKatex]}
-                          >
-                            {aiExps[qd.id] || qd.aiExplanation || qd.explanation || "Không có giải thích."}
+                      {(authorExps[qd.id] || qd.explanation)?.trim() && (
+                        <div className="rich-text mt-2">
+                          <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>
+                            {authorExps[qd.id] || qd.explanation}
                           </ReactMarkdown>
                         </div>
+                      )}
+                      {loadingAi[qd.id] ? (
+                        <div className="mt-3 flex items-center gap-2">
+                          <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                          <span className="animate-pulse text-sm text-muted-foreground">
+                            AI đang tra kho tri thức và giải thích…
+                          </span>
+                        </div>
+                      ) : aiExps[qd.id] ? (
+                        <div className="mt-3 border-t pt-3">
+                          <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-primary">
+                            <CraneIcon className="size-3.5" />
+                            AI giải thích thêm
+                          </div>
+                          <div className="rich-text">
+                            <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>
+                              {aiExps[qd.id]}
+                            </ReactMarkdown>
+                          </div>
+                        </div>
+                      ) : (
+                        (authorExps[qd.id] || qd.explanation)?.trim() && (
+                          <button
+                            type="button"
+                            onClick={() => fetchExplanation(qd.id, true)}
+                            className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-muted"
+                          >
+                            <CraneIcon className="size-3.5 text-secondary" />
+                            Hỏi AI giải thích thêm
+                          </button>
+                        )
                       )}
                     </div>
                   </div>

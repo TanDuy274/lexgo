@@ -30,6 +30,8 @@ from app.services.aggregates import (
     practiced_in_last_hours,
     dominant_part_for_topic,
     get_grammar_topic_names,
+    available_question_count,
+    MIN_QUESTIONS_FOR_RECOMMENDATION,
 )
 from app.services.error_classification import (
     ERROR_TYPES,
@@ -409,7 +411,7 @@ def get_attempt_report(
         if error_type == "guess_careless":
             reason = f"Trả lời trong {e.time_spent_seconds}s (< 50% thời gian trung vị của bạn ở Part {e.part_id}: {median_time:.0f}s)"
         elif error_type == "knowledge_gap":
-            reason = f"Sai, mastery Part {e.part_id} trước bài chỉ {mastery_before:.0f}%" if mastery_before is not None else f"Sai và mất {e.time_spent_seconds}s (> 150% trung vị {median_time:.0f}s)"
+            reason = f"Sai, năng lực Part {e.part_id} trước bài chỉ {mastery_before:.0f}%" if mastery_before is not None else f"Sai và mất {e.time_spent_seconds}s (> 150% trung vị {median_time:.0f}s)"
         elif error_type == "slip":
             reason = "Sai dù tốc độ và năng lực bình thường — có thể do lỡ tay/đọc nhầm."
         else:  # slow_correct
@@ -550,6 +552,12 @@ def get_next_actions(
             w_part = PART_QUESTION_COUNTS.get(dominant_part, 20) / 100.0
             part_id_for_action = dominant_part
 
+        # Ngân hàng câu hỏi có thể không đủ câu cho chủ đề này (vd. "So sánh" chỉ có 1 câu) —
+        # bỏ qua để không gợi ý luyện một chủ đề gần như không luyện được.
+        n_available = available_question_count(db, r.dimension_type, r.dimension_id)
+        if n_available < MIN_QUESTIONS_FOR_RECOMMENDATION:
+            continue
+
         recurring_flag = 1 if wrong_in_last_n(db, user_id, r.dimension_type, r.dimension_id) >= 3 else 0
         practiced_24h_flag = 1 if practiced_in_last_hours(db, user_id, r.dimension_type, r.dimension_id) else 0
 
@@ -580,7 +588,7 @@ def get_next_actions(
                 "mastery_pct": round(pct, 1),
                 "priority": round(priority, 2),
                 "reasons": reasons,
-                "suggested": {"n_questions": 10, "difficulty": difficulty, "target_b": round(target_b, 2)},
+                "suggested": {"n_questions": min(10, n_available), "difficulty": difficulty, "target_b": round(target_b, 2)},
             },
         })
 

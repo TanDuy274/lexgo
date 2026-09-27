@@ -65,7 +65,7 @@ export class QuestionsController {
   }
 
   /**
-   * GET /api/questions/internal/for-tagging?ids=a,b&limit=200 — câu cần gắn nhãn (ai-svc).
+   * GET /api/questions/internal/for-tagging?ids=a,b&limit=200&withExplanation=1 — câu cần gắn nhãn (ai-svc).
    * Không có ids thì trả các câu đang thiếu nhãn.
    */
   @Get('internal/for-tagging')
@@ -73,11 +73,13 @@ export class QuestionsController {
     @Headers('x-internal-secret') secret: string,
     @Query('ids') ids?: string,
     @Query('limit') limit?: string,
+    @Query('withExplanation') withExplanation?: string,
   ) {
     this.assertInternal(secret);
     return this.questionsService.findForTagging({
       ids: ids ? ids.split(',').filter(Boolean) : undefined,
       limit: limit ? Number(limit) : undefined,
+      withExplanation: withExplanation === '1',
     });
   }
 

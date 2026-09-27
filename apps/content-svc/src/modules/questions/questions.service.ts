@@ -1078,7 +1078,12 @@ export class QuestionsService {
   // ──────────────────────────────────────────────
 
   /** Câu cần gắn nhãn, kèm đủ ngữ cảnh cho AI (đáp án, đoạn văn, nhãn hiện có). */
-  async findForTagging(opts: { ids?: string[]; limit?: number }) {
+  async findForTagging(opts: {
+    ids?: string[];
+    limit?: number;
+    /** Lấy cả câu đã đủ nhãn nhưng còn thiếu giải thích */
+    withExplanation?: boolean;
+  }) {
     const qb = this.questionRepo
       .createQueryBuilder('q')
       .leftJoinAndSelect('q.part', 'part')
@@ -1088,15 +1093,26 @@ export class QuestionsService {
       .leftJoinAndSelect('q.vocabTopics', 'vocabTopics')
       .leftJoinAndSelect('q.questionFormats', 'questionFormats');
     if (opts.ids?.length) qb.where('q.id IN (:...ids)', { ids: opts.ids });
-    else qb.where(MISSING_LABELS_SQL);
-    qb.orderBy('part.code', 'ASC').addOrderBy('q.created_at', 'ASC');
+    else
+      qb.where(
+        opts.withExplanation
+          ? `(${MISSING_LABELS_SQL} OR ${MISSING_EXPLANATION_SQL})`
+          : MISSING_LABELS_SQL,
+      );
+    qb.orderBy('part.code', 'ASC')
+      .addOrderBy('passage.code', 'ASC')
+      .addOrderBy('q.group_order', 'ASC')
+      .addOrderBy('q.code', 'ASC');
     if (!opts.ids?.length) qb.take(Math.min(opts.limit ?? 500, 500));
     const rows = await qb.getMany();
     return rows.map((q) => ({
       id: q.id,
       partCode: q.part?.code ?? null,
+      code: q.code ?? q.passage?.code ?? null,
+      passageId: q.passage?.id ?? null,
       content: q.content,
-      passage: q.passage?.content ? q.passage.content.slice(0, 1500) : null,
+      passage: q.passage?.content ? q.passage.content.slice(0, 6000) : null,
+      explanation: q.explanation ?? null,
       choices: (q.choices ?? [])
         .map((c: any) => ({
           label: c.label,
@@ -1125,7 +1141,11 @@ export class QuestionsService {
       if (!question)
         throw new NotFoundException(`Không tìm thấy câu hỏi ${id}`);
       if (dto.difficulty !== undefined) question.difficulty = dto.difficulty;
-      Object.assign(question, await this._resolveTaxonomies(dto as any, em));
+      // Giải thích chỉ điền khi đang trống, không ghi đè nội dung người soạn
+      if (dto.explanation?.trim() && !question.explanation?.trim())
+        question.explanation = dto.explanation.trim();
+      const { explanation: _skip, ...labels } = dto;
+      Object.assign(question, await this._resolveTaxonomies(labels as any, em));
       await em.save(question);
       return {
         id,

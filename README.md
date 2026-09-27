@@ -152,10 +152,33 @@ npm run seed:media
 npm run seed:content -- --reset
 # Bộ đề khác: npm run seed:content -- --reset <json> <mediaDir>
 
-# 4. Điền nhãn còn thiếu (độ khó, chủ đề, dạng câu) + giải thích bằng LLM, gom nhiều câu mỗi lần gọi
-#    (~13 lần gọi cho 200 câu). Key free giới hạn lượt/ngày theo model → hết thì đổi --model hoặc chạy lại hôm sau
+#    Nhãn (độ khó, chủ đề, dạng câu) + giải thích còn thiếu được áp từ src/database/seeds/mock-labels.json,
+#    nên máy nào nạp cũng ra cùng dữ liệu, không cần gọi LLM.
+```
+
+Chỉ khi cần gắn lại nhãn (ví dụ đổi bộ đề nguồn): điền nhãn thiếu bằng LLM (gom nhiều câu mỗi lần gọi, khoảng 13 lần cho 200 câu; key free giới hạn lượt/ngày theo model), rồi xuất lại file nhãn để commit:
+
+```bash
 docker compose exec ai-svc python scripts/fill_bank_labels.py --dry-run --limit 10   # xem thử
 docker compose exec ai-svc python scripts/fill_bank_labels.py [--model gemini-3.1-flash-lite]
+cd apps/content-svc && npm run seed:export-labels
 ```
 
 `npm run seed:clean` xóa **toàn bộ** bucket MinIO và cả taxonomy. Chỉ dùng khi muốn làm lại từ con số 0.
+
+### Persona mô phỏng (dữ liệu demo analytics)
+5 người học **mô phỏng**, email `*@sim.lexgo.local`, mật khẩu `Sim@123456`:
+- Lan: yếu Part 5 / từ loại, tiến bộ nhanh;
+- Minh: giỏi nhưng Part 7 chậm;
+- Hùng: làm nhanh, hay đoán;
+- An: chững lại;
+- Mai: người mới, ít dữ liệu.
+
+Mỗi người làm 2–8 bài trong 4 tuần gần nhất. Đáp án sinh theo mô hình 3PL, bài nộp qua API thật của practice-svc với ngày nộp lùi về quá khứ. Sau đó script gọi `/admin/recompute` của analytics-svc. Script chỉ dùng thư viện chuẩn Python và chạy trên máy host khi stack đang chạy:
+
+```bash
+python scripts/seed_personas/seed_personas.py --dry-run   # chỉ mô phỏng, in thống kê
+python scripts/seed_personas/seed_personas.py             # tạo tài khoản + nộp bài + recompute
+```
+
+Persona đã có bài làm thì script bỏ qua. Muốn làm lại thì chạy `scripts/dev/reset-learner-data.sql` trước. θ_true và b_true (khóa theo id câu nguồn) được ghi ra `scripts/seed_personas/out/theta_true.json` để dùng cho E1.

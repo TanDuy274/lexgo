@@ -20,8 +20,20 @@ import { UpdateQuestionDto } from './dto/update-question.dto';
 import { QuestionFilterDto } from './dto/question-filter.dto';
 import { ReviewQuestionDto } from './dto/review-question.dto';
 import { BatchCreateQuestionDto } from './dto/batch-create-question.dto';
+import { ApplyLabelsDto } from './dto/apply-labels.dto';
 import { PassageType } from '../taxonomy/entities/passage-type.entity';
 import { paginate } from '../../common/dto/pagination.dto';
+import { approvalIssues, choiceIssues } from './question-rules';
+
+/**
+ * Câu "thiếu nhãn": chưa có độ khó, hoặc Part 5/6 chưa có chủ đề ngữ pháp lẫn chủ đề từ vựng.
+ * Dùng alias `q` (questions) và `part` (parts). Xem docs/nghiep_vu_admin.md (BR-04).
+ */
+const MISSING_TOPIC_SQL = `part.code IN ('P5', 'P6')
+  AND NOT EXISTS (SELECT 1 FROM content_svc.question_grammar_topics g WHERE g.question_id = q.id)
+  AND NOT EXISTS (SELECT 1 FROM content_svc.question_vocab_topics v WHERE v.question_id = q.id)`;
+const MISSING_LABELS_SQL = `(q.difficulty IS NULL OR (${MISSING_TOPIC_SQL}))`;
+const MISSING_EXPLANATION_SQL = `COALESCE(q.explanation, '') = ''`;
 
 @Injectable()
 export class QuestionsService {
@@ -53,16 +65,9 @@ export class QuestionsService {
   // CREATE — nested Question + Choices trong 1 transaction
   // ──────────────────────────────────────────────
   async create(dto: CreateQuestionDto, userId: string) {
-    // Validate: đúng 1 choice isCorrect=true
-    const correctCount = dto.choices.filter((c) => c.isCorrect).length;
-    if (correctCount !== 1) {
-      throw new BadRequestException(
-        'Phải có đúng 1 đáp án đúng (isCorrect: true).',
-      );
-    }
-
     return this.dataSource.transaction(async (em) => {
       const taxonomies = await this._resolveTaxonomies(dto, em);
+      this._assertChoices(taxonomies.part?.code, dto.choices);
 
       // Save Question
       const question = em.create(Question, {
@@ -263,6 +268,10 @@ export class QuestionsService {
       });
     if (filter.search)
       qb.andWhere('q.content ILIKE :search', { search: `%${filter.search}%` });
+    if (filter.skill)
+      qb.andWhere('part.skill = :skill', { skill: filter.skill });
+    if (filter.missing === 'labels') qb.andWhere(MISSING_LABELS_SQL);
+    if (filter.missing === 'explanation') qb.andWhere(MISSING_EXPLANATION_SQL);
 
     qb.orderBy('q.created_at', 'DESC')
       .addOrderBy('q.id', 'ASC')
@@ -312,20 +321,33 @@ export class QuestionsService {
   // UPDATE — với auto-versioning khi content thay đổi
   // ──────────────────────────────────────────────
   async update(id: string, dto: UpdateQuestionDto, userId: string) {
-    if (dto.choices !== undefined) {
-      const correctCount = dto.choices.filter((c) => c.isCorrect).length;
-      if (correctCount !== 1) {
-        throw new BadRequestException(
-          'Phải có đúng 1 đáp án đúng (isCorrect: true).',
-        );
-      }
-    }
-
     return this.dataSource.transaction(async (em) => {
-      const question = await em.findOneOrFail(Question, { where: { id } });
+      const question = await em.findOneOrFail(Question, {
+        where: { id },
+        relations: { part: true },
+      });
       const currentChoices = await em.findBy(Choice, {
         question: { id },
       } as any);
+
+      if (dto.choices !== undefined) {
+        const partCode =
+          dto.partId !== undefined
+            ? (await em.findOne(Part, { where: { id: dto.partId } }))?.code
+            : question.part?.code;
+        this._assertChoices(partCode, dto.choices);
+        // Câu đã nằm trong đề publish → không đổi đáp án đúng (sẽ làm sai kết quả bài đã nộp)
+        const oldCorrect = currentChoices.find((c) => c.isCorrect)?.label;
+        const newCorrect = dto.choices.find((c) => c.isCorrect)?.label;
+        if (
+          oldCorrect !== newCorrect &&
+          (await this._publishedTestCount(id)) > 0
+        ) {
+          throw new BadRequestException(
+            'Câu này đang nằm trong đề đã publish, không thể đổi đáp án đúng.',
+          );
+        }
+      }
 
       const contentChanged =
         dto.content !== undefined ||
@@ -386,6 +408,18 @@ export class QuestionsService {
   // ──────────────────────────────────────────────
   async review(id: string, dto: ReviewQuestionDto, reviewerId: string) {
     const question = await this._findOneWithRelations(id);
+    if (dto.status === 'approved') {
+      const choices = await this.choiceRepo.find({
+        where: { question: { id } },
+      });
+      const issues = approvalIssues(question, choices);
+      if (issues.length > 0) {
+        throw new BadRequestException({
+          message: 'Câu hỏi chưa đủ điều kiện duyệt.',
+          issues,
+        });
+      }
+    }
     question.reviewStatus = dto.status;
     question.reviewedBy = reviewerId;
     await this.questionRepo.save(question);
@@ -397,6 +431,12 @@ export class QuestionsService {
   // ──────────────────────────────────────────────
   async remove(id: string) {
     await this.questionRepo.findOneOrFail({ where: { id } });
+    const inPublished = await this._publishedTestCount(id);
+    if (inPublished > 0) {
+      throw new BadRequestException(
+        `Câu này đang nằm trong ${inPublished} đề đã publish, không thể xóa. Muốn xóa thì lưu trữ các đề đó trước.`,
+      );
+    }
     await this.questionRepo.softDelete(id);
     return { message: 'Question deleted successfully', id };
   }
@@ -417,6 +457,10 @@ export class QuestionsService {
   // ──────────────────────────────────────────────
   async explainQuestion(id: string) {
     const question = await this._findOneWithRelations(id);
+    // Ưu tiên giải thích đã được admin duyệt, sau đó mới tới bản AI đã cache
+    if (question.explanation?.trim()) {
+      return { explanation: question.explanation };
+    }
     if (question.aiExplanation) {
       return { explanation: question.aiExplanation };
     }
@@ -456,8 +500,120 @@ export class QuestionsService {
   }
 
   // ──────────────────────────────────────────────
+  // STATS — số liệu cho ngân hàng câu hỏi (admin)
+  // ──────────────────────────────────────────────
+  async stats() {
+    const [row] = await this.dataSource.query(`
+      SELECT count(*)::int                                            AS total,
+             count(*) FILTER (WHERE ${MISSING_LABELS_SQL})::int       AS missing_labels,
+             count(*) FILTER (WHERE q.difficulty IS NULL)::int        AS missing_difficulty,
+             count(*) FILTER (WHERE ${MISSING_TOPIC_SQL})::int        AS missing_topic,
+             count(*) FILTER (WHERE ${MISSING_EXPLANATION_SQL})::int  AS missing_explanation,
+             count(*) FILTER (WHERE q.review_status = 'pending')::int AS pending,
+             count(*) FILTER (WHERE q.is_ai_generated)::int           AS ai_generated
+      FROM content_svc.questions q
+      LEFT JOIN content_svc.parts part ON part.id = q.part_id
+      WHERE q.deleted_at IS NULL`);
+    return {
+      total: row.total,
+      labeled: row.total - row.missing_labels,
+      missingLabels: row.missing_labels,
+      missingDifficulty: row.missing_difficulty,
+      missingTopic: row.missing_topic,
+      missingExplanation: row.missing_explanation,
+      pending: row.pending,
+      aiGenerated: row.ai_generated,
+    };
+  }
+
+  // ──────────────────────────────────────────────
+  // INTERNAL — ai-svc gắn nhãn (x-internal-secret)
+  // ──────────────────────────────────────────────
+
+  /** Câu cần gắn nhãn, kèm đủ ngữ cảnh cho AI (đáp án, đoạn văn, nhãn hiện có). */
+  async findForTagging(opts: { ids?: string[]; limit?: number }) {
+    const qb = this.questionRepo
+      .createQueryBuilder('q')
+      .leftJoinAndSelect('q.part', 'part')
+      .leftJoinAndSelect('q.passage', 'passage')
+      .leftJoinAndSelect('q.choices', 'choices')
+      .leftJoinAndSelect('q.grammarTopics', 'grammarTopics')
+      .leftJoinAndSelect('q.vocabTopics', 'vocabTopics')
+      .leftJoinAndSelect('q.questionFormats', 'questionFormats');
+    if (opts.ids?.length) qb.where('q.id IN (:...ids)', { ids: opts.ids });
+    else qb.where(MISSING_LABELS_SQL);
+    qb.orderBy('part.code', 'ASC').addOrderBy('q.created_at', 'ASC');
+    if (!opts.ids?.length) qb.take(Math.min(opts.limit ?? 500, 500));
+    const rows = await qb.getMany();
+    return rows.map((q) => ({
+      id: q.id,
+      partCode: q.part?.code ?? null,
+      content: q.content,
+      passage: q.passage?.content ? q.passage.content.slice(0, 1500) : null,
+      choices: (q.choices ?? [])
+        .map((c: any) => ({
+          label: c.label,
+          content: c.content,
+          isCorrect: c.isCorrect,
+        }))
+        .sort((a, b) => String(a.label).localeCompare(String(b.label))),
+      difficulty: q.difficulty ?? null,
+      grammarTopicIds: (q.grammarTopics ?? []).map((t) => t.id),
+      vocabTopicIds: (q.vocabTopics ?? []).map((t) => t.id),
+      questionFormatIds: (q.questionFormats ?? []).map((t) => t.id),
+    }));
+  }
+
+  /** Ghi nhãn (không tạo phiên bản mới vì nội dung không đổi). */
+  async applyLabels(id: string, dto: ApplyLabelsDto) {
+    return this.dataSource.transaction(async (em) => {
+      const question = await em.findOne(Question, {
+        where: { id },
+        relations: {
+          grammarTopics: true,
+          vocabTopics: true,
+          questionFormats: true,
+        },
+      });
+      if (!question)
+        throw new NotFoundException(`Không tìm thấy câu hỏi ${id}`);
+      if (dto.difficulty !== undefined) question.difficulty = dto.difficulty;
+      Object.assign(question, await this._resolveTaxonomies(dto as any, em));
+      await em.save(question);
+      return {
+        id,
+        difficulty: question.difficulty,
+        grammarTopicIds: question.grammarTopics.map((t) => t.id),
+        vocabTopicIds: question.vocabTopics.map((t) => t.id),
+        questionFormatIds: question.questionFormats.map((t) => t.id),
+      };
+    });
+  }
+
+  // ──────────────────────────────────────────────
   // PRIVATE HELPERS
   // ──────────────────────────────────────────────
+
+  private _assertChoices(
+    partCode: string | undefined,
+    choices: { isCorrect?: boolean }[],
+  ) {
+    const issues = choiceIssues(partCode, choices);
+    if (issues.length > 0)
+      throw new BadRequestException({ message: issues[0], issues });
+  }
+
+  /** Số đề đã publish đang chứa câu này. */
+  private async _publishedTestCount(questionId: string): Promise<number> {
+    const [row] = await this.dataSource.query(
+      `SELECT count(DISTINCT t.id)::int AS n
+       FROM content_svc.test_questions tq
+       JOIN content_svc.tests t ON t.id = tq.test_id
+       WHERE tq.question_id = $1 AND t.status = 'published' AND t.deleted_at IS NULL`,
+      [questionId],
+    );
+    return row?.n ?? 0;
+  }
 
   private async _resolveTaxonomies(
     dto: Partial<CreateQuestionDto | UpdateQuestionDto>,
@@ -567,6 +723,8 @@ export class QuestionsService {
       reviewedBy: question.reviewedBy,
       isAiGenerated: question.isAiGenerated,
       currentVersionNo: question.currentVersionNo,
+      // Lý do chưa duyệt được (rỗng = đủ điều kiện). Admin hiện thành cờ "thiếu".
+      issues: approvalIssues(question, choices),
       choices: choices.map((c) => ({
         id: c.id,
         label: c.label,

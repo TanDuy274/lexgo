@@ -314,7 +314,7 @@ export default function DashboardPage() {
                         <p className="text-sm font-semibold text-gray-900">{test.title}</p>
                         <div className="flex items-center gap-3 text-xs text-gray-400 mt-0.5">
                           <span className="flex items-center gap-1">
-                            <Clock className="w-3 h-3" /> {test.durationMinutes || 120} phút
+                            <Clock className="w-3 h-3" /> {test.durationMinutes ? `${test.durationMinutes} phút` : "Chưa đặt thời lượng"}
                           </span>
                           <span>•</span>
                           <span>{test.totalQuestions || 0} câu</span>

@@ -98,6 +98,30 @@ export class TestsController {
   }
 
   /**
+   * POST /tests/:id/duplicate
+   * Nhân bản đề thành bản nháp mới (dùng khi cần sửa đề đã publish).
+   * Quyền: admin, content_manager
+   */
+  @Post(':id/duplicate')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'content_manager')
+  duplicate(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+    return this.testsService.duplicate(id, req.user.sub);
+  }
+
+  /**
+   * GET /tests/:id/publish-check
+   * Danh sách lỗi chặn publish (rỗng = publish được).
+   * Quyền: admin, content_manager
+   */
+  @Get(':id/publish-check')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'content_manager')
+  publishCheck(@Param('id', ParseUUIDPipe) id: string) {
+    return this.testsService.publishCheck(id);
+  }
+
+  /**
    * DELETE /tests/:id
    * Soft delete đề thi.
    * Quyền: admin
@@ -181,17 +205,5 @@ export class TestsController {
     @Param('questionId', ParseUUIDPipe) questionId: string,
   ) {
     return this.testsService.removeQuestion(id, questionId);
-  }
-
-  /**
-   * PATCH /tests/:id/audio-webhook
-   * Webhook cho ai-svc cập nhật audio sau khi ghép xong toàn bộ cho đề.
-   */
-  @Patch(':id/audio-webhook')
-  updateTestAudio(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body('passages') passages: { passage_id: string; audio_url: string }[],
-  ) {
-    return this.testsService.updateTestAudio(id, passages);
   }
 }

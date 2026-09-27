@@ -17,6 +17,7 @@ import { TestFilterDto } from './dto/test-filter.dto';
 import { ReorderQuestionsDto } from './dto/reorder-questions.dto';
 import { GenerateTargetedDto } from './dto/generate-targeted.dto';
 import { paginate } from '../../common/dto/pagination.dto';
+import { defaultDuration, inferSkill, publishIssues } from './test-rules';
 
 // Thứ tự ưu tiên bù độ khó lân cận khi không đủ câu đúng độ khó yêu cầu (N).
 const DIFFICULTY_NEIGHBORS: Record<string, string[]> = {
@@ -54,7 +55,13 @@ export class TestsService {
     // Validate câu hỏi (nếu có)
     let questions: Question[] = [];
     if (dto.questionIds && dto.questionIds.length > 0) {
-      questions = await this.questionRepo.findBy({ id: In(dto.questionIds) });
+      questions = await this.questionRepo.find({
+        where: { id: In(dto.questionIds) },
+        relations: { part: true },
+      });
+      // Giữ đúng thứ tự admin gửi lên (find không đảm bảo thứ tự)
+      const pos = new Map(dto.questionIds.map((qid, i) => [qid, i]));
+      questions.sort((a, b) => pos.get(a.id)! - pos.get(b.id)!);
       if (questions.length !== dto.questionIds.length) {
         throw new BadRequestException(
           'Một hoặc nhiều Question ID không tồn tại',
@@ -66,9 +73,11 @@ export class TestsService {
     const test = this.testRepo.create({
       title: dto.title,
       examId: dto.examId,
-      type: dto.type, // fixed missing type mapping
-      skill: dto.skill,
-      durationMinutes: dto.durationMinutes,
+      type: dto.type,
+      // skill luôn suy ra từ Part của các câu, không nhận từ client
+      skill: inferSkill(questions) ?? undefined,
+      durationMinutes:
+        dto.durationMinutes ?? defaultDuration(dto.type, questions),
       difficulty: dto.difficulty || 'medium',
       totalQuestions: 0,
       status: 'draft',
@@ -101,13 +110,16 @@ export class TestsService {
       throw new BadRequestException('Danh sách câu hỏi trống');
     }
 
-    const questions = await this.questionRepo.findBy({
-      id: In(questionIds),
+    const questions = await this.questionRepo.find({
+      where: { id: In(questionIds) },
+      relations: { part: true },
     });
 
     if (questions.length === 0) {
       throw new BadRequestException('Không tìm thấy câu hỏi nào hợp lệ');
     }
+    const pos = new Map(questionIds.map((qid, i) => [qid, i]));
+    questions.sort((a, b) => pos.get(a.id)! - pos.get(b.id)!);
 
     // Lấy một examId mặc định (cần để thỏa mãn schema)
     const exam = await this.examRepo.findOne({ where: {} });
@@ -115,10 +127,10 @@ export class TestsService {
     // Tạo đề thi mới
     const test = this.testRepo.create({
       title: `Lộ trình học AI - ${new Date().toLocaleDateString('vi-VN')}`,
-      type: 'mini',
-      skill: 'mixed',
+      type: 'mini_test',
+      skill: inferSkill(questions) ?? 'mixed',
       examId: exam?.id, // undefined instead of null
-      durationMinutes: questions.length * 1, // approx 1 min per question
+      durationMinutes: defaultDuration('mini_test', questions),
       difficulty: 'medium',
       totalQuestions: questions.length,
       status: 'published', // Publish luôn để thi được
@@ -150,6 +162,9 @@ export class TestsService {
     const isPrivileged = this._isPrivileged(userRoles);
 
     const qb = this.testRepo.createQueryBuilder('t');
+
+    // Đề sinh riêng cho từng học viên (luyện điểm yếu, lộ trình) không nằm trong danh sách chung
+    qb.andWhere('t.is_ai_generated = false');
 
     if (!isPrivileged) {
       qb.andWhere('t.status = :status', { status: 'published' });
@@ -291,12 +306,12 @@ export class TestsService {
 
     if (dto.title !== undefined) test.title = dto.title;
     if (dto.type !== undefined) test.type = dto.type;
-    if (dto.skill !== undefined) test.skill = dto.skill;
     if (dto.durationMinutes !== undefined)
       test.durationMinutes = dto.durationMinutes;
     if (dto.difficulty !== undefined) test.difficulty = dto.difficulty;
 
     await this.testRepo.save(test);
+    await this._refreshDerived(id);
     return this._findOneRaw(id);
   }
 
@@ -306,127 +321,34 @@ export class TestsService {
 
   /**
    * Chuyển trạng thái đề thi.
-   * - `content_manager` và `admin` đều publish được.
-   * - Không thể đưa từ `published` → `draft`.
-   * - `archived` là trạng thái cuối, không thể thay đổi.
+   * - draft → published: chỉ khi qua bộ kiểm tra `publishIssues` (khung Part, câu đã duyệt, audio, thời lượng).
+   * - published → archived. Không đưa published về draft; muốn đổi câu thì nhân bản đề.
+   * - archived → published: mở lại đề đã lưu trữ (vẫn phải qua bộ kiểm tra).
+   * Audio dùng nguyên bản gốc, không ghép (docs/pham_vi_admin.md §3.2).
    */
   async changeStatus(
     id: string,
-    status: 'draft' | 'published' | 'archived' | 'processing',
+    status: 'draft' | 'published' | 'archived',
     userRoles: string[] = [],
   ) {
     const test = await this.testRepo.findOne({ where: { id } });
     if (!test) throw new NotFoundException(`Test ${id} not found`);
 
-    // Kiểm tra quyền publish cho content_manager
     if (status === 'published' && !this._isPrivileged(userRoles)) {
       throw new BadRequestException('Không có quyền publish đề thi');
     }
-
     if (test.status === 'published' && status === 'draft') {
       throw new BadRequestException(
-        'Không thể đưa đề thi đã publish về lại bản nháp (draft).',
+        'Không thể đưa đề thi đã publish về lại bản nháp (draft). Hãy lưu trữ hoặc nhân bản đề.',
       );
     }
-    // if (test.status === 'archived') {
-    //   throw new BadRequestException(
-    //     'Đề thi đã lưu trữ (archived) không thể thay đổi trạng thái.',
-    //   );
-    // }
-
-    if (status === 'published' && test.status === 'draft') {
-      const tqs = await this.testQuestionRepo.find({
-        where: { testId: id },
-        relations: { question: { passage: { type: true } } },
-        order: { orderNo: 'ASC' },
-      });
-
-      if (tqs.length === 0) {
-        throw new BadRequestException(
-          'Không thể publish đề thi rỗng (chưa có câu hỏi).',
-        );
-      }
-
-      // Group by passage to generate introText and trigger audio merge
-      const passageMap = new Map<
-        string,
-        { start: number; end: number; passage: any; questions: any[] }
-      >();
-      for (const tq of tqs) {
-        if (!tq.question.passage?.id) continue;
-        const pid = tq.question.passage.id;
-        if (!passageMap.has(pid)) {
-          passageMap.set(pid, {
-            start: tq.orderNo || 0,
-            end: tq.orderNo || 0,
-            passage: tq.question.passage,
-            questions: [],
-          });
-        }
-        const entry = passageMap.get(pid)!;
-        entry.start = Math.min(entry.start, tq.orderNo || 0);
-        entry.end = Math.max(entry.end, tq.orderNo || 0);
-        entry.questions.push({
-          order_no: tq.orderNo,
-          content: tq.question.content,
+    if (status === 'published') {
+      const issues = await this.publishCheck(id);
+      if (issues.length > 0) {
+        throw new BadRequestException({
+          message: 'Đề chưa đủ điều kiện publish.',
+          issues,
         });
-      }
-
-      const passagesToMerge: any[] = [];
-      let orderIdx = 1;
-
-      await this.testPassageRepo.delete({ testId: id });
-
-      for (const [pid, data] of passageMap.entries()) {
-        const p = data.passage;
-        let typeStr = p.type?.code || 'text';
-        if (p.partId === 3) typeStr = 'conversation';
-        else if (p.partId === 4) typeStr = 'talk';
-
-        let introText = `Questions ${data.start} through ${data.end} refer to the following ${typeStr}.`;
-        if (data.start === data.end) {
-          introText = `Question ${data.start} refers to the following ${typeStr}.`;
-        }
-
-        const tp = this.testPassageRepo.create({
-          testId: id,
-          passageId: pid,
-          orderNo: orderIdx++,
-          introText,
-          audioUrl: p.audioUrl, // Temporary default to original
-        });
-        await this.testPassageRepo.save(tp);
-
-        if (p.audioUrl) {
-          passagesToMerge.push({
-            passage_id: pid,
-            intro_text: introText,
-            original_audio_url: p.audioUrl,
-            questions: data.questions,
-          });
-        }
-      }
-
-      if (passagesToMerge.length > 0) {
-        test.status = 'processing';
-        await this.testRepo.save(test);
-
-        const aiUrl = process.env.AI_SVC_URL || 'http://ai-svc:8000';
-        fetch(`${aiUrl}/generate/test-audio`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            test_id: id,
-            passages: passagesToMerge,
-          }),
-        }).catch((err) =>
-          console.error(
-            '[TestsService] Failed to trigger AI audio merge:',
-            err,
-          ),
-        );
-
-        return test;
       }
     }
 
@@ -434,31 +356,45 @@ export class TestsService {
     return this.testRepo.save(test);
   }
 
-  /**
-   * Cập nhật audio sau khi ai-svc ghép xong toàn bộ test
-   */
-  async updateTestAudio(
-    id: string,
-    passages: { passage_id: string; audio_url: string }[],
-  ) {
+  /** Nhân bản đề (giữ thứ tự câu) thành bản nháp mới — cách duy nhất để sửa đề đã publish. */
+  async duplicate(id: string, userId: string) {
+    const src = await this.testRepo.findOne({ where: { id } });
+    if (!src) throw new NotFoundException(`Test ${id} not found`);
+    const pivots = await this.testQuestionRepo.find({
+      where: { testId: id },
+      order: { orderNo: 'ASC' },
+    });
+    const copy = await this.testRepo.save(
+      this.testRepo.create({
+        title: `${src.title} (bản sao)`,
+        examId: src.examId,
+        type: src.type,
+        skill: src.skill,
+        durationMinutes: src.durationMinutes,
+        difficulty: src.difficulty,
+        totalQuestions: pivots.length,
+        status: 'draft',
+        createdBy: userId,
+      }),
+    );
+    await this.testQuestionRepo.save(
+      pivots.map((tq) =>
+        this.testQuestionRepo.create({
+          testId: copy.id,
+          questionId: tq.questionId,
+          orderNo: tq.orderNo,
+        }),
+      ),
+    );
+    return this._findOneRaw(copy.id);
+  }
+
+  /** Danh sách lỗi chặn publish (rỗng = publish được). Admin UI gọi để hiện checklist. */
+  async publishCheck(id: string) {
     const test = await this.testRepo.findOne({ where: { id } });
     if (!test) throw new NotFoundException(`Test ${id} not found`);
-
-    if (passages && passages.length > 0) {
-      for (const p of passages) {
-        await this.testPassageRepo.update(
-          { testId: id, passageId: p.passage_id as any }, // casting because passage_id is uuid
-          { audioUrl: p.audio_url },
-        );
-      }
-    }
-
-    if (test.status === 'processing') {
-      test.status = 'published';
-      await this.testRepo.save(test);
-    }
-
-    return { success: true };
+    const questions = await this._orderedQuestions(id);
+    return publishIssues(test, questions);
   }
 
   // ──────────────────────────────────────────────
@@ -472,6 +408,7 @@ export class TestsService {
   async addQuestions(id: string, questionIds: string[]) {
     const test = await this.testRepo.findOne({ where: { id } });
     if (!test) throw new NotFoundException(`Test ${id} not found`);
+    this._assertEditable(test);
 
     // Validate tất cả câu hỏi tồn tại
     const questions = await this.questionRepo.findBy({ id: In(questionIds) });
@@ -508,8 +445,7 @@ export class TestsService {
 
     if (newPivots.length > 0) {
       await this.testQuestionRepo.save(newPivots);
-      test.totalQuestions = existing.length + newPivots.length;
-      await this.testRepo.save(test);
+      await this._refreshDerived(id);
     }
 
     return this._findOneRaw(id);
@@ -523,6 +459,10 @@ export class TestsService {
    * Xóa câu hỏi khỏi đề và compact lại order_no liên tục.
    */
   async removeQuestion(id: string, questionId: string) {
+    const test = await this.testRepo.findOne({ where: { id } });
+    if (!test) throw new NotFoundException(`Test ${id} not found`);
+    this._assertEditable(test);
+
     const pivot = await this.testQuestionRepo.findOne({
       where: { testId: id, questionId },
     });
@@ -546,8 +486,7 @@ export class TestsService {
       await this.testQuestionRepo.save(remaining);
     }
 
-    // Cập nhật totalQuestions
-    await this.testRepo.update(id, { totalQuestions: remaining.length });
+    await this._refreshDerived(id);
 
     return { message: 'Question removed from test', testId: id, questionId };
   }
@@ -562,6 +501,7 @@ export class TestsService {
   async reorderQuestions(id: string, dto: ReorderQuestionsDto) {
     const test = await this.testRepo.findOne({ where: { id } });
     if (!test) throw new NotFoundException(`Test ${id} not found`);
+    this._assertEditable(test);
 
     const existing = await this.testQuestionRepo.find({
       where: { testId: id },
@@ -606,6 +546,34 @@ export class TestsService {
 
   private _isPrivileged(roles: string[]) {
     return roles.includes('admin') || roles.includes('content_manager');
+  }
+
+  /** Đề đã publish/lưu trữ có thể đã có bài làm → không đổi danh sách câu. */
+  private _assertEditable(test: Test) {
+    if (test.status !== 'draft') {
+      throw new BadRequestException(
+        'Chỉ sửa được câu hỏi của đề nháp. Đề đã publish hoặc lưu trữ thì hãy nhân bản ra đề mới.',
+      );
+    }
+  }
+
+  /** Câu hỏi của đề theo order_no, kèm part + passage (để kiểm tra khung, audio). */
+  private async _orderedQuestions(id: string) {
+    const tqs = await this.testQuestionRepo.find({
+      where: { testId: id },
+      relations: { question: { part: true, passage: true } },
+      order: { orderNo: 'ASC' },
+    });
+    return tqs.map((tq) => tq.question);
+  }
+
+  /** Cập nhật lại totalQuestions và skill sau khi thêm/gỡ câu. */
+  private async _refreshDerived(id: string) {
+    const questions = await this._orderedQuestions(id);
+    await this.testRepo.update(id, {
+      totalQuestions: questions.length,
+      skill: inferSkill(questions) as any,
+    });
   }
 
   /** Load test kèm questions theo order_no, không filter theo status/role (dùng nội bộ) */
@@ -742,19 +710,7 @@ export class TestsService {
       throw new NotFoundException('Chưa có câu hỏi cho chủ đề này');
     }
 
-    // Determine skill based on parts
-    let hasListening = false;
-    let hasReading = false;
-    for (const q of questions) {
-      if ([1, 2, 3, 4].includes(q.part.id)) hasListening = true;
-      if ([5, 6, 7].includes(q.part.id)) hasReading = true;
-    }
-    const skill =
-      hasListening && hasReading
-        ? 'mixed'
-        : hasListening
-          ? 'listening'
-          : 'reading';
+    const skill = inferSkill(questions) ?? 'reading';
 
     // Get an exam ID (fallback to 1 if no general practice exam)
     const exam = await this.examRepo.findOne({

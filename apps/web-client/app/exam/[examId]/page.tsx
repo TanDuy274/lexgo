@@ -74,7 +74,13 @@ export default function ExamRoom({
   const progressRef = useRef<HTMLDivElement>(null);
   const timeRef = useRef<HTMLSpanElement>(null);
   const [durationStr, setDurationStr] = useState("0:00");
+  // Quỹ thời gian (giây) lấy theo thời lượng thật của đề; phần Nghe / Đọc của đề Full theo chuẩn 45 / 75 phút
+  const [timeBudget, setTimeBudget] = useState(120 * 60);
   const [timeLeft, setTimeLeft] = useState(120 * 60);
+  const [testMeta, setTestMeta] = useState<{
+    type: string;
+    durationMinutes: number | null;
+  } | null>(null);
   const [questionTime, setQuestionTime] = useState<Record<string, number>>({});
 
   const isDev = process.env.NODE_ENV === "development";
@@ -227,6 +233,18 @@ export default function ExamRoom({
         if (res.ok) {
           const testData = await res.json();
           if (testData.title) setTestTitle(testData.title);
+          setTestMeta({
+            type: testData.type,
+            durationMinutes: testData.durationMinutes ?? null,
+          });
+          const budgetMinutes =
+            scope === "listening"
+              ? 45
+              : scope === "reading"
+                ? 75
+                : (testData.durationMinutes ?? 120);
+          setTimeBudget(budgetMinutes * 60);
+          setTimeLeft(budgetMinutes * 60);
           if (testData.exam) {
             setExamInfo(testData.exam);
           }
@@ -380,7 +398,7 @@ export default function ExamRoom({
         mode,
         scope,
         answers: formattedAnswers,
-        totalTimeSpent: 120 * 60 - timeLeft,
+        totalTimeSpent: timeBudget - timeLeft,
         submittedAt: new Date().toISOString(),
       };
 
@@ -456,7 +474,21 @@ export default function ExamRoom({
   };
 
   const scopeLabel = (() => {
-    if (scope === "full") return "Full test · 200 câu · 120 phút";
+    if (scope === "full") {
+      const typeLabel =
+        {
+          full_test: "Full test",
+          mini_test: "Mini test",
+          part_practice: "Luyện theo Part",
+        }[testMeta?.type ?? ""] ?? "Đề thi";
+      return [
+        typeLabel,
+        total ? `${total} câu` : null,
+        testMeta?.durationMinutes ? `${testMeta.durationMinutes} phút` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    }
     if (scope === "listening") return "Listening · 100 câu · 45 phút";
     if (scope === "reading") return "Reading · 100 câu · 75 phút";
     if (scope === "all") return "Luyện tập toàn bộ đề";

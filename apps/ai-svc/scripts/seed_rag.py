@@ -35,7 +35,12 @@ async def seed_knowledge_base():
                 }
                 
                 api_url = f"{CONTENT_SVC_URL}/internal/knowledge-base"
-                res = await http_client.post(api_url, json=payload, timeout=10.0)
+                res = await http_client.post(
+                    api_url,
+                    json=payload,
+                    headers={"X-Internal-Secret": os.getenv("INTERNAL_SECRET", "change-me-in-env")},
+                    timeout=10.0,
+                )
                 
                 if res.status_code in (200, 201):
                     print(f"✅ Đã lưu thành công: {rule['title']}")

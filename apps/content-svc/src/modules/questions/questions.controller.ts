@@ -19,6 +19,7 @@ import { UpdateQuestionDto } from './dto/update-question.dto';
 import { QuestionFilterDto } from './dto/question-filter.dto';
 import { ReviewQuestionDto } from './dto/review-question.dto';
 import { BatchCreateQuestionDto } from './dto/batch-create-question.dto';
+import { ApplyLabelsDto } from './dto/apply-labels.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../../common/guards/optional-jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -50,6 +51,47 @@ export class QuestionsController {
       throw new UnauthorizedException('Invalid internal secret');
     }
     return this.questionsService.batchCreate(dto);
+  }
+
+  /** GET /api/questions/stats — Độ phủ nhãn, số chờ duyệt, thiếu giải thích (admin, content_manager) */
+  @Get('stats')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'content_manager')
+  stats() {
+    return this.questionsService.stats();
+  }
+
+  /**
+   * GET /api/questions/internal/for-tagging?ids=a,b&limit=200 — câu cần gắn nhãn (ai-svc).
+   * Không có ids thì trả các câu đang thiếu nhãn.
+   */
+  @Get('internal/for-tagging')
+  findForTagging(
+    @Headers('x-internal-secret') secret: string,
+    @Query('ids') ids?: string,
+    @Query('limit') limit?: string,
+  ) {
+    this.assertInternal(secret);
+    return this.questionsService.findForTagging({
+      ids: ids ? ids.split(',').filter(Boolean) : undefined,
+      limit: limit ? Number(limit) : undefined,
+    });
+  }
+
+  /** PATCH /api/questions/internal/:id/labels — ghi nhãn đã được người duyệt chấp nhận (ai-svc) */
+  @Patch('internal/:id/labels')
+  applyLabels(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ApplyLabelsDto,
+    @Headers('x-internal-secret') secret: string,
+  ) {
+    this.assertInternal(secret);
+    return this.questionsService.applyLabels(id, dto);
+  }
+
+  private assertInternal(secret: string) {
+    const expected = process.env.INTERNAL_SECRET ?? 'change-me-in-env';
+    if (secret !== expected) throw new UnauthorizedException('Invalid internal secret');
   }
 
   /** GET /api/questions — List với filter (public, student thấy approved only) */

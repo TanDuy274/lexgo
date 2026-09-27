@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.llm_client import llm_client
 from app.models.ai import AiErrorAnalysis
@@ -54,6 +55,7 @@ def explain_question(payload: ExplainQuestionRequest):
             res = client.post(
                 f"{CONTENT_SVC_URL}/internal/knowledge-base/search",
                 json={"vector": vector, "limit": 2},
+                headers={"X-Internal-Secret": settings.internal_secret},
                 timeout=5.0
             )
             if res.status_code == 200:

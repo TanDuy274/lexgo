@@ -83,7 +83,7 @@ export function HistorySheet({ testId, testTitle, children }: HistorySheetProps)
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger render={children as any} />
+      <SheetTrigger render={children as any} nativeButton={false} />
       <SheetContent className="w-full sm:max-w-md overflow-y-auto z-50">
         <SheetHeader className="mb-6">
           <SheetTitle className="text-xl">

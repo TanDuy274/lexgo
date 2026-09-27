@@ -1,7 +1,10 @@
-import { Controller, Get, Post, Body, Param, Delete, HttpCode, Patch } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Delete, HttpCode, Patch, UseGuards } from '@nestjs/common';
 import { KnowledgeBaseService } from './knowledge-base.service';
+import { InternalOrStaffGuard } from '../../common/guards/internal-or-staff.guard';
 
+/** Kho tri thức RAG. Chỉ gọi nội bộ (x-internal-secret) hoặc admin / content manager. */
 @Controller('internal/knowledge-base')
+@UseGuards(InternalOrStaffGuard)
 export class KnowledgeBaseController {
   constructor(private readonly knowledgeBaseService: KnowledgeBaseService) {}
 

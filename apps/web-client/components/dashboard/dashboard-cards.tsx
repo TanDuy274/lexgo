@@ -46,7 +46,7 @@ export function PredictionCard({ data }: { data: Loadable<Prediction> }) {
             <Skeleton className="h-4 w-full" />
             <Skeleton className="h-4 w-full" />
           </div>
-        ) : data === null ? (
+        ) : data === null || (!data.listening && !data.reading) ? (
           <EmptyState
             icon={BarChart3}
             message="Chưa đủ dữ liệu để dự đoán điểm. Làm một bài Full Test hoặc vài bài luyện để hệ thống ước lượng trình độ của bạn."
@@ -58,14 +58,20 @@ export function PredictionCard({ data }: { data: Loadable<Prediction> }) {
           />
         ) : (
           <>
-            <div className="flex flex-wrap items-baseline gap-3">
-              <span className="font-display text-5xl leading-14 font-bold text-primary tabular-nums">
-                {data.total.point}
-              </span>
-              <span className="text-sm text-muted-foreground">
-                khoảng {data.total.low} – {data.total.high}
-              </span>
-            </div>
+            {data.total ? (
+              <div className="flex flex-wrap items-baseline gap-3">
+                <span className="font-display text-5xl leading-14 font-bold text-primary tabular-nums">
+                  {data.total.point}
+                </span>
+                <span className="text-sm text-muted-foreground">
+                  khoảng {data.total.low} – {data.total.high}
+                </span>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Cần làm cả phần Nghe và phần Đọc để dự đoán điểm tổng.
+              </p>
+            )}
             <Separator />
             <dl className="flex flex-col gap-3 text-sm">
               {(
@@ -77,10 +83,16 @@ export function PredictionCard({ data }: { data: Loadable<Prediction> }) {
                 <div key={label} className="flex justify-between gap-4">
                   <dt className="font-semibold">{label}</dt>
                   <dd className="tabular-nums">
-                    <b>{r.point}</b>{" "}
-                    <span className="text-muted-foreground">
-                      ({r.low} – {r.high})
-                    </span>
+                    {r ? (
+                      <>
+                        <b>{r.point}</b>{" "}
+                        <span className="text-muted-foreground">
+                          ({r.low} – {r.high})
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-muted-foreground">Chưa làm câu nào</span>
+                    )}
                   </dd>
                 </div>
               ))}

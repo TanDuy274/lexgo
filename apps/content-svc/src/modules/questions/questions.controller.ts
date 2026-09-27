@@ -1,4 +1,5 @@
 import {
+  HttpCode,
   Controller,
   Get,
   Post,
@@ -137,6 +138,17 @@ export class QuestionsController {
   }
 
   /** POST /api/questions/check — kiểm bản nháp trong trình soạn (không lưu) */
+  /**
+   * POST /questions/answer-key { ids } → { [id]: nhãn đáp án đúng }. API đề thi không gửi đáp án cho học
+   * viên; trang làm bài chỉ gọi khi cần hiện đáp án (luyện: sau khi chọn; xem lại: sau khi nộp).
+   */
+  @Post('answer-key')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard)
+  answerKey(@Body() body: { ids?: string[] }) {
+    return this.questionsService.answerKey(body?.ids ?? []);
+  }
+
   @Post('check')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'content_manager')

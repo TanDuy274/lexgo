@@ -989,6 +989,27 @@ export class QuestionsService {
   // ──────────────────────────────────────────────
   // AI EXPLANATION
   // ──────────────────────────────────────────────
+  /** Nhãn đáp án đúng của các câu (tối đa 200 id hợp lệ) */
+  async answerKey(ids: string[]) {
+    const valid = [
+      ...new Set(
+        ids.filter((id) =>
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+            id,
+          ),
+        ),
+      ),
+    ].slice(0, 200);
+    if (!valid.length) return {};
+    const rows = await this.choiceRepo
+      .createQueryBuilder('c')
+      .select(['c.label AS label', 'c.question_id AS "questionId"'])
+      .where('c.question_id IN (:...ids)', { ids: valid })
+      .andWhere('c.is_correct = true')
+      .getRawMany<{ label: string; questionId: string }>();
+    return Object.fromEntries(rows.map((r) => [r.questionId, r.label]));
+  }
+
   /**
    * Giải thích cho học viên.
    * - Mặc định: giải thích do người soạn viết (`explanation`); chưa có thì dùng giải thích AI.

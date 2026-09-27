@@ -2,7 +2,7 @@ import { CheckCircle2, Bookmark } from "lucide-react";
 import { CraneIcon } from "@/components/lexgo/crane-icon";
 import { cn } from "@/lib/utils";
 import { QuestionGroup, QuestionData } from "@/types/exam";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Switch } from "@/components/ui/switch";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -33,6 +33,41 @@ export function QuestionListPane({
   const [authorExps, setAuthorExps] = useState<Record<string, string>>({});
   const [loadingAi, setLoadingAi] = useState<Record<string, boolean>>({});
 
+  // Đáp án đúng: API đề thi không gửi cho học viên → lấy khi câu đã được phép hiện đáp án
+  // (luyện: sau khi chọn; xem lại: luôn). Chế độ thi không bao giờ gọi.
+  const [answerKey, setAnswerKey] = useState<Record<string, string>>({});
+  const correctOf = (qd: QuestionData) => qd.correct ?? answerKey[qd.id];
+  const needKey = isPractice
+    ? g.questions
+        .filter(
+          (q) =>
+            !q.correct &&
+            !answerKey[q.id] &&
+            (isReview || answers[q.n] != null),
+        )
+        .map((q) => q.id)
+    : [];
+  const needKeyStr = needKey.join(",");
+  useEffect(() => {
+    if (!needKeyStr) return;
+    let cancelled = false;
+    import("@/lib/api")
+      .then(({ apiFetch }) =>
+        apiFetch("/api/content-svc/questions/answer-key", {
+          method: "POST",
+          body: JSON.stringify({ ids: needKeyStr.split(",") }),
+        }),
+      )
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((keys: Record<string, string>) => {
+        if (!cancelled) setAnswerKey((k) => ({ ...k, ...keys }));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [needKeyStr]);
+
   const isGroupCompleted =
     isReview ||
     (isPractice &&
@@ -48,16 +83,22 @@ export function QuestionListPane({
     setLoadingAi((prev) => ({ ...prev, [id]: true }));
     try {
       const { apiFetch } = await import("@/lib/api");
-      const res = await apiFetch(`/api/content-svc/questions/${id}/explain${ai ? "?ai=1" : ""}`, {
-        method: "POST",
-      });
+      const res = await apiFetch(
+        `/api/content-svc/questions/${id}/explain${ai ? "?ai=1" : ""}`,
+        {
+          method: "POST",
+        },
+      );
       const data = await res.json().catch(() => null);
       if (res.ok && data?.kind === "author") {
         setAuthorExps((prev) => ({ ...prev, [id]: data.explanation }));
       } else {
         setAiExps((prev) => ({
           ...prev,
-          [id]: res.ok && data?.explanation ? data.explanation : "AI chưa giải thích được câu này, bạn thử lại sau nhé.",
+          [id]:
+            res.ok && data?.explanation
+              ? data.explanation
+              : "AI chưa giải thích được câu này, bạn thử lại sau nhé.",
         }));
       }
     } catch (err) {
@@ -106,8 +147,11 @@ export function QuestionListPane({
             <div className="space-y-2.5">
               {qd.options.map((opt) => {
                 const selected = answers[qd.n] === opt.k;
-                const isCorrect = revealed && opt.k === qd.correct;
-                const isWrong = revealed && selected && opt.k !== qd.correct;
+                const correct = correctOf(qd);
+                // Chưa có đáp án (đang tải) thì chưa tô màu
+                const isCorrect = revealed && !!correct && opt.k === correct;
+                const isWrong =
+                  revealed && !!correct && selected && opt.k !== correct;
                 const isPart12 =
                   g.partCode === "part_1" ||
                   g.partCode === "P1" ||
@@ -244,99 +288,116 @@ export function QuestionListPane({
                 )}
 
               {/* AI explanation */}
-              {revealed &&
-                (showExp[qd.id] || showTranslation) && (
-                  <div className="mt-2 rounded-xl border bg-linear-to-br from-primary/5 to-accent/5 p-4">
-                    <div className="mb-2 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <div className="grid h-7 w-7 place-items-center rounded-lg bg-primary text-primary-foreground">
-                          <CraneIcon className="size-3.5" />
-                        </div>
-                        <div className="text-sm font-display font-semibold">
-                          Giải thích
-                        </div>
+              {revealed && (showExp[qd.id] || showTranslation) && (
+                <div className="mt-2 rounded-xl border bg-linear-to-br from-primary/5 to-accent/5 p-4">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <div className="grid h-7 w-7 place-items-center rounded-lg bg-primary text-primary-foreground">
+                        <CraneIcon className="size-3.5" />
                       </div>
-                      <button 
-                        type="button" 
-                        title="Lưu câu này vào Thư viện từ vựng (Flashcard)"
-                        className="flex items-center gap-1.5 rounded-md bg-accent/10 px-2 py-1 text-xs font-medium text-accent hover:bg-accent/20 transition-colors"
-                        onClick={async () => {
-                          try {
-                            const { apiFetch } = await import("@/lib/api");
-                            const correctOption = qd.options.find((o) => o.k === qd.correct);
-                            const wordToSave = correctOption?.t || `Question ${qd.n}`;
-                            
-                            const res = await apiFetch('/api/content-svc/vocabulary-sets/quick-save', {
-                              method: 'POST',
+                      <div className="text-sm font-display font-semibold">
+                        Giải thích
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      title="Lưu câu này vào Thư viện từ vựng (Flashcard)"
+                      className="flex items-center gap-1.5 rounded-md bg-accent/10 px-2 py-1 text-xs font-medium text-accent hover:bg-accent/20 transition-colors"
+                      onClick={async () => {
+                        try {
+                          const { apiFetch } = await import("@/lib/api");
+                          const correctOption = qd.options.find(
+                            (o) => o.k === correctOf(qd),
+                          );
+                          const wordToSave =
+                            correctOption?.t || `Question ${qd.n}`;
+
+                          const res = await apiFetch(
+                            "/api/content-svc/vocabulary-sets/quick-save",
+                            {
+                              method: "POST",
                               body: JSON.stringify({
                                 word: wordToSave,
-                                meaningVi: qd.aiExplanation || aiExps[qd.id] || qd.explanation || '',
+                                meaningVi:
+                                  qd.aiExplanation ||
+                                  aiExps[qd.id] ||
+                                  qd.explanation ||
+                                  "",
                               }),
-                            });
-                            
-                            if (res.ok) {
-                              alert(`Đã lưu "${wordToSave}" vào Sổ tay lưu trữ!`);
-                            } else {
-                              alert('Lưu thất bại!');
-                            }
-                          } catch (err) {
-                            console.error(err);
-                            alert('Lỗi hệ thống');
+                            },
+                          );
+
+                          if (res.ok) {
+                            alert(`Đã lưu "${wordToSave}" vào Sổ tay lưu trữ!`);
+                          } else {
+                            alert("Lưu thất bại!");
                           }
-                        }}
-                      >
-                        <Bookmark className="h-3.5 w-3.5" />
-                        Lưu vào Thư viện
-                      </button>
-                    </div>
-                    <div className="text-sm leading-relaxed text-foreground/90">
+                        } catch (err) {
+                          console.error(err);
+                          alert("Lỗi hệ thống");
+                        }
+                      }}
+                    >
+                      <Bookmark className="h-3.5 w-3.5" />
+                      Lưu vào Thư viện
+                    </button>
+                  </div>
+                  <div className="text-sm leading-relaxed text-foreground/90">
+                    {correctOf(qd) && (
                       <div className="mb-1">
                         Đáp án đúng:{" "}
                         <span className="font-semibold text-success">
-                          {qd.correct}
+                          {correctOf(qd)}
                         </span>
                       </div>
-                      {(authorExps[qd.id] || qd.explanation)?.trim() && (
-                        <div className="rich-text mt-2">
-                          <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>
-                            {authorExps[qd.id] || qd.explanation}
+                    )}
+                    {(authorExps[qd.id] || qd.explanation)?.trim() && (
+                      <div className="rich-text mt-2">
+                        <ReactMarkdown
+                          remarkPlugins={[remarkGfm, remarkMath]}
+                          rehypePlugins={[rehypeKatex]}
+                        >
+                          {authorExps[qd.id] || qd.explanation}
+                        </ReactMarkdown>
+                      </div>
+                    )}
+                    {loadingAi[qd.id] ? (
+                      <div className="mt-3 flex items-center gap-2">
+                        <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                        <span className="animate-pulse text-sm text-muted-foreground">
+                          AI đang tra kho tri thức và giải thích…
+                        </span>
+                      </div>
+                    ) : aiExps[qd.id] ? (
+                      <div className="mt-3 border-t pt-3">
+                        <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-primary">
+                          <CraneIcon className="size-3.5" />
+                          AI giải thích thêm
+                        </div>
+                        <div className="rich-text">
+                          <ReactMarkdown
+                            remarkPlugins={[remarkGfm, remarkMath]}
+                            rehypePlugins={[rehypeKatex]}
+                          >
+                            {aiExps[qd.id]}
                           </ReactMarkdown>
                         </div>
-                      )}
-                      {loadingAi[qd.id] ? (
-                        <div className="mt-3 flex items-center gap-2">
-                          <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-                          <span className="animate-pulse text-sm text-muted-foreground">
-                            AI đang tra kho tri thức và giải thích…
-                          </span>
-                        </div>
-                      ) : aiExps[qd.id] ? (
-                        <div className="mt-3 border-t pt-3">
-                          <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-primary">
-                            <CraneIcon className="size-3.5" />
-                            AI giải thích thêm
-                          </div>
-                          <div className="rich-text">
-                            <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>
-                              {aiExps[qd.id]}
-                            </ReactMarkdown>
-                          </div>
-                        </div>
-                      ) : (
-                        (authorExps[qd.id] || qd.explanation)?.trim() && (
-                          <button
-                            type="button"
-                            onClick={() => fetchExplanation(qd.id, true)}
-                            className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-muted"
-                          >
-                            <CraneIcon className="size-3.5 text-secondary" />
-                            Hỏi AI giải thích thêm
-                          </button>
-                        )
-                      )}
-                    </div>
+                      </div>
+                    ) : (
+                      (authorExps[qd.id] || qd.explanation)?.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => fetchExplanation(qd.id, true)}
+                          className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-muted"
+                        >
+                          <CraneIcon className="size-3.5 text-secondary" />
+                          Hỏi AI giải thích thêm
+                        </button>
+                      )
+                    )}
                   </div>
-                )}
+                </div>
+              )}
             </div>
           </div>
         );

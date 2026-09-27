@@ -411,7 +411,7 @@ def get_attempt_report(
         if error_type == "guess_careless":
             reason = f"Trả lời trong {e.time_spent_seconds}s (< 50% thời gian trung vị của bạn ở Part {e.part_id}: {median_time:.0f}s)"
         elif error_type == "knowledge_gap":
-            reason = f"Sai, mastery Part {e.part_id} trước bài chỉ {mastery_before:.0f}%" if mastery_before is not None else f"Sai và mất {e.time_spent_seconds}s (> 150% trung vị {median_time:.0f}s)"
+            reason = f"Sai, năng lực Part {e.part_id} trước bài chỉ {mastery_before:.0f}%" if mastery_before is not None else f"Sai và mất {e.time_spent_seconds}s (> 150% trung vị {median_time:.0f}s)"
         elif error_type == "slip":
             reason = "Sai dù tốc độ và năng lực bình thường — có thể do lỡ tay/đọc nhầm."
         else:  # slow_correct

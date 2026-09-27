@@ -1,0 +1,2062 @@
+{
+ "source": "dauenglish:b7f26702-bd44-489f-987e-e6f093b69895",
+ "note": "Nhãn (độ khó, chủ đề, dạng câu) do AI gợi ý cho ngân hàng mẫu, khóa theo id câu nguồn. Giải thích chỉ có ở câu nguồn không có giải thích. Sinh bằng npm run seed:export-labels.",
+ "items": {
+  "005cbff3-690b-4d76-a023-93381780f033": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "dining"
+   ],
+   "formats": [
+    "not-true"
+   ]
+  },
+  "02b7d158-3922-423c-9535-763c20bf6c29": {
+   "difficulty": "easy",
+   "grammar": [
+    "part-of-speech"
+   ],
+   "vocab": [
+    "logistics"
+   ],
+   "formats": [
+    "grammar"
+   ]
+  },
+  "0421d1f2-5d21-4b20-9a1e-2e6526ee1f5c": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "office"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "052064c6-1d0a-495f-ab82-bd40e1082bed": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "office"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "069a8f09-379d-48dc-a17b-2d5808b9e01f": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "travel"
+   ],
+   "formats": [
+    "main-idea"
+   ]
+  },
+  "074016a5-09b7-4e8f-a6c5-25c65d8115b4": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "dining"
+   ],
+   "formats": [],
+   "explanation": "Đáp án (C) chính xác vì mô tả người phục vụ đang mang đồ ăn tới bàn. Phương án (A) và (B) sai đối tượng và hành động của thực khách, trong khi (D) nhắc đến máy tính xách tay không phù hợp với khung cảnh nhà hàng."
+  },
+  "08e698ff-c45a-429b-ba6e-bd01746ca00d": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "logistics"
+   ],
+   "formats": [
+    "main-idea"
+   ]
+  },
+  "0a12400f-9af8-470e-b1b9-65539434e5fb": {
+   "difficulty": "easy",
+   "grammar": [
+    "part-of-speech"
+   ],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "grammar"
+   ]
+  },
+  "0b583ca6-d701-420e-a5b9-328a6aa85f4b": {
+   "difficulty": "easy",
+   "grammar": [
+    "part-of-speech"
+   ],
+   "vocab": [
+    "office"
+   ],
+   "formats": [
+    "grammar"
+   ]
+  },
+  "0eedf5da-472a-4be5-9a6f-0092c7917df5": {
+   "difficulty": "hard",
+   "grammar": [],
+   "vocab": [
+    "hr"
+   ],
+   "formats": [],
+   "explanation": "Câu hỏi đuôi nhằm xác nhận lại thời gian phỏng vấn vào buổi sáng. Đáp án (C) đưa ra câu trả lời gián tiếp rằng việc này còn tùy thuộc vào khối lượng công việc thực tế của người nói. Các đáp án khác không trả lời cho câu hỏi xác nhận thời gian."
+  },
+  "1022f2e6-b11f-48f4-a887-482d438c50e4": {
+   "difficulty": "hard",
+   "grammar": [],
+   "vocab": [
+    "marketing"
+   ],
+   "formats": [
+    "sentence-insertion"
+   ]
+  },
+  "141713e1-b474-4094-8676-ec54c278b47c": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "hr"
+   ],
+   "formats": [
+    "vocabulary"
+   ]
+  },
+  "145bc72b-49e8-47ae-9abf-e8725ab5e412": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "office"
+   ],
+   "formats": [],
+   "explanation": "Đáp án (D) đúng vì phản ánh chính xác hành động mọi người đang cùng xem xét/nghiên cứu một tài liệu in. Các lựa chọn khác đưa ra hành động không có trong tranh như ngồi gần lối vào (A), gõ máy tính (B) hay lau bảng (C)."
+  },
+  "17621468-9e27-400d-b2ed-2ed539c116f8": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "health"
+   ],
+   "formats": [
+    "implied-meaning"
+   ]
+  },
+  "17e599f0-25b9-4274-aaea-b907cdafda65": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "finance",
+    "travel"
+   ],
+   "formats": [],
+   "explanation": "Câu hỏi yêu cầu giải thích quy trình nộp hóa đơn công tác. Đáp án (A) mô tả một bước cụ thể trong quy trình là tải chúng lên cổng thông tin trực tuyến. Đáp án (B) chỉ ra mốc thời gian hạn chót chứ không giải thích quy trình thực hiện như thế nào."
+  },
+  "17f19472-f711-4694-a47b-6fb95b509a63": {
+   "difficulty": "hard",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "dining"
+   ],
+   "formats": [
+    "sentence-insertion"
+   ]
+  },
+  "18fd0e38-6b4e-4e6b-9440-e60349cca5cb": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "travel"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "194678e9-5068-489b-8e15-bc87f37ca7fe": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "logistics"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "1b1621c0-65b9-460d-ade3-abb23c5b08c0": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "finance"
+   ],
+   "formats": [
+    "sentence-insertion"
+   ]
+  },
+  "1b5b82b4-ebf1-4896-8b35-b6e10c001743": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "health"
+   ],
+   "formats": [
+    "graphic"
+   ]
+  },
+  "1b6c86be-b90b-416d-a13d-b5b76a8c097c": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "1e9afde8-34ca-4392-8aff-4649646ae1d7": {
+   "difficulty": "medium",
+   "grammar": [
+    "conjunction"
+   ],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "grammar"
+   ]
+  },
+  "1ea833ad-f0b9-49d1-b15a-de2597e89810": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "finance"
+   ],
+   "formats": [],
+   "explanation": "Câu hỏi gợi ý rằng cô Vance nên xem xét kỹ các chi tiết trên hóa đơn. Đáp án (C) xác nhận rằng cô ấy hiện đang thực hiện chính xác công việc đó vào lúc này. Đáp án (A) bị loại vì dùng sai đại từ \"He\" để chỉ người phụ nữ (Ms. Vance)."
+  },
+  "1f627136-1ea9-4e8c-9eea-0495f7a99950": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "dining"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "2076701e-a4d2-4519-bcf3-1db9c6d577fa": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "technology"
+   ],
+   "formats": [
+    "main-idea"
+   ]
+  },
+  "22158a7f-0d15-43e9-b297-5ca3669d5b2c": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "business"
+   ],
+   "formats": [],
+   "explanation": "Câu hỏi \"What time\" yêu cầu thông tin về thời gian cụ thể. Phương án (C) đưa ra mốc thời gian phù hợp (\"by four o'clock\"). Phương án (A) bắt đầu bằng \"No\" dùng sai cho câu hỏi Wh-, phương án (B) đưa ra thông tin địa điểm (\"Where\")."
+  },
+  "228d4cf3-8eae-45c2-bab8-a7593a7f403b": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "logistics"
+   ],
+   "formats": [
+    "vocabulary"
+   ]
+  },
+  "22bc4cd1-add7-46bb-9cf7-976105eba392": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "dining"
+   ],
+   "formats": [
+    "graphic"
+   ]
+  },
+  "24bc8a52-97f7-4a73-872b-5c34a61c2640": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "logistics"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "264c1553-6de7-404a-9a01-d51a4112af91": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "travel"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "268c965a-43c7-40b9-b033-b19e109a30da": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "health"
+   ],
+   "formats": [
+    "vocabulary"
+   ]
+  },
+  "28406487-c22f-4883-bebd-6f7d9b33946f": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "vocabulary-in-context"
+   ]
+  },
+  "2b830cbf-771d-4443-9b4b-a526ee5ab195": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "hr",
+    "office"
+   ],
+   "formats": [
+    "implied-meaning"
+   ]
+  },
+  "2baab3c2-4342-4b42-bb3c-b2269c20e122": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "2d16e491-0e78-40d4-bd8f-bb25b00591f0": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "dining",
+    "logistics"
+   ],
+   "formats": [
+    "graphic"
+   ]
+  },
+  "2e35b60e-2d41-4cf9-89b5-78d598ae845b": {
+   "difficulty": "hard",
+   "grammar": [],
+   "vocab": [
+    "office"
+   ],
+   "formats": [],
+   "explanation": "Câu hỏi hỏi về cách thức sắp xếp tài liệu trong phòng lưu trữ. Đáp án (B) là câu trả lời gián tiếp bằng cách giới thiệu người phụ trách mảng này để người hỏi tự liên hệ. Đáp án (C) chỉ nêu vị trí của phòng lưu trữ chứ không giải quyết cách thực hiện."
+  },
+  "33f8826e-4f04-4f09-961e-8a3709e8f6ec": {
+   "difficulty": "hard",
+   "grammar": [],
+   "vocab": [
+    "office"
+   ],
+   "formats": [
+    "cross-reference"
+   ]
+  },
+  "361ef52c-30b7-4664-a83a-618c603c7c17": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "environment"
+   ],
+   "formats": []
+  },
+  "367b0a05-3531-45c8-964d-a246f52744e2": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "technology"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "3738bd58-b1ba-4cdc-8cf0-106f5a4b5c34": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "377ce4a2-8f85-4920-b7ad-ae8c76052a2e": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [],
+   "formats": [
+    "detail"
+   ]
+  },
+  "37ceeb99-29b0-451f-ad04-28b9e4691541": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "office"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "386f770f-f166-431f-87c9-3a75172cb12f": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "38be0227-d38e-46ee-9059-2966eafc152e": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "finance"
+   ],
+   "formats": [
+    "cross-reference"
+   ]
+  },
+  "392aea20-766f-43e8-b29e-116b23b6d846": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [],
+   "formats": [
+    "main-idea"
+   ]
+  },
+  "39424f5b-9131-410a-ac1e-d32b21a6c0fd": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "office"
+   ],
+   "formats": [
+    "inference"
+   ]
+  },
+  "3f52f76d-259c-43fe-981a-8d0c029c274b": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "travel"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "439515be-105e-4736-85a8-38416be878a1": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "finance",
+    "office"
+   ],
+   "formats": [],
+   "explanation": "Câu hỏi kiểm tra xem tất cả báo cáo quý đã được nộp chưa. Đáp án (B) thông báo rằng bộ phận tài chính sắp hoàn thành xong, ngầm chỉ ra tiến độ của việc nộp báo cáo này. Đáp án (A) bị bẫy do lặp lại từ \"submit\" nhưng nói về nộp đơn xin việc."
+  },
+  "439700cc-6b51-40d8-91f0-11d3532b5b4d": {
+   "difficulty": "easy",
+   "grammar": [
+    "tense"
+   ],
+   "vocab": [
+    "health"
+   ],
+   "formats": [
+    "grammar"
+   ]
+  },
+  "439bac41-ba9a-43b2-a04c-28c6d15e7743": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "logistics"
+   ],
+   "formats": [
+    "vocabulary"
+   ]
+  },
+  "48632b60-3120-4a27-b657-1d5d795b16d8": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "48f64a26-4542-4e0d-8d97-2b15777a9c6c": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "dining"
+   ],
+   "formats": [
+    "inference"
+   ]
+  },
+  "49490f7a-42be-48b7-8034-2f72bd0d6700": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "travel"
+   ],
+   "formats": [
+    "implied-meaning"
+   ]
+  },
+  "49ee4ef3-14b7-4971-9cc0-d8b53d3ce183": {
+   "difficulty": "hard",
+   "grammar": [],
+   "vocab": [
+    "dining"
+   ],
+   "formats": [],
+   "explanation": "Đây là câu hỏi lựa chọn giữa việc ăn tối lúc 6 giờ hay 7 giờ. Đáp án (A) giải thích lý do không chọn được giờ nào vì bản thân đã bận một cuộc họp ăn tối khác vào tối nay. Các đáp án còn lại chỉ lặp lại từ \"dinner\" nhưng không trả lời cho câu hỏi mốc thời gian."
+  },
+  "4dd99c97-db54-4f58-a853-b41ff7dbd411": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "technology"
+   ],
+   "formats": [
+    "inference"
+   ]
+  },
+  "4e06e18c-6b3e-4512-bdb8-cfe637f65c7f": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "logistics"
+   ],
+   "formats": [
+    "implied-meaning"
+   ]
+  },
+  "4f8a7d8b-e178-457b-b3fc-ccca3a3802a2": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "logistics"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "5408e763-59db-449f-86c9-2b42da9309ed": {
+   "difficulty": "easy",
+   "grammar": [
+    "part-of-speech"
+   ],
+   "vocab": [
+    "office"
+   ],
+   "formats": [
+    "grammar"
+   ]
+  },
+  "546151ae-9c0b-4022-84b3-e55a782c119b": {
+   "difficulty": "easy",
+   "grammar": [
+    "conjunction"
+   ],
+   "vocab": [
+    "health"
+   ],
+   "formats": [
+    "grammar"
+   ]
+  },
+  "55486798-37b4-421d-9a30-b8b72fbf966c": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [],
+   "formats": [
+    "detail"
+   ]
+  },
+  "59e7e008-c403-4d9c-8211-7f6e03a542b6": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "main-idea"
+   ]
+  },
+  "59eac7d0-29f0-4941-b572-315346d1da60": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "office"
+   ],
+   "formats": [],
+   "explanation": "Câu hỏi hỏi lý do tại sao không có thẻ khách trên bàn lễ tân. Đáp án (C) bắt đầu bằng \"Because\" để giải thích trực tiếp nguyên nhân là do nhân viên lễ tân đã cất chúng đi. Đáp án (A) sai vì không dùng \"No\" để trả lời câu hỏi bắt đầu bằng \"Why\"."
+  },
+  "5b38126c-cfbf-4f06-811b-13b41289f05c": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "dining"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "5c2ab332-4c9a-4734-8dd6-052008521115": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "hr"
+   ],
+   "formats": [
+    "inference"
+   ]
+  },
+  "5e95d945-e9c8-4e35-90c7-a92b482410be": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "finance"
+   ],
+   "formats": [
+    "main-idea"
+   ]
+  },
+  "5f282e17-73a7-4df7-bc2f-647a730ad71e": {
+   "difficulty": "hard",
+   "grammar": [],
+   "vocab": [],
+   "formats": [],
+   "explanation": "Đáp án (A) đúng vì diễn tả chính xác trạng thái vật thể: các vật liệu xây dựng đã được đặt ra trên sàn nhà. Lựa chọn (B) và (C) sai hành động của người nam, còn (D) tả sai vị trí đặt các hộp gạch."
+  },
+  "5f48e55d-e111-4645-8800-75f8df4f063d": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "cross-reference"
+   ]
+  },
+  "61f68a32-b8b3-457e-b124-7878b372084a": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "hr"
+   ],
+   "formats": [],
+   "explanation": "Câu hỏi yêu cầu biết thời điểm gửi các bản đánh giá hiệu suất. Đáp án (C) giải thích rằng việc gửi chưa thể thực hiện vì người nói chưa viết xong chúng. Các phương án còn lại trả lời sai hướng thông tin hoặc chỉ lặp từ gây nhiễu."
+  },
+  "629f09b8-64ef-4e1f-ae14-2522f2328d4d": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "65da17df-f3b8-429b-bc55-ff77a881121b": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "finance"
+   ],
+   "formats": [],
+   "explanation": "Người nói đưa ra thông tin về mức giá của thẻ quà tặng là 20 đô la. Đáp án (A) đính chính lại thông tin này một cách lịch sự rằng thực tế giá của chúng là 30 đô la. Các đáp án còn lại không ăn khớp với ngữ cảnh thảo luận về giá cả."
+  },
+  "67d1944f-f269-412a-a2e6-15e1b24db5ac": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "office"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "68c66c77-7aa2-482f-80ef-89c98b1af7a3": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "office"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "6b5355e6-ea15-4924-b875-2b4cc6bf546a": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "marketing"
+   ],
+   "formats": [
+    "implied-meaning"
+   ]
+  },
+  "6b8c3c1d-d7b3-45fe-a97a-4794c709b15d": {
+   "difficulty": "medium",
+   "grammar": [
+    "part-of-speech"
+   ],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "grammar"
+   ]
+  },
+  "6efb18ff-3025-404f-be6a-8dce4ccd8824": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "hr"
+   ],
+   "formats": [],
+   "explanation": "Câu hỏi hỏi về thời gian diễn ra cuộc phỏng vấn xin việc vào chiều nay. Đáp án (B) là câu trả lời gián tiếp phù hợp khi người nói chưa chắc chắn và cần kiểm tra lại lịch trình. Đáp án (C) bị sai thì động từ vì cuộc phỏng vấn chưa diễn ra mà câu trả lời lại dùng thì quá khứ."
+  },
+  "6f534215-2189-4f81-adac-c37af979e324": {
+   "difficulty": "hard",
+   "grammar": [],
+   "vocab": [
+    "environment",
+    "office"
+   ],
+   "formats": [
+    "cross-reference"
+   ]
+  },
+  "70f70a87-9d1c-410f-9ed4-176a043dc971": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [],
+   "formats": [
+    "detail"
+   ]
+  },
+  "713e2bde-bf2d-4964-839e-c327311ce3d8": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "hr"
+   ],
+   "formats": [
+    "vocabulary"
+   ]
+  },
+  "7358fb30-de44-48fd-812e-772c2a38f021": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "finance"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "75720fb5-a7eb-42df-813c-7ef4aa158546": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "health"
+   ],
+   "formats": [
+    "inference"
+   ]
+  },
+  "76c1922b-a1ee-4388-9277-5d876eeeadc5": {
+   "difficulty": "easy",
+   "grammar": [
+    "tense"
+   ],
+   "vocab": [
+    "business",
+    "technology"
+   ],
+   "formats": [
+    "grammar"
+   ]
+  },
+  "7725ce37-5bec-4a7f-ae95-300941af63e9": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "vocabulary-in-context"
+   ]
+  },
+  "77d56c8f-93e5-4ac9-b85d-61ece694a77f": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "office"
+   ],
+   "formats": [
+    "inference"
+   ]
+  },
+  "784127e9-52ef-436a-802d-755da51fadda": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "79c27889-8fca-41f4-bb1c-cb893eef7322": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "environment"
+   ],
+   "formats": [
+    "main-idea"
+   ]
+  },
+  "7a9a8f08-4a12-46ee-8861-d274dee619bc": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "logistics"
+   ],
+   "formats": [
+    "vocabulary"
+   ]
+  },
+  "7acf2503-3c80-49e0-9675-d09c0183df7e": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "finance",
+    "health"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "7d535365-4c61-43b4-8b5a-6fbad429c6a9": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "cross-reference"
+   ]
+  },
+  "7e351917-0f0e-47bb-9e3c-e23fd266d694": {
+   "difficulty": "easy",
+   "grammar": [
+    "passive",
+    "tense"
+   ],
+   "vocab": [
+    "hr"
+   ],
+   "formats": [
+    "grammar"
+   ]
+  },
+  "7e6a883c-4582-4728-ba4b-7c4ced555c92": {
+   "difficulty": "easy",
+   "grammar": [
+    "conjunction"
+   ],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "grammar"
+   ]
+  },
+  "80eca83f-50df-4fad-be0c-d38ca47f5da6": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "82e15968-5539-45f9-aefd-12059101d292": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "technology"
+   ],
+   "formats": [
+    "vocabulary"
+   ]
+  },
+  "837dfabe-1219-4722-b6a2-58a055d73277": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "8486b4d7-fef9-4291-90e3-c2bfb4f52b71": {
+   "difficulty": "hard",
+   "grammar": [],
+   "vocab": [],
+   "formats": [
+    "implied-meaning"
+   ]
+  },
+  "84d68b8f-4923-41f8-9fd6-62c267d9e308": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "hr"
+   ],
+   "formats": [
+    "inference"
+   ]
+  },
+  "85a0ca30-d5ba-4937-b4ec-ba294599bfad": {
+   "difficulty": "hard",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "finance"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "870e6874-d5ef-46be-b1cc-57fecbba6761": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "technology"
+   ],
+   "formats": [
+    "vocabulary"
+   ]
+  },
+  "87a9daae-7ac9-45ef-9ce7-4a8510452a14": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "dining"
+   ],
+   "formats": [
+    "vocabulary"
+   ]
+  },
+  "8817faa2-1198-4a5c-9e0d-4e5960f3a461": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "office"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "8994db90-4b6a-4ef4-b13e-e2b8155d46ea": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "8b1e9e5c-5066-4e56-bdf9-5776c909ef2e": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "office"
+   ],
+   "formats": [
+    "main-idea"
+   ]
+  },
+  "8dcdbbab-08e9-42ab-a66e-92a666870dd1": {
+   "difficulty": "easy",
+   "grammar": [
+    "part-of-speech",
+    "passive"
+   ],
+   "vocab": [
+    "finance"
+   ],
+   "formats": [
+    "grammar"
+   ]
+  },
+  "8de2b4b0-b3dc-4101-a487-e34b96bf9cfc": {
+   "difficulty": "hard",
+   "grammar": [],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "cross-reference"
+   ]
+  },
+  "8e7962eb-f136-4bde-a109-782b9f5ff515": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "logistics"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "8f70a6e1-2a12-4c03-a9ff-140ed2fa5af3": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "travel"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "8fea4469-5971-4104-a240-7a7736210b3a": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "office"
+   ],
+   "formats": [
+    "main-idea"
+   ]
+  },
+  "91dfb3fd-087c-4c3e-b561-f1897e5de518": {
+   "difficulty": "easy",
+   "grammar": [
+    "part-of-speech"
+   ],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "grammar"
+   ]
+  },
+  "924b6473-a3dc-4ec9-8aa2-770c4d92d225": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [],
+   "formats": [
+    "detail"
+   ]
+  },
+  "926164dc-c61f-4894-b9f2-5101492ca05f": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "office"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "929d3d41-8b6d-481b-b08c-8a82969929fe": {
+   "difficulty": "hard",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "logistics"
+   ],
+   "formats": [
+    "cross-reference"
+   ]
+  },
+  "93145f0c-fb5a-429e-8882-51166eafb1f0": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "hr",
+    "technology"
+   ],
+   "formats": [],
+   "explanation": "Đây là câu trần thuật yêu cầu đưa ra nhận xét về cố vấn IT mới. Phương án (B) nhận xét hợp lý về năng lực của nhân sự này (\"She appears extremely capable\"). Phương án (A) và (C) nói về việc nộp báo cáo hoặc hoàn thành công việc không liên quan."
+  },
+  "931dfb82-2e1e-49d1-ac90-690c22b0f67a": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "dining"
+   ],
+   "formats": [
+    "vocabulary"
+   ]
+  },
+  "949ebc58-a580-443b-9b25-b1f48192ac38": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "technology"
+   ],
+   "formats": [],
+   "explanation": "Câu hỏi hỏi lý do tại sao không thể cập nhật máy chủ hôm nay. Đáp án (A) trả lời rằng công việc đã được hoàn thành từ sáng nay rồi, do đó không cần làm lại nữa. Đáp án (B) dùng từ đồng âm gây nhiễu, còn (C) trả lời không logic với câu hỏi."
+  },
+  "94b81fed-c9ae-43c9-b722-262af5442744": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "954e8850-a8a5-4f64-a2e9-4c48d0196667": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "office"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "95c8fcfd-8302-42d6-a8cb-d6a0db87bafc": {
+   "difficulty": "easy",
+   "grammar": [
+    "conjunction"
+   ],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "vocabulary"
+   ]
+  },
+  "960ae9ae-b400-482f-9f1c-819d667ecac2": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "office"
+   ],
+   "formats": [
+    "inference"
+   ]
+  },
+  "97ecaffb-0c1f-4b28-a78c-c1e6f129410f": {
+   "difficulty": "medium",
+   "grammar": [
+    "passive",
+    "tense"
+   ],
+   "vocab": [
+    "office"
+   ],
+   "formats": [
+    "grammar"
+   ]
+  },
+  "98438caf-7e83-46c4-82cc-38c5bbc487c7": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "99439bef-b5b5-428c-b017-8b994b2ec2ca": {
+   "difficulty": "hard",
+   "grammar": [],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "sentence-insertion"
+   ]
+  },
+  "9958a8c2-bbd6-47b7-a476-6a754d4321bf": {
+   "difficulty": "easy",
+   "grammar": [
+    "comparison",
+    "part-of-speech"
+   ],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "grammar"
+   ]
+  },
+  "9a4ab2d2-7480-475e-9433-fba97d078fb5": {
+   "difficulty": "easy",
+   "grammar": [
+    "part-of-speech"
+   ],
+   "vocab": [
+    "business",
+    "dining"
+   ],
+   "formats": [
+    "grammar"
+   ]
+  },
+  "9b195af8-cd9a-4d04-acdb-d63dc3f2812a": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "office"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "9d9a3d08-7dec-40dd-aeda-1d15d5742a1a": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "hr",
+    "office"
+   ],
+   "formats": [
+    "graphic"
+   ]
+  },
+  "a25affa9-874f-4419-a40b-4729c15b68f4": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [],
+   "formats": [
+    "sentence-insertion"
+   ]
+  },
+  "a2e7be96-968d-47f4-bd53-4dfebfcf0cfc": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "office"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "a4aeded7-9fa2-467b-ad67-a0f25dcc085c": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "office"
+   ],
+   "formats": [
+    "vocabulary-in-context"
+   ]
+  },
+  "a6ff094c-edd6-4ea4-b4f2-e605ff915cd3": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "environment"
+   ],
+   "formats": [],
+   "explanation": "Đáp án (C) phản ánh đúng tĩnh vật trong tranh: một vài chiếc lá đã rơi trên chiếc ghế dài. Các đáp án (A) và (B) miêu tả sai trạng thái hư hỏng/lật úp của đồ vật, còn (D) nhắc đến người chạy bộ không xuất hiện trong hình."
+  },
+  "a7895fe4-37a8-4d06-a936-82cc550da003": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "office"
+   ],
+   "formats": [],
+   "explanation": "Câu hỏi dùng \"Where\" để hỏi về địa điểm. Phương án (B) cung cấp một địa điểm phù hợp (\"In the main auditorium\"). Phương án (A) trả lời cho câu hỏi thời gian (\"When\"), còn phương án (C) đề cập đến khu vực bốc xếp hàng hóa không phù hợp với ngữ cảnh hội thảo."
+  },
+  "a83dfa15-1889-455e-8fc7-057ee4b3fc68": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "logistics"
+   ],
+   "formats": [],
+   "explanation": "Đây là câu hỏi lựa chọn giữa hai phương án: giao hàng tại địa phương (\"locally\") hay đi thành phố khác (\"to other cities\"). Đáp án (C) đưa ra câu trả lời trực tiếp là chọn phương án đầu tiên. Các phương án khác đưa ra số lượng hoặc loại tài liệu không liên quan."
+  },
+  "a8834647-2540-4c9b-8d23-26271314c831": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "finance",
+    "health"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "a8ca4c85-f2af-4e0b-81bd-91a5ac96a12d": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "marketing"
+   ],
+   "formats": [
+    "inference"
+   ]
+  },
+  "a926b5ad-9e0a-47f3-9701-87d2210b3976": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "health"
+   ],
+   "formats": [
+    "inference"
+   ]
+  },
+  "ac002c14-d395-44b9-be35-38258f49d155": {
+   "difficulty": "easy",
+   "grammar": [
+    "conjunction"
+   ],
+   "vocab": [
+    "marketing"
+   ],
+   "formats": [
+    "vocabulary"
+   ]
+  },
+  "ac559992-668d-4e0e-8f37-2e079a58cd98": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "office"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "ada55eb8-df44-42c0-a26b-9df34cfa0940": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "health"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "addabae4-974a-4d74-95aa-e39455ebe71f": {
+   "difficulty": "medium",
+   "grammar": [
+    "conjunction"
+   ],
+   "vocab": [
+    "logistics"
+   ],
+   "formats": [
+    "grammar"
+   ]
+  },
+  "aeb10522-0c00-47a0-9b40-c4f257e60d04": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "dining"
+   ],
+   "formats": [],
+   "explanation": "Đáp án (B) mô tả chính xác bức ảnh: người phụ nữ đang cầm một chiếc cốc. Các phương án khác mô tả sai hành động như lau bàn ăn (A), rót đồ uống (C) hoặc thanh toán hóa đơn (D)."
+  },
+  "b018a316-d194-47d2-95d1-4d783ad320a1": {
+   "difficulty": "hard",
+   "grammar": [],
+   "vocab": [
+    "office",
+    "technology"
+   ],
+   "formats": [],
+   "explanation": "Đây là câu hỏi đuôi hỏi về khả năng cập nhật hệ thống của phòng IT. Phương án (C) đưa ra câu trả lời gián tiếp hợp lý (\"I haven't checked with them yet\"). Phương án (A) nói về vị trí cất bàn phím, còn phương án (B) đưa ra thông tin mốc thời gian không trả lời đúng trọng tâm."
+  },
+  "b0d91c0b-888a-49a9-8a73-3e1562278333": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "hr"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "b1c3aa01-ec30-49f7-aab6-73ca4de507e1": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "marketing"
+   ],
+   "formats": [
+    "vocabulary"
+   ]
+  },
+  "b45e2398-a69e-4c94-8a86-5965811203cb": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "hr"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "b5c415d2-5269-45d1-acc8-86b83c25af1c": {
+   "difficulty": "easy",
+   "grammar": [
+    "part-of-speech"
+   ],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "grammar"
+   ]
+  },
+  "b8101930-b00d-4b63-bd5d-16d15217562c": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "travel"
+   ],
+   "formats": [
+    "inference"
+   ]
+  },
+  "b83d0d30-79da-4d7b-b7b6-4deca2c94984": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "office"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "b859d031-6c75-4f95-b99d-298e911f14f0": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "main-idea"
+   ]
+  },
+  "b9086b40-c97e-42fd-a433-d1ac876e3d26": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "marketing"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "bacffe78-5759-40a9-9689-39d59e888900": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "inference"
+   ]
+  },
+  "bbaf918c-476d-4fc7-be7e-068ccb3dab88": {
+   "difficulty": "hard",
+   "grammar": [],
+   "vocab": [
+    "health"
+   ],
+   "formats": [
+    "sentence-insertion"
+   ]
+  },
+  "bce7f635-f807-45ca-98df-277127628111": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "hr",
+    "office"
+   ],
+   "formats": [],
+   "explanation": "Câu hỏi bắt đầu bằng từ nghi vấn \"Which training room\" để hỏi về một phòng cụ thể. Đáp án (A) chỉ ra đúng số phòng là \"Conference Room 302\". Các đáp án khác cố tình lặp lại từ \"train/training\" nhằm gây nhiễu nhưng sai loại thông tin được hỏi."
+  },
+  "bdc18749-cc4e-4d39-93a6-24b9a7080150": {
+   "difficulty": "medium",
+   "grammar": [
+    "part-of-speech"
+   ],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "grammar"
+   ]
+  },
+  "c05fe2ba-7314-4621-a9cc-26d3ba3c506c": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [],
+   "formats": [
+    "detail"
+   ]
+  },
+  "c10cb230-4553-4753-b773-74d36fa82ec5": {
+   "difficulty": "hard",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "office"
+   ],
+   "formats": [
+    "not-true"
+   ]
+  },
+  "c18fa2e9-f97b-4ade-8d5c-6a44c5499cba": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "dining"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "c315272e-d747-4376-9f24-b08fbedc731c": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "office"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "c3db1725-484b-4f25-b8bb-bbbe83dfd630": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "office"
+   ],
+   "formats": [
+    "vocabulary-in-context"
+   ]
+  },
+  "c47eb66b-eac7-43c0-b273-ed61ef007e60": {
+   "difficulty": "hard",
+   "grammar": [],
+   "vocab": [],
+   "formats": [
+    "implied-meaning"
+   ]
+  },
+  "c53636dd-7816-48ad-9bab-cffb6a4ab063": {
+   "difficulty": "hard",
+   "grammar": [],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "implied-meaning"
+   ]
+  },
+  "c556e078-4110-4b79-be93-28e0dbe39d93": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "marketing"
+   ],
+   "formats": [
+    "vocabulary-in-context"
+   ]
+  },
+  "c5926e1e-804a-49ff-9ab3-1917a31a493e": {
+   "difficulty": "easy",
+   "grammar": [
+    "conjunction"
+   ],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "grammar"
+   ]
+  },
+  "c98cd501-9db9-4fb3-9e61-d08694dda90a": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "finance"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "ca36d2cf-dda4-4c32-9fd4-e323deecc3be": {
+   "difficulty": "easy",
+   "grammar": [
+    "part-of-speech"
+   ],
+   "vocab": [
+    "hr"
+   ],
+   "formats": [
+    "grammar"
+   ]
+  },
+  "ceb986bc-f996-457b-8303-1ac04f0ca5e7": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "travel"
+   ],
+   "formats": [],
+   "explanation": "Đây là lời đề nghị (\"Let's...\"). Phương án (B) thể hiện sự đồng ý hào hứng với lời đề xuất (\"Yes, that sounds like a great plan\"). Phương án (A) hỏi lại không đúng ngữ cảnh, phương án (C) nói về quyết định của giám sát viên."
+  },
+  "cf64d5d0-5d31-4503-a790-81ac69b091c4": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "travel"
+   ],
+   "formats": [
+    "not-true"
+   ]
+  },
+  "d06664e4-5640-44df-861f-6711561a84c0": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "office"
+   ],
+   "formats": [
+    "main-idea"
+   ]
+  },
+  "d272d8a9-8403-420f-9c06-1ec9ad469925": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "d512671c-f30a-4059-b44c-c62ec3e796d8": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "logistics",
+    "travel"
+   ],
+   "formats": [],
+   "explanation": "Đây là câu hỏi xác nhận thông tin về bến xe bus gần đó. Phương án (B) xác nhận \"Yes\" và chỉ rõ vị trí đối diện khách sạn. Phương án (A) là câu hỏi ngược không phù hợp, còn phương án (C) chỉ nêu thông tin lịch trình xe bus chứ không trả lời vị trí."
+  },
+  "d6ef8760-84ef-4817-8e4c-9989f5037fdd": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [],
+   "formats": [
+    "detail"
+   ]
+  },
+  "d75bfa0f-a27b-4495-8706-df6afcafc03f": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "logistics"
+   ],
+   "formats": [
+    "vocabulary"
+   ]
+  },
+  "d819af53-b0c1-409c-8aef-726bb1f573d5": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "office"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "d9166b9f-9d03-4f44-beb5-dc40e5650e63": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "technology"
+   ],
+   "formats": [
+    "graphic"
+   ]
+  },
+  "d95abb67-1d19-4383-bd2f-81ee396f0557": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "inference"
+   ]
+  },
+  "dbfff128-7874-49a6-8433-c989b4451e9f": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "dining"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "ddb8d331-e91c-4906-bbc7-79c6fcd86b02": {
+   "difficulty": "easy",
+   "grammar": [
+    "part-of-speech"
+   ],
+   "vocab": [
+    "marketing"
+   ],
+   "formats": [
+    "grammar"
+   ]
+  },
+  "ddd31e9c-a2a0-4e16-b040-1c011532117b": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "hr",
+    "office"
+   ],
+   "formats": [
+    "main-idea"
+   ]
+  },
+  "df05316d-c6b6-4646-818c-786b494d86c9": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "logistics"
+   ],
+   "formats": [],
+   "explanation": "Câu hỏi \"When\" yêu cầu thông tin về thời gian. Phương án (C) đưa ra mốc thời gian rõ ràng (\"Not until tomorrow morning\"). Phương án (A) dùng \"Yes\" trả lời sai dạng câu hỏi Wh-, còn phương án (B) trả lời cho câu hỏi số lượng (\"How many\")."
+  },
+  "e2820572-06db-4f84-8f20-cb80ac640850": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "legal"
+   ],
+   "formats": [
+    "vocabulary"
+   ]
+  },
+  "e2b48372-f4ca-4040-b3c0-8057ed911c0d": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "vocabulary"
+   ]
+  },
+  "e3086daf-1015-44cf-8a42-a86a0afa58eb": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "technology"
+   ],
+   "formats": [],
+   "explanation": "Câu hỏi yêu cầu biết tần suất cập nhật phần mềm hệ thống. Đáp án (A) trả lời chính xác về tần suất bằng việc nêu ra điều kiện thực hiện là mỗi khi có phiên bản mới ra mắt. Các lựa chọn khác trả lời cho câu hỏi địa điểm hoặc lựa chọn cái nào."
+  },
+  "e736c631-c0f7-467e-8afa-5497bf184869": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "logistics",
+    "office"
+   ],
+   "formats": [],
+   "explanation": "Câu hỏi hỏi liệu bạn có đang lái xe đến chi nhánh trên đường Oak không. Đáp án (A) đưa ra một lý do gián tiếp là văn phòng đó chưa mở cửa để ngầm trả lời là không đi. Các phương án còn lại chỉ lặp lại từ khóa như \"street\" nhưng không tạo thành câu trả lời hợp lý."
+  },
+  "ea54e00e-415b-4458-9d33-32cebadfc9c5": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "technology"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "ec5f05d6-0bf9-4eda-b833-b01ecf33e01c": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "ed88bc56-56da-4e4c-9dca-e8d69b61b269": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "ef70e71a-46e4-46d4-aaa3-ca9eb709b9fc": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "dining"
+   ],
+   "formats": [
+    "cross-reference"
+   ]
+  },
+  "f1d54f7e-1a5d-4dca-b0f2-eca17e3ecd50": {
+   "difficulty": "easy",
+   "grammar": [
+    "part-of-speech"
+   ],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "grammar"
+   ]
+  },
+  "f1f37f6a-19f8-4ddf-9979-fd17116d7509": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "office"
+   ],
+   "formats": [],
+   "explanation": "Người nói thông báo rằng đã in tài liệu phát tay cho buổi thuyết trình với khách hàng. Đáp án (B) là phản hồi tự nhiên nhất để ghi nhận và cảm ơn sự giúp đỡ này. Các lựa chọn khác không liên kết logic với câu thông báo."
+  },
+  "f56429b0-9533-4e04-92e9-15b70df84b89": {
+   "difficulty": "medium",
+   "grammar": [
+    "tense"
+   ],
+   "vocab": [
+    "business",
+    "marketing"
+   ],
+   "formats": [
+    "grammar"
+   ]
+  },
+  "f68a689d-650b-4ef2-86c3-fafc1854e5ba": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "cross-reference"
+   ]
+  },
+  "f6917730-aa59-4643-b7f9-99d3742ab845": {
+   "difficulty": "medium",
+   "grammar": [
+    "conjunction"
+   ],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "grammar"
+   ]
+  },
+  "f6caf360-6983-4bc4-be81-ff1d02d10ecf": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "f73bc90f-b1e5-4bb1-a5ce-ef8095dd7245": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "office"
+   ],
+   "formats": [],
+   "explanation": "Câu hỏi là một lời yêu cầu lịch sự: \"Bạn có thể in chương trình nghị sự cuộc họp không?\". Đáp án (B) \"Chắc chắn rồi, tôi rất sẵn lòng\" thể hiện sự đồng ý trực tiếp và lịch sự. Các đáp án khác hoàn toàn không liên quan đến việc in ấn tài liệu."
+  },
+  "f848342f-42bc-47da-b881-9489de53e4bd": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "hr"
+   ],
+   "formats": [
+    "vocabulary"
+   ]
+  },
+  "f88580a9-68bb-44cf-ba63-4688916f596b": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "dining"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "f8cb0c2f-db85-487f-80de-b0af01da1ef6": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "travel"
+   ],
+   "formats": [
+    "detail"
+   ]
+  },
+  "fa7eb3eb-d445-4d01-92d7-d9c83a1f9b9b": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "business"
+   ],
+   "formats": [
+    "main-idea"
+   ]
+  },
+  "fb403db2-a294-4129-a1bb-1495df865d6c": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "travel"
+   ],
+   "formats": [
+    "inference"
+   ]
+  },
+  "fbda610c-ce1b-465b-b00d-ab5903cdafc7": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "office"
+   ],
+   "formats": [
+    "main-idea"
+   ]
+  },
+  "fda3cf2a-24aa-4151-ae10-7c989969ea41": {
+   "difficulty": "hard",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "logistics"
+   ],
+   "formats": [
+    "sentence-insertion"
+   ]
+  },
+  "fe38bc71-cfe2-4438-bac4-a9eee5ea50c1": {
+   "difficulty": "easy",
+   "grammar": [],
+   "vocab": [
+    "marketing",
+    "office"
+   ],
+   "formats": [],
+   "explanation": "Câu hỏi bắt đầu bằng \"Who\" yêu cầu hỏi về người. Phương án (A) đưa ra đối tượng quản lý dự án (\"Our project manager\"). Các phương án (B) và (C) đề cập đến nội dung bài thuyết trình hoặc tài liệu, không trả lời cho câu hỏi ai là người gửi email."
+  },
+  "ffcf1604-7a59-442c-9efe-cfcb75b41f82": {
+   "difficulty": "medium",
+   "grammar": [],
+   "vocab": [
+    "business",
+    "finance"
+   ],
+   "formats": [
+    "inference"
+   ]
+  }
+ }
+}

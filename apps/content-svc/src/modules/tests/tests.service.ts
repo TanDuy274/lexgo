@@ -235,7 +235,8 @@ export class TestsService {
         question: {
           part: true,
           questionType: true,
-          passage: true,
+          // Loại văn bản / bài nghe để client ghép câu dẫn "Questions X–Y refer to the following …"
+          passage: { type: true },
         },
       },
       order: { orderNo: 'ASC' },

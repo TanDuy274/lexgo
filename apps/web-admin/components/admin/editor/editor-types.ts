@@ -24,6 +24,13 @@ export type DraftQuestion = {
   reviewStatus?: string;
   reviewNote?: string | null;
   code?: string | null;
+  /** Nhãn AI gợi ý lần gần nhất (chỉ ở trình soạn) → so với nhãn lúc lưu để ghi giữ / sửa */
+  aiLabels?: {
+    difficulty: string | null;
+    grammarTopicIds: number[];
+    vocabTopicIds: number[];
+    questionFormatIds: number[];
+  };
 };
 
 export type DraftDocument = {

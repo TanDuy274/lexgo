@@ -2,7 +2,8 @@ import { QuestionGroup } from "@/types/exam";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { Switch } from "@/components/ui/switch";
-import { Sparkles } from "lucide-react";
+import { RichText, numberBlanks } from "./RichText";
+import { groupHeading } from "@/lib/group-heading";
 
 export function PassagePane({
   g,
@@ -20,10 +21,22 @@ export function PassagePane({
   const [showPassageTrans, setShowPassageTrans] = useState(false);
   const [showTranscript, setShowTranscript] = useState(false);
 
+  const heading = g.heading
+    ? groupHeading(
+        g.heading,
+        g.questions.map((q) => q.n),
+      )
+    : null;
   const isGroupCompleted = isReview || (isPractice && g.questions.length > 0 && g.questions.every(q => answers[q.n] != null));
 
   return (
     <div className="flex-1 overflow-y-auto flex flex-col">
+      {heading && (
+        <p className="mb-3 text-[15px] font-semibold text-foreground sm:text-base">
+          {heading}
+        </p>
+      )}
+
       {g.imageUrl && (
         <div className="mb-4 flex justify-center">
           <img
@@ -35,9 +48,12 @@ export function PassagePane({
       )}
 
       {g.passageContent && (
-        <div
-          className="prose prose-sm sm:prose-base dark:prose-invert max-w-none mb-4 text-foreground"
-          dangerouslySetInnerHTML={{ __html: g.passageContent }}
+        <RichText
+          className="mb-4"
+          text={numberBlanks(
+            g.passageContent,
+            g.questions.map((q) => q.n),
+          )}
         />
       )}
 
@@ -52,7 +68,7 @@ export function PassagePane({
               </div> */}
                 {qd.content && (
                   <p className="text-base leading-relaxed text-foreground whitespace-pre-wrap">
-                    {qd.content.split("______").map((chunk, i, arr) => (
+                    {qd.content.split(/-{4,}|_{4,}/).map((chunk, i, arr) => (
                       <span key={i}>
                         {chunk}
                         {i < arr.length - 1 && (
@@ -101,7 +117,7 @@ export function PassagePane({
           </div>
         )}
         
-        {g.audioUrl && (
+        {g.transcript && (
           <div className="flex items-center space-x-2">
             <Switch
               id="passage-transcript"
@@ -126,21 +142,23 @@ export function PassagePane({
             <div className="text-sm font-semibold mb-2 text-primary">
               Bản dịch:
             </div>
-            <div
-              className="prose prose-sm sm:prose-base dark:prose-invert max-w-none text-foreground/80"
-              dangerouslySetInnerHTML={{ __html: g.passageTranslation }}
+            <RichText
+              className="text-foreground/80"
+              text={g.passageTranslation}
             />
           </div>
         )}
 
-        {showTranscript && g.audioUrl && (
+        {showTranscript && g.transcript && (
           <div className="rounded-xl bg-muted/50 p-4 border border-border/50">
             <div className="text-sm font-semibold mb-2 text-primary">
               Transcript:
             </div>
-            <div className="text-sm text-muted-foreground italic">
-              Chưa có dữ liệu transcript trong CSDL.
-            </div>
+            {/* Part 3: mỗi lượt nói một dòng "W: …" → in đậm người nói */}
+            <RichText
+              className="text-foreground/80"
+              text={g.transcript.replace(/^([WM]\d?):/gm, "**$1:**")}
+            />
           </div>
         )}
       </div>

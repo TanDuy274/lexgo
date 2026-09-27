@@ -72,7 +72,7 @@ async function seed() {
     await q.query(`
       INSERT INTO ${DB_SCHEMA}.passage_types (code, name, label_en, applicable_parts) VALUES
         ('conversation',         'Hội thoại',                'conversation',          '{3}'),
-        ('announcement',         'Thông báo (nói)',          'announcement',          '{4}'),
+        ('announcement',         'Thông báo (announcement)', 'announcement',          '{4,6,7}'),
         ('telephone-message',    'Tin nhắn thoại',           'telephone message',     '{4}'),
         ('broadcast',            'Bản tin',                  'broadcast',             '{4}'),
         ('talk',                 'Bài nói',                  'talk',                  '{4}'),
@@ -94,9 +94,17 @@ async function seed() {
         ('text-message-chain',   'Chuỗi tin nhắn',           'text-message chain',    '{7}'),
         ('online-chat',          'Trò chuyện trực tuyến',    'online chat discussion','{7}'),
         ('information',          'Thông tin',                'information',           '{6,7}'),
-        ('coupon',               'Phiếu giảm giá',           'coupon',                '{7}')
+        ('coupon',               'Phiếu giảm giá',           'coupon',                '{7}'),
+        ('pamphlet',             'Tờ gấp giới thiệu',        'pamphlet',              '{7}'),
+        ('flyer',                'Tờ rơi',                   'flyer',                 '{7}'),
+        ('meeting-minutes',      'Biên bản cuộc họp',        'meeting minutes',       '{7}')
       ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, label_en = EXCLUDED.label_en,
         applicable_parts = EXCLUDED.applicable_parts
+    `);
+    // Seed cũ tự tạo loại 'text' cho mọi đoạn văn; bỏ khi không còn nhóm nào dùng
+    await q.query(`
+      DELETE FROM ${DB_SCHEMA}.passage_types pt WHERE pt.code = 'text'
+        AND NOT EXISTS (SELECT 1 FROM ${DB_SCHEMA}.passages p WHERE p.type_id = pt.id)
     `);
 
     // ─── QuestionFormats (dạng câu) ───────────────────────────

@@ -205,7 +205,15 @@ export default function ExamRoom({
     async function fetchTest() {
       try {
         const { apiFetch } = await import("@/lib/api");
-        const res = await apiFetch(`/api/content-svc/tests/${examId}`);
+        const [res, typesRes] = await Promise.all([
+          apiFetch(`/api/content-svc/tests/${examId}`),
+          apiFetch(`/api/content-svc/taxonomy/passage-types`).catch(() => null),
+        ]);
+        // code loại văn bản → tên tiếng Anh cho câu dẫn nhóm
+        const typeLabels: Record<string, string> = {};
+        if (typesRes?.ok)
+          for (const t of await typesRes.json())
+            if (t.labelEn) typeLabels[t.code] = t.labelEn;
 
         let loadedAnswers: Record<string, string> = {};
         let attemptAnswers: any[] = [];
@@ -334,10 +342,18 @@ export default function ExamRoom({
                   /!\[.*?\]\((.*?)\)/,
                 );
                 const imageUrl =
-                  q.passage?.imageUrl || (imgMatch ? imgMatch[1] : undefined);
-                const passageText = (q.passage?.content || "")
-                  .replace(/!\[.*?\]\((.*?)\)/g, "")
-                  .trim();
+                  q.passage?.imageUrl ||
+                  q.imageUrl ||
+                  (imgMatch ? imgMatch[1] : undefined);
+                // Bài nghe: content của nhóm chính là transcript → không hiện lúc đang nghe
+                const passageText = isL
+                  ? ""
+                  : (q.passage?.content || "")
+                      .replace(/!\[.*?\]\((.*?)\)/g, "")
+                      .trim();
+                const transcript = isL
+                  ? q.passage?.transcript || q.passage?.content || undefined
+                  : undefined;
 
                 newGroups.push({
                   id: groupId,
@@ -346,6 +362,19 @@ export default function ExamRoom({
                   section,
                   passageContent: passageText,
                   passageTranslation: q.passage?.translation,
+                  transcript,
+                  heading: q.passage
+                    ? {
+                        partCode,
+                        typeLabel: q.passage.type?.labelEn,
+                        documentLabels: (q.passage.documents ?? []).map(
+                          (d: { type: string }) =>
+                            typeLabels[d.type] ?? d.type,
+                        ),
+                        speakerCount: q.passage.speakerCount,
+                        hasGraphic: isL && !!q.passage.imageUrl,
+                      }
+                    : undefined,
                   imageUrl,
                   audioUrl: q.passage?.audioUrl || q.audioUrl,
                   topic: "Chủ đề",

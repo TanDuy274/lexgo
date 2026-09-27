@@ -178,3 +178,47 @@
     letter-spacing: -0.02em;
   }
 }
+
+/* Nội dung đề (components/exam/RichText.tsx): Markdown giới hạn theo docs/chuan_de_toeic_lr.md §4b */
+@layer components {
+  .rich-text {
+    line-height: 1.7;
+  }
+  .rich-text > * + * {
+    margin-top: 0.85em;
+  }
+  .rich-text strong {
+    font-weight: 600;
+  }
+  .rich-text ul {
+    list-style: disc;
+    padding-left: 1.25rem;
+  }
+  .rich-text ol {
+    list-style: decimal;
+    padding-left: 1.25rem;
+  }
+  .rich-text li + li {
+    margin-top: 0.25em;
+  }
+  /* --- ngăn các văn bản của bộ đôi / ba Part 7 */
+  .rich-text hr {
+    margin: 1.5rem 0;
+    border: 0;
+    border-top: 2px dashed var(--color-border);
+  }
+  .rich-text table {
+    border-collapse: collapse;
+    font-size: 0.9em;
+  }
+  .rich-text th,
+  .rich-text td {
+    border: 1px solid var(--color-border);
+    padding: 0.35rem 0.75rem;
+    text-align: left;
+  }
+  .rich-text th {
+    background: var(--color-muted);
+    font-weight: 600;
+  }
+}

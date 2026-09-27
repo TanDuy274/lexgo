@@ -136,15 +136,49 @@ File JSON cần tuân thủ cấu trúc phân cấp: `Test -> Parts -> Passages 
 ### Chạy Script Seeder
 Để đẩy dữ liệu vào Database Postgres và MinIO, hãy làm theo các bước sau trong terminal:
 
+Script nạp **chuẩn hóa** dữ liệu về quy ước nội dung (`docs/chuan_de_toeic_lr.md` §4b): HTML → Markdown, chỗ trống Part 6 `{{1}}…{{4}}`, Part 7 tách văn bản, transcript `W:/M:`. Sau đó script tạo bộ đề chuẩn gồm 1 Full test, 7 đề luyện Part và 3 Mini test. Câu nạp vào được gắn nguồn `mock`.
+
 ```bash
+# 1. Xóa dữ liệu người học cũ (lượt làm bài, analytics, lộ trình), vì các bảng này trỏ tới id câu cũ
+docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < scripts/dev/reset-learner-data.sql
+
 cd apps/content-svc
+# 2. Danh mục (idempotent) + audio dùng chung (intro Listening, directions Part 1–4 → bucket MinIO `media`)
+npm run seed:taxonomy
+npm run seed:media
 
-# 1. (Tùy chọn) Xoá sạch toàn bộ dữ liệu đề thi cũ trong Database và bucket MinIO nếu muốn làm lại từ đầu
-npm run seed:clean
+# 3. Nạp lại ngân hàng + bộ đề. Mặc định đọc data/final_b7f26702-….json + data/media/b7f26702-…
+#    --reset: xóa ngân hàng câu hỏi và đề cũ (giữ taxonomy, từ vựng, kho tri thức)
+npm run seed:content -- --reset
+# Bộ đề khác: npm run seed:content -- --reset <json> <mediaDir>
 
-# 2. Chạy seed mặc định (Script tự động đọc `data/final_test_1.json` và thư mục media `data/media/test_1`)
-npm run seed:mock-test
-
-# 3. (Tùy chọn) Chạy seed cho một bộ đề khác bằng cách truyền tham số đường dẫn (tính từ thư mục content-svc)
-npm run seed:mock-test -- ../../data/final_test_2.json ../../data/media/test_2
+#    Nhãn (độ khó, chủ đề, dạng câu) + giải thích còn thiếu được áp từ src/database/seeds/mock-labels.json,
+#    nên máy nào nạp cũng ra cùng dữ liệu, không cần gọi LLM.
 ```
+
+Chỉ khi cần gắn lại nhãn (ví dụ đổi bộ đề nguồn): điền nhãn thiếu bằng LLM (gom nhiều câu mỗi lần gọi, khoảng 13 lần cho 200 câu; key free giới hạn lượt/ngày theo model), rồi xuất lại file nhãn để commit:
+
+```bash
+docker compose exec ai-svc python scripts/fill_bank_labels.py --dry-run --limit 10   # xem thử
+docker compose exec ai-svc python scripts/fill_bank_labels.py [--model gemini-3.1-flash-lite]
+cd apps/content-svc && npm run seed:export-labels
+```
+
+`npm run seed:clean` xóa **toàn bộ** bucket MinIO và cả taxonomy. Chỉ dùng khi muốn làm lại từ con số 0.
+
+### Persona mô phỏng (dữ liệu demo analytics)
+5 người học **mô phỏng**, email `*@sim.lexgo.local`, mật khẩu `Sim@123456`:
+- Lan: yếu Part 5 / từ loại, tiến bộ nhanh;
+- Minh: giỏi nhưng Part 7 chậm;
+- Hùng: làm nhanh, hay đoán;
+- An: chững lại;
+- Mai: người mới, ít dữ liệu.
+
+Mỗi người làm 2–8 bài trong 4 tuần gần nhất. Đáp án sinh theo mô hình 3PL, bài nộp qua API thật của practice-svc với ngày nộp lùi về quá khứ. Sau đó script gọi `/admin/recompute` của analytics-svc. Script chỉ dùng thư viện chuẩn Python và chạy trên máy host khi stack đang chạy:
+
+```bash
+python scripts/seed_personas/seed_personas.py --dry-run   # chỉ mô phỏng, in thống kê
+python scripts/seed_personas/seed_personas.py             # tạo tài khoản + nộp bài + recompute
+```
+
+Persona đã có bài làm thì script bỏ qua. Muốn làm lại thì chạy `scripts/dev/reset-learner-data.sql` trước. θ_true và b_true (khóa theo id câu nguồn) được ghi ra `scripts/seed_personas/out/theta_true.json` để dùng cho E1.

@@ -46,6 +46,22 @@ class RecommendationLog(Base):
     created_at = Column(TIMESTAMP(timezone=False), server_default=func.now())
 
 
+class AiLabelFeedback(Base):
+    """Người soạn giữ hay sửa nhãn AI gợi ý khi lưu câu — số liệu tỉ lệ chấp nhận cho báo cáo."""
+    __tablename__ = "ai_label_feedback"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    question_id = Column(UUID(as_uuid=True), nullable=False, index=True)
+    user_id = Column(UUID(as_uuid=True), nullable=True)
+    part = Column(String(5))
+    suggested = Column(JSONB)
+    final = Column(JSONB)
+    kept_difficulty = Column(Boolean)
+    kept_topics = Column(Boolean)
+    kept_formats = Column(Boolean)
+    created_at = Column(TIMESTAMP(timezone=False), server_default=func.now())
+
+
 class AiGenerationJob(Base):
     __tablename__ = "ai_generation_jobs"
 

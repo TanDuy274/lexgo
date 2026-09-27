@@ -14,9 +14,10 @@ logger = logging.getLogger(__name__)
 # Thứ tự = ưu tiên (chất lượng trước, model lite cuối). Ghi đè bằng biến môi trường LLM_MODELS.
 GEMINI_MODELS = [
     "gemini-3.6-flash",
+    "gemini-3.8-flash",
+    "gemini-3.7-flash",
     "gemini-3.5-flash",
     "gemini-flash-latest",
-    "gemini-2.5-flash",
     "gemini-3.1-flash-lite",
 ]
 
@@ -84,7 +85,7 @@ class LLMClient:
         ready = [m for m in self._models if self._exhausted.get(m) != today]
         return ready or self._models  # hết cả thì vẫn thử lại (có thể đã qua ngày theo giờ Google)
 
-    def chat(self, model: str | None = None, **kwargs):
+    def chat(self, model: str | None = None, only: list[str] | None = None, **kwargs):
         """chat.completions.create với xoay vòng model: model hết lượt ngày / quá tải (429, 503) thì
         chuyển sang model kế tiếp. Lỗi khác ném ra ngay.
         `model`: ghim một model, không xoay (vd. các vòng tool-calling sau phải cùng model với vòng đầu,
@@ -92,7 +93,10 @@ class LLMClient:
         last_err: Exception | None = None
         pinned = model is not None
         # Model ghim không đổi được → quá tải thì chờ 2s, 4s rồi thử lại (tối đa 3 lần)
-        candidates = [model] * 3 if pinned else self._available()
+        # `only`: chỉ xoay trong các model này (vd. Coach không dùng model lite để giữ chất lượng)
+        candidates = [model] * 3 if pinned else [m for m in self._available() if not only or m in only]
+        if not candidates:
+            raise RuntimeError("Không còn model phù hợp còn lượt hôm nay")
         for attempt, name in enumerate(candidates):
             if pinned and attempt:
                 time.sleep(2 * attempt)
@@ -110,6 +114,12 @@ class LLMClient:
                 else:
                     logger.warning("LLM %s bị giới hạn theo phút, thử lại / model khác", name)
             except APIStatusError as e:
+                if e.status_code == 404 and not pinned:
+                    # Model không còn mở cho key này (vd. Google ngừng model cũ với key mới) → bỏ qua cả ngày
+                    self._exhausted[name] = date.today()
+                    logger.warning("LLM %s không dùng được với key này (404), chuyển model khác", name)
+                    last_err = e
+                    continue
                 if e.status_code not in (500, 502, 503, 504):
                     raise
                 logger.warning("LLM %s lỗi %s (quá tải), thử lại / model khác", name, e.status_code)

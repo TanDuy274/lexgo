@@ -2,12 +2,15 @@
 AI Coach (docs/api-contracts/coach-and-explain.md §1–2): trợ lý học TOEIC trả lời dựa trên số liệu thật
 của người học, lấy bằng tool-calling tới analytics-svc (/me/*) và content-svc (tạo bài luyện).
 
-Tiết kiệm lượt LLM (key free giới hạn lượt/ngày theo model):
+Tool: mức thành thạo, kiểu lỗi, gợi ý học tiếp, dự đoán điểm (analytics-svc); bài làm và câu sai gần
+đây (practice-svc + content-svc); mẹo / quy tắc trong kho tri thức (RAG); tạo bài luyện (content-svc).
+
+Tiết kiệm lượt LLM và giữ chất lượng:
 - tối đa 3 vòng; vòng 1 BẮT BUỘC gọi tool (được gọi nhiều tool một lúc), vòng cuối BẮT BUỘC trả lời,
-  thường chỉ tốn 2 lượt / câu hỏi;
-- kết quả tool rút gọn trước khi đưa vào prompt;
-- cache 10 phút theo (người dùng, hội thoại);
-- LLM lỗi / hết lượt → trả lời bằng template từ /me/next-actions (fallback, không tốn lượt).
+  thường chỉ tốn 2 lượt / câu hỏi; kết quả tool rút gọn trước khi đưa vào prompt;
+- chỉ dùng model mạnh (COACH_MODELS, không dùng bản lite); lỗi / hết lượt → câu trả lời dựng từ số liệu;
+- cache 10 phút theo (người dùng, hội thoại, phiên bản số liệu): nộp bài mới là cache tự hết hạn;
+  `fresh: true` (nút "Hỏi lại") bỏ qua cache.
 Tool gọi các service bằng chính bearer token của người dùng, không truyền user_id tùy ý.
 """
 import json
@@ -36,6 +39,10 @@ router = APIRouter()
 CONTENT_SVC_URL = os.getenv("CONTENT_SVC_URL", "http://content-svc:3002")
 MAX_ROUNDS = 3
 CACHE_TTL = 600
+# Model cho Coach: cấu hình COACH_MODELS, mặc định mọi model trừ bản lite (trả lời kém hẳn)
+COACH_MODELS = [m.strip() for m in settings.coach_models.split(",") if m.strip()] or [
+    m for m in llm_client._models if "lite" not in m
+]
 PART_NAMES = {1: "Mô tả tranh", 2: "Hỏi – đáp", 3: "Hội thoại", 4: "Bài nói",
               5: "Hoàn thành câu", 6: "Hoàn thành đoạn văn", 7: "Đọc hiểu"}
 DIFFICULTY_VI = {"easy": "Dễ", "medium": "Vừa", "hard": "Khó"}
@@ -56,6 +63,8 @@ class CoachContext(BaseModel):
 class ChatRequest(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1, max_length=20)
     context: CoachContext = CoachContext()
+    # Nút "Hỏi lại": bỏ qua câu trả lời đã cache
+    fresh: bool = False
 
 
 class ToolTrace(BaseModel):
@@ -102,8 +111,26 @@ TOOLS = [
         "description": "Dự đoán điểm TOEIC hiện tại (khoảng tin cậy, Listening/Reading) và khoảng cách tới mục tiêu.",
         "parameters": {"type": "object", "properties": {}}}},
     {"type": "function", "function": {
+        "name": "get_recent_attempts",
+        "description": "Các bài người học đã làm gần đây: tên đề, ngày, số câu đúng / tổng, điểm quy đổi nếu là Full test.",
+        "parameters": {"type": "object", "properties": {
+            "limit": {"type": "integer", "description": "Số bài, mặc định 5"}}}}},
+    {"type": "function", "function": {
+        "name": "get_recent_mistakes",
+        "description": "Các câu người học làm sai gần đây: nội dung câu, đáp án đã chọn, đáp án đúng, Part, kiểu lỗi và lý do.",
+        "parameters": {"type": "object", "properties": {
+            "part": {"type": "integer", "description": "Chỉ lấy câu của Part này (1-7)"},
+            "limit": {"type": "integer", "description": "Số câu, mặc định 6"}}}}},
+    {"type": "function", "function": {
+        "name": "search_study_tips",
+        "description": "Tra kho tri thức của Lexgo: chiến thuật làm từng Part, mẹo học, quy tắc ngữ pháp. Dùng khi người học hỏi cách làm / cách học / vì sao đáp án đúng.",
+        "parameters": {"type": "object", "properties": {
+            "query": {"type": "string", "description": "Nội dung cần tra, viết cụ thể"},
+            "part": {"type": "integer", "description": "Part liên quan (1-7), nếu có"}},
+            "required": ["query"]}}},
+    {"type": "function", "function": {
         "name": "create_targeted_practice",
-        "description": "Tạo bài luyện 10 câu cho một Part hoặc chủ đề ngữ pháp (lấy id từ get_next_actions / get_skill_mastery).",
+        "description": "Tạo NGAY bài luyện 10 câu cho một Part hoặc chủ đề ngữ pháp (id từ get_next_actions / get_skill_mastery). Chỉ gọi khi người học nói rõ muốn luyện bây giờ.",
         "parameters": {"type": "object", "properties": {
             "topic_type": {"type": "string", "enum": ["part", "grammar"]},
             "topic_id": {"type": "integer"},
@@ -122,6 +149,13 @@ class Tools:
         self.context = context
         self.created: list[dict] = []  # bài luyện đã tạo trong lượt này
         self.memo: dict[str, object] = {}
+
+    def data_version(self) -> str:
+        """Thời điểm số liệu năng lực cập nhật lần cuối: đổi khi có bài nộp mới (dùng làm khóa cache)."""
+        try:
+            return str(self._get("/mastery").get("updated_at"))
+        except Exception:
+            return ""
 
     def _get(self, path: str, params: dict | None = None):
         r = httpx.get(f"{settings.analytics_svc_url}/me{path}", params=params, headers=self.headers, timeout=10)
@@ -151,6 +185,95 @@ class Tools:
         p = self._get("/prediction", params)
         return {k: p.get(k) for k in ("total", "listening", "reading", "confidence", "n_answers",
                                        "target_score", "gap_to_target")}
+
+    def _attempts(self) -> list[dict]:
+        r = httpx.get(f"{settings.practice_svc_url}/attempts", headers=self.headers, timeout=10)
+        r.raise_for_status()
+        data = r.json()
+        items = data if isinstance(data, list) else data.get("data", [])
+        return sorted(items, key=lambda a: a.get("submittedAt") or "", reverse=True)
+
+    def _attempt_detail(self, attempt_id: str) -> dict:
+        r = httpx.get(f"{settings.practice_svc_url}/attempts/{attempt_id}", headers=self.headers, timeout=10)
+        r.raise_for_status()
+        return r.json()
+
+    def _test_title(self, test_id: str) -> str:
+        try:
+            r = httpx.get(f"{CONTENT_SVC_URL}/tests/{test_id}", timeout=10)
+            return r.json().get("title", "") if r.status_code == 200 else ""
+        except Exception:
+            return ""
+
+    def get_recent_attempts(self, limit: int = 5, **_):
+        out = []
+        for a in self._attempts()[: min(max(limit, 1), 8)]:
+            answers = self._attempt_detail(a["id"]).get("answers", [])
+            scores = a.get("scores") or {}
+            out.append({
+                "date": (a.get("submittedAt") or "")[:10],
+                "test": self._test_title(a["testId"]),
+                "mode": a.get("mode"),
+                "correct": sum(1 for x in answers if x.get("isCorrect")),
+                "total": len(answers),
+                # Điểm quy đổi chỉ có nghĩa với Full test làm đủ
+                "scaled_total": scores.get("total") if len(answers) >= 200 else None,
+            })
+        return out
+
+    def get_recent_mistakes(self, part: int | None = None, limit: int = 6, **_):
+        limit = min(max(limit, 1), 10)
+        wrong: list[tuple[dict, dict]] = []  # (bài làm, câu trả lời sai)
+        for a in self._attempts()[:5]:
+            for ans in self._attempt_detail(a["id"]).get("answers", []):
+                if ans.get("isCorrect") is False:
+                    wrong.append((a, ans))
+            if len(wrong) >= limit * 4:
+                break
+        if not wrong:
+            return []
+        ids = list(dict.fromkeys(ans["questionId"] for _, ans in wrong))[:100]
+        r = httpx.get(f"{CONTENT_SVC_URL}/questions/internal/for-tagging", params={"ids": ",".join(ids)},
+                      headers={"X-Internal-Secret": settings.internal_secret}, timeout=15)
+        r.raise_for_status()
+        qs = {q["id"]: q for q in r.json()}
+        reasons: dict[str, dict] = {}
+        for attempt_id in {a["id"] for a, _ in wrong}:
+            try:
+                report = self._get(f"/attempts/{attempt_id}/report")
+                reasons.update({e["question_id"]: e for e in report.get("errors", [])})
+            except Exception:
+                pass
+        out = []
+        for a, ans in wrong:
+            q = qs.get(ans["questionId"])
+            if not q or (part and q.get("partCode") != f"P{part}"):
+                continue
+            right = next((c for c in q["choices"] if c["isCorrect"]), None)
+            chosen = next((c for c in q["choices"] if c["label"] == ans.get("answerText")), None)
+            err = reasons.get(ans["questionId"], {})
+            out.append({
+                "date": (a.get("submittedAt") or "")[:10],
+                "part": q.get("partCode"),
+                "question": (q.get("content") or "(câu nghe / điền đoạn văn)")[:220],
+                "chosen": f"({chosen['label']}) {chosen['content'][:80]}" if chosen else ans.get("answerText"),
+                "correct": f"({right['label']}) {right['content'][:80]}" if right else None,
+                "error_type": err.get("error_type"),
+                "reason": err.get("reason"),
+            })
+            if len(out) >= limit:
+                break
+        return out
+
+    def search_study_tips(self, query: str, part: int | None = None, **_):
+        body = {"vector": llm_client.embed(query), "limit": 3,
+                "kinds": ["strategy", "tip", "grammar", "vocabulary"]}
+        if part:
+            body["parts"] = [part]
+        r = httpx.post(f"{CONTENT_SVC_URL}/internal/knowledge-base/search", json=body,
+                       headers={"X-Internal-Secret": settings.internal_secret}, timeout=15)
+        r.raise_for_status()
+        return [{"title": k["title"], "content": k["content"][:700]} for k in r.json()]
 
     def create_targeted_practice(self, topic_type: str, topic_id: int, topic_name: str,
                                  difficulty: str | None = None, n: int = 10, **_):
@@ -191,21 +314,29 @@ def system_prompt(ctx: CoachContext) -> str:
         goal += f", thi ngày {ctx.target_date}." if ctx.target_date else "."
     return f"""Bạn là AI Coach của Lexgo, trợ lý luyện thi TOEIC Listening & Reading. Hôm nay là {date.today().isoformat()}.
 {goal}
-Quy tắc:
-- Chỉ nói về số liệu lấy từ tool; không bịa số. Thiếu dữ liệu thì nói rõ và gợi ý làm bài để có dữ liệu.
-- Trả lời tiếng Việt, ngắn gọn (tối đa khoảng 120 từ), dùng Markdown đơn giản (in đậm, gạch đầu dòng).
-- Luôn kết thúc bằng MỘT hành động cụ thể. Khi người học hỏi nên học gì / muốn luyện, GỌI LUÔN
-  create_targeted_practice cho mục ưu tiên nhất (id và độ khó lấy từ get_next_actions), không hỏi lại
-  người học có muốn luyện không; nút mở bài luyện sẽ hiện dưới câu trả lời.
-- Mức thành thạo là ước lượng, không phải điểm ETS chính thức.
+Cách làm:
+- Luôn gọi tool phù hợp để lấy số liệu / kiến thức trước khi trả lời; có thể gọi nhiều tool một lúc.
+  Hỏi về năng lực, điểm, lỗi → tool số liệu; hỏi về bài / câu đã làm → get_recent_attempts,
+  get_recent_mistakes; hỏi cách làm, cách học, vì sao → search_study_tips (kèm số liệu nếu hữu ích).
+- Chỉ dùng số liệu và kiến thức lấy từ tool; không bịa. Tool không có dữ liệu thì nói thẳng là chưa có
+  và gợi ý làm bài để có dữ liệu.
+Cách trả lời (tiếng Việt, Markdown đơn giản):
+1. Trả lời thẳng câu hỏi ngay câu đầu.
+2. Dẫn 1–3 số liệu hoặc ví dụ cụ thể (câu sai, mẹo từ kho tri thức) làm căn cứ.
+3. Kết thúc bằng MỘT việc nên làm tiếp. Ngắn gọn (khoảng 80–150 từ); câu hỏi "vì sao / làm sao" được viết
+   dài hơn (tối đa 250 từ).
+- Chỉ gọi create_targeted_practice khi người học nói rõ muốn luyện ngay; còn lại chỉ gợi ý, nút mở bài
+  luyện sẽ tự hiện dưới câu trả lời.
+- Mức thành thạo và điểm dự đoán là ước lượng, không phải điểm ETS chính thức.
 - Câu hỏi ngoài việc học TOEIC: từ chối lịch sự và quay lại việc học."""
 
 
 _cache: dict[str, tuple[float, ChatResponse]] = {}
 
 
-def _cache_key(user_id: str, req: ChatRequest) -> str:
-    return user_id + json.dumps([m.model_dump() for m in req.messages], ensure_ascii=False) + req.context.model_dump_json()
+def _cache_key(user_id: str, req: ChatRequest, version: str) -> str:
+    return (user_id + version + json.dumps([m.model_dump() for m in req.messages], ensure_ascii=False)
+            + req.context.model_dump_json())
 
 
 def _log_recommendation(db: Session, user_id: str, test_id: str, reason: str) -> str:
@@ -240,16 +371,45 @@ def _link_action(top: dict) -> CoachAction:
     return CoachAction(type="open_link", label=f"Luyện 10 câu {_display_name(top)}", href=href)
 
 
-def _fallback(tools: Tools, trace: list[ToolTrace]) -> ChatResponse:
-    """Không gọi được LLM: trả lời bằng template từ next-actions (không tốn lượt)."""
+ERROR_VI = {"knowledge_gap": "hổng kiến thức", "slip": "sơ suất", "guess_careless": "đoán / ẩu",
+            "slow_correct": "đúng nhưng chậm"}
+
+
+def _fallback(tools: Tools, trace: list[ToolTrace], question: str = "") -> ChatResponse:
+    """Không gọi được LLM: dựng câu trả lời từ số liệu đã lấy được (không tốn lượt). Ưu tiên số liệu của
+    tool mà vòng 1 đã chọn (đúng ý câu hỏi), sau đó mới tới gợi ý học tiếp."""
+    head = "AI Coach đang tạm bận, đây là số liệu của bạn:\n\n"
+    # Vòng 1 lỗi trước khi kịp gọi tool → tự chọn tool theo từ khóa trong câu hỏi
+    if not tools.memo:
+        q = question.lower()
+        if "lỗi" in q or "sai" in q:
+            tools.run("get_error_profile", {"days": 30}, trace)
+        elif "điểm" in q:
+            tools.run("get_score_prediction", {}, trace)
+    errors = next((v for k, v in tools.memo.items() if k.startswith("get_error_profile")), None)
+    if isinstance(errors, dict) and errors.get("total_errors"):
+        dist = sorted(errors["distribution"].items(), key=lambda x: -x[1])
+        lines = [f"- **{ERROR_VI.get(t, t)}**: {round(v * 100)}%" for t, v in dist if v > 0]
+        rec = errors.get("recurring") or []
+        more = f"\n\nHay sai lặp lại: {', '.join(r['name'] for r in rec[:3])}." if rec else ""
+        return ChatResponse(
+            reply=head + f"Trong {errors['days']} ngày qua có {errors['total_errors']} câu sai hoặc chậm:\n"
+            + "\n".join(lines) + more,
+            tool_trace=trace, fallback=True)
+    pred = tools.memo.get("get_score_prediction{}")
+    if isinstance(pred, dict) and pred.get("total"):
+        t = pred["total"]
+        return ChatResponse(
+            reply=head + f"Điểm dự đoán hiện tại khoảng **{t['point']}** ({t['low']}–{t['high']}), "
+            f"ước lượng từ {pred.get('n_answers')} câu trả lời.",
+            tool_trace=trace, fallback=True)
     actions_data = tools.run("get_next_actions", {}, trace)
     if not isinstance(actions_data, list) or not actions_data:
         return ChatResponse(
             reply="AI Coach đang tạm bận. Bạn hãy làm vài bài luyện để hệ thống có đủ dữ liệu gợi ý nhé.",
             tool_trace=trace, fallback=True)
     top = actions_data[0]
-    reply = (f"AI Coach đang tạm bận, đây là gợi ý từ số liệu của bạn:\n\n"
-             f"Nên ưu tiên **{_display_name(top)}**: " + "; ".join(top["reasons"]) + ".")
+    reply = head + f"Nên ưu tiên **{_display_name(top)}**: " + "; ".join(top["reasons"]) + "."
     return ChatResponse(reply=reply, tool_trace=trace, fallback=True, actions=[_link_action(top)])
 
 
@@ -261,12 +421,12 @@ def chat(
     db: Session = Depends(get_db),
 ):
     user_id = user["sub"]
-    key = _cache_key(user_id, req)
+    tools = Tools(authorization, req.context)
+    key = _cache_key(user_id, req, tools.data_version())
     hit = _cache.get(key)
-    if hit and time.time() - hit[0] < CACHE_TTL:
+    if hit and not req.fresh and time.time() - hit[0] < CACHE_TTL:
         return hit[1]
 
-    tools = Tools(authorization, req.context)
     trace: list[ToolTrace] = []
     messages: list[dict] = [{"role": "system", "content": system_prompt(req.context)}]
     messages += [m.model_dump() for m in req.messages[-10:]]
@@ -281,6 +441,7 @@ def chat(
             res = llm_client.chat(
                 # Vòng sau ghim đúng model của vòng 1 (thought_signature không dùng chéo model được)
                 model=llm_client.last_model if round_no > 0 else None,
+                only=COACH_MODELS,
                 messages=messages,
                 **tool_args,
             )
@@ -310,10 +471,19 @@ def chat(
         suggested = tools.memo.get("get_next_actions{}")
         if not actions and isinstance(suggested, list) and suggested:
             actions = [_link_action(suggested[0])]
+        # Hỏi về lỗi: gắn nút luyện chủ đề sai lặp lại nhiều nhất
+        errors = next((v for k, v in tools.memo.items() if k.startswith("get_error_profile")), None)
+        recurring = (errors or {}).get("recurring") if isinstance(errors, dict) else None
+        if not actions and recurring:
+            top = max(recurring, key=lambda r: r["wrong_in_last_10"])
+            is_part = top["name"].startswith("Part ")
+            actions = [_link_action({"dimension_type": "part" if is_part else "grammar_topic",
+                                     "id": top["dimension_id"], "name": top["name"],
+                                     "suggested_difficulty": "easy"})]
         response = ChatResponse(reply=reply, tool_trace=trace, model_used=llm_client.last_model, actions=actions)
     except Exception as e:
         logger.warning("Coach dùng fallback: %s", e)
-        response = _fallback(tools, trace)
+        response = _fallback(tools, trace, req.messages[-1].content)
         # Bài luyện đã tạo trước khi lỗi vẫn giữ nút mở (thay cho link gợi ý chung)
         if tools.created:
             response.actions = _practice_actions(tools, db, user_id, response.reply)

@@ -4,8 +4,9 @@ import Link from "next/link";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import ReactMarkdown from "react-markdown";
-import { ArrowUp, Loader2 } from "lucide-react";
+import { ArrowUp, Loader2, Plus, RotateCcw } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import {
   TOOL_LABEL,
   acceptRecommendation,
@@ -23,8 +24,11 @@ const SUGGESTIONS = [
   "Hôm nay tôi nên học gì?",
   "Tôi đang được khoảng bao nhiêu điểm?",
   "Tôi hay mắc kiểu lỗi nào?",
-  "Part nào tôi yếu nhất?",
+  "Bài gần nhất tôi sai những câu nào?",
+  "Làm sao nghe Part 3 tốt hơn?",
 ];
+/** Giữ tối đa bấy nhiêu lượt trong bộ nhớ trình duyệt */
+const MAX_SAVED = 40;
 
 type Turn = { role: "user"; content: string } | ({ role: "assistant" } & CoachReply);
 
@@ -37,12 +41,16 @@ export default function AiCoachPage() {
 }
 
 /**
- * AI Coach: hỏi đáp dựa trên số liệu thật của người học (mức thành thạo, lỗi, dự đoán), trả lời kèm
- * nguồn số liệu đã xem và nút mở bài luyện. Hội thoại chỉ giữ trong trang.
+ * AI Coach: hỏi đáp dựa trên số liệu thật của người học (mức thành thạo, lỗi, bài đã làm, kho tri thức),
+ * trả lời kèm nguồn đã xem và nút mở bài luyện. Hội thoại lưu trong trình duyệt theo từng tài khoản
+ * (chuyển trang không mất); "Cuộc trò chuyện mới" để xóa.
  */
 function CoachChat() {
   const params = useSearchParams();
+  const { user } = useAuth();
+  const storageKey = user ? `lexgo.coach.${user.id}` : null;
   const [turns, setTurns] = useState<Turn[]>([]);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [input, setInput] = useState("");
   const [pending, setPending] = useState(false);
   const [goal, setGoal] = useState<{ target_score?: number | null; target_date?: string | null }>({});
@@ -61,18 +69,42 @@ function CoachChat() {
       .catch(() => {});
   }, []);
 
-  const send = async (text: string) => {
+  // Khôi phục hội thoại đã lưu của tài khoản này (chỉ một lần khi biết người dùng)
+  if (storageKey && loadedKey !== storageKey) {
+    setLoadedKey(storageKey);
+    try {
+      const saved = localStorage.getItem(storageKey);
+      if (saved) setTurns(JSON.parse(saved) as Turn[]);
+    } catch {
+      // trình duyệt chặn bộ nhớ → vẫn chat bình thường, chỉ không lưu
+    }
+  }
+
+  useEffect(() => {
+    if (!storageKey || loadedKey !== storageKey) return;
+    try {
+      if (turns.length) localStorage.setItem(storageKey, JSON.stringify(turns.slice(-MAX_SAVED)));
+      else localStorage.removeItem(storageKey);
+    } catch {
+      // bỏ qua
+    }
+  }, [turns, storageKey, loadedKey]);
+
+  /** Gửi câu hỏi; `fresh` = hỏi lại câu cuối, bỏ qua câu trả lời đã lưu tạm ở server */
+  const send = async (text: string, fresh = false) => {
     const q = text.trim();
     if (!q || pending) return;
+    // Hỏi lại: bỏ câu trả lời cũ của câu hỏi cuối
+    const base = fresh ? turns.slice(0, -2) : turns;
     const history: CoachMessage[] = [
-      ...turns.map((t) => ({ role: t.role, content: t.role === "user" ? t.content : t.reply })),
+      ...base.map((t) => ({ role: t.role, content: t.role === "user" ? t.content : t.reply })),
       { role: "user", content: q },
     ];
-    setTurns((t) => [...t, { role: "user", content: q }]);
+    setTurns([...base, { role: "user", content: q }]);
     setInput("");
     setPending(true);
     try {
-      const reply = await askCoach(history, goal);
+      const reply = await askCoach(history, goal, fresh);
       setTurns((t) => [...t, { role: "assistant", ...reply }]);
     } catch {
       setTurns((t) => [
@@ -109,6 +141,14 @@ function CoachChat() {
       <PageHeader
         title="AI Coach"
         description="Hỏi về việc học của bạn; Coach trả lời dựa trên kết quả các bài bạn đã làm."
+        action={
+          turns.length > 0 && (
+            <Button variant="outline" disabled={pending} onClick={() => setTurns([])}>
+              <Plus />
+              Cuộc trò chuyện mới
+            </Button>
+          )
+        }
       />
 
       <div className="flex min-h-[40vh] flex-col gap-5">
@@ -134,7 +174,16 @@ function CoachChat() {
               {t.content}
             </div>
           ) : (
-            <AssistantTurn key={i} turn={t} />
+            <AssistantTurn
+              key={i}
+              turn={t}
+              // Chỉ câu trả lời cuối mới hỏi lại được
+              onRetry={
+                i === turns.length - 1 && !pending && turns[i - 1]?.role === "user"
+                  ? () => send((turns[i - 1] as { content: string }).content, true)
+                  : undefined
+              }
+            />
           ),
         )}
 
@@ -180,7 +229,13 @@ function CoachChat() {
   );
 }
 
-function AssistantTurn({ turn }: { turn: { role: "assistant" } & CoachReply }) {
+function AssistantTurn({
+  turn,
+  onRetry,
+}: {
+  turn: { role: "assistant" } & CoachReply;
+  onRetry?: () => void;
+}) {
   const sources = [...new Set(turn.tool_trace.filter((t) => t.ok).map((t) => TOOL_LABEL[t.tool] ?? t.tool))];
   return (
     <div className="flex gap-3">
@@ -210,9 +265,19 @@ function AssistantTurn({ turn }: { turn: { role: "assistant" } & CoachReply }) {
             ))}
           </div>
         )}
-        {sources.length > 0 && (
-          <p className={cn("text-xs text-muted-foreground")}>Đã xem: {sources.join(" · ")}</p>
-        )}
+        <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+          {sources.length > 0 && <span>Đã xem: {sources.join(" · ")}</span>}
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className={cn("inline-flex cursor-pointer items-center gap-1 font-semibold hover:text-foreground")}
+            >
+              <RotateCcw className="size-3" />
+              Hỏi lại
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

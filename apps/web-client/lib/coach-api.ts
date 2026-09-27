@@ -29,16 +29,21 @@ export const TOOL_LABEL: Record<string, string> = {
   get_error_profile: "Kiểu lỗi",
   get_next_actions: "Gợi ý học tiếp",
   get_score_prediction: "Dự đoán điểm",
+  get_recent_attempts: "Bài đã làm",
+  get_recent_mistakes: "Câu sai gần đây",
+  search_study_tips: "Kho tri thức",
   create_targeted_practice: "Tạo bài luyện",
 };
 
 export async function askCoach(
   messages: CoachMessage[],
   context: { target_score?: number | null; target_date?: string | null },
+  /** true = bỏ qua câu trả lời đã lưu tạm (nút "Hỏi lại") */
+  fresh = false,
 ): Promise<CoachReply> {
   const res = await apiFetch("/api/ai-svc/coach/chat", {
     method: "POST",
-    body: JSON.stringify({ messages, context }),
+    body: JSON.stringify({ messages, context, fresh }),
   });
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new ApiError(res.status, data, `coach: ${res.status}`);

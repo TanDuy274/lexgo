@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.auth import get_current_user
@@ -20,10 +20,21 @@ def require_staff(user: dict = Depends(get_current_user)) -> dict:
 
 
 @router.get("/platform/summary")
-def get_platform_summary(db: Session = Depends(get_db), _user: dict = Depends(require_staff)):
+def get_platform_summary(
+    db: Session = Depends(get_db),
+    payload: dict = Depends(get_current_user),
+):
     """
+    Chỉ admin mới xem được số liệu toàn nền tảng — trước đây endpoint này không có bất kỳ
+    kiểm tra quyền nào (lộ qua cả gateway lẫn Traefik public), ai cũng gọi được.
     Platform-wide analytics summary for admin dashboard.
     """
+    if "admin" not in (payload.get("roles") or []):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Chỉ admin mới được xem số liệu toàn nền tảng",
+        )
+
     import datetime
     from sqlalchemy import func, text
 

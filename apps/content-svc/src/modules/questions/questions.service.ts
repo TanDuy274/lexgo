@@ -1110,6 +1110,8 @@ export class QuestionsService {
       partCode: q.part?.code ?? null,
       code: q.code ?? q.passage?.code ?? null,
       passageId: q.passage?.id ?? null,
+      groupOrder: q.groupOrder ?? null,
+      sourceRef: q.sourceRef ?? null,
       content: q.content,
       passage: q.passage?.content ? q.passage.content.slice(0, 6000) : null,
       explanation: q.explanation ?? null,

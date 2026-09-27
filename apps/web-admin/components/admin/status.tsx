@@ -2,6 +2,7 @@ import { cn } from "@/lib/utils";
 import type { ReviewStatus } from "@/lib/content";
 
 const REVIEW: Record<ReviewStatus, { label: string; dot: string }> = {
+  draft: { label: "Nháp", dot: "bg-muted-foreground" },
   approved: { label: "Đã duyệt", dot: "bg-success" },
   pending: { label: "Chờ duyệt", dot: "bg-warning" },
   rejected: { label: "Trả lại", dot: "bg-destructive" },

@@ -394,7 +394,7 @@ export function TestBuilder({ id }: { id: string }) {
                     variant="ghost"
                     render={
                       <Link
-                        href={current.unit === "group" ? "/dashboard/content/passages/new" : "/dashboard/content/questions/new"}
+                        href={`/dashboard/content/questions/new?part=${current.code}`}
                       />
                     }
                     nativeButton={false}

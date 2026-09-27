@@ -2,7 +2,7 @@
 
 export type Topic = { id: number; name: string; code?: string };
 export type Part = { id: number; code: string; name: string; skill: "listening" | "reading" };
-export type ReviewStatus = "pending" | "approved" | "rejected";
+export type ReviewStatus = "draft" | "pending" | "approved" | "rejected";
 /** Nguồn nội dung: mock = dữ liệu mẫu ban đầu (dauenglish), chỉ để chạy thử */
 export type ContentSource = "mock" | "ai" | "manual" | "import";
 

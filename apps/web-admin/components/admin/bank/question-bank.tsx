@@ -273,9 +273,7 @@ export function QuestionBank() {
   const allOn = allIds.length > 0 && allIds.every((id) => selected.has(id));
   const someOn = allIds.some((id) => selected.has(id));
   const filtersOn = !!(status || missing || difficulty || source || q);
-  const newHref = isGroup
-    ? "/dashboard/content/passages/new"
-    : "/dashboard/content/questions/new";
+  const newHref = `/dashboard/content/questions/new?part=${part}`;
 
   return (
     <div className="flex flex-col gap-4">
@@ -383,6 +381,7 @@ export function QuestionBank() {
             label="Trạng thái"
             value={status}
             options={[
+              ["draft", "Nháp"],
               ["pending", "Chờ duyệt"],
               ["approved", "Đã duyệt"],
               ["rejected", "Trả lại"],
@@ -889,7 +888,7 @@ function GroupRow({
   const { range, title } = groupHeading(group.passage.content);
   const labelGaps = group.questions.filter((q) => splitIssues(q.issues).labels.length).length;
   const explGaps = group.questions.filter((q) => splitIssues(q.issues).explanation).length;
-  const editHref = `/dashboard/content/passages/${group.passage.id}`;
+  const editHref = `/dashboard/content/questions/group/${group.passage.id}`;
   const n = group.questions.length;
   const docCount = group.passage.documents?.length ?? 1;
   const passageImages = [group.passage.imageUrl, ...markdownImages(group.passage.content)].filter(

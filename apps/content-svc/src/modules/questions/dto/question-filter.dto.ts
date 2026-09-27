@@ -34,7 +34,7 @@ export class QuestionFilterDto extends PaginationDto {
   difficulty?: string;
 
   @IsOptional()
-  @IsIn(['pending', 'approved', 'rejected'])
+  @IsIn(['draft', 'pending', 'approved', 'rejected'])
   reviewStatus?: string;
 
   @IsOptional()
@@ -55,6 +55,27 @@ export class QuestionFilterDto extends PaginationDto {
   @IsOptional()
   @IsIn(['labels', 'explanation'])
   missing?: string;
+
+  /** Chỉ câu chưa nằm trong đề nào (không tính đề sinh riêng cho học viên) */
+  @IsOptional()
+  @Type(() => Boolean)
+  @IsBoolean()
+  unused?: boolean;
+
+  /** Bỏ các câu đã nằm trong đề này (chọn câu cho trình tạo đề) */
+  @IsOptional()
+  @IsString()
+  excludeTestId?: string;
+
+  /** Nguồn: mock (dữ liệu mẫu) | ai | manual | import */
+  @IsOptional()
+  @IsIn(['mock', 'ai', 'manual', 'import'])
+  source?: string;
+
+  /** Thứ tự: newest (mặc định cho danh sách câu) hoặc oldest (đúng thứ tự nhập, như trong đề gốc) */
+  @IsOptional()
+  @IsIn(['newest', 'oldest'])
+  sort?: 'newest' | 'oldest';
 
   /** Tìm kiếm full-text trong content câu hỏi */
   @IsOptional()

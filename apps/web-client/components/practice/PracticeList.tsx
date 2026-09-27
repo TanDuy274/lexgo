@@ -19,9 +19,21 @@ import { fetchMyTestStats, isRecentlyCreated } from "@/lib/attempt-stats";
 import type { Test } from "@/types/practice";
 import { TestCard } from "@/components/practice/full-test/TestCard";
 
+/** Đề thi như content-svc trả về (các trường trang này dùng) */
+type ApiTest = {
+  id: string;
+  title: string;
+  createdAt: string;
+  difficulty?: string;
+  totalQuestions: number;
+  durationMinutes: number;
+};
+
 export function PracticeList({ skill }: { skill: "listening" | "reading" }) {
   const router = useRouter();
   const [tests, setTests] = useState<Test[]>([]);
+  // Đề luyện nhiều Part của cùng kỹ năng (mini_test, admin tạo "Đề luyện Nghe/Đọc")
+  const [miniTests, setMiniTests] = useState<Test[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [part, setPart] = useState<"all" | number>("all");
@@ -29,10 +41,23 @@ export function PracticeList({ skill }: { skill: "listening" | "reading" }) {
   useEffect(() => {
     async function fetchTests() {
       try {
-        const [res, myStats] = await Promise.all([
+        const [res, miniRes, myStats] = await Promise.all([
           apiFetch(`/api/content-svc/tests?type=part_practice&skill=${skill}&limit=50`),
+          apiFetch(`/api/content-svc/tests?type=mini_test&skill=${skill}&limit=50`),
           fetchMyTestStats(),
         ]);
+        const toTest = (t: ApiTest): Test => ({
+          id: t.id,
+          title: t.title,
+          year: new Date(t.createdAt).getFullYear(),
+          difficulty: t.difficulty || "medium",
+          totalQuestions: t.totalQuestions,
+          durationMinutes: t.durationMinutes,
+          myAttempts: myStats[t.id]?.count,
+          bestResult: myStats[t.id]?.best ?? undefined,
+          isNew: isRecentlyCreated(t.createdAt),
+        });
+        if (miniRes.ok) setMiniTests(((await miniRes.json()).data as ApiTest[] | undefined ?? []).map(toTest));
         if (res.ok) {
           const json = await res.json();
           const mappedTests: Test[] = (json.data || []).map((t: any) => ({
@@ -88,7 +113,7 @@ export function PracticeList({ skill }: { skill: "listening" | "reading" }) {
               {title}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              {tests.length} bài tập · Ôn luyện từng phần
+              {tests.length + miniTests.length} bài tập · Đề rút gọn và luyện từng Part
             </p>
           </div>
         </div>
@@ -123,7 +148,22 @@ export function PracticeList({ skill }: { skill: "listening" | "reading" }) {
           </div>
         </div>
 
-        {/* Test grid */}
+        {/* Đề rút gọn nhiều Part */}
+        {!loading && miniTests.length > 0 && (
+          <section className="mb-6">
+            <h2 className="mb-3 font-display text-lg font-bold">Đề rút gọn</h2>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {miniTests
+                .filter((t) => query === "" || t.title.toLowerCase().includes(query.toLowerCase()))
+                .map((t) => (
+                  <TestCard key={t.id} test={t} onClick={() => router.push(`/exam/${t.id}?mode=practice&scope=all`)} />
+                ))}
+            </div>
+          </section>
+        )}
+
+        {/* Luyện theo Part */}
+        {!loading && miniTests.length > 0 && <h2 className="mb-3 font-display text-lg font-bold">Theo Part</h2>}
         {loading ? (
           <div className="flex h-40 items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />

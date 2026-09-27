@@ -3,6 +3,7 @@ import {
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
+import { nextItemCode } from '../questions/item-code';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import { Passage } from '../questions/entities/passage.entity';
@@ -41,6 +42,8 @@ export class PassagesService {
       audioUrl: dto.audioUrl,
       transcript: dto.transcript,
       imageUrl: dto.imageUrl,
+      source: 'manual',
+      code: await nextItemCode(this.passageRepo.manager, part.code),
     });
     return this.passageRepo.save(passage);
   }

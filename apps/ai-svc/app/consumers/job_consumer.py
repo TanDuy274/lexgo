@@ -145,7 +145,10 @@ async def handle_generate_question(job: AiGenerationJob, db) -> None:
         raise asyncio.CancelledError("Job cancelled by user before insert")
 
     # 2. Batch insert vào content-svc
-    created_ids = await content_client.batch_create_questions({"questions": questions_payload})
+    # sourceRef: câu sinh ra truy ngược được về job (nguồn "ai" trong ngân hàng)
+    created_ids = await content_client.batch_create_questions(
+        {"questions": questions_payload, "sourceRef": str(job.id)}
+    )
     logger.info("Job %s: Đã insert %d câu hỏi vào content-svc", job.id, len(created_ids))
 
     # 3. Lưu kết quả

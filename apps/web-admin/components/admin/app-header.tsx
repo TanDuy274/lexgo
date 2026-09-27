@@ -11,10 +11,11 @@ import { Separator } from "@/components/ui/separator";
 const LABELS: Record<string, { label: string; group?: string }> = {
   "/dashboard": { label: "Tổng quan" },
   "/dashboard/content/questions": { label: "Ngân hàng câu hỏi", group: "Nội dung" },
-  "/dashboard/content/passages": { label: "Nhóm câu", group: "Nội dung" },
   "/dashboard/content/tests": { label: "Đề thi", group: "Nội dung" },
   "/dashboard/content/vocabulary": { label: "Từ vựng", group: "Nội dung" },
   "/dashboard/content/questions/generate-ai": { label: "Sinh bằng AI", group: "AI" },
+  "/dashboard/content/questions/new": { label: "Soạn mới", group: "Nội dung" },
+  "/dashboard/content/questions/group": { label: "Nhóm câu", group: "Nội dung" },
   "/dashboard/content/passages/generate-ai": { label: "Sinh bằng AI", group: "AI" },
   "/dashboard/knowledge-base": { label: "Kho tri thức", group: "AI" },
   "/dashboard/users": { label: "Người dùng", group: "Hệ thống" },

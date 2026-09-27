@@ -32,13 +32,15 @@ export class PassagesController {
     return this.passagesService.create(dto);
   }
 
+  // Trả kèm đáp án đúng (isCorrect) nên chỉ dành cho người soạn nội dung; học viên lấy câu qua /tests/:id
   @Get()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'content_manager')
   findAll(
     @Query('partId') partId?: string,
     @Query('typeId') typeId?: string,
     @Query() pagination?: PaginationDto,
   ) {
-    console.log('[DEBUG] PassagesController.findAll - partId:', partId, 'typeId:', typeId, 'pagination:', pagination);
     return this.passagesService.findAll(
       partId ? +partId : undefined,
       typeId ? +typeId : undefined,
@@ -47,6 +49,8 @@ export class PassagesController {
   }
 
   @Get(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'content_manager')
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.passagesService.findOne(id);
   }

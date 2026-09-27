@@ -1,0 +1,357 @@
+"use client";
+
+import { ArrowDown, ArrowUp, ChevronRight, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { ReviewBadge } from "@/components/admin/status";
+import {
+  DIFFICULTY_LABELS,
+  plainText,
+  type PartCode,
+  type ReviewStatus,
+  type Topic,
+} from "@/lib/content";
+import { cn } from "@/lib/utils";
+import {
+  ChipSelect,
+  ChoicesEditor,
+  Field,
+  MarkedTextarea,
+  MediaField,
+} from "./fields";
+import { FORMATS_BY_PART, type DraftQuestion } from "./editor-types";
+
+export type Taxonomy = {
+  grammar: Topic[];
+  vocab: Topic[];
+  formats: { id: number; code: string; name: string }[];
+};
+
+/** Soạn một câu: đề bài, media theo Part, đáp án, giải thích và nhãn. */
+export function QuestionCard({
+  part,
+  index,
+  q,
+  onChange,
+  taxonomy,
+  inGroup,
+  onMove,
+  onRemove,
+  collapsed = false,
+  onToggle,
+}: {
+  part: PartCode;
+  index: number;
+  q: DraftQuestion;
+  onChange: (q: DraftQuestion) => void;
+  taxonomy: Taxonomy;
+  inGroup: boolean;
+  onMove?: (dir: -1 | 1) => void;
+  onRemove?: () => void;
+  /** Thu gọn (chỉ dùng trong nhóm câu): chỉ hiện dòng tóm tắt */
+  collapsed?: boolean;
+  onToggle?: () => void;
+}) {
+  const set = <K extends keyof DraftQuestion>(k: K, v: DraftQuestion[K]) =>
+    onChange({ ...q, [k]: v });
+  const formats = taxonomy.formats.filter((f) =>
+    FORMATS_BY_PART[part].includes(f.code),
+  );
+
+  const stem = (() => {
+    if (part === "P1")
+      return (
+        <Field
+          label="Ảnh"
+          required
+          hint="Ảnh do admin tải lên (ảnh tự chụp hoặc ảnh có giấy phép mở)."
+        >
+          <MediaField
+            kind="image"
+            folder="questions"
+            value={q.imageUrl}
+            onChange={(v) => set("imageUrl", v)}
+          />
+        </Field>
+      );
+    if (part === "P2")
+      return (
+        <Field
+          label="Câu hỏi (transcript)"
+          required
+          hint="Không in cho học viên; dùng để xem lại và tạo audio."
+        >
+          <Input
+            value={q.content}
+            onChange={(e) => set("content", e.target.value)}
+            placeholder="When does the delivery truck arrive?"
+          />
+        </Field>
+      );
+    if (part === "P5")
+      return (
+        <Field
+          label="Câu có chỗ trống"
+          required
+          hint="Bấm “Chỗ trống” để chèn ------- đúng chuẩn."
+        >
+          <MarkedTextarea
+            value={q.content}
+            onChange={(v) => set("content", v)}
+            rows={2}
+            inserts={[
+              { label: "Chỗ trống", text: "-------", title: "Chèn chỗ trống" },
+            ]}
+            placeholder="The budget revisions will be reviewed at the ------- board session."
+          />
+        </Field>
+      );
+    if (part === "P6")
+      return (
+        <p className="text-xs text-muted-foreground">
+          Câu {index + 1} điền vào chỗ trống <b>{`{{${index + 1}}}`}</b> trong
+          đoạn văn; đáp án là từ, cụm từ hoặc cả câu.
+        </p>
+      );
+    return (
+      <Field label="Câu hỏi" required>
+        <Input
+          value={q.content}
+          onChange={(e) => set("content", e.target.value)}
+          placeholder="What is the purpose of the message?"
+        />
+      </Field>
+    );
+  })();
+
+  return (
+    <section
+      className={cn(
+        "flex flex-col gap-4 rounded-xl border bg-card p-4",
+        inGroup && "border-l-4 border-l-primary/40",
+        collapsed && "gap-0 py-2.5",
+      )}
+    >
+      <div className="flex items-center gap-2">
+        {onToggle ? (
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-expanded={!collapsed}
+            className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
+          >
+            <ChevronRight
+              className={cn(
+                "size-4 shrink-0 text-muted-foreground transition-transform",
+                !collapsed && "rotate-90",
+              )}
+            />
+            <h3 className="shrink-0 font-display text-base font-bold">
+              Câu {index + 1}
+            </h3>
+            {collapsed && <Summary part={part} q={q} />}
+          </button>
+        ) : (
+          <h3 className="font-display text-base font-bold">
+            {inGroup ? `Câu ${index + 1}` : "Câu hỏi"}
+          </h3>
+        )}
+        {q.code && !inGroup && (
+          <span className="font-mono text-xs text-muted-foreground">
+            {q.code}
+          </span>
+        )}
+        {q.reviewStatus && (
+          <ReviewBadge
+            status={q.reviewStatus as ReviewStatus}
+            className="shrink-0"
+          />
+        )}
+        {inGroup && (
+          <div className="ml-auto flex shrink-0 gap-0.5">
+            {onMove && (
+              <>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Lên"
+                  onClick={() => onMove(-1)}
+                >
+                  <ArrowUp />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Xuống"
+                  onClick={() => onMove(1)}
+                >
+                  <ArrowDown />
+                </Button>
+              </>
+            )}
+            {onRemove && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Bỏ câu này"
+                onClick={onRemove}
+              >
+                <Trash2 />
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {!collapsed && (
+        <>
+          {q.reviewNote && q.reviewStatus === "rejected" && (
+            <p className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-[13px]">
+              <b>Lý do trả lại:</b> {q.reviewNote}
+            </p>
+          )}
+
+          {stem}
+
+          {(part === "P1" || part === "P2") && (
+            <Field
+              label="Audio"
+              required
+              hint={
+                part === "P1"
+                  ? "Đọc 4 câu mô tả (A)–(D)."
+                  : "Đọc câu hỏi và 3 câu trả lời."
+              }
+            >
+              <MediaField
+                kind="audio"
+                folder="questions"
+                value={q.audioUrl}
+                onChange={(v) => set("audioUrl", v)}
+              />
+            </Field>
+          )}
+
+          <Field
+            label={
+              part === "P1"
+                ? "4 câu mô tả (transcript)"
+                : part === "P2"
+                  ? "3 câu trả lời (transcript)"
+                  : "Đáp án"
+            }
+            required
+          >
+            <ChoicesEditor
+              choices={q.choices}
+              onChange={(c) => set("choices", c)}
+              placeholder={
+                part === "P1" ? "They're sitting at a table." : undefined
+              }
+            />
+          </Field>
+
+          <Field
+            label="Giải thích"
+            hint="Học viên xem khi xem lại câu sai. Bắt buộc khi duyệt."
+          >
+            <textarea
+              value={q.explanation}
+              onChange={(e) => set("explanation", e.target.value)}
+              rows={3}
+              className="rounded-lg border bg-card px-3 py-2 text-sm leading-6 outline-none focus:ring-3 focus:ring-ring/30"
+            />
+          </Field>
+
+          <div className="grid gap-4 md:grid-cols-[160px_1fr]">
+            <Field label="Độ khó" hint="Bắt buộc khi duyệt.">
+              <select
+                value={q.difficulty}
+                onChange={(e) => set("difficulty", e.target.value)}
+                className="h-9 rounded-lg border bg-card px-2 text-sm"
+              >
+                <option value="">Chưa chọn</option>
+                {Object.entries(DIFFICULTY_LABELS).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {formats.length > 0 && (
+              <Field label="Dạng câu">
+                <ChipSelect
+                  options={formats}
+                  value={q.questionFormatIds}
+                  onChange={(v) => set("questionFormatIds", v)}
+                />
+              </Field>
+            )}
+          </div>
+          <Field
+            label="Chủ đề ngữ pháp"
+            hint={
+              part === "P5" || part === "P6"
+                ? "Part 5/6 cần ít nhất 1 chủ đề ngữ pháp hoặc từ vựng."
+                : undefined
+            }
+          >
+            <ChipSelect
+              options={taxonomy.grammar}
+              value={q.grammarTopicIds}
+              onChange={(v) => set("grammarTopicIds", v)}
+            />
+          </Field>
+          <Field label="Chủ đề từ vựng">
+            <ChipSelect
+              options={taxonomy.vocab}
+              value={q.vocabTopicIds}
+              onChange={(v) => set("vocabTopicIds", v)}
+            />
+          </Field>
+          <Field label="Bản dịch câu hỏi (tùy chọn)">
+            <Input
+              value={q.translation}
+              onChange={(e) => set("translation", e.target.value)}
+            />
+          </Field>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Dòng tóm tắt khi câu đang thu gọn: đề bài, đáp án đúng, những gì còn thiếu. */
+function Summary({ part, q }: { part: PartCode; q: DraftQuestion }) {
+  const right = q.choices.find((c) => c.isCorrect);
+  const gaps = [
+    !right && "đáp án đúng",
+    q.choices.some((c) => !c.content.trim()) && "đáp án trống",
+    !q.difficulty && "độ khó",
+    !q.explanation.trim() && "giải thích",
+  ].filter(Boolean) as string[];
+  const text =
+    part === "P6"
+      ? `Chỗ trống {{…}}`
+      : plainText(q.content) || "Chưa có câu hỏi";
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-3 text-sm font-normal">
+      <span className="min-w-0 flex-1 truncate text-muted-foreground">
+        {text}
+      </span>
+      {right && (
+        <span className="shrink-0 text-xs">
+          Đáp án <b>{right.label}</b>
+        </span>
+      )}
+      {gaps.length > 0 && (
+        <span className="shrink-0 rounded-md border border-dashed border-warning px-1.5 text-[11px] font-semibold text-warning-foreground">
+          Thiếu {gaps.join(", ")}
+        </span>
+      )}
+    </span>
+  );
+}

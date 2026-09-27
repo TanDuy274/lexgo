@@ -267,8 +267,16 @@ async function runSeeder() {
 
       console.log(`⏳ Đang xử lý ${partData.partCode} -> ${mappedPartCode}...`);
 
-      // 1. Passages (Đoạn văn)
-      for (const pData of partData.passages || []) {
+      // 1. Passages (Đoạn văn). File nguồn có thể liệt kê nhóm không theo thứ tự
+      // (vd. Part 7 bắt đầu bằng 152-153), còn order_no đánh theo vị trí → sắp theo questionNo trước.
+      const firstNo = (p: any): number =>
+        Math.min(
+          ...(p.questions || []).map((q: any) => q.questionNo ?? Infinity),
+        );
+      const passagesInOrder = [...(partData.passages || [])].sort(
+        (a: any, b: any) => firstNo(a) - firstNo(b),
+      );
+      for (const pData of passagesInOrder) {
         // Upload media của Passage
         const minioAudioUrl = await uploadToMinio(pData.audioUrl);
         const minioImageUrl = await uploadToMinio(pData.imageUrl);

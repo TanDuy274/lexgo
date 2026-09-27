@@ -31,6 +31,10 @@ export class Question {
   @JoinColumn({ name: 'passage_id' })
   passage!: Passage | null;
 
+  /** Thứ tự câu trong nhóm (1, 2, …); null với câu lẻ */
+  @Column({ name: 'group_order', type: 'smallint', nullable: true })
+  groupOrder!: number | null;
+
   @ManyToOne(() => Part)
   @JoinColumn({ name: 'part_id' })
   part!: Part;
@@ -66,13 +70,29 @@ export class Question {
   @Column({ name: 'is_ai_generated', default: false })
   isAiGenerated!: boolean;
 
+  /** Nguồn: mock (dữ liệu mẫu dauenglish) | ai | manual | import */
+  @Column({ type: 'varchar', length: 20, default: 'manual' })
+  source!: 'mock' | 'ai' | 'manual' | 'import';
+
+  /** Chi tiết nguồn: id job AI, tên file import… */
+  @Column({ name: 'source_ref', type: 'varchar', length: 120, nullable: true })
+  sourceRef!: string | null;
+
+  /** Mã hiển thị, cấp khi tạo và không dùng lại: P5-0031 (câu lẻ), P7-0012 (nhóm câu) */
+  @Column({ type: 'varchar', length: 20, nullable: true, unique: true })
+  code!: string | null;
+
   @Column({
     name: 'review_status',
     type: 'enum',
-    enum: ['pending', 'approved', 'rejected'],
+    enum: ['draft', 'pending', 'approved', 'rejected'],
     default: 'pending',
   })
   reviewStatus!: string;
+
+  /** Lý do admin trả lại (bắt buộc khi rejected); người soạn thấy trong trình soạn */
+  @Column({ name: 'review_note', type: 'text', nullable: true })
+  reviewNote!: string | null;
 
   // Cross-schema reference to User
   @Column({ name: 'reviewed_by', type: 'uuid', nullable: true })

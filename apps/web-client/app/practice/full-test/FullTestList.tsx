@@ -23,7 +23,8 @@ export default function FullTestList() {
       try {
         const [fullRes, miniRes, myStats] = await Promise.all([
           apiFetch("/api/content-svc/tests?type=full_test&limit=50"),
-          apiFetch("/api/content-svc/tests?type=mini_test&limit=50"),
+          // Đề rút gọn Nghe + Đọc; đề luyện một kỹ năng nằm ở trang Luyện Listening / Reading
+          apiFetch("/api/content-svc/tests?type=mini_test&skill=mixed&limit=50"),
           fetchMyTestStats(),
         ]);
         

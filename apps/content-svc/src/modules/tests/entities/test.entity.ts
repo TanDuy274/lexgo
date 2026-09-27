@@ -42,6 +42,10 @@ export class Test {
   @Column({ name: 'duration_minutes', nullable: true })
   durationMinutes!: number;
 
+  /** Khung đề (Mini / tùy chỉnh / luyện Part); null với Full test → khung chuẩn */
+  @Column({ type: 'jsonb', nullable: true })
+  blueprint!: { parts: Record<string, { questions?: number; groups?: number }> } | null;
+
   @Column({ name: 'is_ai_generated', default: false })
   isAiGenerated!: boolean;
 

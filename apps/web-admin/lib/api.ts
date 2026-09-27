@@ -14,7 +14,20 @@ const onRefreshed = (success: boolean) => {
   refreshSubscribers = [];
 };
 
-export async function fetchApi(endpoint: string, options: RequestInit = {}): Promise<any> {
+/** Lỗi API; `issues` là danh sách lý do backend trả kèm (vd. câu hỏi chưa đủ điều kiện duyệt). */
+export class ApiError extends Error {
+  constructor(message: string, public status: number, public issues: string[] = []) {
+    super(message);
+  }
+}
+
+/** `silent: true` thì không hiện toast khi lỗi (dùng cho thao tác hàng loạt, tự gom lỗi). */
+export async function fetchApi(
+  endpoint: string,
+  options: RequestInit & { silent?: boolean } = {},
+): Promise<any> {
+  const { silent, ...init } = options;
+  options = init;
   const url = `${API_URL}${endpoint}`;
 
   const headers = new Headers(options.headers || {});
@@ -98,8 +111,10 @@ export async function fetchApi(endpoint: string, options: RequestInit = {}): Pro
 
   if (!response.ok) {
     let errorMessage = 'An error occurred';
+    let issues: string[] = [];
     try {
       const errorData = await response.json();
+      if (Array.isArray(errorData.issues)) issues = errorData.issues;
       if (errorData.detail) {
         if (typeof errorData.detail === 'string') {
           errorMessage = errorData.detail;
@@ -114,11 +129,11 @@ export async function fetchApi(endpoint: string, options: RequestInit = {}): Pro
     }
     
     // Only show toast if it's not a 401 (which redirects to login usually)
-    if (response.status !== 401) {
-      toast.error(errorMessage);
+    if (response.status !== 401 && !silent) {
+      toast.error(issues.length ? `${errorMessage} ${issues.join(' ')}` : errorMessage);
     }
-    
-    throw new Error(errorMessage);
+
+    throw new ApiError(errorMessage, response.status, issues);
   }
 
   // Handle empty responses

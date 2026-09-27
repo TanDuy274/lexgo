@@ -114,7 +114,7 @@ export default function DashboardPage() {
       icon: FileText,
       color: "text-amber-600",
       bg: "bg-amber-50/80 border-amber-100",
-      href: "/dashboard/content/passages",
+      href: "/dashboard/content/questions?part=P7",
       unit: "bài đọc/nghe",
     },
     {
@@ -376,7 +376,7 @@ export default function DashboardPage() {
             <h4 className="font-bold text-gray-900 text-sm mb-3">Quy trình nhập nội dung chuẩn</h4>
             <ol className="space-y-2.5 text-xs text-gray-600 list-decimal list-inside">
               <li className="leading-relaxed"><span className="font-medium text-gray-900">Bước 1:</span> Kiểm tra cấu trúc phần thi tại <Link href="/dashboard/taxonomy" className="text-blue-600 hover:underline">Taxonomy</Link>.</li>
-              <li className="leading-relaxed"><span className="font-medium text-gray-900">Bước 2:</span> Thêm bài đọc/nghe tại <Link href="/dashboard/content/passages" className="text-blue-600 hover:underline">Kho đoạn văn</Link>.</li>
+              <li className="leading-relaxed"><span className="font-medium text-gray-900">Bước 2:</span> Thêm bài đọc/nghe tại <Link href="/dashboard/content/questions?part=P7" className="text-blue-600 hover:underline">Kho đoạn văn</Link>.</li>
               <li className="leading-relaxed"><span className="font-medium text-gray-900">Bước 3:</span> Soạn câu hỏi hoặc <Link href="/dashboard/content/questions/generate-ai" className="text-blue-600 hover:underline">Sinh AI</Link>.</li>
               <li className="leading-relaxed"><span className="font-medium text-gray-900">Bước 4:</span> Đóng gói thành Đề thi & bấm <b>Xuất bản</b>.</li>
             </ol>

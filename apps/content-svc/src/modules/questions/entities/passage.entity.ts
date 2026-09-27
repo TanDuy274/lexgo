@@ -30,6 +30,29 @@ export class Passage {
   @Column({ type: 'text', nullable: true })
   content!: string;
 
+  /**
+   * Các văn bản của nhóm theo thứ tự (Part 7 đôi/ba có 2–3 văn bản). Null với dữ liệu cũ:
+   * khi đó toàn bộ nội dung nằm ở `content`.
+   */
+  @Column({ type: 'jsonb', nullable: true })
+  documents!: { type: string; content: string; translation?: string }[] | null;
+
+  /** Số người nói (Part 3: 2 hoặc 3) */
+  @Column({ name: 'speaker_count', type: 'smallint', nullable: true })
+  speakerCount!: number | null;
+
+  /** Nguồn: mock (dữ liệu mẫu dauenglish) | ai | manual | import */
+  @Column({ type: 'varchar', length: 20, default: 'manual' })
+  source!: 'mock' | 'ai' | 'manual' | 'import';
+
+  /** Chi tiết nguồn: id job AI, tên file import… */
+  @Column({ name: 'source_ref', type: 'varchar', length: 120, nullable: true })
+  sourceRef!: string | null;
+
+  /** Mã hiển thị, cấp khi tạo và không dùng lại: P5-0031 (câu lẻ), P7-0012 (nhóm câu) */
+  @Column({ type: 'varchar', length: 20, nullable: true, unique: true })
+  code!: string | null;
+
   @Column({ type: 'text', nullable: true })
   translation!: string;
 

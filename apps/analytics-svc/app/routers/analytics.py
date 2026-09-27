@@ -12,13 +12,6 @@ from app.services.wma import compute_wma_total
 router = APIRouter()
 
 
-def require_staff(user: dict = Depends(get_current_user)) -> dict:
-    """Chỉ admin / content manager xem số liệu toàn hệ thống."""
-    if not {"admin", "content_manager"} & set(user.get("roles") or []):
-        raise HTTPException(status_code=403, detail="Chỉ admin được xem số liệu toàn hệ thống")
-    return user
-
-
 @router.get("/platform/summary")
 def get_platform_summary(
     db: Session = Depends(get_db),

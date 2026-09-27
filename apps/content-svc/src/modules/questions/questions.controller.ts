@@ -4,6 +4,7 @@ import {
   Post,
   Patch,
   Delete,
+  Put,
   Param,
   Body,
   Query,
@@ -20,6 +21,8 @@ import { QuestionFilterDto } from './dto/question-filter.dto';
 import { ReviewQuestionDto } from './dto/review-question.dto';
 import { BatchCreateQuestionDto } from './dto/batch-create-question.dto';
 import { ApplyLabelsDto } from './dto/apply-labels.dto';
+import { SaveGroupDto } from './dto/save-group.dto';
+import { CheckDraftDto } from './dto/check-draft.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../../common/guards/optional-jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -91,7 +94,52 @@ export class QuestionsController {
 
   private assertInternal(secret: string) {
     const expected = process.env.INTERNAL_SECRET ?? 'change-me-in-env';
-    if (secret !== expected) throw new UnauthorizedException('Invalid internal secret');
+    if (secret !== expected)
+      throw new UnauthorizedException('Invalid internal secret');
+  }
+
+  /** GET /api/questions/groups — Ngân hàng Part 3/4/6/7: nhóm câu theo đoạn văn/bài nghe (admin, content_manager) */
+  @Get('groups')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'content_manager')
+  findGroups(@Query() filter: QuestionFilterDto) {
+    return this.questionsService.findGroups(filter);
+  }
+
+  /** GET /api/questions/groups/:passageId — một nhóm câu cho trình soạn */
+  @Get('groups/:passageId')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'content_manager')
+  getGroup(@Param('passageId', ParseUUIDPipe) passageId: string) {
+    return this.questionsService.getGroup(passageId);
+  }
+
+  /** POST /api/questions/groups — tạo nhóm câu (đoạn văn / bài nghe + câu con) trong một lần */
+  @Post('groups')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'content_manager')
+  createGroup(@Body() dto: SaveGroupDto, @Req() req: any) {
+    return this.questionsService.saveGroup(null, dto, req.user.sub);
+  }
+
+  /** PUT /api/questions/groups/:passageId — lưu lại cả nhóm câu */
+  @Put('groups/:passageId')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'content_manager')
+  saveGroup(
+    @Param('passageId', ParseUUIDPipe) passageId: string,
+    @Body() dto: SaveGroupDto,
+    @Req() req: any,
+  ) {
+    return this.questionsService.saveGroup(passageId, dto, req.user.sub);
+  }
+
+  /** POST /api/questions/check — kiểm bản nháp trong trình soạn (không lưu) */
+  @Post('check')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'content_manager')
+  check(@Body() dto: CheckDraftDto) {
+    return this.questionsService.check(dto);
   }
 
   /** GET /api/questions — List với filter (public, student thấy approved only) */

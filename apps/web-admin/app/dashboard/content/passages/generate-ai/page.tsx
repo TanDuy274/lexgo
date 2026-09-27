@@ -445,7 +445,7 @@ export default function GeneratePassageAiPage() {
               createdQuestionIds={createdQuestionIds}
               onCancel={handleCancel}
               onReset={resetJob}
-              onViewResult={() => router.push('/dashboard/content/passages')}
+              onViewResult={() => router.push('/dashboard/content/questions?status=pending&part=P7')}
               resultLabel="Xem passage chờ duyệt"
             />
           )}

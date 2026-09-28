@@ -1,0 +1,243 @@
+# Lộ trình thích ứng: hợp đồng A ↔ B (giai đoạn hoàn thiện trước demo)
+
+> **BẢN NHÁP, A soạn, chờ B duyệt (sáng Ngày 1).** Sau khi chốt thì đóng băng, chỉ được thêm field.
+> Thiết kế: [ke_hoach_hoan_thien_truoc_demo.md §3](../ke_hoach_hoan_thien_truoc_demo.md). Quy ước chung: [README.md](README.md).
+> Mọi endpoint có chữ `internal` **bắt buộc** header `X-Internal-Secret: $INTERNAL_SECRET`; sai hoặc thiếu → `401 {"detail": "Sai hoặc thiếu x-internal-secret"}`. Các endpoint này **không** gọi qua gateway.
+
+| Mã | Endpoint | Service | Bên gọi | Xác thực |
+|---|---|---|---|---|
+| C1 | `GET /internal/users/{user_id}/learning-profile` | analytics-svc | ai-svc | secret |
+| C2 | `GET /me/strengths` | analytics-svc | web-client | JWT |
+| C3 | `POST /learning-paths/internal` (mở rộng) | practice-svc | ai-svc | secret |
+| C4 | `POST /learning-paths/internal/progress` | practice-svc | analytics-svc | secret |
+| C5 | `POST /roadmaps/internal/replan` | ai-svc | practice-svc | secret |
+| C6 | `POST /roadmaps/replan` | ai-svc | web-client | JWT |
+| C7 | `PATCH /learning-paths/tasks/{task_id}/complete` | practice-svc | web-client | JWT (`x-user-id` từ gateway) |
+| C8 | `GET /learning-paths/current` (mở rộng) | practice-svc | web-client | JWT (`x-user-id` từ gateway) |
+| C9 | `GET /me/prediction/history` *(P1)* | analytics-svc | web-client | JWT |
+| E | Event `exam_goal.created` (thêm field) | user-svc → ai-svc | | RabbitMQ |
+
+Địa chỉ trong mạng Docker: `http://analytics-svc:8000`, `http://practice-svc:3003`, `http://ai-svc:8000` (hoặc qua Traefik nội bộ `http://traefik/<svc>` như biến `*_SVC_URL` hiện có).
+Frontend gọi qua gateway: `/api/analytics-svc/...`, `/api/practice-svc/...`, `/api/ai-svc/...`.
+
+---
+
+## C1. `GET /internal/users/{user_id}/learning-profile?target=750` (analytics-svc)
+Gom mọi số liệu ai-svc cần để lập lộ trình trong **1 lần gọi**. Mỗi khối con **giống hệt** response của endpoint `/me/*` tương ứng (cùng hàm tính, không viết lại logic).
+
+| Tham số | Bắt buộc | Ghi chú |
+|---|---|---|
+| `target` | ❌ int 10–990 | Truyền xuống `prediction` như `/me/prediction?target=` |
+
+```json
+{
+  "user_id": "uuid",
+  "mastery":      { "...": "giống analytics-v2 §1 GET /me/mastery" },
+  "prediction":   { "...": "giống analytics-v2 §3 GET /me/prediction" },
+  "next_actions": { "actions": [ "...giống analytics-v2 §6" ], "generated_at": "2026-09-29T10:00:00Z" },
+  "strengths":    { "...": "giống C2" },
+  "generated_at": "2026-09-29T10:00:00Z"
+}
+```
+- User chưa có dữ liệu: `200`, các khối con ở dạng rỗng như từng hợp đồng (`mastery.overall = null`, `prediction.confidence = "none"`, `next_actions.actions = []`, `strengths.strengths = []`).
+- `user_id` sai định dạng: `422`.
+
+## C2. `GET /me/strengths` (analytics-svc, JWT)
+```json
+{
+  "strengths": [
+    { "dimension_type": "part", "dimension_id": 1, "name": "Part 1",
+      "mastery_pct": 82.4, "n_answers": 36, "se": 0.31, "trend_7d": 1.2 },
+    { "dimension_type": "grammar_topic", "dimension_id": 3, "name": "Thì động từ",
+      "mastery_pct": 74.0, "n_answers": 22, "se": 0.44, "trend_7d": null }
+  ],
+  "rule": { "min_mastery_pct": 70, "min_answers": 20, "max_se": 0.5 },
+  "generated_at": "2026-09-29T10:00:00Z"
+}
+```
+- Điều kiện: `mastery_pct ≥ 70` **và** `n_answers ≥ 20` **và** `se ≤ 0.5`. Sắp xếp giảm dần theo `mastery_pct`, tối đa 5 dòng.
+- Gồm cả Part và chủ đề ngữ pháp; `name` giống `/me/mastery`.
+- Frontend **không** tự tính lại rule, chỉ dùng `rule` để hiện chú thích ("≥ 70% với ít nhất 20 câu").
+
+## C3. `POST /learning-paths/internal` (practice-svc, mở rộng endpoint hiện có)
+Giữ nguyên các field đang dùng (`userId`, `goalId`, `ai_model_version`, `modules[].title/description/focus_tags`, `tasks[].task_type/reference_id/estimated_duration_minutes`). Field **MỚI** đánh dấu `// MỚI`.
+
+```jsonc
+{
+  "userId": "uuid",
+  "goalId": "uuid",
+  "ai_model_version": "gemini-3.6-flash",       // "template" nếu LLM lỗi
+  "replace_active": true,                        // MỚI, mặc định true
+  "plan_reason": "Hoàn thành chặng Mệnh đề quan hệ",  // MỚI, câu tiếng Việt hiện trên Journey
+  "plan_meta": {                                 // MỚI, lưu vào learning_paths để replan không cần gọi user-svc
+    "target_score": 650,
+    "target_date": "2026-11-10",                 // null nếu chưa đặt
+    "daily_minutes": 30,                         // null nếu chưa đặt
+    "weeks_left": 6
+  },
+  "modules": [
+    {
+      "title": "Củng cố Mệnh đề quan hệ",
+      "description": "Bạn đang đúng 38% ở chủ đề này và sai lặp lại 4/10 câu gần nhất.",
+      "focus_tags": ["grammar_topic:12"],
+      "tasks": [
+        {
+          "task_type": "targeted_practice",      // MỚI
+          "dimension_type": "grammar_topic",     // MỚI, bắt buộc với targeted_practice
+          "dimension_id": 12,                    // MỚI, bắt buộc
+          "dimension_name": "Mệnh đề quan hệ",   // MỚI, bắt buộc
+          "difficulty": "easy",                  // MỚI, bắt buộc: easy | medium | hard
+          "n_questions": 10,                     // MỚI, bắt buộc
+          "baseline_mastery_pct": 38.0,          // MỚI, bắt buộc
+          "target_mastery_pct": 48.0,            // MỚI, bắt buộc = min(90, baseline + 10)
+          "estimated_duration_minutes": 15
+        },
+        {
+          "task_type": "mini_test",
+          "reference_id": "uuid",                // bắt buộc với lesson | mini_test | full_test | vocab_practice
+          "estimated_duration_minutes": 40
+        }
+      ]
+    }
+  ]
+}
+```
+**Hành vi:**
+- Chạy trong 1 transaction. `replace_active = true` thì mọi path `active` của `userId` chuyển `abandoned` **trước** khi tạo path mới.
+- Module đầu `in_progress`, các module sau `locked` (giữ như hiện tại).
+- `targeted_practice` thiếu field bắt buộc, hoặc loại khác thiếu `reference_id` → `400 {"message": "..."}`, không tạo gì.
+- Response: path vừa tạo, cùng dạng C8.
+
+## C4. `POST /learning-paths/internal/progress` (practice-svc)
+analytics-svc gọi **sau khi đã commit** cập nhật mastery của một attempt.
+
+```jsonc
+// Request (camelCase theo quy ước NestJS)
+{
+  "userId": "uuid",
+  "attemptId": "uuid",
+  "mastery": [
+    { "dimensionType": "part", "dimensionId": 5, "masteryPct": 47.5 },
+    { "dimensionType": "grammar_topic", "dimensionId": 12, "masteryPct": 53.0 }
+  ]
+}
+// Response 200
+{ "completedTaskIds": ["uuid"], "moduleCompleted": true, "replanRequested": true }
+```
+- `mastery[]` = mọi chiều (Part + chủ đề) mà attempt tác động, giá trị **sau** cập nhật (bằng `after_pct` trong báo cáo sau bài).
+- Chỉ xét task `targeted_practice` chưa xong của module `in_progress` trong path `active`, khớp `(dimensionType, dimensionId)`:
+  - `attempts_count += 1`.
+  - `masteryPct ≥ target_mastery_pct` → `completed`, `score_achieved = masteryPct`, `completed_at = now`.
+  - `attempts_count ≥ 3` mà chưa đạt → vẫn `completed` (ghi `masteryPct` thật) để chặng không kẹt.
+- Mọi task của module xong → module `completed`, mở module kế, `moduleCompleted = true`, `replanRequested = true`, và practice-svc gọi C5.
+- Không có path `active` / không task nào khớp: `200 {"completedTaskIds": [], "moduleCompleted": false, "replanRequested": false}`.
+- **Không idempotent tuyệt đối**: analytics-svc chỉ gọi đúng 1 lần mỗi attempt (sau khi claim `processed_attempts`). `/admin/recompute` **không** gọi C4.
+- Phía analytics: timeout 3s, lỗi chỉ log, không ảnh hưởng việc ack message.
+
+## C5. `POST /roadmaps/internal/replan` (ai-svc)
+```jsonc
+// Request (snake_case theo quy ước FastAPI)
+{
+  "user_id": "uuid",
+  "goal_id": "uuid",
+  "reason": "module_completed",          // module_completed | goal_changed | manual
+  "reason_detail": "Mệnh đề quan hệ",    // tùy chọn, để sinh plan_reason
+  "goal": { "target_score": 650, "target_date": "2026-11-10", "daily_minutes": 30 }
+}
+// Response 202
+{ "status": "accepted" }
+```
+- practice-svc lấy `goal` từ `plan_meta` đã lưu của path hiện tại.
+- ai-svc chạy nền: gọi C1 → chọn nội dung theo thuật toán → LLM đặt tên (lỗi thì template) → gọi C3 với `replace_active: true`.
+- C1 lỗi → log, **không** tạo lộ trình rỗng, path cũ giữ nguyên.
+
+## C6. `POST /api/ai-svc/roadmaps/replan` (JWT, qua gateway)
+Nút "Cập nhật lộ trình" trên Journey. `user_id` lấy từ token.
+```jsonc
+// Request: frontend đã có goal từ /api/user-svc/exam-goals/1
+{ "goal_id": "uuid", "target_score": 650, "target_date": "2026-11-10", "daily_minutes": 30 }
+// Response 202
+{ "status": "accepted" }
+// 429 nếu user gọi lại trong vòng 60 giây
+{ "detail": "Lộ trình vừa được cập nhật, thử lại sau ít phút." }
+```
+Frontend poll C8 mỗi 2 giây (tối đa 15 lần) đến khi `id` của path đổi.
+
+## C7. `PATCH /api/practice-svc/learning-paths/tasks/{task_id}/complete` (JWT)
+Cho task không đo được bằng bài làm (hiện là `vocab_practice`, `lesson`). Body rỗng.
+- `200`: task sau khi cập nhật (dạng phần tử `tasks[]` của C8). Nếu làm module xong thì xử lý giống C4 (mở module kế + gọi C5).
+- `404`: task không thuộc path `active` của user.
+- `422`: task là `targeted_practice` (chỉ hoàn thành qua C4).
+
+## C8. `GET /api/practice-svc/learning-paths/current` (JWT, mở rộng)
+Giữ nguyên dạng hiện tại (entity camelCase, `modules` và `tasks` đã sắp theo `orderIndex`). Field **MỚI** đánh dấu `// MỚI`.
+
+```jsonc
+{
+  "id": "uuid",
+  "userId": "uuid",
+  "goalId": "uuid",
+  "status": "active",
+  "aiModelVersion": "gemini-3.6-flash",
+  "planReason": "Hoàn thành chặng Mệnh đề quan hệ",   // MỚI
+  "targetScore": 650,                                  // MỚI
+  "targetDate": "2026-11-10",                          // MỚI
+  "dailyMinutes": 30,                                  // MỚI
+  "createdAt": "2026-09-29T10:00:00.000Z",
+  "modules": [
+    {
+      "id": "uuid", "orderIndex": 1, "status": "in_progress",
+      "title": "Củng cố Mệnh đề quan hệ", "description": "…", "focusTags": ["grammar_topic:12"],
+      "tasks": [
+        {
+          "id": "uuid", "orderIndex": 1, "taskType": "targeted_practice",
+          "referenceId": null,
+          "dimensionType": "grammar_topic", "dimensionId": 12, "dimensionName": "Mệnh đề quan hệ", // MỚI
+          "difficulty": "easy", "nQuestions": 10,                                                // MỚI
+          "baselineMasteryPct": 38.0, "targetMasteryPct": 48.0, "attemptsCount": 1,              // MỚI
+          "status": "pending", "isLocked": false,
+          "estimatedDurationMinutes": 15, "completedAt": null, "scoreAchieved": null
+        }
+      ]
+    }
+  ]
+}
+```
+- Không có path `active`: body rỗng như hiện tại (frontend đang đọc bằng `res.text()`).
+- Cột `numeric` của Postgres có thể về dạng chuỗi qua TypeORM; practice-svc **phải** trả số (`38.0`, không phải `"38.00"`).
+- "Mức hiện tại" của task **không** nằm ở đây. Frontend lấy từ `/me/mastery` theo `(dimensionType, dimensionId)`.
+
+## C9. `GET /me/prediction/history?days=90` (analytics-svc, JWT) — P1
+| Tham số | Bắt buộc | Mặc định |
+|---|---|---|
+| `days` | ❌ 1–3650 | 90 |
+
+```json
+{
+  "points": [
+    { "t": "2026-09-01T10:00:00Z", "attempt_id": "uuid",
+      "listening": { "point": 300, "low": 250, "high": 350 },
+      "reading": null,
+      "total": null },
+    { "t": "2026-09-08T09:30:00Z", "attempt_id": "uuid",
+      "listening": { "point": 320, "low": 285, "high": 355 },
+      "reading":   { "point": 265, "low": 220, "high": 310 },
+      "total":     { "point": 585, "low": 505, "high": 665 } }
+  ]
+}
+```
+- Mỗi điểm ứng với 1 attempt có snapshot trong `skill_mastery_history`; dự đoán tính từ θ/SE mới nhất của từng Part **tại thời điểm đó**, cùng công thức `/me/prediction`.
+- Quy tắc `null` giống `/me/prediction`: kỹ năng chưa có câu nào thì `null`, thiếu một kỹ năng thì `total = null`.
+- Sắp tăng dần theo `t`. Không có dữ liệu: `{"points": []}`.
+
+## E. Event `exam_goal.created` (user-svc → ai-svc, thêm field)
+```jsonc
+{
+  "userId": "uuid", "goalId": "uuid", "examId": 1,
+  "targetScore": "650", "targetDate": "2026-11-10",   // hiện có
+  "dailyMinutes": 30,                                  // MỚI
+  "reason": "created"                                  // MỚI: created | goal_changed
+}
+```
+- **Chỉ emit** khi goal mới tạo, hoặc `targetScore` / `targetDate` / `examId` thay đổi. Sửa `dailyGoalConfig`, `dailyMinutes`, `studyDays`, `timeSlot`… **không** emit.
+- `goal_consumer` coi `reason = goal_changed` giống C5 với `reason: "goal_changed"`.

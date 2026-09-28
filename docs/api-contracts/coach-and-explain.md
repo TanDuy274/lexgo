@@ -5,9 +5,7 @@
 // Request: gửi toàn bộ hội thoại (server không lưu phiên)
 { "messages": [
     { "role": "user", "content": "Hôm nay tôi nên học gì?" }
-  ],
-  "context": { "target_score": 750, "target_date": "2026-12-20" }  // tùy chọn, frontend lấy từ exam-goals
-}
+] }
 
 // Response
 {
@@ -25,7 +23,6 @@
   "fallback": false
 }
 ```
-- `context` do frontend gửi (đã có sẵn `targetScore` từ `GET /api/user-svc/exam-goals/1`). ai-svc **không** gọi user-svc. `context` cũng được đưa vào system prompt để Coach biết mục tiêu và ngày thi.
 - Tối đa **4 vòng** tool-calling. Quá số vòng thì trả lời với dữ liệu đã có.
 - LLM lỗi/timeout: `fallback: true`, `reply` sinh bằng template từ `/me/next-actions`.
 - Mỗi action có `recommendation_id` (dòng trong `ai_svc.recommendation_logs`).
@@ -37,7 +34,7 @@
 | `get_skill_mastery` | – | `GET /me/mastery` |
 | `get_error_profile` | `days?` | `GET /me/error-profile` |
 | `get_next_actions` | – | `GET /me/next-actions` |
-| `get_score_prediction` | – | `GET /me/prediction?target={context.target_score}` (bỏ `target` nếu context không có) |
+| `get_score_prediction` | – | `GET /me/prediction` |
 | `create_targeted_practice` | `topic_type`, `topic_id`, `topic_name`, `difficulty?`, `n?` | content-svc `generate-targeted` |
 
 ## 2. `POST /api/ai-svc/coach/recommendations/{id}/accept` (JWT)

@@ -1,6 +1,6 @@
 # Lộ trình thích ứng: hợp đồng A ↔ B (giai đoạn hoàn thiện trước demo)
 
-> **BẢN NHÁP, A soạn, chờ B duyệt (sáng Ngày 1).** Sau khi chốt thì đóng băng, chỉ được thêm field.
+> **ĐÃ CHỐT (A soạn, B duyệt).** Đóng băng: muốn thay đổi thì cả hai cùng đồng ý và chỉ được thêm field.
 > Thiết kế: [ke_hoach_hoan_thien_truoc_demo.md §3](../ke_hoach_hoan_thien_truoc_demo.md). Quy ước chung: [README.md](README.md).
 > Mọi endpoint có chữ `internal` **bắt buộc** header `X-Internal-Secret: $INTERNAL_SECRET`; sai hoặc thiếu → `401 {"detail": "Sai hoặc thiếu x-internal-secret"}`. Các endpoint này **không** gọi qua gateway.
 
@@ -102,6 +102,9 @@ Giữ nguyên các field đang dùng (`userId`, `goalId`, `ai_model_version`, `m
   ]
 }
 ```
+**Nguồn `reference_id` cho `mini_test` / `full_test`** (dùng cho chặng "Làm bài chẩn đoán" của người mới chưa có dữ liệu):
+- ai-svc gọi `GET http://content-svc:3002/tests?type=mini_test&status=published&limit=50`, chọn bài `skill = "mixed"` đầu tiên (đo được cả Listening lẫn Reading); không có thì lấy bài đầu tiên. Không dựa vào thứ tự danh sách: các bài seed có `createdAt` trùng nhau nên thứ tự không cố định. Người mới chưa làm bài nào nên không cần lọc bài đã làm.
+- Không có bài nào → bỏ chặng chẩn đoán, log cảnh báo, **không** bịa `reference_id`.
 **Hành vi:**
 - Chạy trong 1 transaction. `replace_active = true` thì mọi path `active` của `userId` chuyển `abandoned` **trước** khi tạo path mới.
 - Module đầu `in_progress`, các module sau `locked` (giữ như hiện tại).
@@ -116,18 +119,19 @@ analytics-svc gọi **sau khi đã commit** cập nhật mastery của một att
 {
   "userId": "uuid",
   "attemptId": "uuid",
+  "scope": "targeted",                    // lấy từ event attempt.submitted: full | listening | reading | parts-5 | targeted ...
   "mastery": [
-    { "dimensionType": "part", "dimensionId": 5, "masteryPct": 47.5 },
-    { "dimensionType": "grammar_topic", "dimensionId": 12, "masteryPct": 53.0 }
+    { "dimensionType": "part", "dimensionId": 5, "masteryPct": 47.5, "nAnswers": 10 },
+    { "dimensionType": "grammar_topic", "dimensionId": 12, "masteryPct": 53.0, "nAnswers": 8 }
   ]
 }
 // Response 200
 { "completedTaskIds": ["uuid"], "moduleCompleted": true, "replanRequested": true }
 ```
-- `mastery[]` = mọi chiều (Part + chủ đề) mà attempt tác động, giá trị **sau** cập nhật (bằng `after_pct` trong báo cáo sau bài).
+- `mastery[]` = mọi chiều (Part + chủ đề) mà attempt tác động. `masteryPct` là giá trị **sau** cập nhật (bằng `after_pct` trong báo cáo sau bài). `nAnswers` là số câu **của bài này** thuộc chiều đó.
 - Chỉ xét task `targeted_practice` chưa xong của module `in_progress` trong path `active`, khớp `(dimensionType, dimensionId)`:
-  - `attempts_count += 1`.
-  - `masteryPct ≥ target_mastery_pct` → `completed`, `score_achieved = masteryPct`, `completed_at = now`.
+  - **Đạt mục tiêu** (bất kể `scope`): `masteryPct ≥ target_mastery_pct` → `completed`, `score_achieved = masteryPct`, `completed_at = now`.
+  - **Tính lượt** chỉ khi `scope = "targeted"` **và** `nAnswers ≥ 5`: khi đó `attempts_count += 1`. Full Test, Mini Test, luyện theo Part hay bài có ít câu thuộc chiều này **không** được tính lượt, để task không bị đóng khi người học chưa luyện đúng chỗ yếu.
   - `attempts_count ≥ 3` mà chưa đạt → vẫn `completed` (ghi `masteryPct` thật) để chặng không kẹt.
 - Mọi task của module xong → module `completed`, mở module kế, `moduleCompleted = true`, `replanRequested = true`, và practice-svc gọi C5.
 - Không có path `active` / không task nào khớp: `200 {"completedTaskIds": [], "moduleCompleted": false, "replanRequested": false}`.
@@ -239,5 +243,6 @@ Giữ nguyên dạng hiện tại (entity camelCase, `modules` và `tasks` đã 
   "reason": "created"                                  // MỚI: created | goal_changed
 }
 ```
+- ⚠️ **`targetScore` là chuỗi** (cột `target_score` của user-svc là `varchar`), còn C3/C5/C6/C8 dùng **số**. Bên nhận tự `int()`. **Không** đổi kiểu trong event, vì `goal_consumer` và web-client hiện đang đọc dạng chuỗi.
 - **Chỉ emit** khi goal mới tạo, hoặc `targetScore` / `targetDate` / `examId` thay đổi. Sửa `dailyGoalConfig`, `dailyMinutes`, `studyDays`, `timeSlot`… **không** emit.
 - `goal_consumer` coi `reason = goal_changed` giống C5 với `reason: "goal_changed"`.

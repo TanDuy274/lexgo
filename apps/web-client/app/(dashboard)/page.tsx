@@ -8,9 +8,11 @@ import {
   getMastery,
   getNextActions,
   getPrediction,
+  getStrengths,
   type Mastery,
   type NextAction,
   type Prediction,
+  type Strengths,
 } from "@/lib/analytics-api";
 import { CalendarDays } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -27,6 +29,7 @@ import {
   nextActionHref,
   NextActionBlock,
   PredictionCard,
+  StrengthsCard,
   TodayCard,
   WeakSkillsCard,
   type DailyGoalRow,
@@ -80,6 +83,7 @@ export default function Dashboard() {
   const [prediction, setPrediction] = useState<Loadable<Prediction>>(undefined);
   const [nextAction, setNextAction] = useState<Loadable<NextAction>>(undefined);
   const [mastery, setMastery] = useState<Loadable<Mastery>>(undefined);
+  const [strengths, setStrengths] = useState<Loadable<Strengths>>(undefined);
   const [streak, setStreak] = useState<Loadable<StreakInfo>>(undefined);
   const [goalModalOpen, setGoalModalOpen] = useState(false);
 
@@ -94,6 +98,9 @@ export default function Dashboard() {
     getMastery()
       .then(setMastery)
       .catch(() => setMastery(null));
+    getStrengths()
+      .then(setStrengths)
+      .catch(() => setStrengths(null));
     // Dự đoán cần điểm mục tiêu nên chờ exam goal
     getJsonOrNull<ExamGoal>("/api/user-svc/exam-goals/1").then((g) => {
       setGoal(g);
@@ -135,7 +142,7 @@ export default function Dashboard() {
         <NextActionBlock data={nextAction} />
       </div>
 
-      <div className="grid items-start gap-6 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid items-start gap-6 md:grid-cols-2">
         <StreakCard
           data={streak}
           practiceHref={
@@ -143,7 +150,11 @@ export default function Dashboard() {
           }
         />
         <TodayCard goals={goals} onEditGoals={() => setGoalModalOpen(true)} />
+      </div>
+
+      <div className="grid items-start gap-6 md:grid-cols-2">
         <WeakSkillsCard data={mastery} />
+        <StrengthsCard data={strengths} />
       </div>
 
       <DailyGoalModal

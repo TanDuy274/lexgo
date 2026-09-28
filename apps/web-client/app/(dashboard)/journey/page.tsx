@@ -217,7 +217,7 @@ export default function JourneyPage() {
                     <Button 
                       variant="link" 
                       className="h-auto p-0 text-xs mt-2 pl-5"
-                      onClick={() => router.push("/assessment")}
+                      onClick={() => router.push("/analytics")}
                     >
                       Luyện tập khắc phục lỗi này <ArrowRight className="h-3 w-3 ml-1" />
                     </Button>

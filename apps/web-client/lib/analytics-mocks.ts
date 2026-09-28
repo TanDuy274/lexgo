@@ -10,6 +10,7 @@ import type {
   MasteryHistory,
   NextActions,
   Prediction,
+  Strengths,
 } from "@/lib/analytics-api";
 
 const NOW = "2026-09-26T10:00:00Z";
@@ -17,7 +18,7 @@ const NOW = "2026-09-26T10:00:00Z";
 export const mastery: Mastery = {
   overall: { theta: 0.42, se: 0.21, mastery_pct: 60.3, n_answers: 214 },
   parts: [
-    { dimension_id: 1, name: "Part 1", theta: 1.1, se: 0.35, mastery_pct: 82.0, n_answers: 18, trend_7d: 1.5 },
+    { dimension_id: 1, name: "Part 1", theta: 1.1, se: 0.31, mastery_pct: 82.0, n_answers: 36, trend_7d: 1.5 },
     { dimension_id: 2, name: "Part 2", theta: 0.1, se: 0.3, mastery_pct: 55.0, n_answers: 30, trend_7d: 3.2 },
     { dimension_id: 3, name: "Part 3", theta: 0.5, se: 0.28, mastery_pct: 64.0, n_answers: 36, trend_7d: null },
     { dimension_id: 4, name: "Part 4", theta: 0.4, se: 0.32, mastery_pct: 61.0, n_answers: 24, trend_7d: -1.0 },
@@ -184,4 +185,13 @@ export const report: AttemptReport = {
   ],
   error_distribution: { knowledge_gap: 1, guess_careless: 1, slip: 1, slow_correct: 0 },
   recurring: [{ dimension_id: 12, name: "Mệnh đề quan hệ", wrong_in_last_10: 4 }],
+};
+
+/** Khớp `mastery` ở trên: chỉ Part 1 đạt rule (≥ 70%, ≥ 20 câu, SE ≤ 0.5). */
+export const strengths: Strengths = {
+  strengths: [
+    { dimension_type: "part", dimension_id: 1, name: "Part 1", mastery_pct: 82.0, n_answers: 36, se: 0.31, trend_7d: 1.5 },
+  ],
+  rule: { min_mastery_pct: 70, min_answers: 20, max_se: 0.5 },
+  generated_at: NOW,
 };

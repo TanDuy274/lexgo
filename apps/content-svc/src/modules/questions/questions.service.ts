@@ -1047,6 +1047,8 @@ export class QuestionsService {
             .filter(Boolean),
           passage_content:
             question.passage?.transcript || question.passage?.content || null,
+          // Part 6: số chỗ trống {{n}} của câu trong đoạn văn
+          group_order: question.groupOrder ?? null,
         }),
       });
       if (!response.ok) {

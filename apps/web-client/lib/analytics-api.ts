@@ -40,7 +40,8 @@ export type MasteryHistory = {
   }[];
 };
 
-export type ScoreRange = { point: number; low: number; high: number };
+/** `n_answers` chỉ có ở `listening`/`reading` (số câu của kỹ năng đó), không có ở `total`. */
+export type ScoreRange = { point: number; low: number; high: number; n_answers?: number };
 
 /**
  * Kỹ năng chưa có câu trả lời nào thì `listening`/`reading` là null; `total` chỉ có khi đủ cả hai.

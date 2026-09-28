@@ -175,12 +175,21 @@ class LLMClient:
         return response.choices[0].message.content
 
     def embed(self, text: str) -> list[float]:
+        # openai / gemini hỗ trợ tham số chuẩn OpenAI "dimensions" để ép số chiều ngay tại API
+        # (Gemini map sang output_dimensionality nội bộ) — cho vector đã chuẩn hoá đúng 1536 chiều
+        # từ nguồn, thay vì tự cắt mảng 3072 chiều mặc định của gemini-embedding-001 sau khi nhận về.
+        # Ollama (nomic-embed-text, cố định 768 chiều) không hỗ trợ tham số này nên bỏ qua, vẫn dựa
+        # vào bước pad thủ công bên dưới để khớp schema DB vector(1536).
+        kwargs = {}
+        if settings.llm_provider in ("openai", "gemini"):
+            kwargs["dimensions"] = 1536
         response = self._client.embeddings.create(
             model=self._embed_model,
             input=text,
+            **kwargs,
         )
         embedding = response.data[0].embedding
-        # Pad to 1536 to match db schema vector(1536)
+        # Fallback cho model không hỗ trợ "dimensions" (vd Ollama) — pad 0 cho đủ 1536 chiều
         if len(embedding) < 1536:
             embedding = embedding + [0.0] * (1536 - len(embedding))
         return embedding[:1536]

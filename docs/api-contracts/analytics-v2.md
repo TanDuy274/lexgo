@@ -1,6 +1,6 @@
 # analytics-svc v2: API năng lực người học (A → B)
 
-> **Đã chốt (A duyệt).** Muốn đổi thì cả hai cùng đồng ý và chỉ thêm field, không đổi hay xóa field.
+> **BẢN NHÁP, chờ A duyệt.**
 > Frontend gọi qua gateway: `/api/analytics-svc/me/...`. Gateway chuyển `access_token` cookie thành `Authorization: Bearer`.
 > ai-svc (AI Coach) gọi thẳng `http://analytics-svc:8000/me/...` và **chuyển tiếp bearer token của người dùng**.
 > Tất cả endpoint `/me/*` yêu cầu JWT hợp lệ, `user_id` lấy từ `sub` của token (không nhận `user_id` từ client).
@@ -48,16 +48,17 @@
 Mỗi điểm là 1 snapshot sau 1 attempt, sắp tăng dần theo `t`.
 
 ## 3. `GET /me/prediction?target=750`: dự đoán điểm TOEIC có khoảng tin cậy
-| Tham số | Bắt buộc | Ghi chú |
+
+| Tham số | Bắt buộc | Mặc định |
 |---|---|---|
-| `target` | ❌ int | Điểm mục tiêu của người học. Frontend lấy từ `user-svc` `exam-goals` (`targetScore`); AI Coach lấy từ `context.target_score` trong request chat |
+| `target` | ❌ điểm mục tiêu (int, 10–990) | không truyền → `target_score`/`gap_to_target` trả `null` |
 
 ```json
 {
   "method": "irt_expected",
   "confidence": "medium",
-  "listening": { "point": 340, "low": 305, "high": 375 },
-  "reading":   { "point": 280, "low": 235, "high": 325 },
+  "listening": { "point": 340, "low": 305, "high": 375, "n_answers": 96 },
+  "reading":   { "point": 280, "low": 235, "high": 325, "n_answers": 88 },
   "total":     { "point": 620, "low": 560, "high": 690 },
   "wma_total": 585,
   "target_score": 750,
@@ -66,9 +67,14 @@ Mỗi điểm là 1 snapshot sau 1 attempt, sắp tăng dần theo `t`.
   "predicted_at": "2026-09-26T10:00:00Z"
 }
 ```
-- `confidence`: `low` (< 30 câu) · `medium` (30–100) · `high` (> 100).
+- `confidence`: `none` (0 câu — chưa có dữ liệu) · `low` (< 30 câu) · `medium` (30–100) · `high` (> 100).
+- **`n_answers = 0` (tổng cả 2 kỹ năng)**: `listening`/`reading`/`total`/`wma_total`/`target_score`/`gap_to_target` đều trả **`null`** (không tính ra một con số từ theta/se mặc định — nhìn như điểm thật nhưng vô nghĩa, đặc biệt nguy hiểm khi AI Coach đọc thẳng field này mà không qua UI đã tự ẩn trường hợp rỗng).
+- **MỚI**: `listening`/`reading` mỗi cái có thêm `n_answers` riêng — nếu 1 trong 2 kỹ năng chưa làm câu nào (dù kỹ năng kia đã có, nên không rơi vào nhánh `n_answers=0` ở trên) thì kỹ năng đó trả `null` (thay vì suy ra điểm từ mặc định), và **`total` cũng `null`** theo (cộng nửa thật với nửa suy diễn thì "tổng" vô nghĩa). Frontend/AI Coach kiểm tra `listening === null` / `reading === null` để hiện "Chưa có dữ liệu Listening".
 - `wma_total`: thuật toán cũ, để so sánh (E1). `null` nếu chưa có bài full/mini test.
-- ✅ **Đã chốt 26/09:** `target_score` lấy từ query param `?target=<int>` (optional). Có `target` thì `target_score = target`, `gap_to_target = target − total.point`. Không có `target` thì cả hai là `null`. analytics-svc **không** gọi user-svc.
+- **Chốt (A quyết định):** `target_score`/`gap_to_target` lấy từ query param `?target=`, **không** để analytics-svc gọi sang `user-svc` lấy mục tiêu.
+  - Có `target`: `target_score = target`, `gap_to_target = target - total.point`.
+  - Không có `target` (ví dụ AI Coach gọi tool `get_score_prediction` mà chưa biết mục tiêu): cả hai trả `null`, không lỗi.
+  - Lý do: `user-svc` không sửa/gọi chéo tuần này, và endpoint `GET /exam-goals/:examId` của user-svc không có xác thực nội bộ (`x-internal-secret`) — chỉ tin `x-user-id` do gateway gắn từ JWT, nên service khác gọi thẳng sẽ phải giả header đó. B đã có sẵn `targetScore` ở các trang gọi `/api/user-svc/exam-goals/1` (`journey/page.tsx`, `(dashboard)/page.tsx`, `GoalSettingForm.tsx`) nên chỉ cần nối `?target=` khi gọi `/me/prediction` từ trang "Năng lực của tôi".
 
 ## 4. `GET /me/attempts/{attempt_id}/report`: báo cáo sau bài làm
 - Event chưa xử lý xong: **`202`** `{"status": "processing"}`. Frontend poll mỗi 1s, tối đa 10 lần.
@@ -129,9 +135,15 @@ Mỗi điểm là 1 snapshot sau 1 attempt, sắp tăng dần theo `t`.
 - Tối đa 3 action. `type` hiện chỉ có `targeted_practice` (sau này có thể thêm `vocab_review`, `full_test`).
 - `suggested.difficulty` đã được map từ `target_b` sang `easy|medium|hard`, frontend truyền thẳng vào `generate-targeted`.
 - `reasons[]` là câu tiếng Việt sinh từ số liệu thật, **không** do LLM viết.
-- Chỉ gợi ý chủ đề có **ít nhất 3 câu** trong ngân hàng. `suggested.n_questions` là số câu thật sự lấy được (tối đa 10), nên nút "Luyện N câu" hiện đúng số câu của bài luyện.
 
 ## 7. `POST /admin/recompute` (nội bộ)
 - Header `x-internal-secret: <INTERNAL_SECRET>`. Body `{"user_id": "uuid"}` hoặc `{}` (tất cả user).
 - Replay `answer_events` theo `submitted_at`, tính lại mastery/calibration/history.
 - Response: `{"users": 5, "answers": 1240, "duration_ms": 850}`.
+
+## 8. Endpoint bổ sung (giai đoạn hoàn thiện trước demo)
+Định nghĩa ở [adaptive-path.md](adaptive-path.md), cùng quy ước với file này:
+- **C1** `GET /internal/users/{user_id}/learning-profile` (nội bộ, `x-internal-secret`): gom `/me/mastery` + `/me/prediction` + `/me/next-actions` + `/me/strengths` cho ai-svc lập lộ trình.
+- **C2** `GET /me/strengths`: điểm mạnh (mastery ≥ 70%, ≥ 20 câu, SE ≤ 0.5).
+- **C9** `GET /me/prediction/history?days=`: điểm dự đoán tại mỗi attempt (P1).
+- Consumer `attempt.submitted` sau khi commit gọi **C4** `practice-svc /learning-paths/internal/progress`. `/admin/recompute` (§7) **không** gọi C4.

@@ -41,7 +41,7 @@ import { CheckDraftDto } from './dto/check-draft.dto';
 
 /**
  * Câu "thiếu nhãn": chưa có độ khó, hoặc Part 5/6 chưa có chủ đề ngữ pháp lẫn chủ đề từ vựng.
- * Dùng alias `q` (questions) và `part` (parts). Xem docs/nghiep_vu_admin.md (BR-04).
+ * Dùng alias `q` (questions) và `part` (parts). Xem docs/pham_vi_admin.md §3.1.
  */
 const MISSING_TOPIC_SQL = `part.code IN ('P5', 'P6')
   AND NOT EXISTS (SELECT 1 FROM content_svc.question_grammar_topics g WHERE g.question_id = q.id)

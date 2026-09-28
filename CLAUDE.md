@@ -65,7 +65,7 @@ Python services have no test/lint setup; run with `uvicorn app.main:app --reload
 - user-svc signs **RS256** JWTs with `JWT_PRIVATE_KEY`. Every other service verifies them with `JWT_PUBLIC_KEY`. Payload: `{ sub, username, roles }`.
 - The gateway's global `JwtAuthGuard` reads the `access_token` **cookie** and rewrites it into an `Authorization: Bearer` header for downstream services. Routes opt out with `@Public()`. The whole `content-svc` proxy is `@Public()`, so content-svc enforces its own auth (`JwtAuthGuard`, `OptionalJwtAuthGuard`, `RolesGuard` + `@Roles`, with roles such as `admin` and `content_manager`).
 - Service-to-service calls (ai-svc → content-svc) bypass the gateway and authenticate with the `x-internal-secret` header (`INTERNAL_SECRET`).
-- Details: `docs/AUTH_DESIGN.md`.
+- Details: `docs/auth/AUTH_DESIGN.md`.
 
 ### Data
 One Postgres (pgvector image), one schema per service. Services never query each other's schema; cross-service data moves over HTTP or events. `?schema=` in `DATABASE_URL` is **ignored by both TypeORM and SQLAlchemy**: NestJS services set `schema` in `DataSourceOptions`, and the Python services strip it and apply `schema_translate_map` (`app/core/database.py`).

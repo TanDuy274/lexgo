@@ -205,7 +205,7 @@ Xem chi tiết đầy đủ tại `thiet_ke_db_schema_toeic_v4.md`, `DATA_DICTIO
 4. `analytics_svc` subscribe → cập nhật `user_skill_stats`/`user_format_stats`.
 5. `ai_svc` subscribe → sinh `ai_error_analyses` cho các câu sai (RAG: embedding câu hỏi + retrieval context + gọi LLM giải thích).
 
-**Luồng đăng nhập (chi tiết đầy đủ xem `AUTH_DESIGN.md`):**
+**Luồng đăng nhập (chi tiết đầy đủ xem `auth/AUTH_DESIGN.md`):**
 1. Client gửi `POST /api/auth/login` (username-hoặc-email + password, kèm `portal: 'admin'|'client'` tùy app gọi).
 2. `api-gateway` forward JSON sang `user_svc` — `user_svc` verify password (argon2id), kiểm tra role nếu `portal='admin'` (từ chối ngay nếu không đủ quyền — FR-5), ký access token (RS256) + sinh refresh token.
 3. `api-gateway` nhận token, set cookie `httpOnly` (access + refresh), trả về client chỉ thông tin user (không trả token trong body).

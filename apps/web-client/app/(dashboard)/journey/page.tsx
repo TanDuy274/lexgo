@@ -3,23 +3,15 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { format } from "date-fns";
-import { vi } from "date-fns/locale";
 import {
   CheckCircle2,
-  ChevronDown,
-  CircleDot,
+  ChevronRight,
   History,
-  Lock,
   Map as MapIcon,
   RefreshCw,
 } from "lucide-react";
 import { ApiError, apiFetch } from "@/lib/api";
-import {
-  getMastery,
-  getPrediction,
-  type Mastery,
-  type Prediction,
-} from "@/lib/analytics-api";
+import { getMastery, type Mastery } from "@/lib/analytics-api";
 import {
   completeTask,
   getCurrentPath,
@@ -41,10 +33,11 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Progress } from "@/components/ui/progress";
+import { Separator } from "@/components/ui/separator";
+import { CraneIcon } from "@/components/lexgo/crane-icon";
 import { EmptyState, RowsSkeleton } from "@/components/lexgo/empty-state";
 import { PageHeader } from "@/components/lexgo/page-header";
-import { ScoreTrack } from "@/components/lexgo/score-track";
 import type { Loadable } from "@/components/dashboard/dashboard-cards";
 
 type ExamGoal = {
@@ -56,7 +49,6 @@ type ExamGoal = {
 
 type Attempt = {
   id: string;
-  testId: string;
   mode: "exam" | "practice";
   scope: string | null;
   submittedAt: string | null;
@@ -78,6 +70,12 @@ const TASK_LABEL: Record<PathTask["taskType"], string> = {
   lesson: "Bài học",
 };
 
+const STAGE_STATE: Record<PathModule["status"], string> = {
+  completed: "xong",
+  in_progress: "đang học",
+  locked: "chưa mở",
+};
+
 /** Poll C8 sau khi yêu cầu lập lại lộ trình: mỗi 2 giây, tối đa 15 lần (hợp đồng C6). */
 const POLL_MS = 2000;
 const POLL_TRIES = 15;
@@ -85,14 +83,15 @@ const POLL_TRIES = 15;
 /**
  * Lộ trình học thích ứng (docs/ke_hoach_hoan_thien_truoc_demo.md §3): chặng và task do thuật toán chọn
  * từ mức thành thạo; mỗi task có mục tiêu mastery, tự hoàn thành khi đạt; lộ trình tự lập lại khi xong chặng.
+ * Bố cục theo artboard Journey trong canvas thiết kế: thanh các chặng, thẻ chặng đang xem, bài làm gần đây.
  */
 export default function JourneyPage() {
   const [path, setPath] = useState<Loadable<LearningPath>>(undefined);
   const [pathError, setPathError] = useState(false);
   const [goal, setGoal] = useState<Loadable<ExamGoal>>(undefined);
   const [mastery, setMastery] = useState<Loadable<Mastery>>(undefined);
-  const [prediction, setPrediction] = useState<Loadable<Prediction>>(undefined);
   const [attempts, setAttempts] = useState<Loadable<Attempt[]>>(undefined);
+  const [selected, setSelected] = useState<string | null>(null);
   const [replan, setReplan] = useState<{
     state: "idle" | "pending" | "error";
     message?: string;
@@ -128,20 +127,15 @@ export default function JourneyPage() {
       .catch(() => setAttempts(null));
     apiFetch("/api/user-svc/exam-goals/1")
       .then((r) => (r.ok ? r.json() : null))
-      .catch(() => null)
-      .then((g: ExamGoal | null) => {
-        setGoal(g);
-        const target = parseInt(g?.targetScore ?? "", 10) || null;
-        return getPrediction(target);
-      })
-      .then((p) => setPrediction(p.n_answers > 0 ? p : null))
-      .catch(() => setPrediction(null));
+      .then((g: ExamGoal | null) => setGoal(g))
+      .catch(() => setGoal(null));
     return () => {
       polling.current = false;
     };
   }, [loadPath]);
 
   const targetScore = parseInt(goal?.targetScore ?? "", 10) || null;
+  const canReplan = !!goal?.id && !!targetScore;
 
   const onReplan = async () => {
     if (!goal?.id || !targetScore) return;
@@ -169,6 +163,7 @@ export default function JourneyPage() {
       await new Promise((r) => setTimeout(r, POLL_MS));
       const p = await loadPath();
       if (p && p.id !== before) {
+        setSelected(null);
         setReplan({ state: "idle" });
         return;
       }
@@ -181,17 +176,22 @@ export default function JourneyPage() {
     });
   };
 
-  const canReplan = !!goal?.id && !!targetScore;
+  const modules = path?.modules ?? [];
+  const current = modules.find((m) => m.status === "in_progress") ?? modules[0];
+  const shown = modules.find((m) => m.id === selected) ?? current;
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 p-4 sm:p-8">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 sm:p-8">
       <PageHeader
         title="Lộ trình học"
-        description="Chặng và mục tiêu do hệ thống chọn từ mức thành thạo của bạn, tự cập nhật khi bạn tiến bộ."
+        description={
+          <HeaderLine goal={goal} targetScore={targetScore} path={path} />
+        }
         action={
           path ? (
             <Button
               variant="outline"
+              size="lg"
               onClick={onReplan}
               disabled={!canReplan || replan.state === "pending"}
             >
@@ -211,13 +211,6 @@ export default function JourneyPage() {
           {replan.message}
         </p>
       )}
-
-      <GoalCard
-        goal={goal}
-        targetScore={targetScore}
-        prediction={prediction}
-        path={path}
-      />
 
       {path === undefined ? (
         <Card>
@@ -265,17 +258,23 @@ export default function JourneyPage() {
           </CardContent>
         </Card>
       ) : (
-        <section className="flex flex-col gap-3" aria-label="Các chặng">
-          {path.modules.map((m, i) => (
-            <ModuleCard
-              key={m.id}
-              index={i + 1}
-              module={m}
+        <>
+          {modules.length > 1 && (
+            <StageStepper
+              modules={modules}
+              shownId={shown?.id}
+              onSelect={setSelected}
+            />
+          )}
+          {shown && (
+            <StageCard
+              index={modules.indexOf(shown) + 1}
+              module={shown}
               mastery={mastery}
               onTaskDone={loadPath}
             />
-          ))}
-        </section>
+          )}
+        </>
       )}
 
       <RecentAttempts data={attempts} />
@@ -283,7 +282,7 @@ export default function JourneyPage() {
   );
 }
 
-// ---------- Mục tiêu ----------
+// ---------- Đầu trang ----------
 
 function weeksUntil(date: Date | null) {
   if (!date) return null;
@@ -291,87 +290,119 @@ function weeksUntil(date: Date | null) {
   return Number.isFinite(w) ? w : null;
 }
 
-function GoalCard({
+/** "Mục tiêu 750 · còn 9 tuần · cập nhật 18:57 27/09 vì: Hoàn thành chặng Part 5" */
+function HeaderLine({
   goal,
   targetScore,
-  prediction,
   path,
 }: {
   goal: Loadable<ExamGoal>;
   targetScore: number | null;
-  prediction: Loadable<Prediction>;
   path: Loadable<LearningPath>;
 }) {
-  if (goal === undefined) {
-    return (
-      <Card>
-        <CardContent
-          className="flex flex-col gap-3"
-          aria-busy="true"
-          aria-label="Đang tải"
-        >
-          <Skeleton className="h-5 w-64" />
-          <Skeleton className="h-3 w-full" />
-        </CardContent>
-      </Card>
+  const weeks = weeksUntil(goal?.targetDate ? new Date(goal.targetDate) : null);
+  const parts: React.ReactNode[] = [];
+  if (targetScore)
+    parts.push(
+      <>
+        Mục tiêu <b className="text-foreground">{targetScore}</b>
+      </>,
+    );
+  if (weeks != null && weeks > 0) parts.push(`còn ${weeks} tuần`);
+  if (path) {
+    parts.push(
+      <>
+        cập nhật {format(new Date(path.createdAt), "HH:mm dd/MM")}
+        {path.planReason && (
+          <>
+            {" "}
+            vì: <span className="text-foreground">{path.planReason}</span>
+          </>
+        )}
+      </>,
     );
   }
-  if (!targetScore) return null;
-  const date = goal?.targetDate ? new Date(goal.targetDate) : null;
-  const weeksLeft = weeksUntil(date);
+  if (!parts.length)
+    return <>Chặng và mục tiêu do hệ thống chọn từ mức thành thạo của bạn.</>;
+  return (
+    <>
+      {parts.map((p, i) => (
+        <span key={i}>
+          {i > 0 && " · "}
+          {p}
+        </span>
+      ))}
+    </>
+  );
+}
+
+// ---------- Thanh các chặng ----------
+
+/** Lộ trình cũ do LLM đặt tên thường tự thêm "Chặng 1:" */
+function stageTitle(m: PathModule) {
+  return m.title.normalize("NFC").replace(/^\s*chặng\s*\d+\s*[:.\-–]\s*/iu, "");
+}
+
+function StageStepper({
+  modules,
+  shownId,
+  onSelect,
+}: {
+  modules: PathModule[];
+  shownId?: string;
+  onSelect: (id: string) => void;
+}) {
   return (
     <Card>
-      <CardContent className="flex flex-col gap-4">
-        <p className="text-sm">
-          Mục tiêu <b className="text-base">{targetScore}</b>
-          {date && (
-            <>
-              {" "}
-              · thi {format(date, "dd/MM/yyyy")}
-              {weeksLeft != null && weeksLeft > 0 && ` (còn ${weeksLeft} tuần)`}
-            </>
-          )}
-          {prediction?.total && (
-            <>
-              {" "}
-              · dự đoán hiện tại <b>{prediction.total.point}</b>
-            </>
-          )}
-        </p>
-        <ScoreTrack current={prediction?.total?.point} target={targetScore} />
-        {path && (
-          <p className="text-xs text-muted-foreground">
-            Lộ trình cập nhật lúc{" "}
-            {format(new Date(path.createdAt), "HH:mm dd/MM", { locale: vi })}
-            {path.planReason ? (
-              <>
-                {" "}
-                vì:{" "}
-                <span className="font-semibold text-foreground">
-                  {path.planReason}
-                </span>
-              </>
-            ) : null}
-          </p>
-        )}
+      <CardContent>
+        <ol className="grid gap-3 sm:auto-cols-fr sm:grid-flow-col">
+          {modules.map((m, i) => {
+            const locked = m.status === "locked";
+            const active = m.id === shownId;
+            return (
+              <li key={m.id}>
+                <button
+                  type="button"
+                  disabled={locked}
+                  aria-current={active ? "step" : undefined}
+                  onClick={() => onSelect(m.id)}
+                  className="flex w-full cursor-pointer flex-col gap-2 rounded-md text-left disabled:cursor-default"
+                >
+                  <span
+                    className={cn(
+                      "h-1.5 rounded-full",
+                      m.status === "completed"
+                        ? "bg-success"
+                        : m.status === "in_progress"
+                          ? "bg-primary"
+                          : "bg-muted",
+                    )}
+                  />
+                  <span className="text-xs font-bold text-muted-foreground">
+                    Chặng {i + 1} · {STAGE_STATE[m.status]}
+                  </span>
+                  <span
+                    className={cn(
+                      "text-sm leading-5 text-pretty",
+                      active ? "font-bold" : "font-medium",
+                      locked && "text-muted-foreground",
+                    )}
+                  >
+                    {stageTitle(m)}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
       </CardContent>
     </Card>
   );
 }
 
-// ---------- Chặng ----------
+// ---------- Chặng đang xem ----------
 
-const MODULE_STATUS = {
-  completed: { label: "Xong", icon: CheckCircle2, className: "text-success" },
-  in_progress: {
-    label: "Đang học",
-    icon: CircleDot,
-    className: "text-primary",
-  },
-  locked: { label: "Chưa mở", icon: Lock, className: "text-muted-foreground" },
-} as const;
-
-function ModuleCard({
+function StageCard({
   index,
   module: m,
   mastery,
@@ -382,71 +413,67 @@ function ModuleCard({
   mastery: Loadable<Mastery>;
   onTaskDone: () => void;
 }) {
-  const [open, setOpen] = useState(m.status === "in_progress");
   const done = m.tasks.filter((t) => t.status === "completed").length;
-  const status = MODULE_STATUS[m.status];
-  const locked = m.status === "locked";
-  const Icon = status.icon;
+  // Task đang làm = task đầu tiên chưa xong của chặng đang học; chỉ task này có nút và thanh tiến độ
+  const currentId =
+    m.status === "in_progress"
+      ? m.tasks.find((t) => t.status !== "completed")?.id
+      : undefined;
 
   return (
-    <Card className={cn(locked && "bg-muted/40 shadow-none")}>
-      <CardHeader>
-        <CardTitle className="flex items-start gap-3 text-base font-bold">
-          <Icon
-            className={cn("mt-0.5 size-5 shrink-0", status.className)}
-            aria-hidden
-          />
-          <span className="min-w-0">
-            <span className="text-muted-foreground">Chặng {index} · </span>
-            {/* Lộ trình cũ do LLM đặt tên thường tự thêm "Chặng 1:" */}
-            {m.title.normalize("NFC").replace(/^\s*chặng\s*\d+\s*[:.\-–]\s*/iu, "")}
-          </span>
-        </CardTitle>
-        <CardAction className="flex items-center gap-2">
-          <Badge variant={m.status === "in_progress" ? "default" : "outline"}>
-            {status.label}
-            {!locked && ` · ${done}/${m.tasks.length}`}
-          </Badge>
-          {!locked && (
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-expanded={open}
-              aria-label={open ? "Thu gọn chặng" : "Mở chặng"}
-              onClick={() => setOpen((o) => !o)}
-            >
-              <ChevronDown
-                className={cn("transition-transform", open && "rotate-180")}
+    <Card>
+      <CardContent className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex max-w-2xl flex-col gap-1.5">
+            <Badge variant="outline">
+              Chặng {index} · {STAGE_STATE[m.status]}
+            </Badge>
+            <h2 className="font-display text-2xl font-bold text-balance">
+              {stageTitle(m)}
+            </h2>
+            {m.description && (
+              <p className="flex gap-2 text-sm text-muted-foreground">
+                <CraneIcon className="mt-0.5 text-secondary" />
+                <span>{m.description}</span>
+              </p>
+            )}
+          </div>
+          {m.tasks.length > 0 && (
+            <div className="flex w-56 flex-col gap-1.5">
+              <div className="flex justify-between text-sm">
+                <span className="font-semibold">Tiến độ chặng</span>
+                <b className="tabular-nums">
+                  {done} / {m.tasks.length}
+                </b>
+              </div>
+              <Progress
+                value={(done / m.tasks.length) * 100}
+                aria-label={`Đã xong ${done} trên ${m.tasks.length} nhiệm vụ`}
+                className="[&_[data-slot=progress-track]]:h-2"
               />
-            </Button>
+            </div>
           )}
-        </CardAction>
-      </CardHeader>
-      {open && !locked && (
-        <CardContent className="flex flex-col gap-4">
-          {m.description && (
-            <p className="text-sm text-muted-foreground">{m.description}</p>
-          )}
-          {m.tasks.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              Chặng này chưa có nhiệm vụ. Bấm &quot;Cập nhật lộ trình&quot; để
-              hệ thống dựng lại từ năng lực hiện tại.
-            </p>
-          ) : (
-            <ul className="flex flex-col divide-y rounded-lg border">
-              {m.tasks.map((t) => (
-                <TaskRow
-                  key={t.id}
-                  task={t}
-                  active={m.status === "in_progress"}
-                  current={currentMastery(mastery, t)}
-                  onDone={onTaskDone}
-                />
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      )}
+        </div>
+        <Separator />
+        {m.tasks.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Chặng này chưa có nhiệm vụ. Bấm &quot;Cập nhật lộ trình&quot; để hệ
+            thống dựng lại từ năng lực hiện tại.
+          </p>
+        ) : (
+          <ol className="flex flex-col gap-2">
+            {m.tasks.map((t) => (
+              <TaskRow
+                key={t.id}
+                task={t}
+                isCurrent={t.id === currentId}
+                current={currentMastery(mastery, t)}
+                onDone={onTaskDone}
+              />
+            ))}
+          </ol>
+        )}
+      </CardContent>
     </Card>
   );
 }
@@ -466,58 +493,88 @@ function currentMastery(
 
 // ---------- Task ----------
 
+const pct = (v: number) => `${Math.round(v)}%`;
+
+function isTargeted(t: PathTask) {
+  return t.taskType === "targeted_practice" && t.dimensionId != null;
+}
+
+function taskName(t: PathTask) {
+  if (!isTargeted(t)) return TASK_LABEL[t.taskType];
+  return t.dimensionType === "part"
+    ? partLabel(t.dimensionId!)
+    : (t.dimensionName ?? "");
+}
+
+/** Một dòng meta ngắn cho mỗi task. */
+function taskMeta(t: PathTask, isCurrent: boolean) {
+  if (!isTargeted(t)) {
+    if (t.status === "completed") return "Xong";
+    return t.estimatedDurationMinutes
+      ? `Khoảng ${t.estimatedDurationMinutes} phút`
+      : "";
+  }
+  const level = t.difficulty
+    ? `Mức ${DIFFICULTY_LABEL[t.difficulty]}`
+    : "Luyện mục tiêu";
+  if (t.status === "completed") {
+    return t.baselineMasteryPct != null && t.scoreAchieved != null
+      ? `${pct(t.baselineMasteryPct)} → ${pct(t.scoreAchieved)}`
+      : "Xong";
+  }
+  if (isCurrent)
+    return `${level} · lượt ${t.attemptsCount ?? 0}/${MAX_TASK_ATTEMPTS}`;
+  return t.targetMasteryPct != null
+    ? `${level} · mục tiêu ${pct(t.targetMasteryPct)}`
+    : level;
+}
+
 function TaskRow({
   task: t,
-  active,
+  isCurrent,
   current,
   onDone,
 }: {
   task: PathTask;
-  active: boolean;
+  isCurrent: boolean;
   current: number | null;
   onDone: () => void;
 }) {
   const completed = t.status === "completed";
-  const targeted = t.taskType === "targeted_practice" && t.dimensionId != null;
-  const name = targeted
-    ? t.dimensionType === "part"
-      ? partLabel(t.dimensionId!)
-      : (t.dimensionName ?? "")
-    : TASK_LABEL[t.taskType];
-
   return (
-    <li className="flex flex-col gap-3 p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-2">
-          {completed ? (
-            <CheckCircle2
-              className="mt-0.5 size-4 shrink-0 text-success"
-              aria-label="Đã xong"
-            />
-          ) : (
-            <span className="mt-1 size-3 shrink-0 rounded-full border-2 border-muted-foreground/50" />
-          )}
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="text-sm font-semibold text-pretty">
-              {name}
-              {targeted && t.difficulty && (
-                <span className="font-normal text-muted-foreground">
-                  {" "}
-                  · mức {DIFFICULTY_LABEL[t.difficulty]}
-                </span>
-              )}
-            </span>
-            <span className="text-xs text-muted-foreground">
-              {taskMeta(t, completed)}
-            </span>
-          </div>
-        </div>
-        {!completed && active && (
-          <TaskAction task={t} targeted={targeted} onDone={onDone} />
+    <li
+      className={cn(
+        "flex flex-col gap-3 rounded-xl px-4 py-3",
+        isCurrent && "bg-muted",
+      )}
+    >
+      <div className="flex min-h-8 items-center gap-3">
+        {completed ? (
+          <CheckCircle2
+            className="size-5 shrink-0 text-success"
+            aria-label="Đã xong"
+          />
+        ) : (
+          <span
+            aria-hidden
+            className={cn(
+              "size-4.5 shrink-0 rounded-full",
+              isCurrent
+                ? "border-[5px] border-primary"
+                : "border-2 border-border",
+            )}
+          />
         )}
+        <span className="flex min-w-0 grow flex-col gap-0.5">
+          <b className="text-sm">{taskName(t)}</b>
+          <span className="text-xs text-muted-foreground">
+            {taskMeta(t, isCurrent)}
+          </span>
+        </span>
+        {isCurrent && <TaskAction task={t} onDone={onDone} />}
       </div>
-      {targeted &&
-        !completed &&
+      {isCurrent &&
+        isTargeted(t) &&
         t.baselineMasteryPct != null &&
         t.targetMasteryPct != null && (
           <MasteryProgress
@@ -530,42 +587,19 @@ function TaskRow({
   );
 }
 
-function taskMeta(t: PathTask, completed: boolean) {
-  const pct = (v: number) => `${Math.round(v)}%`;
-  if (t.taskType !== "targeted_practice") {
-    return t.estimatedDurationMinutes
-      ? `Khoảng ${t.estimatedDurationMinutes} phút`
-      : "";
-  }
-  if (completed && t.baselineMasteryPct != null && t.scoreAchieved != null) {
-    const reached =
-      t.targetMasteryPct != null && t.scoreAchieved >= t.targetMasteryPct;
-    return `${pct(t.baselineMasteryPct)} → ${pct(t.scoreAchieved)} · ${
-      reached
-        ? `đạt mục tiêu ${pct(t.targetMasteryPct!)}`
-        : `đã luyện đủ ${MAX_TASK_ATTEMPTS} lượt`
-    }`;
-  }
-  return `Lượt ${t.attemptsCount ?? 0}/${MAX_TASK_ATTEMPTS} · đạt ${
-    t.targetMasteryPct != null ? pct(t.targetMasteryPct) : "mục tiêu"
-  } là xong`;
-}
-
 function TaskAction({
   task: t,
-  targeted,
   onDone,
 }: {
   task: PathTask;
-  targeted: boolean;
   onDone: () => void;
 }) {
   const [saving, setSaving] = useState(false);
-  if (targeted) {
+  if (isTargeted(t)) {
     const n = t.nQuestions ?? 10;
     return (
       <Button
-        size="sm"
+        size="lg"
         render={
           <Link
             href={targetedPracticeHref({
@@ -589,7 +623,7 @@ function TaskAction({
   ) {
     return (
       <Button
-        size="sm"
+        size="lg"
         render={<Link href={`/exam/${t.referenceId}`} />}
         nativeButton={false}
       >
@@ -602,7 +636,6 @@ function TaskAction({
     <div className="flex items-center gap-2">
       {t.taskType === "vocab_practice" && (
         <Button
-          size="sm"
           variant="ghost"
           render={<Link href="/library/vocab" />}
           nativeButton={false}
@@ -611,7 +644,6 @@ function TaskAction({
         </Button>
       )}
       <Button
-        size="sm"
         variant="outline"
         disabled={saving}
         onClick={() => {
@@ -639,11 +671,10 @@ function MasteryProgress({
 }) {
   const clamp = (v: number) => Math.min(100, Math.max(0, v));
   const now = current ?? baseline;
-  const pct = (v: number) => `${Math.round(v)}%`;
   return (
-    <div className="flex flex-col gap-1.5 pl-6">
+    <div className="flex flex-col gap-1.5 pl-8">
       <div
-        className="relative h-2.5 rounded-full bg-muted"
+        className="relative h-2.5 rounded-full bg-card shadow-[inset_0_0_0_1px_var(--border)]"
         role="img"
         aria-label={`Ban đầu ${pct(baseline)}, hiện tại ${pct(now)}, mục tiêu ${pct(target)}`}
       >
@@ -682,6 +713,7 @@ function MasteryProgress({
 // ---------- Bài làm gần đây ----------
 
 function RecentAttempts({ data }: { data: Loadable<Attempt[]> }) {
+  if (data === null) return null;
   const recent = (data ?? [])
     .filter((a) => a.status === "submitted" && a.submittedAt)
     .sort(
@@ -689,7 +721,6 @@ function RecentAttempts({ data }: { data: Loadable<Attempt[]> }) {
         new Date(b.submittedAt!).getTime() - new Date(a.submittedAt!).getTime(),
     )
     .slice(0, 5);
-  if (data === null) return null;
   return (
     <Card>
       <CardHeader>
@@ -702,12 +733,12 @@ function RecentAttempts({ data }: { data: Loadable<Attempt[]> }) {
               render={<Link href="/practice/history" />}
               nativeButton={false}
             >
-              Xem lịch sử
+              Xem tất cả
             </Button>
           </CardAction>
         )}
       </CardHeader>
-      <CardContent>
+      <CardContent className="flex flex-col gap-3">
         {data === undefined ? (
           <RowsSkeleton rows={3} />
         ) : recent.length === 0 ? (
@@ -716,30 +747,29 @@ function RecentAttempts({ data }: { data: Loadable<Attempt[]> }) {
             message="Chưa có bài làm nào. Bắt đầu từ chặng đang học ở trên."
           />
         ) : (
-          <ul className="flex flex-col divide-y">
-            {recent.map((a) => (
-              <li key={a.id}>
-                <Link
-                  href={`/practice/results/${a.id}`}
-                  className="flex items-center justify-between gap-4 py-3 text-sm hover:bg-muted/50"
-                >
-                  <span className="flex min-w-0 flex-col">
-                    <span className="font-semibold">{attemptLabel(a)}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {format(new Date(a.submittedAt!), "HH:mm dd/MM/yyyy")}
-                    </span>
-                  </span>
-                  {a.mode === "exam" &&
-                    a.scope === "full" &&
-                    a.scores?.total != null && (
-                      <span className="font-display text-lg font-bold tabular-nums">
-                        {a.scores.total}
-                      </span>
-                    )}
-                </Link>
-              </li>
-            ))}
-          </ul>
+          recent.map((a) => (
+            <Link
+              key={a.id}
+              href={`/practice/results/${a.id}`}
+              className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto_20px] items-center gap-4 rounded-xl border px-4 py-2 text-sm hover:bg-muted/50"
+            >
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <b>{attemptLabel(a)}</b>
+                <span className="text-xs text-muted-foreground">
+                  {format(new Date(a.submittedAt!), "HH:mm dd/MM/yyyy")}
+                </span>
+              </span>
+              {/* Chỉ bài thi Full test có điểm quy đổi đáng tin */}
+              <b className="tabular-nums">
+                {a.mode === "exam" &&
+                a.scope === "full" &&
+                a.scores?.total != null
+                  ? `${a.scores.total} điểm`
+                  : ""}
+              </b>
+              <ChevronRight className="size-4 text-muted-foreground" />
+            </Link>
+          ))
         )}
       </CardContent>
     </Card>
@@ -754,5 +784,5 @@ function attemptLabel(a: Attempt) {
     return a.mode === "exam" ? "Thi phần Đọc" : "Luyện phần Đọc";
   if (a.scope?.startsWith("parts-"))
     return `Luyện Part ${a.scope.slice(6).split("-").join(", ")}`;
-  return a.mode === "exam" ? "Thi thử" : "Luyện đề";
+  return a.mode === "exam" ? "Thi thử Full Test" : "Luyện đề";
 }

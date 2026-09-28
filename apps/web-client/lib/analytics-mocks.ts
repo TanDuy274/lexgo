@@ -71,8 +71,8 @@ export function prediction(target: number | null): Prediction {
   return {
     method: "irt_expected",
     confidence: "medium",
-    listening: { point: 340, low: 305, high: 375 },
-    reading: { point: 280, low: 235, high: 325 },
+    listening: { point: 340, low: 305, high: 375, n_answers: 96 },
+    reading: { point: 280, low: 235, high: 325, n_answers: 88 },
     total,
     wma_total: 585,
     target_score: target,

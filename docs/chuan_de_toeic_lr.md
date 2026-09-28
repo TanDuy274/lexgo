@@ -16,7 +16,7 @@
 | Part 6: 4 đoạn × 4 câu, mỗi đoạn đúng 1 câu chèn cả câu | ✅ Đúng | |
 | Part 7 đơn: 29 câu / 10 bài, thường 4×2 + 3×3 + 3×4 | ✅ Đúng, nhưng có xê dịch | Dữ liệu mock hiện có chia 2,3,2,2,2,3,3,4,4,4, tổng vẫn là 29 câu / 10 bài. **Chỉ ràng buộc tổng**, không ràng buộc thứ tự chia |
 | Part 7 nhiều bài: 176–185 đôi (2 bộ), 186–200 ba (3 bộ), mỗi bộ 5 câu | ✅ Đúng | |
-| Khoảng lặng sau câu hỏi Part 3/4 ~8 giây | ✅ Đúng, **nhưng thiếu**: | Đo audio thật: câu có graphic ~12 giây; câu Part 1/2 ~5 giây (`de_xuat_admin.md` §5.2) |
+| Khoảng lặng sau câu hỏi Part 3/4 ~8 giây | ✅ Đúng, **nhưng thiếu**: | Đo audio thật: câu có graphic ~12 giây; câu Part 1/2 ~5 giây (`pham_vi_admin.md` Phụ lục A) |
 | Bảng quy đổi điểm của đề thật không công khai | ✅ Đúng | ETS quy đổi theo từng đề (equating) |
 | "Bảng trong sách ETS lệch khoảng ±50" | ⚠️ Chưa kiểm chứng được | Không đưa con số này vào báo cáo; chỉ ghi "bảng quy đổi mang tính ước lượng" |
 | "Format từ 2019" | ⚠️ Cần nói rõ | Định dạng mới ETS áp dụng từ 2016 (Nhật, Hàn), ở Việt Nam từ 06/2019 |

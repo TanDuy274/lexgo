@@ -1,0 +1,16 @@
+# Hợp đồng API giữa A (Analytics & Practice) và B (Client & AI)
+
+> **Trạng thái: BẢN NHÁP, chờ A duyệt.** Sau khi chốt thì đóng băng. Muốn thay đổi thì cả hai cùng đồng ý và **chỉ được thêm field**, không đổi tên, không xóa, không đổi kiểu.
+
+| File | Bên cung cấp → bên dùng | Dùng cho |
+|---|---|---|
+| [analytics-v2.md](analytics-v2.md) | A → B | Trang "Năng lực của tôi", báo cáo sau bài, "Học gì tiếp", AI Coach tools |
+| [targeted-practice.md](targeted-practice.md) | A → B | Nút "Luyện 10 câu", tool `create_targeted_practice` |
+| [attempt-submitted-event.md](attempt-submitted-event.md) | A → B | Script seed persona publish đúng định dạng event |
+| [coach-and-explain.md](coach-and-explain.md) | B (nội bộ) | AI Coach, RAG `use_rag` / `sources` |
+
+## Quy ước chung
+- JSON dùng **snake_case** cho analytics-svc (FastAPI) và **camelCase** cho các service NestJS, giữ đúng thói quen hiện tại của từng service.
+- Phần trăm dùng số thực 0–100, làm tròn 1 chữ số. Thời gian dùng ISO 8601 UTC.
+- `dimension_type`: `"part"` (id 1–7) hoặc `"grammar_topic"` (id = `content_svc.grammar_topics.id`).
+- Lỗi: `401` thiếu/sai token · `404` không có dữ liệu · `422` sai tham số. Body lỗi: `{"detail": "..."}`.

@@ -5,14 +5,21 @@ import { BarChart3 } from "lucide-react";
 import { CraneIcon } from "@/components/lexgo/crane-icon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, RowsSkeleton } from "@/components/lexgo/empty-state";
 import { NextActionCard } from "@/components/lexgo/next-action-card";
 import { SkillList, type SkillRow } from "@/components/lexgo/skill-list";
-import type { Mastery, NextAction, Prediction } from "@/lib/analytics-api";
+import type { Mastery, NextAction, Prediction, Strengths } from "@/lib/analytics-api";
 import { partLabel, targetedPracticeHref } from "@/lib/toeic";
 import { cn } from "@/lib/utils";
 
@@ -284,6 +291,55 @@ export function WeakSkillsCard({ data }: { data: Loadable<Mastery> }) {
           />
         ) : (
           <SkillList rows={rows} />
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ---------- Điểm mạnh ----------
+
+/**
+ * Phần đã vững theo rule của server (C2). `null` = endpoint chưa có / lỗi → ẩn thẻ,
+ * không tự suy ra điểm mạnh ở client.
+ */
+export function StrengthsCard({ data }: { data: Loadable<Strengths> }) {
+  if (data === null) return null;
+  const rule = data?.rule;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-xl font-bold">Điểm mạnh</CardTitle>
+        {rule && (
+          <CardDescription>
+            Đạt từ {rule.min_mastery_pct}% với ít nhất {rule.min_answers} câu. Bấm vào tên để luyện mức Khó.
+          </CardDescription>
+        )}
+      </CardHeader>
+      <CardContent>
+        {data === undefined ? (
+          <RowsSkeleton rows={3} />
+        ) : data.strengths.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Chưa có phần nào đạt {data.rule.min_mastery_pct}% với ít nhất {data.rule.min_answers} câu.
+            Tiếp tục luyện để hệ thống xác định điểm mạnh của bạn.
+          </p>
+        ) : (
+          <SkillList
+            showLegend={false}
+            rows={data.strengths.map((s) => ({
+              id: `${s.dimension_type}${s.dimension_id}`,
+              name: s.dimension_type === "part" ? partLabel(s.dimension_id) : s.name,
+              value: s.mastery_pct,
+              trend: s.trend_7d,
+              href: targetedPracticeHref({
+                type: s.dimension_type === "grammar_topic" ? "grammar" : "part",
+                id: s.dimension_id,
+                name: s.name,
+                difficulty: "hard",
+              }),
+            }))}
+          />
         )}
       </CardContent>
     </Card>

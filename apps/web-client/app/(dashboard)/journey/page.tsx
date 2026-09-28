@@ -1,240 +1,788 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { format } from "date-fns";
+import {
+  CheckCircle2,
+  ChevronRight,
+  History,
+  Map as MapIcon,
+  RefreshCw,
+} from "lucide-react";
+import { ApiError, apiFetch } from "@/lib/api";
+import { getMastery, type Mastery } from "@/lib/analytics-api";
+import {
+  completeTask,
+  getCurrentPath,
+  MAX_TASK_ATTEMPTS,
+  requestReplan,
+  type Difficulty,
+  type LearningPath,
+  type PathModule,
+  type PathTask,
+} from "@/lib/learning-path-api";
+import { partLabel, targetedPracticeHref } from "@/lib/toeic";
+import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Card,
+  CardAction,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Loader2, Calendar, Target, Brain, ArrowRight, Zap, AlertCircle, CheckCircle2, MoreVertical } from "lucide-react";
-import { apiFetch } from "@/lib/api";
-import Link from "next/link";
-import { format } from "date-fns";
-import { vi } from "date-fns/locale";
-import { useRouter } from "next/navigation";
+import { Progress } from "@/components/ui/progress";
+import { Separator } from "@/components/ui/separator";
+import { CraneIcon } from "@/components/lexgo/crane-icon";
+import { EmptyState, RowsSkeleton } from "@/components/lexgo/empty-state";
+import { PageHeader } from "@/components/lexgo/page-header";
+import type { Loadable } from "@/components/dashboard/dashboard-cards";
 
+type ExamGoal = {
+  id?: string;
+  targetScore?: string | null;
+  targetDate?: string | null;
+  dailyMinutes?: number | string | null;
+};
+
+type Attempt = {
+  id: string;
+  mode: "exam" | "practice";
+  scope: string | null;
+  submittedAt: string | null;
+  status: string;
+  scores?: { total?: number } | null;
+};
+
+const DIFFICULTY_LABEL: Record<Difficulty, string> = {
+  easy: "Dễ",
+  medium: "Vừa",
+  hard: "Khó",
+};
+
+const TASK_LABEL: Record<PathTask["taskType"], string> = {
+  targeted_practice: "Luyện theo chủ đề",
+  mini_test: "Mini Test",
+  full_test: "Full Test",
+  vocab_practice: "Ôn từ vựng",
+  lesson: "Bài học",
+};
+
+const STAGE_STATE: Record<PathModule["status"], string> = {
+  completed: "xong",
+  in_progress: "đang học",
+  locked: "chưa mở",
+};
+
+/** Poll C8 sau khi yêu cầu lập lại lộ trình: mỗi 2 giây, tối đa 15 lần (hợp đồng C6). */
+const POLL_MS = 2000;
+const POLL_TRIES = 15;
+
+/**
+ * Lộ trình học thích ứng (docs/ke_hoach_hoan_thien_truoc_demo.md §3): chặng và task do thuật toán chọn
+ * từ mức thành thạo; mỗi task có mục tiêu mastery, tự hoàn thành khi đạt; lộ trình tự lập lại khi xong chặng.
+ * Bố cục theo artboard Journey trong canvas thiết kế: thanh các chặng, thẻ chặng đang xem, bài làm gần đây.
+ */
 export default function JourneyPage() {
-  const [loading, setLoading] = useState(true);
-  const [timeline, setTimeline] = useState<any[]>([]);
-  const [learningPath, setLearningPath] = useState<any>(null);
-  const [examGoal, setExamGoal] = useState<any>(null);
-  const router = useRouter();
+  const [path, setPath] = useState<Loadable<LearningPath>>(undefined);
+  const [pathError, setPathError] = useState(false);
+  const [goal, setGoal] = useState<Loadable<ExamGoal>>(undefined);
+  const [mastery, setMastery] = useState<Loadable<Mastery>>(undefined);
+  const [attempts, setAttempts] = useState<Loadable<Attempt[]>>(undefined);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [replan, setReplan] = useState<{
+    state: "idle" | "pending" | "error";
+    message?: string;
+  }>({
+    state: "idle",
+  });
+  const polling = useRef(false);
+
+  const loadPath = useCallback(
+    () =>
+      getCurrentPath()
+        .then((p) => {
+          setPath(p);
+          setPathError(false);
+          return p;
+        })
+        .catch(() => {
+          setPath(null);
+          setPathError(true);
+          return null;
+        }),
+    [],
+  );
 
   useEffect(() => {
-    async function fetchData() {
-      try {
-        const [timelineRes, pathRes, goalRes] = await Promise.all([
-          apiFetch("/api/practice-svc/attempts/timeline"),
-          apiFetch("/api/practice-svc/learning-paths/current"),
-          apiFetch("/api/user-svc/exam-goals/1") // Assuming goal id 1 for now
-        ]);
+    loadPath();
+    getMastery()
+      .then(setMastery)
+      .catch(() => setMastery(null));
+    apiFetch("/api/practice-svc/attempts")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((list: Attempt[] | null) => setAttempts(list))
+      .catch(() => setAttempts(null));
+    apiFetch("/api/user-svc/exam-goals/1")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((g: ExamGoal | null) => setGoal(g))
+      .catch(() => setGoal(null));
+    return () => {
+      polling.current = false;
+    };
+  }, [loadPath]);
 
-        if (timelineRes.ok) {
-          const data = await timelineRes.json();
-          setTimeline(data);
-        }
-        if (pathRes.ok) {
-          const text = await pathRes.text();
-          if (text) setLearningPath(JSON.parse(text));
-        }
-        if (goalRes.ok) {
-          const data = await goalRes.json();
-          setExamGoal(data);
-        }
-      } catch (err) {
-        console.error("Failed to fetch journey data:", err);
-      } finally {
-        setLoading(false);
+  const targetScore = parseInt(goal?.targetScore ?? "", 10) || null;
+  const canReplan = !!goal?.id && !!targetScore;
+
+  const onReplan = async () => {
+    if (!goal?.id || !targetScore) return;
+    setReplan({ state: "pending" });
+    const before = path?.id ?? null;
+    try {
+      await requestReplan({
+        goal_id: goal.id,
+        target_score: targetScore,
+        target_date: goal.targetDate ?? null,
+        daily_minutes:
+          goal.dailyMinutes != null ? Number(goal.dailyMinutes) || null : null,
+      });
+    } catch (e) {
+      const message =
+        e instanceof ApiError && e.status === 429
+          ? "Lộ trình vừa được cập nhật, thử lại sau ít phút."
+          : "Chưa cập nhật được lộ trình, thử lại sau.";
+      setReplan({ state: "error", message });
+      return;
+    }
+    // Lộ trình mới do ai-svc dựng nền → chờ tới khi id của lộ trình hiện tại đổi
+    polling.current = true;
+    for (let i = 0; i < POLL_TRIES && polling.current; i++) {
+      await new Promise((r) => setTimeout(r, POLL_MS));
+      const p = await loadPath();
+      if (p && p.id !== before) {
+        setSelected(null);
+        setReplan({ state: "idle" });
+        return;
       }
     }
-    fetchData();
-  }, []);
-
-  if (loading) {
-    return (
-      <div className="flex h-[80vh] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    );
-  }
-
-  const targetScore = examGoal?.targetScore ? parseInt(examGoal.targetScore, 10) : null;
-
-  // Xử lý current task từ learning path
-  let currentTask: any = null;
-  let currentModule: any = null;
-  if (learningPath) {
-    currentModule = learningPath.modules.find((m: any) => m.status === "in_progress") || learningPath.modules[0];
-    if (currentModule) {
-      // Task đang làm = task đầu tiên (theo thứ tự) chưa hoàn thành
-      currentTask =
-        [...(currentModule.tasks || [])]
-          .sort((a: any, b: any) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0))
-          .find((t: any) => t.status !== "completed") || null;
-    }
-  }
-
-  // Link mở đúng nội dung của task (reference_id trỏ tới test hoặc bộ từ vựng)
-  const taskHref = (task: any): string => {
-    if (!task?.referenceId) return "/practice/full-test";
-    switch (task.taskType) {
-      case "mini_test":
-      case "full_test":
-      case "part_practice":
-        return `/exam/${task.referenceId}`;
-      case "vocab_practice":
-        return "/library/vocab";
-      default:
-        return "/practice/full-test";
-    }
+    polling.current = false;
+    setReplan({
+      state: "error",
+      message:
+        "Lộ trình mới đang được dựng lâu hơn dự kiến. Tải lại trang sau ít phút.",
+    });
   };
 
-  const TASK_LABELS: Record<string, string> = {
-    mini_test: "Làm Mini Test",
-    full_test: "Làm Full Test",
-    part_practice: "Luyện theo Part",
-    vocab_practice: "Ôn từ vựng",
-    lesson: "Bài học",
-  };
+  const modules = path?.modules ?? [];
+  const current = modules.find((m) => m.status === "in_progress") ?? modules[0];
+  const shown = modules.find((m) => m.id === selected) ?? current;
 
   return (
-    <div className="mx-auto max-w-4xl space-y-8 p-4 sm:p-6 lg:p-8">
-      <div>
-        <h1 className="font-display text-3xl font-bold">Hành trình học tập</h1>
-        <p className="text-muted-foreground mt-1">
-          Theo dõi tiến trình, rút kinh nghiệm từ lỗi sai và bám sát lộ trình mục tiêu.
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 sm:p-8">
+      <PageHeader
+        title="Lộ trình học"
+        description={
+          <HeaderLine goal={goal} targetScore={targetScore} path={path} />
+        }
+        action={
+          path ? (
+            <Button
+              variant="outline"
+              size="lg"
+              onClick={onReplan}
+              disabled={!canReplan || replan.state === "pending"}
+            >
+              <RefreshCw
+                className={cn(replan.state === "pending" && "animate-spin")}
+              />
+              {replan.state === "pending"
+                ? "Đang cập nhật…"
+                : "Cập nhật lộ trình"}
+            </Button>
+          ) : undefined
+        }
+      />
+
+      {replan.state === "error" && (
+        <p role="alert" className="text-sm text-destructive">
+          {replan.message}
         </p>
-      </div>
+      )}
 
-      <div className="relative border-l-2 border-primary/20 pl-6 ml-4 space-y-10">
-        
-        {/* TƯƠNG LAI: MỤC TIÊU */}
-        <div className="relative">
-          <div className="absolute -left-[35px] top-1 h-6 w-6 rounded-full bg-primary/20 border-2 border-primary flex items-center justify-center">
-            <Target className="h-3 w-3 text-primary" />
-          </div>
-          <Card className="border-0 shadow-sm bg-primary/5">
-            <CardHeader className="pb-3">
-              <div className="flex justify-between items-center">
-                <CardTitle className="text-lg">
-                  {targetScore ? `Mục tiêu: ${targetScore} điểm TOEIC` : "Chưa đặt mục tiêu điểm"}
-                </CardTitle>
-                <Badge variant="outline" className="bg-white/50">{examGoal?.targetDate ? format(new Date(examGoal.targetDate), "dd/MM/yyyy") : "Chưa xác định"}</Badge>
-              </div>
-            </CardHeader>
-          </Card>
-        </div>
+      {path === undefined ? (
+        <Card>
+          <CardContent>
+            <RowsSkeleton rows={4} />
+          </CardContent>
+        </Card>
+      ) : path === null ? (
+        <Card>
+          <CardContent>
+            {pathError ? (
+              <EmptyState
+                icon={MapIcon}
+                message="Chưa tải được lộ trình. Thử tải lại trang sau ít phút."
+              />
+            ) : !targetScore ? (
+              <EmptyState
+                icon={MapIcon}
+                message="Đặt mục tiêu điểm để hệ thống dựng lộ trình theo năng lực hiện tại của bạn."
+                action={
+                  <Button
+                    render={<Link href="/goal-setting" />}
+                    nativeButton={false}
+                  >
+                    Đặt mục tiêu
+                  </Button>
+                }
+              />
+            ) : (
+              <EmptyState
+                icon={MapIcon}
+                message="Bạn chưa có lộ trình. Hệ thống sẽ chọn chặng từ những phần bạn đang yếu nhất."
+                action={
+                  <Button
+                    onClick={onReplan}
+                    disabled={!canReplan || replan.state === "pending"}
+                  >
+                    {replan.state === "pending"
+                      ? "Đang dựng lộ trình…"
+                      : "Dựng lộ trình"}
+                  </Button>
+                }
+              />
+            )}
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          {modules.length > 1 && (
+            <StageStepper
+              modules={modules}
+              shownId={shown?.id}
+              onSelect={setSelected}
+            />
+          )}
+          {shown && (
+            <StageCard
+              index={modules.indexOf(shown) + 1}
+              module={shown}
+              mastery={mastery}
+              onTaskDone={loadPath}
+            />
+          )}
+        </>
+      )}
 
-        {/* HIỆN TẠI: ĐANG HỌC */}
-        {currentModule && (
-          <div className="relative">
-            <div className="absolute -left-[35px] top-1 h-6 w-6 rounded-full bg-accent/20 border-2 border-accent flex items-center justify-center">
-              <Zap className="h-3 w-3 text-accent" />
-            </div>
-            <Card className="border border-accent/20 shadow-md">
-              <CardHeader className="pb-2">
-                <Badge className="w-fit mb-2">Đang học</Badge>
-                <CardTitle className="text-xl">{currentModule.title}</CardTitle>
-                <CardDescription>{currentModule.description}</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="rounded-lg bg-card border p-4 flex items-center justify-between">
-                  <div>
-                    <div className="font-medium text-sm flex items-center gap-2">
-                      <Brain className="h-4 w-4 text-primary" />{" "}
-                      {currentTask
-                        ? `${TASK_LABELS[currentTask.taskType] || "Nhiệm vụ"}${currentTask.estimatedDurationMinutes ? ` · ~${currentTask.estimatedDurationMinutes} phút` : ""}`
-                        : "Đã hoàn thành chặng này"}
-                    </div>
-                    <div className="text-xs text-muted-foreground mt-1">Gợi ý bởi AI dựa trên phân tích điểm yếu gần nhất của bạn.</div>
-                  </div>
-                  {currentTask && (
-                    <Button size="sm" onClick={() => router.push(taskHref(currentTask))}>Luyện ngay</Button>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+      <RecentAttempts data={attempts} />
+    </div>
+  );
+}
+
+// ---------- Đầu trang ----------
+
+function weeksUntil(date: Date | null) {
+  if (!date) return null;
+  const w = Math.ceil((date.getTime() - Date.now()) / (7 * 86_400_000));
+  return Number.isFinite(w) ? w : null;
+}
+
+/** "Mục tiêu 750 · còn 9 tuần · cập nhật 18:57 27/09 vì: Hoàn thành chặng Part 5" */
+function HeaderLine({
+  goal,
+  targetScore,
+  path,
+}: {
+  goal: Loadable<ExamGoal>;
+  targetScore: number | null;
+  path: Loadable<LearningPath>;
+}) {
+  const weeks = weeksUntil(goal?.targetDate ? new Date(goal.targetDate) : null);
+  const parts: React.ReactNode[] = [];
+  if (targetScore)
+    parts.push(
+      <>
+        Mục tiêu <b className="text-foreground">{targetScore}</b>
+      </>,
+    );
+  if (weeks != null && weeks > 0) parts.push(`còn ${weeks} tuần`);
+  if (path) {
+    parts.push(
+      <>
+        cập nhật {format(new Date(path.createdAt), "HH:mm dd/MM")}
+        {path.planReason && (
+          <>
+            {" "}
+            vì: <span className="text-foreground">{path.planReason}</span>
+          </>
         )}
+      </>,
+    );
+  }
+  if (!parts.length)
+    return <>Chặng và mục tiêu do hệ thống chọn từ mức thành thạo của bạn.</>;
+  return (
+    <>
+      {parts.map((p, i) => (
+        <span key={i}>
+          {i > 0 && " · "}
+          {p}
+        </span>
+      ))}
+    </>
+  );
+}
 
-        {/* QUÁ KHỨ: LỊCH SỬ KIỂM TRA & LỖI SAI */}
-        {timeline.map((item, index) => (
-          <div key={item.id} className="relative">
-            <div className="absolute -left-[35px] top-1 h-6 w-6 rounded-full bg-muted border-2 border-border flex items-center justify-center">
-              <CheckCircle2 className="h-3 w-3 text-muted-foreground" />
-            </div>
-            <Card className="border-0 shadow-sm opacity-90 hover:opacity-100 transition-opacity">
-              <CardHeader className="pb-2">
-                <div className="flex justify-between items-start">
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="text-xs text-muted-foreground flex items-center gap-1">
-                        <Calendar className="h-3 w-3" /> {format(new Date(item.date), "dd/MM/yyyy HH:mm", { locale: vi })}
-                      </span>
-                      <Badge variant="secondary" className="text-[10px] uppercase">
-                        {item.mode === "full_test" ? "Thi thử" : item.mode === "mini_test" ? "Mini Test" : "Luyện tập"}
-                      </Badge>
-                    </div>
-                    <CardTitle className="text-base">
-                      Bài kiểm tra #{timeline.length - index}
-                    </CardTitle>
-                  </div>
-                  <div className="flex flex-col items-end">
-                    <div className="text-xl font-bold font-display text-primary">
-                      {item.score} <span className="text-sm font-normal text-muted-foreground">điểm</span>
-                    </div>
-                    {item.hasPrev && (
-                      <div className={`text-xs flex items-center font-medium mt-1 ${item.scoreDelta > 0 ? "text-green-500" : item.scoreDelta < 0 ? "text-destructive" : "text-muted-foreground"}`}>
-                        {item.scoreDelta > 0 ? (
-                          <>↑ Tăng {item.scoreDelta} điểm</>
-                        ) : item.scoreDelta < 0 ? (
-                          <>↓ Giảm {Math.abs(item.scoreDelta)} điểm</>
-                        ) : (
-                          <>- Không đổi</>
-                        )}
-                      </div>
+// ---------- Thanh các chặng ----------
+
+/** Lộ trình cũ do LLM đặt tên thường tự thêm "Chặng 1:" */
+function stageTitle(m: PathModule) {
+  return m.title.normalize("NFC").replace(/^\s*chặng\s*\d+\s*[:.\-–]\s*/iu, "");
+}
+
+function StageStepper({
+  modules,
+  shownId,
+  onSelect,
+}: {
+  modules: PathModule[];
+  shownId?: string;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <Card>
+      <CardContent>
+        <ol className="grid gap-3 sm:auto-cols-fr sm:grid-flow-col">
+          {modules.map((m, i) => {
+            const locked = m.status === "locked";
+            const active = m.id === shownId;
+            return (
+              <li key={m.id}>
+                <button
+                  type="button"
+                  disabled={locked}
+                  aria-current={active ? "step" : undefined}
+                  onClick={() => onSelect(m.id)}
+                  className="flex w-full cursor-pointer flex-col gap-2 rounded-md text-left disabled:cursor-default"
+                >
+                  <span
+                    className={cn(
+                      "h-1.5 rounded-full",
+                      m.status === "completed"
+                        ? "bg-success"
+                        : m.status === "in_progress"
+                          ? "bg-primary"
+                          : "bg-muted",
                     )}
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent>
-                {item.mistakes && item.mistakes.length > 0 ? (
-                  <div className="space-y-2 mt-2">
-                    <div className="text-sm font-medium flex items-center gap-1.5 text-destructive">
-                      <AlertCircle className="h-4 w-4" /> Vấn đề phát hiện
-                    </div>
-                    <div className="space-y-2 pl-5">
-                      {item.mistakes.map((mistake: string, i: number) => (
-                        <div key={i} className="text-sm bg-destructive/5 text-destructive p-2 rounded-md border border-destructive/10">
-                          {mistake}
-                        </div>
-                      ))}
-                    </div>
-                    <Button 
-                      variant="link" 
-                      className="h-auto p-0 text-xs mt-2 pl-5"
-                      onClick={() => router.push("/assessment")}
-                    >
-                      Luyện tập khắc phục lỗi này <ArrowRight className="h-3 w-3 ml-1" />
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="text-sm text-muted-foreground mt-2">Hoàn thành tốt, không phát hiện lỗi sai nghiêm trọng.</div>
-                )}
-              </CardContent>
-            </Card>
+                  />
+                  <span className="text-xs font-bold text-muted-foreground">
+                    Chặng {i + 1} · {STAGE_STATE[m.status]}
+                  </span>
+                  <span
+                    className={cn(
+                      "text-sm leading-5 text-pretty",
+                      active ? "font-bold" : "font-medium",
+                      locked && "text-muted-foreground",
+                    )}
+                  >
+                    {stageTitle(m)}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ---------- Chặng đang xem ----------
+
+function StageCard({
+  index,
+  module: m,
+  mastery,
+  onTaskDone,
+}: {
+  index: number;
+  module: PathModule;
+  mastery: Loadable<Mastery>;
+  onTaskDone: () => void;
+}) {
+  const done = m.tasks.filter((t) => t.status === "completed").length;
+  // Task đang làm = task đầu tiên chưa xong của chặng đang học; chỉ task này có nút và thanh tiến độ
+  const currentId =
+    m.status === "in_progress"
+      ? m.tasks.find((t) => t.status !== "completed")?.id
+      : undefined;
+
+  return (
+    <Card>
+      <CardContent className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex max-w-2xl flex-col gap-1.5">
+            <Badge variant="outline">
+              Chặng {index} · {STAGE_STATE[m.status]}
+            </Badge>
+            <h2 className="font-display text-2xl font-bold text-balance">
+              {stageTitle(m)}
+            </h2>
+            {m.description && (
+              <p className="flex gap-2 text-sm text-muted-foreground">
+                <CraneIcon className="mt-0.5 text-secondary" />
+                <span>{m.description}</span>
+              </p>
+            )}
           </div>
-        ))}
-        {timeline.length === 0 && (
-           <div className="text-center p-8 text-muted-foreground border rounded-lg border-dashed">
-             Chưa có dữ liệu lịch sử bài kiểm tra. Hãy làm bài test để bắt đầu!
-           </div>
+          {m.tasks.length > 0 && (
+            <div className="flex w-56 flex-col gap-1.5">
+              <div className="flex justify-between text-sm">
+                <span className="font-semibold">Tiến độ chặng</span>
+                <b className="tabular-nums">
+                  {done} / {m.tasks.length}
+                </b>
+              </div>
+              <Progress
+                value={(done / m.tasks.length) * 100}
+                aria-label={`Đã xong ${done} trên ${m.tasks.length} nhiệm vụ`}
+                className="[&_[data-slot=progress-track]]:h-2"
+              />
+            </div>
+          )}
+        </div>
+        <Separator />
+        {m.tasks.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Chặng này chưa có nhiệm vụ. Bấm &quot;Cập nhật lộ trình&quot; để hệ
+            thống dựng lại từ năng lực hiện tại.
+          </p>
+        ) : (
+          <ol className="flex flex-col gap-2">
+            {m.tasks.map((t) => (
+              <TaskRow
+                key={t.id}
+                task={t}
+                isCurrent={t.id === currentId}
+                current={currentMastery(mastery, t)}
+                onDone={onTaskDone}
+              />
+            ))}
+          </ol>
         )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/** "Hiện tại" của task lấy từ /me/mastery theo (dimensionType, dimensionId), không nằm trong C8. */
+function currentMastery(
+  mastery: Loadable<Mastery>,
+  t: PathTask,
+): number | null {
+  if (!mastery || t.dimensionId == null) return null;
+  const list =
+    t.dimensionType === "part" ? mastery.parts : mastery.grammar_topics;
+  return (
+    list.find((d) => d.dimension_id === t.dimensionId)?.mastery_pct ?? null
+  );
+}
+
+// ---------- Task ----------
+
+const pct = (v: number) => `${Math.round(v)}%`;
+
+function isTargeted(t: PathTask) {
+  return t.taskType === "targeted_practice" && t.dimensionId != null;
+}
+
+function taskName(t: PathTask) {
+  if (!isTargeted(t)) return TASK_LABEL[t.taskType];
+  return t.dimensionType === "part"
+    ? partLabel(t.dimensionId!)
+    : (t.dimensionName ?? "");
+}
+
+/** Một dòng meta ngắn cho mỗi task. */
+function taskMeta(t: PathTask, isCurrent: boolean) {
+  if (!isTargeted(t)) {
+    if (t.status === "completed") return "Xong";
+    return t.estimatedDurationMinutes
+      ? `Khoảng ${t.estimatedDurationMinutes} phút`
+      : "";
+  }
+  const level = t.difficulty
+    ? `Mức ${DIFFICULTY_LABEL[t.difficulty]}`
+    : "Luyện mục tiêu";
+  if (t.status === "completed") {
+    return t.baselineMasteryPct != null && t.scoreAchieved != null
+      ? `${pct(t.baselineMasteryPct)} → ${pct(t.scoreAchieved)}`
+      : "Xong";
+  }
+  if (isCurrent)
+    return `${level} · lượt ${t.attemptsCount ?? 0}/${MAX_TASK_ATTEMPTS}`;
+  return t.targetMasteryPct != null
+    ? `${level} · mục tiêu ${pct(t.targetMasteryPct)}`
+    : level;
+}
+
+function TaskRow({
+  task: t,
+  isCurrent,
+  current,
+  onDone,
+}: {
+  task: PathTask;
+  isCurrent: boolean;
+  current: number | null;
+  onDone: () => void;
+}) {
+  const completed = t.status === "completed";
+  return (
+    <li
+      className={cn(
+        "flex flex-col gap-3 rounded-xl px-4 py-3",
+        isCurrent && "bg-muted",
+      )}
+    >
+      <div className="flex min-h-8 items-center gap-3">
+        {completed ? (
+          <CheckCircle2
+            className="size-5 shrink-0 text-success"
+            aria-label="Đã xong"
+          />
+        ) : (
+          <span
+            aria-hidden
+            className={cn(
+              "size-4.5 shrink-0 rounded-full",
+              isCurrent
+                ? "border-[5px] border-primary"
+                : "border-2 border-border",
+            )}
+          />
+        )}
+        <span className="flex min-w-0 grow flex-col gap-0.5">
+          <b className="text-sm">{taskName(t)}</b>
+          <span className="text-xs text-muted-foreground">
+            {taskMeta(t, isCurrent)}
+          </span>
+        </span>
+        {isCurrent && <TaskAction task={t} onDone={onDone} />}
+      </div>
+      {isCurrent &&
+        isTargeted(t) &&
+        t.baselineMasteryPct != null &&
+        t.targetMasteryPct != null && (
+          <MasteryProgress
+            baseline={t.baselineMasteryPct}
+            current={current}
+            target={t.targetMasteryPct}
+          />
+        )}
+    </li>
+  );
+}
+
+function TaskAction({
+  task: t,
+  onDone,
+}: {
+  task: PathTask;
+  onDone: () => void;
+}) {
+  const [saving, setSaving] = useState(false);
+  if (isTargeted(t)) {
+    const n = t.nQuestions ?? 10;
+    return (
+      <Button
+        size="lg"
+        render={
+          <Link
+            href={targetedPracticeHref({
+              type: t.dimensionType === "grammar_topic" ? "grammar" : "part",
+              id: t.dimensionId!,
+              name: t.dimensionName ?? "",
+              n,
+              difficulty: t.difficulty ?? undefined,
+            })}
+          />
+        }
+        nativeButton={false}
+      >
+        Luyện {n} câu
+      </Button>
+    );
+  }
+  if (
+    (t.taskType === "mini_test" || t.taskType === "full_test") &&
+    t.referenceId
+  ) {
+    return (
+      <Button
+        size="lg"
+        render={<Link href={`/exam/${t.referenceId}`} />}
+        nativeButton={false}
+      >
+        Làm bài
+      </Button>
+    );
+  }
+  // Ôn từ vựng / bài học: không đo được bằng bài làm → người học tự đánh dấu (C7)
+  return (
+    <div className="flex items-center gap-2">
+      {t.taskType === "vocab_practice" && (
+        <Button
+          variant="ghost"
+          render={<Link href="/library/vocab" />}
+          nativeButton={false}
+        >
+          Mở từ vựng
+        </Button>
+      )}
+      <Button
+        variant="outline"
+        disabled={saving}
+        onClick={() => {
+          setSaving(true);
+          completeTask(t.id)
+            .then(onDone)
+            .catch(() => setSaving(false));
+        }}
+      >
+        Đánh dấu đã xong
+      </Button>
+    </div>
+  );
+}
+
+/** Thanh 0–100%: phần đặc = mức hiện tại, vạch mờ = lúc lập lộ trình, vạch đậm = mục tiêu. */
+function MasteryProgress({
+  baseline,
+  current,
+  target,
+}: {
+  baseline: number;
+  current: number | null;
+  target: number;
+}) {
+  const clamp = (v: number) => Math.min(100, Math.max(0, v));
+  const now = current ?? baseline;
+  return (
+    <div className="flex flex-col gap-1.5 pl-8">
+      <div
+        className="relative h-2.5 rounded-full bg-card shadow-[inset_0_0_0_1px_var(--border)]"
+        role="img"
+        aria-label={`Ban đầu ${pct(baseline)}, hiện tại ${pct(now)}, mục tiêu ${pct(target)}`}
+      >
+        <div
+          className={cn(
+            "absolute inset-y-0 left-0 rounded-full",
+            now >= target ? "bg-success" : "bg-primary",
+          )}
+          style={{ width: `${clamp(now)}%` }}
+        />
+        <span
+          className="absolute -top-1 h-4.5 w-0.5 -translate-x-1/2 rounded-sm bg-muted-foreground/60"
+          style={{ left: `${clamp(baseline)}%` }}
+        />
+        <span
+          className="absolute -top-1.5 h-5.5 w-1 -translate-x-1/2 rounded-sm bg-foreground"
+          style={{ left: `${clamp(target)}%` }}
+        />
+      </div>
+      <div className="flex flex-wrap gap-x-4 text-xs text-muted-foreground">
+        <span>Ban đầu {pct(baseline)}</span>
+        <span>
+          Hiện tại{" "}
+          <b className="text-foreground">
+            {current != null ? pct(current) : "chưa có"}
+          </b>
+        </span>
+        <span>
+          Mục tiêu <b className="text-foreground">{pct(target)}</b>
+        </span>
       </div>
     </div>
   );
+}
+
+// ---------- Bài làm gần đây ----------
+
+function RecentAttempts({ data }: { data: Loadable<Attempt[]> }) {
+  if (data === null) return null;
+  const recent = (data ?? [])
+    .filter((a) => a.status === "submitted" && a.submittedAt)
+    .sort(
+      (a, b) =>
+        new Date(b.submittedAt!).getTime() - new Date(a.submittedAt!).getTime(),
+    )
+    .slice(0, 5);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-xl font-bold">Bài làm gần đây</CardTitle>
+        {recent.length > 0 && (
+          <CardAction>
+            <Button
+              variant="link"
+              className="px-0"
+              render={<Link href="/practice/history" />}
+              nativeButton={false}
+            >
+              Xem tất cả
+            </Button>
+          </CardAction>
+        )}
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        {data === undefined ? (
+          <RowsSkeleton rows={3} />
+        ) : recent.length === 0 ? (
+          <EmptyState
+            icon={History}
+            message="Chưa có bài làm nào. Bắt đầu từ chặng đang học ở trên."
+          />
+        ) : (
+          recent.map((a) => (
+            <Link
+              key={a.id}
+              href={`/practice/results/${a.id}`}
+              className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto_20px] items-center gap-4 rounded-xl border px-4 py-2 text-sm hover:bg-muted/50"
+            >
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <b>{attemptLabel(a)}</b>
+                <span className="text-xs text-muted-foreground">
+                  {format(new Date(a.submittedAt!), "HH:mm dd/MM/yyyy")}
+                </span>
+              </span>
+              {/* Chỉ bài thi Full test có điểm quy đổi đáng tin */}
+              <b className="tabular-nums">
+                {a.mode === "exam" &&
+                a.scope === "full" &&
+                a.scores?.total != null
+                  ? `${a.scores.total} điểm`
+                  : ""}
+              </b>
+              <ChevronRight className="size-4 text-muted-foreground" />
+            </Link>
+          ))
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function attemptLabel(a: Attempt) {
+  if (a.scope === "targeted") return "Luyện theo chủ đề";
+  if (a.scope === "listening")
+    return a.mode === "exam" ? "Thi phần Nghe" : "Luyện phần Nghe";
+  if (a.scope === "reading")
+    return a.mode === "exam" ? "Thi phần Đọc" : "Luyện phần Đọc";
+  if (a.scope?.startsWith("parts-"))
+    return `Luyện Part ${a.scope.slice(6).split("-").join(", ")}`;
+  return a.mode === "exam" ? "Thi thử Full Test" : "Luyện đề";
 }

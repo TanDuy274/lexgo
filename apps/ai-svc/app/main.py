@@ -1,6 +1,11 @@
 from fastapi import FastAPI
 from contextlib import asynccontextmanager
 import asyncio
+import logging
+
+# Log INFO của code app (lập lộ trình, Coach…); thư viện ngoài giữ mức WARNING
+logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
+logging.getLogger("app").setLevel(logging.INFO)
 
 from app.core.database import Base, engine
 from app.routers import explain, roadmap, generate, rag, assist, coach

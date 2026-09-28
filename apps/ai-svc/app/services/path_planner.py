@@ -1,0 +1,240 @@
+"""
+Bộ lập lộ trình thích ứng (docs/ke_hoach_hoan_thien_truoc_demo.md §3, hợp đồng docs/api-contracts/adaptive-path.md).
+
+Nguyên tắc: THUẬT TOÁN quyết định học gì, mức nào, khi nào xong (từ learning-profile C1);
+LLM chỉ đặt tên và viết mô tả chặng. LLM lỗi / hết lượt → template, lộ trình vẫn đúng.
+
+Dùng chung cho: consumer `exam_goal.created`, C5 `/roadmaps/internal/replan`, C6 `/roadmaps/replan`.
+"""
+import asyncio
+import json
+import logging
+from datetime import date
+
+import httpx
+
+from app.core.config import settings
+from app.core.llm_client import llm_client
+
+logger = logging.getLogger(__name__)
+
+MAX_STAGES = 3
+TARGET_GAIN = 10  # target = min(90, baseline + 10)
+TARGET_CAP = 90
+DEFAULT_WEEKS = 4
+DIFF_LADDER = ["easy", "medium", "hard"]
+DIFF_LABEL = {"easy": "Dễ", "medium": "Vừa", "hard": "Khó"}
+MINUTES_PER_QUESTION = 1.5
+
+
+# ─── Chọn nội dung (thuần, không I/O) ───────────────────────────────────────
+
+def weeks_left(target_date: str | None, today: date | None = None) -> int:
+    if not target_date:
+        return DEFAULT_WEEKS
+    try:
+        days = (date.fromisoformat(target_date[:10]) - (today or date.today())).days
+    except ValueError:
+        return DEFAULT_WEEKS
+    return max(1, -(-days // 7))
+
+
+def tasks_per_stage(daily_minutes: int | None) -> int:
+    return 2 if daily_minutes is not None and daily_minutes < 30 else 3
+
+
+def _targeted_task(dim: dict, difficulty: str, n: int, baseline: float, target: float) -> dict:
+    return {
+        "task_type": "targeted_practice",
+        "dimension_type": dim["dimension_type"],
+        "dimension_id": dim["dimension_id"],
+        "dimension_name": dim["name"],
+        "difficulty": difficulty,
+        "n_questions": n,
+        "baseline_mastery_pct": round(baseline, 1),
+        "target_mastery_pct": round(target, 1),
+        "estimated_duration_minutes": max(5, round(n * MINUTES_PER_QUESTION)),
+    }
+
+
+def select_stages(profile: dict, daily_minutes: int | None) -> list[dict]:
+    """Chặng = 1 chiều năng lực yếu (top next-actions) + 1 chặng "Giữ phong độ" nếu có điểm mạnh.
+
+    Mỗi chặng yếu có 2–3 task cùng chiều: task đầu ở mức gợi ý, sau đó cao hơn một bậc; mục tiêu mastery
+    tăng dần tới min(90, baseline + 10), nên chặng không xong chỉ sau một bài.
+    Không có next-action lẫn điểm mạnh (người mới) → trả [] (bên gọi thêm chặng chẩn đoán)."""
+    k = tasks_per_stage(daily_minutes)
+    stages = []
+    for a in (profile.get("next_actions") or {}).get("actions", [])[:MAX_STAGES]:
+        baseline = float(a["mastery_pct"])
+        final = min(TARGET_CAP, baseline + TARGET_GAIN)
+        n = int(a.get("suggested", {}).get("n_questions") or 10)
+        start = DIFF_LADDER.index(a.get("suggested", {}).get("difficulty", "medium"))
+        tasks = []
+        for i in range(k):
+            # Task đầu ở mức gợi ý, các task sau cao hơn tối đa một bậc (không đẩy người 38% lên mức Khó)
+            diff = DIFF_LADDER[min(len(DIFF_LADDER) - 1, start + (1 if i else 0))]
+            target = baseline + (final - baseline) * (i + 1) / k
+            tasks.append(_targeted_task(a, diff, n, baseline, target))
+        stages.append({
+            "kind": "weak", "dim": a, "tasks": tasks,
+            "facts": {"name": a["name"], "mastery_pct": round(baseline), "target_pct": round(final),
+                      "reasons": a.get("reasons", []), "difficulty": tasks[0]["difficulty"]},
+        })
+
+    strengths = (profile.get("strengths") or {}).get("strengths", [])
+    taken = {(s["dim"]["dimension_type"], s["dim"]["dimension_id"]) for s in stages}
+    keep = next((s for s in strengths if (s["dimension_type"], s["dimension_id"]) not in taken), None)
+    # Không có phần yếu nhưng có điểm mạnh → vẫn có chặng "Giữ phong độ" (không coi là người mới)
+    if keep:
+        baseline = float(keep["mastery_pct"])
+        target = min(TARGET_CAP, baseline + TARGET_GAIN)
+        stages.append({
+            "kind": "keep", "dim": keep,
+            "tasks": [_targeted_task(keep, "hard", 10, baseline, max(target, baseline))],
+            "facts": {"name": keep["name"], "mastery_pct": round(baseline), "target_pct": round(target),
+                      "reasons": [f"Đúng {round(baseline)}% ({keep.get('n_answers', 0)} câu)"], "difficulty": "hard"},
+        })
+    return stages
+
+
+def plan_reason(reason: str, target_score: int, detail: str | None) -> str:
+    if reason == "module_completed":
+        return f"Hoàn thành chặng {detail}" if detail else "Hoàn thành một chặng"
+    if reason == "goal_changed":
+        return f"Đổi mục tiêu {target_score}"
+    if reason == "manual":
+        return "Bạn yêu cầu cập nhật lộ trình"
+    return f"Lập lộ trình cho mục tiêu {target_score}"
+
+
+# ─── Đặt tên chặng: LLM, lỗi thì template ───────────────────────────────────
+
+def template_texts(stage: dict) -> dict:
+    f = stage["facts"]
+    if stage["kind"] == "keep":
+        return {"title": f"Giữ phong độ {f['name']}",
+                "description": f"Bạn đang đúng {f['mastery_pct']}% ở phần này. Luyện mức Khó để giữ vững và nâng thêm."}
+    if stage["kind"] == "diagnostic":
+        return {"title": "Làm bài chẩn đoán",
+                "description": "Làm một Mini Test để hệ thống đo năng lực theo từng Part và chủ đề, rồi dựng lộ trình."}
+    why = "; ".join(f["reasons"]) or f"Đúng {f['mastery_pct']}%"
+    return {"title": f"Củng cố {f['name']}",
+            "description": f"{why}. Mục tiêu {f['target_pct']}% qua các lượt luyện, bắt đầu từ mức {DIFF_LABEL[f['difficulty']]}."}
+
+
+NAMING_PROMPT = """Bạn đặt tên và viết mô tả cho các chặng trong lộ trình luyện TOEIC của một học viên.
+Nội dung mỗi chặng ĐÃ được thuật toán chọn; bạn KHÔNG được đổi chủ đề, số liệu hay thêm chặng.
+Mỗi chặng: "title" ≤ 60 ký tự, tiếng Việt, cụ thể; "description" 1–2 câu, dựa đúng số liệu được cho, giọng khích lệ, không hứa điểm.
+Trả JSON: {"stages": [{"title": "...", "description": "..."}]} theo đúng thứ tự và đúng số chặng."""
+
+
+def name_stages(stages: list[dict], goal: dict) -> tuple[list[dict], str]:
+    """Trả (texts, model); model = "template" khi dùng template."""
+    templates = [template_texts(s) for s in stages]
+    facts = [{"loai": s["kind"], **s["facts"]} for s in stages if s["kind"] != "diagnostic"]
+    if not facts:
+        return templates, "template"
+    try:
+        raw = llm_client.generate_json(
+            NAMING_PROMPT,
+            json.dumps({"muc_tieu": goal.get("target_score"), "chang": facts}, ensure_ascii=False),
+        )
+        named = json.loads(raw).get("stages", [])
+        it = iter(named)
+        out = []
+        for s, t in zip(stages, templates):
+            if s["kind"] == "diagnostic":
+                out.append(t)
+                continue
+            n = next(it)
+            title, desc = str(n.get("title", "")).strip(), str(n.get("description", "")).strip()
+            if not title or not desc:
+                raise ValueError("thiếu title/description")
+            out.append({"title": title[:120], "description": desc[:500]})
+        if len(named) != len(facts):
+            raise ValueError(f"LLM trả {len(named)} chặng, cần {len(facts)}")
+        return out, llm_client.last_model
+    except Exception as e:
+        logger.warning("Đặt tên chặng bằng LLM lỗi, dùng template: %s", e)
+        return templates, "template"
+
+
+# ─── I/O ─────────────────────────────────────────────────────────────────────
+
+HEADERS = {"X-Internal-Secret": settings.internal_secret}
+
+
+async def _learning_profile(client: httpx.AsyncClient, user_id: str, target: int | None) -> dict:
+    params = {"target": target} if target else None
+    r = await client.get(f"{settings.analytics_svc_url}/internal/users/{user_id}/learning-profile",
+                         params=params, headers=HEADERS, timeout=10)
+    r.raise_for_status()
+    return r.json()
+
+
+async def _diagnostic_test_id(client: httpx.AsyncClient) -> str | None:
+    """Mini test đã publish, ưu tiên bài đủ Nghe + Đọc (skill = mixed)."""
+    try:
+        r = await client.get(f"{settings.content_svc_url}/tests",
+                             params={"type": "mini_test", "status": "published", "limit": 50}, timeout=10)
+        r.raise_for_status()
+        tests = r.json().get("data", [])
+    except Exception as e:
+        logger.warning("Không lấy được mini test cho chặng chẩn đoán: %s", e)
+        return None
+    best = next((t for t in tests if t.get("skill") == "mixed"), tests[0] if tests else None)
+    return best["id"] if best else None
+
+
+async def build_and_save_plan(user_id: str, goal_id: str, goal: dict, reason: str = "created",
+                              reason_detail: str | None = None) -> dict | None:
+    """goal = {target_score, target_date, daily_minutes}. Trả path đã lưu, hoặc None nếu không lập được
+    (lỗi C1 → giữ nguyên lộ trình cũ, không tạo lộ trình rỗng)."""
+    target = int(goal["target_score"]) if goal.get("target_score") else None
+    daily = int(goal["daily_minutes"]) if goal.get("daily_minutes") else None
+    async with httpx.AsyncClient() as client:
+        try:
+            profile = await _learning_profile(client, user_id, target)
+        except Exception as e:
+            logger.error("Lập lộ trình %s: lỗi learning-profile, giữ lộ trình cũ: %s", user_id, e)
+            return None
+
+        stages = select_stages(profile, daily)
+        if not stages:
+            test_id = await _diagnostic_test_id(client)
+            if not test_id:
+                logger.warning("Lập lộ trình %s: người mới nhưng không có mini test đã publish, bỏ qua", user_id)
+                return None
+            stages = [{"kind": "diagnostic", "facts": {}, "tasks": [
+                {"task_type": "mini_test", "reference_id": test_id, "estimated_duration_minutes": 60}]}]
+
+        texts, model = await asyncio.to_thread(name_stages, stages, goal)
+        payload = {
+            "userId": user_id,
+            "goalId": goal_id,
+            "ai_model_version": model,
+            "replace_active": True,
+            "plan_reason": plan_reason(reason, target or 0, reason_detail),
+            "plan_meta": {
+                "target_score": target,
+                "target_date": goal.get("target_date"),
+                "daily_minutes": daily,
+                "weeks_left": weeks_left(goal.get("target_date")),
+            },
+            "modules": [
+                {**t, "focus_tags": [f"{s['dim']['dimension_type']}:{s['dim']['dimension_id']}"] if "dim" in s else [],
+                 "tasks": s["tasks"]}
+                for s, t in zip(stages, texts)
+            ],
+        }
+        try:
+            r = await client.post(f"{settings.practice_svc_url}/learning-paths/internal", json=payload,
+                                  headers=HEADERS, timeout=15)
+            r.raise_for_status()
+        except Exception as e:
+            body = getattr(getattr(e, "response", None), "text", "")
+            logger.error("Lập lộ trình %s: practice-svc từ chối: %s %s", user_id, e, body[:300])
+            return None
+        logger.info("Lập lộ trình %s (%s): %d chặng, model=%s", user_id, reason, len(stages), model)
+        return r.json()

@@ -21,6 +21,8 @@ class ExplainQuestionRequest(BaseModel):
     grammar_topic_codes: list[str] = []
     # Đoạn văn / transcript của nhóm câu (Part 3/4/6/7), để AI hiểu câu hỏi
     passage_content: Optional[str] = None
+    # Thứ tự câu trong nhóm; Part 6 = số chỗ trống {{n}} mà câu hỏi này ứng với
+    group_order: Optional[int] = None
     # False = LLM không dùng kho tri thức (so sánh trong đánh giá E2)
     use_rag: bool = True
 

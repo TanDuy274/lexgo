@@ -122,6 +122,21 @@ export type NextAction = {
 
 export type NextActions = { actions: NextAction[]; generated_at: string };
 
+/** Điểm mạnh theo rule của server (docs/api-contracts/adaptive-path.md C2); client không tự tính lại. */
+export type Strengths = {
+  strengths: {
+    dimension_type: "part" | "grammar_topic";
+    dimension_id: number;
+    name: string;
+    mastery_pct: number;
+    n_answers: number;
+    se: number;
+    trend_7d: number | null;
+  }[];
+  rule: { min_mastery_pct: number; min_answers: number; max_se: number };
+  generated_at: string;
+};
+
 // ---------- Gọi API ----------
 
 async function getJson<T>(path: string, mock: () => T): Promise<T> {
@@ -154,6 +169,8 @@ export const getErrorProfile = (days = 30) =>
 
 export const getNextActions = () =>
   getJson<NextActions>("/next-actions", () => mocks.nextActions);
+
+export const getStrengths = () => getJson<Strengths>("/strengths", () => mocks.strengths);
 
 /**
  * Báo cáo sau bài. Event chưa xử lý xong thì server trả 202:

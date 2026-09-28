@@ -1,9 +1,14 @@
+import time
 import uuid
+from typing import Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.core.auth import get_current_user
 from app.core.database import get_db
+from app.services.path_planner import build_and_save_plan
 from app.models.ai import LearningRoadmap, RecommendationLog
 from app.schemas.ai import RoadmapOut, RoadmapGenerateRequest, RecommendationOut
 
@@ -29,7 +34,7 @@ from app.core.llm_client import llm_client
 
 logger = logging.getLogger(__name__)
 
-@router.post("/generate", response_model=RoadmapOut)
+@router.post("/generate", response_model=RoadmapOut, deprecated=True)
 def generate_roadmap(payload: RoadmapGenerateRequest, db: Session = Depends(get_db)):
     analytics_data = {}
     try:
@@ -102,6 +107,55 @@ Chỉ trả về CHUỖI JSON HỢP LỆ, KHÔNG giải thích, KHÔNG bọc tro
     db.commit()
     db.refresh(record)
     return record
+
+
+# ─── Lập lại lộ trình thích ứng (docs/api-contracts/adaptive-path.md C5, C6) ─────────────
+# /generate + bảng learning_roadmaps ở trên là luồng cũ, không dùng nữa; lộ trình lưu ở practice-svc.
+
+class ReplanGoal(BaseModel):
+    target_score: int = Field(ge=10, le=990)
+    target_date: str | None = None
+    daily_minutes: int | None = None
+
+
+class InternalReplanRequest(BaseModel):
+    user_id: uuid.UUID
+    goal_id: uuid.UUID
+    reason: Literal["module_completed", "goal_changed", "manual"] = "module_completed"
+    reason_detail: str | None = None
+    goal: ReplanGoal
+
+
+class ReplanRequest(ReplanGoal):
+    goal_id: uuid.UUID
+
+
+REPLAN_COOLDOWN_SECONDS = 60
+_last_manual_replan: dict[str, float] = {}
+
+
+@router.post("/internal/replan", status_code=202)
+def replan_internal(payload: InternalReplanRequest, background: BackgroundTasks,
+                    x_internal_secret: str = Header(None)):
+    """C5: practice-svc gọi khi xong một chặng. Chạy nền để practice-svc không phải chờ LLM."""
+    if x_internal_secret != settings.internal_secret:
+        raise HTTPException(status_code=401, detail="Sai hoặc thiếu x-internal-secret")
+    background.add_task(build_and_save_plan, str(payload.user_id), str(payload.goal_id),
+                        payload.goal.model_dump(), payload.reason, payload.reason_detail)
+    return {"status": "accepted"}
+
+
+@router.post("/replan", status_code=202)
+def replan(payload: ReplanRequest, background: BackgroundTasks, user: dict = Depends(get_current_user)):
+    """C6: nút "Cập nhật lộ trình" của học viên; tối đa 1 lần / 60 giây / người."""
+    user_id = user["sub"]
+    now = time.monotonic()
+    if now - _last_manual_replan.get(user_id, -REPLAN_COOLDOWN_SECONDS) < REPLAN_COOLDOWN_SECONDS:
+        raise HTTPException(status_code=429, detail="Lộ trình vừa được cập nhật, thử lại sau ít phút.")
+    _last_manual_replan[user_id] = now
+    goal = payload.model_dump(exclude={"goal_id"})
+    background.add_task(build_and_save_plan, user_id, str(payload.goal_id), goal, "manual")
+    return {"status": "accepted"}
 
 
 recommendation_router = APIRouter()

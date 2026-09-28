@@ -78,9 +78,18 @@ def explain_question(payload: ExplainQuestionRequest):
 
     # 2. Prompt
     context = ""
-    if payload.passage_content:
-        context += f"Đoạn văn / transcript:\n{payload.passage_content[:3000]}\n\n"
-    user_prompt = f"{context}Câu hỏi: {payload.question_content or '(không in, xem phương án)'}\nPhương án:\n{choices_text}"
+    question = payload.question_content or "(không in, xem phương án)"
+    passage = payload.passage_content
+    blank = f"{{{{{payload.group_order}}}}}" if payload.group_order else None
+    if passage and blank and blank in passage:
+        # Part 6: câu hỏi không có nội dung riêng, đoạn văn có nhiều chỗ trống → chỉ rõ chỗ trống của câu này,
+        # nếu không model hay giải thích nhầm sang chỗ trống khác
+        passage = passage.replace(blank, f"[{blank} ← CHỖ TRỐNG CỦA CÂU HỎI NÀY]")
+        question = f"Chọn phương án điền vào chỗ trống {blank} trong đoạn văn." + (
+            f" {payload.question_content}" if payload.question_content else "")
+    if passage:
+        context += f"Đoạn văn / transcript:\n{passage[:3000]}\n\n"
+    user_prompt = f"{context}Câu hỏi: {question}\nPhương án:\n{choices_text}"
     if rules:
         user_prompt += "\n\nKiến thức tham khảo:\n" + "\n".join(f"- {r['title']}: {r['content']}" for r in rules)
 

@@ -84,8 +84,8 @@ function ReviewTestContent() {
     return (
       <div className="flex h-[60vh] flex-col items-center justify-center space-y-4">
         <p className="text-muted-foreground">Không tìm thấy bài ôn tập.</p>
-        <Button render={<Link href="/assessment" />} nativeButton={false}>
-          Quay lại Đánh giá
+        <Button render={<Link href="/analytics" />} nativeButton={false}>
+          Về trang Năng lực
         </Button>
       </div>
     );

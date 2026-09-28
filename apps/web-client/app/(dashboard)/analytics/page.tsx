@@ -7,16 +7,19 @@ import {
   getMastery,
   getNextActions,
   getPrediction,
+  getStrengths,
   type ErrorProfile,
   type Mastery,
   type NextAction,
   type Prediction,
+  type Strengths,
 } from "@/lib/analytics-api";
 import { PageHeader } from "@/components/lexgo/page-header";
 import { NextActionCard } from "@/components/lexgo/next-action-card";
 import {
   nextActionHref,
   PredictionCard,
+  StrengthsCard,
   type Loadable,
 } from "@/components/dashboard/dashboard-cards";
 import {
@@ -36,12 +39,16 @@ export default function AnalyticsPage() {
   const [prediction, setPrediction] = useState<Loadable<Prediction>>(undefined);
   const [mastery, setMastery] = useState<Loadable<Mastery>>(undefined);
   const [errors, setErrors] = useState<Loadable<ErrorProfile>>(undefined);
+  const [strengths, setStrengths] = useState<Loadable<Strengths>>(undefined);
   const [actions, setActions] = useState<Loadable<NextAction[]>>(undefined);
 
   useEffect(() => {
     getMastery()
       .then((m) => setMastery(m.overall ? m : null))
       .catch(() => setMastery(null));
+    getStrengths()
+      .then(setStrengths)
+      .catch(() => setStrengths(null));
     getErrorProfile(30)
       .then(setErrors)
       .catch(() => setErrors(null));
@@ -74,7 +81,10 @@ export default function AnalyticsPage() {
 
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <PartMasteryCard data={mastery} />
-        <TrendCard />
+        <div className="flex flex-col gap-6">
+          <StrengthsCard data={strengths} />
+          <TrendCard />
+        </div>
       </div>
 
       <div className="grid items-start gap-6 lg:grid-cols-2">

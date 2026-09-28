@@ -13,6 +13,12 @@ Chạy trong container ai-svc (dùng chung code + cấu hình LLM):
     python scripts/eval/e2_rag/e2_rag.py summarize output/phieu_A.csv output/phieu_B.csv   # trên máy host
 
 generate chạy tiếp được: câu đã sinh (output/raw.jsonl) được bỏ qua, hết lượt LLM thì dừng, chạy lại sau.
+
+Sinh bằng nhà cung cấp khác (API tương thích OpenAI, vd. Groq free) để khỏi tốn lượt Gemini: thêm
+E2_API_KEY=... vào .env rồi chạy
+    ... python /e2/e2_rag.py generate --base-url https://api.groq.com/openai/v1 --model openai/gpt-oss-120b
+Chỉ phần VIẾT giải thích đổi nhà cung cấp; tra kho tri thức vẫn embed bằng Gemini (vector trong kho là của
+model đó, hạn mức embedding rộng).
 """
 import argparse
 import csv
@@ -62,6 +68,7 @@ def pick_questions(n_total: int) -> list[dict]:
             chosen.append({
                 "id": r["id"], "code": f"{r['code']}.{r['groupOrder']}" if r.get("groupOrder") else r["code"],
                 "part": part, "content": r["content"] or "", "passage": r.get("passage"),
+                "group_order": r.get("groupOrder"),
                 "choices": r["choices"], "topics": [codes[g] for g in r["grammarTopicIds"] if g in codes],
             })
     return chosen
@@ -80,12 +87,36 @@ def pick_model(llm_client) -> str:
     sys.exit("Không còn model nào còn lượt hôm nay, chạy lại sau.")
 
 
-def generate(n: int, model: str | None):
+def use_provider(llm_client, base_url: str, model: str):
+    """Chuyển phần sinh chữ sang nhà cung cấp khác; embed (RAG) vẫn qua client Gemini gốc."""
+    from openai import OpenAI
+
+    key = os.getenv("E2_API_KEY")
+    if not key:
+        sys.exit("Thiếu E2_API_KEY trong .env (key của nhà cung cấp ở --base-url).")
+    client = OpenAI(api_key=key, base_url=base_url, max_retries=0)
+
+    def generate(system_prompt: str, user_prompt: str) -> str:
+        res = client.chat.completions.create(model=model, messages=[
+            {"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}])
+        llm_client._last_model = model
+        return res.choices[0].message.content
+
+    llm_client.generate = generate
+    llm_client._models = [model]
+
+
+def generate(n: int, model: str | None, base_url: str | None = None):
     """Sinh từng CẶP (có RAG + không RAG) bằng cùng một model; cặp chỉ được ghi khi đủ cả hai. Model hết
     lượt ngày thì chuyển sang model khác còn lượt và làm lại cặp đang dở (model ghi trong khóa đáp án)."""
     from app.core.llm_client import llm_client
     from app.routers.explain import explain_question
     from app.schemas.ai import ExplainQuestionRequest
+
+    if base_url:
+        if not model:
+            sys.exit("Dùng --base-url thì phải chỉ rõ --model.")
+        use_provider(llm_client, base_url, model)
 
     OUT.mkdir(parents=True, exist_ok=True)
     rows = [json.loads(line) for line in RAW.read_text(encoding="utf-8").splitlines()] if RAW.exists() else []
@@ -99,16 +130,24 @@ def generate(n: int, model: str | None):
     all_models = [m for m in llm_client._models if "lite" not in m]
     tried: set[str] = set()
     current = model or pick_model(llm_client)
+    if base_url:
+        all_models = [model]
     questions = pick_questions(n)
     print(f"{len(questions)} câu, đã có {len(done)} cặp, bắt đầu với {current}")
 
     def explain(req):
         for wait in (10, 30, 60, None):
             try:
-                return explain_question(req)
+                res = explain_question(req)
+                if req.use_rag and not res.sources:
+                    # Embed lỗi thì explain_question lặng lẽ bỏ RAG → bản "có RAG" thành LLM thuần
+                    print("    cảnh báo: bản có RAG không lấy được mục kho tri thức nào")
+                return res
             except Exception as e:
-                if "503" in str(e) and wait:
-                    print(f"    model quá tải, chờ {wait}s…")
+                msg = str(e)
+                # 503 quá tải; 429 theo phút (không phải hết lượt ngày) → chờ rồi thử lại
+                if wait and ("503" in msg or ("429" in msg and not any(k in msg for k in ("PerDay", "per day", "(TPD)", "(RPD)")))):
+                    print(f"    model quá tải / giới hạn theo phút, chờ {wait}s…")
                     time.sleep(wait)
                     continue
                 raise
@@ -124,13 +163,14 @@ def generate(n: int, model: str | None):
                     for use_rag in (True, False):
                         res = explain(ExplainQuestionRequest(
                             question_content=q["content"], choices=q["choices"], part_code=q["part"],
-                            grammar_topic_codes=q["topics"], passage_content=q["passage"], use_rag=use_rag))
+                            grammar_topic_codes=q["topics"], passage_content=q["passage"],
+                            group_order=q.get("group_order"), use_rag=use_rag))
                         pair.append({**q, "use_rag": use_rag, "model": current,
                                      "explanation": res.ai_explanation,
                                      "sources": [s.title for s in res.sources]})
                     break
                 except Exception as e:
-                    print(f"    {current} lỗi: {str(e)[:90]}")
+                    print(f"    {current} lỗi: {str(e)[:400]}")
                     tried.add(current)
                     rest = [m for m in all_models if m not in tried]
                     if not rest:
@@ -165,7 +205,8 @@ def sheets():
         pid = f"E{i:02d}"
         right = next((c for c in r["choices"] if c["isCorrect"]), None)
         choices = " | ".join(f"({c['label']}) {c['content']}" for c in r["choices"])
-        sheet.append({"ma": pid, "part": r["part"], "cau_hoi": r["content"][:300], "phuong_an": choices,
+        # Mã câu không lộ điều kiện (2 bản của một câu chung mã) → người chấm tra đoạn văn đầy đủ được
+        sheet.append({"ma": pid, "ma_cau": r["code"], "part": r["part"], "cau_hoi": r["content"][:300], "phuong_an": choices,
                       "dap_an_dung": right["label"] if right else "", "giai_thich": r["explanation"],
                       **{c: "" for c in CRITERIA}, "ghi_chu": ""})
         key.append({"ma": pid, "ma_cau": r["code"], "dieu_kien": "RAG" if r["use_rag"] else "LLM", "model": r["model"],
@@ -224,12 +265,13 @@ if __name__ == "__main__":
     g = sub.add_parser("generate")
     g.add_argument("--n", type=int, default=30)
     g.add_argument("--model")
+    g.add_argument("--base-url", help="API tương thích OpenAI khác Gemini (key trong E2_API_KEY)")
     sub.add_parser("sheets")
     s = sub.add_parser("summarize")
     s.add_argument("files", nargs="+")
     args = ap.parse_args()
     if args.cmd == "generate":
-        generate(args.n, args.model)
+        generate(args.n, args.model, args.base_url)
     elif args.cmd == "sheets":
         sheets()
     else:

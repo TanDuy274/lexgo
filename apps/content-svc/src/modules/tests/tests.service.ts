@@ -974,6 +974,82 @@ export class TestsService {
   }
 
   // ──────────────────────────────────────────────
+  // PRACTICE POOL COVERAGE (trang "Kho luyện tập" của admin)
+  // ──────────────────────────────────────────────
+
+  /**
+   * Số câu kho luyện theo chủ đề ngữ pháp và theo Part, tách độ khó × trạng thái duyệt (chỉ đếm
+   * approved / pending). Đếm theo đúng cách generateTargeted chọn câu: chủ đề ngữ pháp = câu lẻ Part 5;
+   * Part nhóm câu đếm thêm số nhóm (nhóm "đã duyệt" khi mọi câu của nhóm đã duyệt).
+   */
+  async practiceCoverage() {
+    const m = this.testRepo.manager;
+    type Row = {
+      id: number;
+      difficulty: string | null;
+      status: string;
+      n: number;
+    };
+    const pool = `q.pool = 'practice' AND q.deleted_at IS NULL AND q.review_status IN ('approved', 'pending')`;
+
+    const topics: { id: number; code: string; name: string }[] = await m.query(
+      `SELECT id, code, name FROM content_svc.grammar_topics
+       WHERE review_status = 'approved' ORDER BY id`,
+    );
+    const topicRows: Row[] = await m.query(
+      `SELECT g.topic_id AS id, q.difficulty, q.review_status AS status, count(*)::int AS n
+       FROM content_svc.questions q
+       JOIN content_svc.question_grammar_topics g ON g.question_id = q.id
+       WHERE ${pool} AND q.passage_id IS NULL
+       GROUP BY 1, 2, 3`,
+    );
+    const parts: { id: number; code: string; name: string; skill: string }[] =
+      await m.query(
+        `SELECT id, code, name, skill FROM content_svc.parts ORDER BY code`,
+      );
+    const partRows: Row[] = await m.query(
+      `SELECT q.part_id AS id, q.difficulty, q.review_status AS status, count(*)::int AS n
+       FROM content_svc.questions q WHERE ${pool}
+       GROUP BY 1, 2, 3`,
+    );
+    const groupRows: { id: number; status: string }[] = await m.query(
+      `SELECT part_id AS id, CASE WHEN bool_and(review_status = 'approved')
+                THEN 'approved' ELSE 'pending' END AS status
+       FROM content_svc.questions q
+       WHERE ${pool} AND q.passage_id IS NOT NULL
+       GROUP BY part_id, passage_id`,
+    );
+
+    const counts = (rows: Row[], id: number) => {
+      const out: Record<string, { approved: number; pending: number }> = {};
+      for (const r of rows.filter((x) => x.id === id)) {
+        const d = r.difficulty ?? 'unknown';
+        out[d] ??= { approved: 0, pending: 0 };
+        out[d][r.status as 'approved' | 'pending'] += r.n;
+      }
+      return out;
+    };
+
+    return {
+      topics: topics.map((t) => ({
+        ...t,
+        byDifficulty: counts(topicRows, t.id),
+      })),
+      parts: parts.map((p) => {
+        const groups = groupRows.filter((g) => g.id === p.id);
+        return {
+          ...p,
+          byDifficulty: counts(partRows, p.id),
+          groups: {
+            approved: groups.filter((g) => g.status === 'approved').length,
+            pending: groups.filter((g) => g.status === 'pending').length,
+          },
+        };
+      }),
+    };
+  }
+
+  // ──────────────────────────────────────────────
   // TARGETED PRACTICE GENERATION
   // ──────────────────────────────────────────────
 

@@ -54,6 +54,19 @@ export class TestsController {
   }
 
   /**
+   * GET /tests/practice-coverage
+   * Độ phủ kho luyện (câu `pool = practice`) theo chủ đề ngữ pháp và Part, tách theo độ khó —
+   * trang "Kho luyện tập" của admin dùng để sinh bù câu bằng AI. Khai báo trước `:id`.
+   * Quyền: admin, content_manager
+   */
+  @Get('practice-coverage')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'content_manager')
+  practiceCoverage() {
+    return this.testsService.practiceCoverage();
+  }
+
+  /**
    * GET /tests/:id
    * Xem chi tiết đề thi kèm câu hỏi (theo order_no).
    * - Student: không thấy isCorrect, không thấy draft/archived

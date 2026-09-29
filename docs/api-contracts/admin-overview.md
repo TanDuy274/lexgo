@@ -12,6 +12,8 @@
 ## C10. `GET /admin/overview` (analytics-svc, JWT, chỉ `admin`)
 Gateway: `/api/analytics-svc/admin/overview`. Không phải admin → `403`.
 
+Query `topics` (tùy chọn): `weakest` (mặc định, trang Tổng quan) hoặc `all` (trang Kho luyện tập: mọi chủ đề đã có câu trả lời, không lọc số câu, không giới hạn số dòng). Giá trị khác → `422`.
+
 ```json
 {
   "learners": 6,
@@ -35,12 +37,12 @@ Gateway: `/api/analytics-svc/admin/overview`. Không phải admin → `403`.
 |---|---|
 | `learners` | Số user có ít nhất 1 dòng `answer_events` |
 | `active_7d` | Số user có `answer_events` trong 7 ngày gần nhất (theo thời điểm nộp bài) |
-| `attempts_total`, `attempts_7d` | Số dòng `processed_attempts` (toàn bộ / 7 ngày gần nhất) |
+| `attempts_total`, `attempts_7d` | Số `attempt_id` khác nhau trong `answer_events` (toàn bộ / 7 ngày gần nhất); bài nộp không có câu trả lời không được tính |
 | `answers_total` | Số dòng `answer_events` |
 | `daily` | 14 ngày gần nhất, đủ cả ngày không có bài (`attempts = 0`): số `attempt_id` khác nhau theo ngày nộp. Thêm sau cho biểu đồ nhỏ ở Tổng quan |
 | `prediction.avg_total` | Trung bình `total.point` của `/me/prediction` (cùng hàm tính) trên các user có `total`; không ai có thì `null`. `n_learners` = số user được tính |
 | `parts` | 7 Part, sắp theo `avg_mastery_pct` tăng dần; mỗi Part = trung bình `mastery_pct` trên các user có mastery Part đó (từ `skill_mastery`, cùng công thức `/me/mastery`) |
-| `grammar_topics` | Tối đa 5 chủ đề yếu nhất, cùng cách tính; bỏ chủ đề có dưới 20 câu trả lời toàn hệ thống |
+| `grammar_topics` | `topics=weakest`: tối đa 5 chủ đề yếu nhất, cùng cách tính, bỏ chủ đề có dưới 20 câu trả lời toàn hệ thống. `topics=all`: mọi chủ đề có câu trả lời, sắp tăng dần |
 
 - Chưa có dữ liệu: `200` với các số bằng 0, `prediction.avg_total = null`, `parts = []`, `grammar_topics = []`.
 - Không cần tính theo thời gian thực; tính mỗi lần gọi là đủ cho quy mô demo.

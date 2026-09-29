@@ -12,6 +12,7 @@ import {
   Users,
   Tags,
   LogOut,
+  Dumbbell,
 } from "lucide-react";
 
 import {
@@ -56,6 +57,7 @@ const groups: { label?: string; items: Item[] }[] = [
     label: "AI",
     items: [
       { title: "Sinh bằng AI", url: "/dashboard/content/questions/generate-ai", icon: CraneIcon },
+      { title: "Kho luyện tập", url: "/dashboard/content/practice-pool", icon: Dumbbell },
       { title: "Kho tri thức", url: "/dashboard/knowledge-base", icon: Database },
     ],
   },

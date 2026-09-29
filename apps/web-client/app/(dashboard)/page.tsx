@@ -154,12 +154,14 @@ export default function Dashboard() {
         onEditGoals={() => setGoalModalOpen(true)}
       />
 
-      <DailyGoalModal
-        isOpen={goalModalOpen}
-        onClose={() => setGoalModalOpen(false)}
-        initialConfig={config}
-        onSave={saveDailyGoals}
-      />
+      {goalModalOpen && (
+        <DailyGoalModal
+          isOpen
+          onClose={() => setGoalModalOpen(false)}
+          initialConfig={config}
+          onSave={saveDailyGoals}
+        />
+      )}
     </div>
   );
 }

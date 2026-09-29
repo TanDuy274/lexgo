@@ -129,11 +129,11 @@ analytics-svc gọi **sau khi đã commit** cập nhật mastery của một att
 { "completedTaskIds": ["uuid"], "moduleCompleted": true, "replanRequested": true }
 ```
 - `mastery[]` = mọi chiều (Part + chủ đề) mà attempt tác động. `masteryPct` là giá trị **sau** cập nhật (bằng `after_pct` trong báo cáo sau bài). `nAnswers` là số câu **của bài này** thuộc chiều đó.
-- Chỉ xét task `targeted_practice` chưa xong của module `in_progress` trong path `active`, khớp `(dimensionType, dimensionId)`:
+- Với mỗi chiều trong `mastery[]`, chỉ xét **task đang làm** của chiều đó: task `targeted_practice` chưa xong có `orderIndex` nhỏ nhất của module `in_progress` trong path `active`, khớp `(dimensionType, dimensionId)`:
   - **Đạt mục tiêu** (bất kể `scope`): `masteryPct ≥ target_mastery_pct` → `completed`, `score_achieved = masteryPct`, `completed_at = now`.
   - **Tính lượt** chỉ khi `scope = "targeted"` **và** `nAnswers ≥ 5`: khi đó `attempts_count += 1`. Full Test, Mini Test, luyện theo Part hay bài có ít câu thuộc chiều này **không** được tính lượt, để task không bị đóng khi người học chưa luyện đúng chỗ yếu.
   - `attempts_count ≥ 3` mà chưa đạt → vẫn `completed` (ghi `masteryPct` thật) để chặng không kẹt.
-  - Một chặng có nhiều task cùng chiều (mục tiêu tăng dần): "đạt mục tiêu" đóng **mọi** task có `target_mastery_pct ≤ masteryPct`; lượt chỉ tính cho **task đang làm** của chiều đó (task chưa xong có `orderIndex` nhỏ nhất) và chỉ khi bài này không đóng được task nào của chiều đó, để một bài không đóng cả chặng.
+  - Một chặng có nhiều task cùng chiều (mục tiêu tăng dần): mỗi bài đóng **tối đa 1 task** của mỗi chiều, kể cả khi `masteryPct` đã vượt mục tiêu của các task sau. Chặng 3 task cùng chiều cần ít nhất 3 bài, để một bài điểm cao không đóng cả chặng.
 - Task `mini_test` / `full_test` được đánh dấu lúc nộp bài (khớp `reference_id`), nhưng việc **đóng chặng + gọi C5** chỉ làm ở C4, sau khi mastery đã commit, để lộ trình mới được lập từ năng lực đã tính cả bài đó (quan trọng với chặng "Làm bài chẩn đoán"). Vì vậy analytics gọi C4 cho **mọi** attempt, kể cả khi `mastery[]` rỗng.
 - Mọi task của module xong → module `completed`, mở module kế, `moduleCompleted = true`, `replanRequested = true`, và practice-svc gọi C5.
 - Không có path `active` / không task nào khớp: `200 {"completedTaskIds": [], "moduleCompleted": false, "replanRequested": false}`.
@@ -156,6 +156,7 @@ analytics-svc gọi **sau khi đã commit** cập nhật mastery của một att
 - practice-svc lấy `goal` từ `plan_meta` đã lưu của path hiện tại.
 - ai-svc chạy nền: gọi C1 → chọn nội dung theo thuật toán → LLM đặt tên (lỗi thì template) → gọi C3 với `replace_active: true`.
 - C1 lỗi → log, **không** tạo lộ trình rỗng, path cũ giữ nguyên.
+- Phía practice-svc: gọi fire-and-forget, timeout 5s. Lỗi mạng hoặc 5xx (vd. ai-svc đang khởi động lại) → thử lại **1 lần** sau 5 giây; 4xx không thử lại.
 
 ## C6. `POST /api/ai-svc/roadmaps/replan` (JWT, qua gateway)
 Nút "Cập nhật lộ trình" trên Journey. `user_id` lấy từ token.

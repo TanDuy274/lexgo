@@ -22,7 +22,9 @@ from app.models.mastery import (
 )
 from app.models.analytics import ScorePrediction
 from app.services import mastery
+from app.services.prediction import skill_prediction, total_prediction
 from app.services.aggregates import (
+    question_b_values,
     compute_mean_b,
     compute_trend_7d,
     latest_mastery_pct_before,
@@ -38,7 +40,6 @@ from app.services.error_classification import (
     get_personal_median_time,
     classify_error,
 )
-from app.services.score_conversion import raw_to_scaled
 from app.services.toeic_format import (
     PART_QUESTION_COUNTS,
     LISTENING_PARTS,
@@ -241,6 +242,35 @@ def get_mastery_history(
 # ---------------------------------------------------------------------------
 # 3. GET /me/prediction
 # ---------------------------------------------------------------------------
+def _float_or_none(v) -> Optional[float]:
+    return float(v) if v is not None else None
+
+
+def _part_b_values(db: Session) -> dict[int, list[float]]:
+    return {pid: question_b_values(db, "part", pid) for pid in PART_QUESTION_COUNTS}
+
+
+def _predict_skills(states: dict, n_by_part: dict, b_values: dict):
+    """(listening, reading, total) từ θ/SE từng Part — dùng chung /me/prediction và C9.
+    states: part_id → (θ, SE); n_by_part: part_id → số câu đã làm."""
+    l_n = sum(n_by_part.get(p, 0) for p in LISTENING_PARTS)
+    r_n = sum(n_by_part.get(p, 0) for p in READING_PARTS)
+
+    # Chưa làm câu nào của riêng 1 kỹ năng thì trả null cho kỹ năng đó (không suy ra điểm
+    # từ theta=0/se=1 mặc định) — vd. user chỉ luyện Reading thì Listening vẫn phải là null.
+    listening = (
+        {**skill_prediction(LISTENING_PARTS, states, b_values), "n_answers": l_n} if l_n > 0 else None
+    )
+    reading = (
+        {**skill_prediction(READING_PARTS, states, b_values), "n_answers": r_n} if r_n > 0 else None
+    )
+
+    # total chỉ có ý nghĩa khi CẢ HAI kỹ năng đều có dữ liệu thật — cộng 1 nửa thật với 1
+    # nửa suy diễn sẽ ra một "điểm tổng" trông như thật nhưng vô căn cứ.
+    total = total_prediction(listening, reading) if listening and reading else None
+    return listening, reading, total
+
+
 @router.get("/prediction")
 def get_prediction(
     target: Optional[int] = Query(None, ge=10, le=990),
@@ -272,56 +302,12 @@ def get_prediction(
             "predicted_at": _iso_z(datetime.utcnow()),
         }
 
-    def expected_raw(part_id: int, theta: float) -> float:
-        mean_b = compute_mean_b(db, "part", part_id)
-        c = mastery.c_for_part(part_id)
-        p = mastery.prob(theta, mean_b, c)
-        return PART_QUESTION_COUNTS[part_id] * p
-
-    def skill_bounds(part_ids: set):
-        point = low = high = 0.0
-        skill_n_answers = 0
-        for pid in part_ids:
-            row = part_rows.get(pid)
-            skill_n_answers += row.n_answers if row else 0
-            theta = float(row.theta) if row else 0.0
-            se = float(row.se) if row and row.se is not None else 1.0
-            theta_lo = max(mastery.THETA_MIN, theta - 1.28 * se)
-            theta_hi = min(mastery.THETA_MAX, theta + 1.28 * se)
-            point += expected_raw(pid, theta)
-            low += expected_raw(pid, theta_lo)
-            high += expected_raw(pid, theta_hi)
-        return point, low, high, skill_n_answers
-
-    l_point, l_low, l_high, l_n = skill_bounds(LISTENING_PARTS)
-    r_point, r_low, r_high, r_n = skill_bounds(READING_PARTS)
-
-    # Chưa làm câu nào của riêng 1 kỹ năng thì trả null cho kỹ năng đó (không suy ra điểm
-    # từ theta=0/se=1 mặc định) — vd. user chỉ luyện Reading thì Listening vẫn phải là null,
-    # dù n_answers TỔNG > 0 nên không rơi vào nhánh "chưa có dữ liệu gì" phía trên.
-    listening = (
-        {"point": raw_to_scaled(l_point), "low": raw_to_scaled(l_low), "high": raw_to_scaled(l_high), "n_answers": l_n}
-        if l_n > 0
-        else None
+    listening, reading, total = _predict_skills(
+        {pid: (float(r.theta), _float_or_none(r.se)) for pid, r in part_rows.items()},
+        {pid: r.n_answers for pid, r in part_rows.items()},
+        _part_b_values(db),
     )
-    reading = (
-        {"point": raw_to_scaled(r_point), "low": raw_to_scaled(r_low), "high": raw_to_scaled(r_high), "n_answers": r_n}
-        if r_n > 0
-        else None
-    )
-
-    # total chỉ có ý nghĩa khi CẢ HAI kỹ năng đều có dữ liệu thật — cộng 1 nửa thật với 1
-    # nửa suy diễn sẽ ra một "điểm tổng" trông như thật nhưng vô căn cứ.
-    if listening is not None and reading is not None:
-        total_point = listening["point"] + reading["point"]
-        total = {
-            "point": total_point,
-            "low": listening["low"] + reading["low"],
-            "high": listening["high"] + reading["high"],
-        }
-    else:
-        total_point = None
-        total = None
+    total_point = total["point"] if total is not None else None
 
     confidence = "low" if n_answers < 30 else ("medium" if n_answers <= 100 else "high")
 
@@ -345,6 +331,63 @@ def get_prediction(
         "n_answers": n_answers,
         "predicted_at": _iso_z(datetime.utcnow()),
     }
+
+
+# ---------------------------------------------------------------------------
+# C9. GET /me/prediction/history  (docs/api-contracts/adaptive-path.md)
+# ---------------------------------------------------------------------------
+def _interval_only(skill: Optional[dict]) -> Optional[dict]:
+    return {k: skill[k] for k in ("point", "low", "high")} if skill else None
+
+
+@router.get("/prediction/history")
+def get_prediction_history(
+    days: int = Query(90, ge=1, le=3650),
+    user_id: uuid.UUID = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    """Điểm dự đoán tại mỗi attempt có snapshot Part: lấy θ/SE mới nhất của từng Part TẠI thời
+    điểm đó rồi tính đúng như /me/prediction. Độ khó câu hỏi (b) dùng hiệu chỉnh hiện tại —
+    không lưu lịch sử b, và dùng chung 1 thang b giúp các điểm so sánh được với nhau."""
+    rows = (
+        db.query(SkillMasteryHistory)
+        .filter(
+            SkillMasteryHistory.user_id == user_id,
+            SkillMasteryHistory.dimension_type == "part",
+        )
+        .order_by(SkillMasteryHistory.snapshot_at.asc(), SkillMasteryHistory.attempt_id)
+        .all()
+    )
+    if not rows:
+        return {"points": []}
+
+    cutoff = datetime.utcnow() - timedelta(days=days)
+    b_values = _part_b_values(db)
+    states: dict[int, tuple] = {}
+    n_by_part: dict[int, int] = {}
+    points = []
+
+    # Snapshot trước cutoff vẫn phải duyệt để có trạng thái các Part tại đầu khoảng thời gian.
+    i = 0
+    while i < len(rows):
+        attempt_id, snapshot_at = rows[i].attempt_id, rows[i].snapshot_at
+        while i < len(rows) and rows[i].attempt_id == attempt_id:
+            r = rows[i]
+            states[r.dimension_id] = (float(r.theta), _float_or_none(r.se))
+            n_by_part[r.dimension_id] = r.n_answers
+            i += 1
+        if snapshot_at < cutoff:
+            continue
+        listening, reading, total = _predict_skills(states, n_by_part, b_values)
+        points.append({
+            "t": _iso_z(snapshot_at),
+            "attempt_id": str(attempt_id),
+            "listening": _interval_only(listening),
+            "reading": _interval_only(reading),
+            "total": total,
+        })
+
+    return {"points": points}
 
 
 # ---------------------------------------------------------------------------

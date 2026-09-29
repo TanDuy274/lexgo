@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 import logging
 
-from app.core.database import Base, engine
+from app.core.database import Base, engine, add_missing_columns
 import app.models  # noqa: F401 - đảm bảo mọi model đã đăng ký vào Base.metadata trước create_all
 from app.routers import analytics, me, admin, internal
 from app.consumers.attempt_consumer import start_consumer
@@ -23,6 +23,7 @@ app = FastAPI(title="Analytics Service", version="0.1.0", lifespan=lifespan)
 
 # Dev only — tạo bảng trực tiếp từ model. Khi có Alembic, XÓA dòng này và dùng migration thay thế.
 Base.metadata.create_all(bind=engine)
+add_missing_columns()
 
 app.include_router(analytics.router, prefix="/users", tags=["analytics"])
 app.include_router(me.router, prefix="/me", tags=["me"])

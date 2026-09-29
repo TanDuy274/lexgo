@@ -30,6 +30,22 @@ def compute_mean_b(db: Session, dimension_type: str, dimension_id: int) -> float
     return float(mean_b) if mean_b is not None else 0.0
 
 
+def question_b_values(db: Session, dimension_type: str, dimension_id: int) -> list[float]:
+    """Độ khó (b) của từng câu hỏi đã xuất hiện trong 1 chiều năng lực — cùng tập câu với
+    compute_mean_b, dùng để tính điểm kỳ vọng = trung bình p qua các câu (app/services/prediction.py)."""
+    question_ids_query = select(AnswerEvent.question_id).distinct()
+    if dimension_type == "part":
+        question_ids_query = question_ids_query.where(AnswerEvent.part_id == dimension_id)
+    else:
+        question_ids_query = question_ids_query.where(
+            AnswerEvent.grammar_topic_ids.any(dimension_id)
+        )
+    rows = db.query(QuestionCalibration.b).filter(
+        QuestionCalibration.question_id.in_(question_ids_query)
+    ).all()
+    return [float(b) for (b,) in rows]
+
+
 def compute_trend_7d(
     db: Session,
     user_id,

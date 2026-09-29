@@ -25,6 +25,8 @@ DEFAULT_WEEKS = 4
 DIFF_LADDER = ["easy", "medium", "hard"]
 DIFF_LABEL = {"easy": "Dễ", "medium": "Vừa", "hard": "Khó"}
 MINUTES_PER_QUESTION = 1.5
+# Tên chặng chỉ là phần trình bày: quá thời gian này thì dùng template (web chờ lộ trình mới tối đa 30 giây)
+NAMING_TIMEOUT_SECONDS = 20
 
 
 # ─── Chọn nội dung (thuần, không I/O) ───────────────────────────────────────
@@ -118,7 +120,7 @@ def template_texts(stage: dict) -> dict:
     if stage["kind"] == "diagnostic":
         return {"title": "Làm bài chẩn đoán",
                 "description": "Làm một Mini Test để hệ thống đo năng lực theo từng Part và chủ đề, rồi dựng lộ trình."}
-    why = "; ".join(f["reasons"]) or f"Đúng {f['mastery_pct']}%"
+    why = ". ".join(f["reasons"]) or f"Đúng {f['mastery_pct']}%"
     return {"title": f"Củng cố {f['name']}",
             "description": f"{why}. Mục tiêu {f['target_pct']}% qua các lượt luyện, bắt đầu từ mức {DIFF_LABEL[f['difficulty']]}."}
 
@@ -209,7 +211,13 @@ async def build_and_save_plan(user_id: str, goal_id: str, goal: dict, reason: st
             stages = [{"kind": "diagnostic", "facts": {}, "tasks": [
                 {"task_type": "mini_test", "reference_id": test_id, "estimated_duration_minutes": 60}]}]
 
-        texts, model = await asyncio.to_thread(name_stages, stages, goal)
+        try:
+            texts, model = await asyncio.wait_for(asyncio.to_thread(name_stages, stages, goal),
+                                                  timeout=NAMING_TIMEOUT_SECONDS)
+        except asyncio.TimeoutError:
+            # Model quá tải thì client thử lần lượt từng model (có thể cả phút) → không bắt người học chờ
+            logger.warning("Đặt tên chặng quá %ss, dùng template", NAMING_TIMEOUT_SECONDS)
+            texts, model = [template_texts(s) for s in stages], "template"
         payload = {
             "userId": user_id,
             "goalId": goal_id,

@@ -34,7 +34,8 @@ const DIFFICULTIES = ['easy', 'medium', 'hard'];
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// C4: chỉ tính lượt khi luyện đúng chiều (scope targeted) với ít nhất 5 câu thuộc chiều đó;
+// C4: chỉ tính lượt khi luyện đúng chiều (scope targeted) với ít nhất min(5, số câu của task)
+// câu thuộc chiều đó (ngân hàng có chủ đề chỉ 3 câu, task khi đó có nQuestions = 3);
 // đủ 3 lượt chưa đạt mục tiêu thì vẫn đóng task để chặng không kẹt.
 const MIN_ANSWERS_PER_ATTEMPT = 5;
 const MAX_ATTEMPTS_PER_TASK = 3;
@@ -310,7 +311,11 @@ export class LearningPathsService {
         complete();
       } else if (
         countsAsAttempt &&
-        Number(m.nAnswers) >= MIN_ANSWERS_PER_ATTEMPT
+        Number(m.nAnswers) >=
+          Math.min(
+            MIN_ANSWERS_PER_ATTEMPT,
+            current.nQuestions ?? MIN_ANSWERS_PER_ATTEMPT,
+          )
       ) {
         current.attemptsCount = (current.attemptsCount ?? 0) + 1;
         if (current.attemptsCount >= MAX_ATTEMPTS_PER_TASK) complete();

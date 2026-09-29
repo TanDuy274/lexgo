@@ -38,6 +38,13 @@ import {
 } from './question-rules';
 import { GroupQuestionDto, SaveGroupDto } from './dto/save-group.dto';
 import { CheckDraftDto } from './dto/check-draft.dto';
+import {
+  inMeasurementSql,
+  inPracticeTestSql,
+  POOL_LABELS,
+  requiredPoolSql,
+  type QuestionPool,
+} from '../tests/question-pool';
 
 /**
  * Câu "thiếu nhãn": chưa có độ khó, hoặc Part 5/6 chưa có chủ đề ngữ pháp lẫn chủ đề từ vựng.
@@ -231,6 +238,8 @@ export class QuestionsService {
           question.currentVersionNo = 1;
           question.isAiGenerated = true;
           question.source = 'ai';
+          // Câu AI mặc định vào kho luyện; admin chuyển sang kho đề thi khi cần (PATCH /questions/pool)
+          question.pool = 'practice';
           question.sourceRef = dto.sourceRef ?? null;
           if (!passage) question.code = await nextItemCode(em, part.code);
           question.reviewStatus = 'pending' as any;
@@ -762,17 +771,23 @@ export class QuestionsService {
       qb.andWhere('part.skill = :skill', { skill: filter.skill });
     if (filter.source)
       qb.andWhere('q.source = :source', { source: filter.source });
+    if (filter.pool) qb.andWhere('q.pool = :pool', { pool: filter.pool });
     if (filter.unused)
       qb.andWhere(
         `NOT EXISTS (SELECT 1 FROM content_svc.test_questions utq
            JOIN content_svc.tests ut ON ut.id = utq.test_id
            WHERE utq.question_id = q.id AND ut.deleted_at IS NULL AND NOT ut.is_ai_generated)`,
       );
-    if (filter.excludeTestId)
+    if (filter.excludeTestId) {
       qb.andWhere(
         'NOT EXISTS (SELECT 1 FROM content_svc.test_questions etq WHERE etq.question_id = q.id AND etq.test_id = :excludeTestId)',
         { excludeTestId: filter.excludeTestId },
       );
+      // Chọn câu cho trình tạo đề: chỉ câu đúng kho mà đề yêu cầu (tests/question-pool.ts)
+      qb.andWhere(
+        `q.pool::text = (SELECT ${requiredPoolSql('et')} FROM content_svc.tests et WHERE et.id = :excludeTestId)`,
+      );
+    }
     if (filter.missing === 'labels') qb.andWhere(MISSING_LABELS_SQL);
     if (filter.missing === 'explanation') qb.andWhere(MISSING_EXPLANATION_SQL);
   }
@@ -934,6 +949,56 @@ export class QuestionsService {
   // ──────────────────────────────────────────────
   // REVIEW — chỉ admin
   // ──────────────────────────────────────────────
+  /**
+   * Chuyển câu sang kho khác (tests/question-pool.ts). Câu thuộc nhóm thì cả nhóm chuyển cùng.
+   * - sang practice: câu không được nằm trong đề đo chưa lưu trữ (lưu trữ đề trước để "thả" câu).
+   * - sang exam: câu chưa từng nằm trong đề luyện (học viên có thể đã thấy khi luyện).
+   */
+  async changePool(questionIds: string[], pool: QuestionPool) {
+    const ids: { id: string; code: string | null }[] =
+      await this.dataSource.query(
+        `SELECT q.id, COALESCE(p.code, q.code) AS code
+         FROM content_svc.questions q
+         LEFT JOIN content_svc.passages p ON p.id = q.passage_id
+         WHERE q.deleted_at IS NULL AND (q.id = ANY($1) OR q.passage_id IN (
+           SELECT passage_id FROM content_svc.questions WHERE id = ANY($1) AND passage_id IS NOT NULL))`,
+        [questionIds],
+      );
+    if (ids.length === 0)
+      throw new NotFoundException('Không tìm thấy câu hỏi nào');
+    const all = ids.map((r) => r.id);
+
+    const blockedSql =
+      pool === 'practice'
+        ? inMeasurementSql('q.id')
+        : inPracticeTestSql('q.id');
+    const blocked: { code: string | null }[] = await this.dataSource.query(
+      `SELECT DISTINCT COALESCE(p.code, q.code) AS code
+       FROM content_svc.questions q
+       LEFT JOIN content_svc.passages p ON p.id = q.passage_id
+       WHERE q.id = ANY($1) AND q.pool <> $2 AND ${blockedSql}`,
+      [all, pool],
+    );
+    if (blocked.length > 0) {
+      const codes = blocked
+        .map((b) => b.code ?? '?')
+        .slice(0, 10)
+        .join(', ');
+      throw new BadRequestException(
+        pool === 'practice'
+          ? `${blocked.length} câu/nhóm đang nằm trong Full test / Mini test tổng hợp (${codes}). Lưu trữ đề đó trước khi chuyển sang ${POOL_LABELS.practice}.`
+          : `${blocked.length} câu/nhóm đã nằm trong đề luyện, học viên có thể đã gặp (${codes}). Không chuyển sang ${POOL_LABELS.exam} được.`,
+      );
+    }
+
+    // pg trả [rows, rowCount] cho UPDATE
+    const [, updated]: [unknown[], number] = await this.dataSource.query(
+      `UPDATE content_svc.questions SET pool = $2 WHERE id = ANY($1) AND pool <> $2`,
+      [all, pool],
+    );
+    return { pool, updated };
+  }
+
   async review(id: string, dto: ReviewQuestionDto, reviewerId: string) {
     const question = await this._findOneWithRelations(id);
     if (dto.status === 'approved') {
@@ -1340,6 +1405,7 @@ export class QuestionsService {
       code: question.code,
       source: question.source,
       sourceRef: question.sourceRef,
+      pool: question.pool,
       currentVersionNo: question.currentVersionNo,
       // Lý do chưa duyệt được (rỗng = đủ điều kiện). Admin hiện thành cờ "thiếu".
       issues: approvalIssues(question, choices),

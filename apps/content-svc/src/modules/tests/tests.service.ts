@@ -20,13 +20,12 @@ import { paginate } from '../../common/dto/pagination.dto';
 import { defaultDuration, inferSkill } from './test-rules';
 import { checkTest, targetsFor, type PartCode } from './test-blueprint';
 import { pickPart7, pickSimple, type Candidate } from './test-autofill';
-
-// Thứ tự ưu tiên bù độ khó lân cận khi không đủ câu đúng độ khó yêu cầu (N).
-const DIFFICULTY_NEIGHBORS: Record<string, string[]> = {
-  easy: ['easy', 'medium', 'hard'],
-  medium: ['medium', 'easy', 'hard'],
-  hard: ['hard', 'medium', 'easy'],
-};
+import {
+  poolConflictMessage,
+  requiredPool,
+  type QuestionPool,
+} from './question-pool';
+import { pickTargeted, type TargetedCandidate } from './targeted-pick';
 
 @Injectable()
 export class TestsService {
@@ -69,6 +68,14 @@ export class TestsService {
           'Một hoặc nhiều Question ID không tồn tại',
         );
       }
+      await this._assertPoolAllowed(
+        {
+          type: dto.type,
+          skill: inferSkill(questions),
+          blueprint: dto.blueprint,
+        },
+        dto.questionIds,
+      );
     }
 
     // Tạo đề thi ở trạng thái draft
@@ -113,8 +120,14 @@ export class TestsService {
       throw new BadRequestException('Danh sách câu hỏi trống');
     }
 
+    // Đề sinh riêng cho học viên là đề luyện → chỉ giữ câu thuộc kho luyện (question-pool.ts)
+    const allowed: { id: string }[] = await this.testRepo.manager.query(
+      `SELECT q.id FROM content_svc.questions q
+       WHERE q.id = ANY($1) AND q.pool = 'practice'`,
+      [questionIds],
+    );
     const questions = await this.questionRepo.find({
-      where: { id: In(questionIds) },
+      where: { id: In(allowed.map((r) => r.id)) },
       relations: { part: true },
     });
 
@@ -434,6 +447,15 @@ export class TestsService {
       questions.map((q) => q.id),
     );
     if (overlap) check.warnings.push(overlap);
+    const conflict = await this._poolConflictMessage(
+      test,
+      questions.map((q) => q.id),
+    );
+    // Đề đã publish không sửa được danh sách câu → chỉ cảnh báo; còn lại chặn publish.
+    if (conflict)
+      (test.status === 'published' ? check.warnings : check.blocking).push(
+        conflict,
+      );
     return {
       test: {
         id: test.id,
@@ -505,7 +527,7 @@ export class TestsService {
         : (target.questions ?? 0) - cur.questions;
       if (missing <= 0) continue;
 
-      const cands = await this._candidates(id, code, isGroup);
+      const cands = await this._candidates(test, code, isGroup);
       let picked: Candidate[];
       if (code === 'P7' && test.type === 'full_test') {
         const items = progress?.items ?? [];
@@ -543,10 +565,12 @@ export class TestsService {
 
   /** Ứng viên đã duyệt của một Part, chưa có trong đề, kèm số đề đang dùng. */
   private async _candidates(
-    testId: string,
+    test: Test,
     partCode: PartCode,
     isGroup: boolean,
   ): Promise<Candidate[]> {
+    const testId = test.id;
+    const inPool = `q.pool = '${requiredPool(test)}'`;
     const usage = `(SELECT count(DISTINCT t.id) FROM content_svc.test_questions u
                      JOIN content_svc.tests t ON t.id = u.test_id
                      WHERE u.question_id = q.id AND t.deleted_at IS NULL AND NOT t.is_ai_generated)`;
@@ -558,7 +582,7 @@ export class TestsService {
           `SELECT q.id, ${usage}::int AS usage
            FROM content_svc.questions q JOIN content_svc.parts pt ON pt.id = q.part_id
            WHERE pt.code = $1 AND q.passage_id IS NULL AND q.deleted_at IS NULL
-             AND q.review_status = 'approved' AND ${notInTest}`,
+             AND q.review_status = 'approved' AND ${notInTest} AND ${inPool}`,
           [partCode, testId],
         );
       return rows.map((r) => ({
@@ -587,7 +611,7 @@ export class TestsService {
        JOIN content_svc.questions q ON q.passage_id = p.id AND q.deleted_at IS NULL
        WHERE pt.code = $1 AND p.deleted_at IS NULL AND ${notInTest}
        GROUP BY p.id
-       HAVING bool_and(q.review_status = 'approved')`,
+       HAVING bool_and(q.review_status = 'approved') AND bool_and(${inPool})`,
       [partCode, testId],
     );
     return rows.map((r) => ({
@@ -617,6 +641,7 @@ export class TestsService {
     if (questions.length !== questionIds.length) {
       throw new BadRequestException('Một hoặc nhiều Question ID không tồn tại');
     }
+    await this._assertPoolAllowed(test, questionIds);
 
     // Lấy câu hỏi đã có trong đề để tránh trùng lặp
     const existing = await this.testQuestionRepo.find({
@@ -777,6 +802,29 @@ export class TestsService {
     return roles.includes('admin') || roles.includes('content_manager');
   }
 
+  /** Thông báo khi có câu trong `questionIds` sai kho so với đề `test` (question-pool.ts). */
+  private async _poolConflictMessage(
+    test: Parameters<typeof requiredPool>[0],
+    questionIds: string[],
+  ): Promise<string | null> {
+    if (questionIds.length === 0) return null;
+    const pool: QuestionPool = requiredPool(test);
+    const [row]: { n: number }[] = await this.testRepo.manager.query(
+      `SELECT count(*)::int AS n FROM content_svc.questions
+       WHERE id = ANY($1) AND pool <> $2`,
+      [questionIds, pool],
+    );
+    return row.n > 0 ? poolConflictMessage(pool, row.n) : null;
+  }
+
+  private async _assertPoolAllowed(
+    test: Parameters<typeof requiredPool>[0],
+    questionIds: string[],
+  ) {
+    const msg = await this._poolConflictMessage(test, questionIds);
+    if (msg) throw new BadRequestException(msg);
+  }
+
   /** Đề đã publish/lưu trữ có thể đã có bài làm → không đổi danh sách câu. */
   private _assertEditable(test: Test) {
     if (test.status !== 'draft') {
@@ -932,61 +980,65 @@ export class TestsService {
   async generateTargeted(dto: GenerateTargetedDto, userId: string) {
     const limit = dto.limit || 20;
 
-    const qb = this.questionRepo
-      .createQueryBuilder('q')
-      .leftJoinAndSelect('q.part', 'part')
-      .where('q.review_status = :status', { status: 'approved' });
-
+    // Kho luyện: câu `practice` đã duyệt (question-pool.ts). Câu thuộc đoạn văn chỉ
+    // lấy khi cả nhóm đã duyệt, để bài luyện có trọn nhóm câu như đề thật.
+    const where = [
+      `q.review_status = 'approved'`,
+      `q.deleted_at IS NULL`,
+      `q.pool = 'practice'`,
+      `(q.passage_id IS NULL OR (
+          EXISTS (SELECT 1 FROM content_svc.passages p WHERE p.id = q.passage_id AND p.deleted_at IS NULL)
+          AND NOT EXISTS (SELECT 1 FROM content_svc.questions o
+            WHERE o.passage_id = q.passage_id AND o.deleted_at IS NULL
+              AND o.review_status <> 'approved')))`,
+    ];
     if (dto.topicType === 'grammar' && dto.topicId) {
-      qb.innerJoin('q.grammarTopics', 'gt', 'gt.id = :tid', {
-        tid: dto.topicId,
-      });
+      // Chủ đề ngữ pháp luyện bằng câu lẻ (Part 5): 1 chỗ trống của Part 6 kéo theo cả đoạn văn
+      // với các câu chủ đề khác. analytics-svc đếm số câu có sẵn theo cùng điều kiện.
+      where.push(
+        `q.passage_id IS NULL`,
+        `EXISTS (SELECT 1 FROM content_svc.question_grammar_topics g
+           WHERE g.question_id = q.id AND g.topic_id = $1)`,
+      );
     } else if (dto.topicType === 'vocab' && dto.topicId) {
-      qb.innerJoin('q.vocabTopics', 'vt', 'vt.id = :tid', { tid: dto.topicId });
+      where.push(`EXISTS (SELECT 1 FROM content_svc.question_vocab_topics v
+        WHERE v.question_id = q.id AND v.topic_id = $1)`);
     } else if (dto.topicType === 'part' && dto.topicId) {
-      qb.andWhere('part.id = :tid', { tid: dto.topicId });
+      where.push(`q.part_id = $1`);
     } else {
       throw new BadRequestException(
         'topicId and topicType (grammar/vocab/part) are required',
       );
     }
+    const rows: TargetedCandidate[] = await this.testRepo.manager.query(
+      `SELECT q.id, q.passage_id AS "passageId", q.group_order AS "groupOrder", q.difficulty
+       FROM content_svc.questions q WHERE ${where.join(' AND ')}`,
+      [dto.topicId],
+    );
 
-    // MỚI (N): bỏ qua câu vừa làm (vd. đã luyện trong 24h qua)
-    if (dto.excludeQuestionIds && dto.excludeQuestionIds.length > 0) {
-      qb.andWhere('q.id NOT IN (:...excludeIds)', {
-        excludeIds: dto.excludeQuestionIds,
-      });
-    }
+    // MỚI (N): bỏ qua câu vừa làm (vd. đã luyện trong 24h qua) — với nhóm câu thì bỏ cả nhóm.
+    const excluded = new Set(dto.excludeQuestionIds ?? []);
+    const recentPassages = new Set(
+      rows
+        .filter((r) => excluded.has(r.id) && r.passageId)
+        .map((r) => r.passageId),
+    );
+    const candidates = rows.filter(
+      (r) => !excluded.has(r.id) && !recentPassages.has(r.passageId),
+    );
 
-    // Do not use qb.orderBy('RANDOM()').take(limit) to avoid Postgres SELECT DISTINCT error
-    const allQuestions = await qb.getMany();
-    const shuffled = allQuestions.sort(() => 0.5 - Math.random());
-
-    // MỚI (N): ưu tiên đúng độ khó yêu cầu, thiếu câu thì bù độ khó lân cận
-    // (easy ↔ medium ↔ hard), còn lại (không rõ độ khó...) xếp cuối cùng.
-    let questions: Question[];
-    if (dto.difficulty) {
-      const priorityOrder = DIFFICULTY_NEIGHBORS[dto.difficulty];
-      const buckets = new Map<string, Question[]>(
-        priorityOrder.map((d) => [d, []]),
-      );
-      const others: Question[] = [];
-      for (const q of shuffled) {
-        const bucket = buckets.get(q.difficulty);
-        if (bucket) bucket.push(q);
-        else others.push(q);
-      }
-      const prioritized = priorityOrder
-        .flatMap((d) => buckets.get(d) || [])
-        .concat(others);
-      questions = prioritized.slice(0, limit);
-    } else {
-      questions = shuffled.slice(0, limit);
-    }
-
-    if (questions.length === 0) {
+    // MỚI (N): ưu tiên đúng độ khó yêu cầu, thiếu câu thì bù độ khó lân cận.
+    const pickedIds = pickTargeted(candidates, limit, dto.difficulty);
+    if (pickedIds.length === 0) {
       throw new NotFoundException('Chưa có câu hỏi cho chủ đề này');
     }
+    const pos = new Map(pickedIds.map((qid, i) => [qid, i]));
+    const questions = (
+      await this.questionRepo.find({
+        where: { id: In(pickedIds) },
+        relations: { part: true },
+      })
+    ).sort((a, b) => pos.get(a.id)! - pos.get(b.id)!);
 
     const skill = inferSkill(questions) ?? 'reading';
 
@@ -1021,6 +1073,7 @@ export class TestsService {
       }),
     );
     await this.testQuestionRepo.save(pivots);
+    await this._normalizeOrder(savedTest.id);
 
     return {
       testId: savedTest.id,

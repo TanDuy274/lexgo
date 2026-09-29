@@ -34,10 +34,13 @@ const DIFFICULTIES = ['easy', 'medium', 'hard'];
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// C4: chỉ tính lượt khi luyện đúng chiều (scope targeted) với ít nhất 5 câu thuộc chiều đó;
+// C4: chỉ tính lượt khi luyện đúng chiều (scope targeted) với ít nhất min(5, số câu của task)
+// câu thuộc chiều đó (ngân hàng có chủ đề chỉ 3 câu, task khi đó có nQuestions = 3);
 // đủ 3 lượt chưa đạt mục tiêu thì vẫn đóng task để chặng không kẹt.
 const MIN_ANSWERS_PER_ATTEMPT = 5;
 const MAX_ATTEMPTS_PER_TASK = 3;
+// C5: gọi ai-svc lỗi (mạng / 5xx) thì thử lại 1 lần sau khoảng này.
+const C5_RETRY_DELAY_MS = 5000;
 
 export interface MasteryProgress {
   dimensionType: string;
@@ -284,42 +287,42 @@ export class LearningPathsService {
     for (const m of payload.mastery ?? []) {
       const pct = Number(m.masteryPct);
       if (!Number.isFinite(pct)) continue;
-      const tasks = module.tasks.filter(
+      // Mỗi bài chỉ xét task ĐANG làm của chiều này (task chưa xong có orderIndex nhỏ nhất;
+      // module.tasks đã sắp theo orderIndex). Nhờ vậy 1 bài điểm cao không đóng luôn mọi task
+      // cùng chiều (mục tiêu tăng dần) — chặng 3 task cần ít nhất 3 bài.
+      const current = module.tasks.find(
         (t) =>
           t.taskType === 'targeted_practice' &&
           t.status !== 'completed' &&
           t.dimensionType === m.dimensionType &&
           t.dimensionId === Number(m.dimensionId),
       );
-      if (tasks.length === 0) continue;
+      if (!current) continue;
 
-      const changed = new Set<LearningPathTask>();
-      const complete = (t: LearningPathTask) => {
-        t.status = 'completed';
-        t.scoreAchieved = Math.round(pct * 100) / 100;
-        t.completedAt = now;
-        changed.add(t);
-        result.completedTaskIds.push(t.id);
+      const complete = () => {
+        current.status = 'completed';
+        current.scoreAchieved = Math.round(pct * 100) / 100;
+        current.completedAt = now;
+        result.completedTaskIds.push(current.id);
       };
 
-      // Đạt mục tiêu (bất kể scope): mọi task cùng chiều có mục tiêu ≤ mastery hiện tại.
-      const reached = tasks.filter((t) => pct >= (t.targetMasteryPct ?? 0));
-      reached.forEach(complete);
-
-      // Tính lượt: chỉ cho task ĐANG làm của chiều này (task chưa xong có orderIndex nhỏ nhất),
-      // và chỉ khi bài này chưa làm xong task nào của chiều đó — để 1 bài không đóng cả chặng.
-      if (
-        reached.length === 0 &&
+      if (pct >= (current.targetMasteryPct ?? 0)) {
+        // Đạt mục tiêu (bất kể scope).
+        complete();
+      } else if (
         countsAsAttempt &&
-        Number(m.nAnswers) >= MIN_ANSWERS_PER_ATTEMPT
+        Number(m.nAnswers) >=
+          Math.min(
+            MIN_ANSWERS_PER_ATTEMPT,
+            current.nQuestions ?? MIN_ANSWERS_PER_ATTEMPT,
+          )
       ) {
-        const current = tasks[0]; // module.tasks đã sắp theo orderIndex
         current.attemptsCount = (current.attemptsCount ?? 0) + 1;
-        changed.add(current);
-        if (current.attemptsCount >= MAX_ATTEMPTS_PER_TASK) complete(current);
+        if (current.attemptsCount >= MAX_ATTEMPTS_PER_TASK) complete();
+      } else {
+        continue;
       }
-
-      if (changed.size > 0) await this.taskRepo.save([...changed]);
+      await this.taskRepo.save(current);
     }
 
     // Kiểm tra đóng chặng kể cả khi bài này không đổi task nào: task full/mini test đã
@@ -444,30 +447,44 @@ export class LearningPathsService {
     const url = `${process.env.AI_SVC_URL ?? 'http://ai-svc:8000'}/roadmaps/internal/replan`;
 
     // Fire-and-forget: ai-svc trả 202 rồi tự chạy nền; lỗi chỉ log, lộ trình cũ vẫn dùng được.
-    fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-internal-secret':
-          process.env.INTERNAL_SECRET ?? 'lexgo-internal-secret-2026',
-      },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(5000),
-    })
-      .then((res) => {
-        if (!res.ok) {
-          this.logger.error(
-            `C5 replan cho user ${path.userId}: HTTP ${res.status}`,
-          );
-        } else {
+    const send = () =>
+      fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-internal-secret':
+            process.env.INTERNAL_SECRET ?? 'lexgo-internal-secret-2026',
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(5000),
+      });
+
+    // Lỗi mạng / 5xx (vd. ai-svc đang khởi động lại) → thử lại 1 lần sau 5 giây. 4xx thì không.
+    const attempt = async (retriesLeft: number) => {
+      let failure: string;
+      try {
+        const res = await send();
+        if (res.ok) {
           this.logger.log(
             `C5 replan cho user ${path.userId} (xong chặng "${detail}")`,
           );
+          return;
         }
-      })
-      .catch((err) =>
-        this.logger.error(`C5 replan cho user ${path.userId} lỗi: ${err}`),
-      );
+        failure = `HTTP ${res.status}`;
+        if (res.status < 500) retriesLeft = 0;
+      } catch (err) {
+        failure = `lỗi: ${err}`;
+      }
+      if (retriesLeft > 0) {
+        this.logger.warn(
+          `C5 replan cho user ${path.userId} ${failure}, thử lại sau ${C5_RETRY_DELAY_MS / 1000}s`,
+        );
+        setTimeout(() => void attempt(retriesLeft - 1), C5_RETRY_DELAY_MS);
+      } else {
+        this.logger.error(`C5 replan cho user ${path.userId} ${failure}`);
+      }
+    };
+    void attempt(1);
   }
 
   // ───────────────────────── Luồng cũ ─────────────────────────

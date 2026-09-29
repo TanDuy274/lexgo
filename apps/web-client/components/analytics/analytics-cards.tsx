@@ -367,8 +367,8 @@ export function SkillsSection({ mastery }: { mastery: Loadable<Mastery> }) {
             })}
           </ul>
           <p className="text-xs text-muted-foreground">
-            Thanh cam: dưới {WEAK}%, nên ưu tiên · số bên phải: thay đổi trong 7
-            ngày · bấm để luyện
+            Thanh cam: dưới {WEAK}%, nên ưu tiên · số bên phải: tăng/giảm bao
+            nhiêu điểm % so với 7 ngày trước · bấm để luyện
           </p>
         </>
       )}
@@ -396,6 +396,13 @@ const LOSS_PHRASE: Record<ErrorType, string> = {
   slip: "lỡ sai ở phần đã khá",
   slow_correct: "đúng nhưng làm chậm",
   guess_careless: "làm quá nhanh, đoán",
+};
+/** Nhãn ngắn cho chú thích màu */
+const LOSS_LABEL: Record<ErrorType, string> = {
+  knowledge_gap: "Chưa nắm kiến thức",
+  slip: "Lỡ sai phần đã khá",
+  slow_correct: "Đúng nhưng chậm",
+  guess_careless: "Làm quá nhanh, đoán",
 };
 
 export function LossSummary({ errors }: { errors: Loadable<ErrorProfile> }) {
@@ -430,6 +437,19 @@ export function LossSummary({ errors }: { errors: Loadable<ErrorProfile> }) {
               />
             ))}
           </div>
+          <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+            {shares.map((s) => (
+              <li key={s.k} className="flex items-center gap-1.5">
+                <span
+                  className={cn("size-2.5 shrink-0 rounded-full", LOSS_COLOR[s.k])}
+                  aria-hidden="true"
+                />
+                <span>
+                  {LOSS_LABEL[s.k]} <b className="text-foreground">{pct(s.v)}</b>
+                </span>
+              </li>
+            ))}
+          </ul>
           <p className="text-sm leading-6">
             <b>
               {pct(top[0].v)} {LOSS_PHRASE[top[0].k]}
@@ -441,7 +461,7 @@ export function LossSummary({ errors }: { errors: Loadable<ErrorProfile> }) {
             )}
             .{" "}
             <span className="text-muted-foreground">
-              {errors.total_errors} câu sai trong 30 ngày.
+              {errors.total_errors} câu sai hoặc làm chậm trong 30 ngày.
             </span>
           </p>
         </>

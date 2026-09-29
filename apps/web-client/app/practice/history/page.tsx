@@ -1,317 +1,249 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { format } from "date-fns";
-import {
-  ArrowRight,
-  FileText,
-  Headphones,
-  BookOpen,
-  Clock,
-  Target,
-  CheckCircle2,
-} from "lucide-react";
+import { ChevronRight, History } from "lucide-react";
+import { apiFetch } from "@/lib/api";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardContent,
-  CardDescription,
-  CardFooter,
-} from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { EmptyState, RowsSkeleton } from "@/components/lexgo/empty-state";
+import { PageHeader } from "@/components/lexgo/page-header";
+import { AppShell } from "@/components/app-shell";
 
-export default function PracticeHistoryPage() {
-  const [attempts, setAttempts] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+type Attempt = {
+  id: string;
+  testId: string;
+  mode: "exam" | "practice";
+  scope: string | null;
+  status: string;
+  submittedAt: string | null;
+  scores?: { total?: number; listening?: number; reading?: number } | null;
+};
+type Detail = { answers?: { isCorrect?: boolean }[] };
+type Filter = "all" | "exam" | "practice";
+
+const PAGE = 20;
+
+/** Tên khi đề không nằm trong danh sách đề đã publish (vd. đề luyện chủ đề sinh riêng cho người học). */
+function scopeLabel(a: Attempt) {
+  if (a.scope === "targeted") return "Luyện theo chủ đề";
+  if (a.scope === "listening") return "Phần Nghe";
+  if (a.scope === "reading") return "Phần Đọc";
+  if (a.scope?.startsWith("parts-"))
+    return `Luyện Part ${a.scope.slice(6).split(/[-_]/).join(", ")}`;
+  return "Bài làm";
+}
+
+/**
+ * Lịch sử làm bài (artboard HistoryV2): danh sách gọn, bấm để mở kết quả.
+ * Điểm quy đổi chỉ hiện với bài thi Full Test; các bài khác hiện số câu đúng.
+ */
+export default function HistoryPage() {
+  const [attempts, setAttempts] = useState<Attempt[] | null | undefined>(
+    undefined,
+  );
+  const [titles, setTitles] = useState<
+    Record<string, { title: string; type: string }>
+  >({});
+  const [details, setDetails] = useState<
+    Record<string, { correct: number; total: number }>
+  >({});
+  const [filter, setFilter] = useState<Filter>("all");
+  const [shown, setShown] = useState(PAGE);
+  // id đã gọi chi tiết: tránh gọi lại khi trang render lại trong lúc đang tải
+  const requested = useRef(new Set<string>());
 
   useEffect(() => {
-    async function fetchHistory() {
-      try {
-        const { apiFetch } = await import("@/lib/api");
-        const res = await apiFetch("/api/practice-svc/attempts");
-        if (res.ok) {
-          const data = await res.json();
-          setAttempts(data);
-        }
-      } catch (err) {
-        console.error("Error fetching history:", err);
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchHistory();
+    apiFetch("/api/practice-svc/attempts")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((list: Attempt[] | null) =>
+        setAttempts(
+          (list ?? [])
+            .filter((a) => a.status === "submitted" && a.submittedAt)
+            .sort(
+              (a, b) =>
+                new Date(b.submittedAt!).getTime() -
+                new Date(a.submittedAt!).getTime(),
+            ),
+        ),
+      )
+      .catch(() => setAttempts(null));
+    apiFetch("/api/content-svc/tests?limit=100")
+      .then((r) => (r.ok ? r.json() : null))
+      .then(
+        (d: { data?: { id: string; title: string; type: string }[] } | null) =>
+          setTitles(
+            Object.fromEntries(
+              (d?.data ?? []).map((t) => [
+                t.id,
+                { title: t.title, type: t.type },
+              ]),
+            ),
+          ),
+      )
+      .catch(() => {});
   }, []);
 
-  const getScopeBadgeInfo = (scope: string) => {
-    if (scope === "listening")
-      return {
-        icon: <Headphones className="mr-1.5 h-4 w-4" />,
-        badgeIcon: <Headphones className="mr-1 h-3 w-3" />,
-        label: "Bài thi Listening",
-        color: "bg-blue-500/10 text-blue-600 border-blue-200",
-      };
-    if (scope === "reading")
-      return {
-        icon: <BookOpen className="mr-1.5 h-4 w-4" />,
-        badgeIcon: <BookOpen className="mr-1 h-3 w-3" />,
-        label: "Bài thi Reading",
-        color: "bg-orange-500/10 text-orange-600 border-orange-200",
-      };
-    if (scope === "full")
-      return {
-        icon: <FileText className="mr-1.5 h-4 w-4" />,
-        badgeIcon: <FileText className="mr-1 h-3 w-3" />,
-        label: "Full Test",
-        color: "bg-emerald-500/10 text-emerald-600 border-emerald-200",
-      };
-    if (scope?.startsWith("parts-")) {
-      const parts = scope
-        .replace("parts-", "")
-        .split("_")
-        .map((p) => p.replace("part", "Part "))
-        .join(", ");
-      return {
-        icon: <Target className="mr-1.5 h-4 w-4" />,
-        badgeIcon: <Target className="mr-1 h-3 w-3" />,
-        label: `Luyện tập ${parts}`,
-        color: "bg-purple-500/10 text-purple-600 border-purple-200",
-      };
-    }
-    return {
-      icon: <FileText className="mr-1.5 h-4 w-4" />,
-      badgeIcon: <FileText className="mr-1 h-3 w-3" />,
-      label: scope || "Luyện tập",
-      color: "bg-gray-500/10 text-gray-600 border-gray-200",
-    };
-  };
+  const rows = useMemo(
+    () => (attempts ?? []).filter((a) => filter === "all" || a.mode === filter),
+    [attempts, filter],
+  );
+  const visible = rows.slice(0, shown);
 
-  if (loading) {
-    return (
-      <div className="flex h-64 items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
-      </div>
-    );
-  }
+  // Số câu đúng chỉ có trong chi tiết bài → tải cho các dòng đang hiện
+  useEffect(() => {
+    const missing = visible
+      .filter((a) => !requested.current.has(a.id))
+      .map((a) => a.id);
+    if (!missing.length) return;
+    missing.forEach((id) => requested.current.add(id));
+    Promise.all(
+      missing.map((id) =>
+        apiFetch(`/api/practice-svc/attempts/${id}`)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d: Detail | null) => [id, d] as const)
+          .catch(() => [id, null] as const),
+      ),
+    ).then((pairs) => {
+      setDetails((prev) => {
+        const next = { ...prev };
+        for (const [id, d] of pairs) {
+          const answers = d?.answers ?? [];
+          next[id] = {
+            correct: answers.filter((x) => x.isCorrect).length,
+            total: answers.length,
+          };
+        }
+        return next;
+      });
+    });
+  }, [visible]);
 
-  const totalAttempts = attempts.length;
-  const highestScore =
-    attempts.length > 0
-      ? Math.max(...attempts.map((a) => a.scores?.total || 0))
-      : 0;
-  const examCount = attempts.filter((a) => a.mode === "exam").length;
+  const exams = (attempts ?? []).filter(
+    (a) => a.mode === "exam" && a.scope === "full",
+  ).length;
 
   return (
-    <div className="container mx-auto py-8 px-4 max-w-5xl">
-      <div className="mb-8">
-        <h1 className="text-3xl font-display font-bold">Lịch sử làm bài</h1>
-        <p className="text-muted-foreground mt-2">
-          Xem lại các bài thi và luyện tập bạn đã hoàn thành.
-        </p>
-      </div>
-
-      {!loading && attempts.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-          <Card className="bg-primary/5 border-primary/20">
-            <CardContent className="p-6 flex items-center gap-4">
-              <div className="h-12 w-12 rounded-full bg-primary/10 flex items-center justify-center text-primary">
-                <Target className="h-6 w-6" />
-              </div>
-              <div>
-                <p className="text-sm font-medium text-muted-foreground">
-                  Tổng lượt làm bài
-                </p>
-                <h3 className="text-2xl font-bold font-display">
-                  {totalAttempts}
-                </h3>
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="bg-green-500/5 border-green-500/20">
-            <CardContent className="p-6 flex items-center gap-4">
-              <div className="h-12 w-12 rounded-full bg-green-500/10 flex items-center justify-center text-green-600">
-                <CheckCircle2 className="h-6 w-6" />
-              </div>
-              <div>
-                <p className="text-sm font-medium text-muted-foreground">
-                  Lượt thi thật (Exam)
-                </p>
-                <h3 className="text-2xl font-bold font-display text-green-700">
-                  {examCount}
-                </h3>
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="bg-orange-500/5 border-orange-500/20">
-            <CardContent className="p-6 flex items-center gap-4">
-              <div className="h-12 w-12 rounded-full bg-orange-500/10 flex items-center justify-center text-orange-600">
-                <Target className="h-6 w-6" />
-              </div>
-              <div>
-                <p className="text-sm font-medium text-muted-foreground">
-                  Điểm cao nhất
-                </p>
-                <h3 className="text-2xl font-bold font-display text-orange-700">
-                  {highestScore}
-                </h3>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
-
-      {attempts.length === 0 ? (
-        <Card className="flex flex-col items-center justify-center py-16 text-center">
-          <div className="h-20 w-20 rounded-full bg-muted/50 flex items-center justify-center mb-6">
-            <Clock className="h-10 w-10 text-muted-foreground/60" />
-          </div>
-          <CardTitle className="text-2xl font-display">
-            Chưa có lịch sử làm bài
-          </CardTitle>
-          <CardDescription className="mt-2 mb-8 text-base">
-            Bạn chưa hoàn thành bài thi hay luyện tập nào. Bắt đầu ngay hôm nay!
-          </CardDescription>
-          <Button size="lg" render={<Link href="/practice/full-test" />} nativeButton={false}>
-            Bắt đầu luyện thi ngay <ArrowRight className="ml-2 h-4 w-4" />
-          </Button>
-        </Card>
-      ) : (
-        <div className="grid gap-6">
-          {attempts.map((attempt) => {
-            const scopeInfo = getScopeBadgeInfo(attempt.scope);
-            const totalScore = attempt.scores?.total || 0;
-            const formattedDate = attempt.submittedAt
-              ? format(new Date(attempt.submittedAt), "dd/MM/yyyy HH:mm")
-              : "N/A";
-
-            const isPartPractice = attempt.scope?.startsWith("parts-");
-
-            return (
-              <Card
-                key={attempt.id}
-                className="overflow-hidden transition-all hover:shadow-md border-l-4"
-                style={{ borderLeftColor: "var(--primary)" }}
+    <AppShell>
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 p-4 sm:p-10">
+        <PageHeader
+          title="Lịch sử làm bài"
+          breadcrumb={[
+            { label: "Lộ trình học", href: "/journey" },
+            { label: "Lịch sử làm bài" },
+          ]}
+          description={
+            attempts?.length
+              ? `${attempts.length} bài · ${exams} bài thi Full Test`
+              : undefined
+          }
+          action={
+            attempts?.length ? (
+              <Tabs
+                value={filter}
+                onValueChange={(v) => {
+                  setFilter(v as Filter);
+                  setShown(PAGE);
+                }}
               >
-                <div className="p-5 sm:p-6">
-                  {/* Top Header: Badges & Date */}
-                  <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="outline" className={scopeInfo.color}>
-                        {scopeInfo.badgeIcon} {scopeInfo.label}
-                      </Badge>
-                      <Badge
-                        variant={
-                          attempt.mode === "exam" ? "default" : "secondary"
-                        }
-                      >
-                        {attempt.mode === "exam" ? "Thi thật" : "Luyện tập"}
-                      </Badge>
-                      {attempt.status === "submitted" && (
-                        <Badge
-                          variant="outline"
-                          className="bg-green-500/10 text-green-600 border-green-200"
-                        >
-                          <CheckCircle2 className="mr-1 h-3 w-3" /> Đã nộp
-                        </Badge>
+                <TabsList>
+                  <TabsTrigger value="all">Tất cả</TabsTrigger>
+                  <TabsTrigger value="exam">Thi</TabsTrigger>
+                  <TabsTrigger value="practice">Luyện</TabsTrigger>
+                </TabsList>
+              </Tabs>
+            ) : undefined
+          }
+        />
+
+        {attempts === undefined ? (
+          <RowsSkeleton rows={6} />
+        ) : !attempts?.length ? (
+          <Card>
+            <CardContent>
+              <EmptyState
+                icon={History}
+                message={
+                  attempts === null
+                    ? "Chưa tải được lịch sử làm bài."
+                    : "Bạn chưa làm bài nào."
+                }
+                action={
+                  <Button
+                    render={<Link href="/practice/full-test" />}
+                    nativeButton={false}
+                  >
+                    Làm Full Test
+                  </Button>
+                }
+              />
+            </CardContent>
+          </Card>
+        ) : rows.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Không có bài nào ở mục này.
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {visible.map((a) => {
+              const t = titles[a.testId];
+              const isFull =
+                a.mode === "exam" &&
+                a.scope === "full" &&
+                t?.type === "full_test";
+              const d = details[a.id];
+              return (
+                <li key={a.id}>
+                  <Link
+                    href={`/practice/results/${a.id}`}
+                    className="grid min-h-15 grid-cols-[minmax(0,1fr)_auto_1.25rem] items-center gap-4 rounded-xl border bg-card px-4 py-2 text-sm hover:bg-muted/40"
+                  >
+                    <span className="flex min-w-0 flex-col gap-0.5">
+                      <b className="truncate">{t?.title ?? scopeLabel(a)}</b>
+                      <span className="text-xs text-muted-foreground">
+                        {a.mode === "exam" ? "Thi thử" : "Luyện"} ·{" "}
+                        {format(new Date(a.submittedAt!), "HH:mm dd/MM/yyyy")}
+                      </span>
+                    </span>
+                    <span className="text-right">
+                      {isFull ? (
+                        <>
+                          <b className="text-base">{a.scores?.total ?? "—"}</b>{" "}
+                          <span className="text-muted-foreground">điểm</span>
+                        </>
+                      ) : d ? (
+                        <>
+                          <b className="text-base">
+                            {d.correct} / {d.total}
+                          </b>{" "}
+                          <span className="text-muted-foreground">
+                            câu đúng
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-muted-foreground">…</span>
                       )}
-                    </div>
-                    <div className="flex items-center text-sm font-medium text-muted-foreground bg-muted/40 px-3 py-1.5 rounded-md">
-                      <Clock className="mr-1.5 h-3.5 w-3.5" />
-                      {formattedDate}
-                    </div>
-                  </div>
+                    </span>
+                    <ChevronRight className="size-4 text-muted-foreground" />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
 
-                  {/* Main Content: Title & Score */}
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-                    <div className="flex-1">
-                      <h3 className="text-2xl font-display font-semibold mb-2 flex items-center text-foreground">
-                        {scopeInfo.icon} {scopeInfo.label}
-                      </h3>
-                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                        <span>Mã đề:</span>
-                        <span className="font-mono bg-muted/60 px-2 py-0.5 rounded text-xs">
-                          {attempt.testId?.substring(0, 8)}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Score Section */}
-                    <div className="flex items-center gap-6 bg-muted/20 px-6 py-4 rounded-xl border border-border/50">
-                      <div className="text-center">
-                        <div className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1">
-                          {isPartPractice ? "Số câu đúng" : "Tổng điểm"}
-                        </div>
-                        <div className="text-4xl font-display font-bold text-primary">
-                          {attempt.scope === "listening" ? (
-                            attempt.scores?.listening
-                          ) : attempt.scope === "reading" ? (
-                            attempt.scores?.reading
-                          ) : isPartPractice ? (
-                            <span className="text-3xl">
-                              {attempt.scores?.partsCorrect}{" "}
-                              <span className="text-lg text-muted-foreground font-normal">
-                                / {attempt.scores?.partsTotal}
-                              </span>
-                            </span>
-                          ) : (
-                            totalScore
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Footer: Buttons */}
-                  <div className="mt-6 pt-5 border-t flex flex-wrap items-center gap-3">
-                    <Link
-                      href={`/practice/results/${attempt.id}`}
-                      className="flex-1 sm:flex-none"
-                    >
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="w-full sm:w-auto"
-                      >
-                        Chi tiết <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
-                      </Button>
-                    </Link>
-                    <Link
-                      href={`/exam/${attempt.testId}?mode=review&attemptId=${attempt.id}&scope=${attempt.scope || "full"}`}
-                      className="flex-1 sm:flex-none"
-                    >
-                      <Button size="sm" variant="secondary" className="w-full sm:w-auto">
-                        Xem lại tất cả
-                      </Button>
-                    </Link>
-                    <Link
-                      href={`/exam/${attempt.testId}?mode=review&attemptId=${attempt.id}&scope=${attempt.scope || "full"}&filter=wrong`}
-                      className="flex-1 sm:flex-none"
-                    >
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="w-full sm:w-auto border-orange-500 text-orange-500 hover:bg-orange-500/10 hover:text-orange-600"
-                      >
-                        Xem câu sai
-                      </Button>
-                    </Link>
-                    <Link
-                      href={`/exam/${attempt.testId}?mode=practice&sourceAttemptId=${attempt.id}&scope=${attempt.scope || "full"}&filter=wrong`}
-                      className="flex-1 sm:flex-none"
-                    >
-                      <Button size="sm" className="w-full sm:w-auto bg-primary hover:bg-primary/90">
-                        Làm lại câu sai
-                      </Button>
-                    </Link>
-                  </div>
-                </div>
-              </Card>
-            );
-          })}
-        </div>
-      )}
-    </div>
+        {rows.length > shown && (
+          <Button
+            variant="outline"
+            className="self-center"
+            onClick={() => setShown((n) => n + PAGE)}
+          >
+            Xem thêm {Math.min(PAGE, rows.length - shown)} bài
+          </Button>
+        )}
+      </div>
+    </AppShell>
   );
 }

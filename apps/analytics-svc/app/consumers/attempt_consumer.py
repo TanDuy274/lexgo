@@ -156,7 +156,8 @@ async def handle_message(message: aio_pika.IncomingMessage):
             # ---- UserSkillStat (dashboard cũ) + M (engine năng lực mới), 1 lượt duyệt answers ----
             stats_map: dict[tuple, dict] = {}
             touched_dimensions: set[tuple[str, int]] = set()
-            # Số câu CỦA BÀI NÀY theo từng chiều — C4 chỉ tính lượt luyện khi đủ câu
+            # Số câu CỦA BÀI NÀY theo từng chiều — dùng cho độ trôi năng lực theo bài
+            # (mastery.attempt_drift) và cho C4 (chỉ tính lượt luyện khi đủ câu)
             answers_per_dim: dict[tuple[str, int], int] = {}
 
             for ans in answers:
@@ -251,21 +252,19 @@ async def handle_message(message: aio_pika.IncomingMessage):
                     db.add(part_row)
                     db.flush()
 
-                # p tính 1 lần từ part-theta, dùng chung cho update b (đúng 1 lần/câu) và
-                # update theta của part — câu nhiều topic thì mỗi topic tính p riêng bằng
-                # b_before (độ khó câu hỏi TRƯỚC khi bị update bởi chính câu trả lời này).
+                # p tính 1 lần từ part-theta để update b (đúng 1 lần/câu). θ của part và của
+                # từng topic đều cập nhật bằng b_before (độ khó câu hỏi TRƯỚC khi bị update bởi
+                # chính câu trả lời này), mỗi chiều dùng θ/SE riêng của nó.
                 p_part = mastery.prob(float(part_row.theta), b_before, c)
 
                 calib.b = mastery.update_b(b_before, calib.n_responses, y, p_part)
                 calib.n_responses += 1
                 calib.n_correct += y
 
-                part_row.theta = mastery.update_theta(
-                    float(part_row.theta), part_row.n_answers, y, p_part
-                )
                 prev_se = float(part_row.se) if part_row.se is not None else None
-                part_row.se = mastery.se_from_sum_pq(
-                    mastery.accumulate_sum_pq(prev_se, p_part)
+                part_row.theta, part_row.se = mastery.update_theta_se(
+                    float(part_row.theta), prev_se, y, b_before, c,
+                    mastery.attempt_drift(answers_per_dim.get(("part", part_id), 0)),
                 )
                 part_row.n_answers += 1
                 touched_dimensions.add(("part", part_id))
@@ -294,15 +293,12 @@ async def handle_message(message: aio_pika.IncomingMessage):
                         db.add(topic_row)
                         db.flush()
 
-                    p_topic = mastery.prob(float(topic_row.theta), b_before, c)
-                    topic_row.theta = mastery.update_theta(
-                        float(topic_row.theta), topic_row.n_answers, y, p_topic
-                    )
                     prev_se_topic = (
                         float(topic_row.se) if topic_row.se is not None else None
                     )
-                    topic_row.se = mastery.se_from_sum_pq(
-                        mastery.accumulate_sum_pq(prev_se_topic, p_topic)
+                    topic_row.theta, topic_row.se = mastery.update_theta_se(
+                        float(topic_row.theta), prev_se_topic, y, b_before, c,
+                        mastery.attempt_drift(answers_per_dim.get(("grammar_topic", gid), 0)),
                     )
                     topic_row.n_answers += 1
                     touched_dimensions.add(("grammar_topic", gid))

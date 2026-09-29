@@ -100,11 +100,13 @@ def recompute(
         current_attempt_user = None
         current_attempt_submitted_at = None
         touched_this_attempt: set = set()
+        answers_in_attempt: dict = {}  # (dim_type, dim_id) -> số câu đã xử lý trong attempt hiện tại
 
         for e in events:
             if current_attempt_id is not None and e.attempt_id != current_attempt_id:
                 flush_history(current_attempt_id, current_attempt_user, current_attempt_submitted_at, touched_this_attempt)
                 touched_this_attempt = set()
+                answers_in_attempt = {}
 
             current_attempt_id = e.attempt_id
             current_attempt_user = e.user_id
@@ -130,8 +132,12 @@ def recompute(
             calib["n_responses"] += 1
             calib["n_correct"] += y
 
-            part_state["theta"] = mastery.update_theta(part_state["theta"], part_state["n_answers"], y, p_part)
-            part_state["se"] = mastery.se_from_sum_pq(mastery.accumulate_sum_pq(part_state["se"], p_part))
+            part_key = ("part", e.part_id)
+            part_state["theta"], part_state["se"] = mastery.update_theta_se(
+                part_state["theta"], part_state["se"], y, b_before, c,
+                mastery.attempt_drift(answers_in_attempt.get(part_key, 0)),
+            )
+            answers_in_attempt[part_key] = answers_in_attempt.get(part_key, 0) + 1
             part_state["n_answers"] += 1
 
             in_scope = body.user_id is None or e.user_id == body.user_id
@@ -141,9 +147,12 @@ def recompute(
 
             for gid in e.grammar_topic_ids or []:
                 topic_state = get_mastery_state(e.user_id, "grammar_topic", gid)
-                p_topic = mastery.prob(topic_state["theta"], b_before, c)
-                topic_state["theta"] = mastery.update_theta(topic_state["theta"], topic_state["n_answers"], y, p_topic)
-                topic_state["se"] = mastery.se_from_sum_pq(mastery.accumulate_sum_pq(topic_state["se"], p_topic))
+                topic_key = ("grammar_topic", gid)
+                topic_state["theta"], topic_state["se"] = mastery.update_theta_se(
+                    topic_state["theta"], topic_state["se"], y, b_before, c,
+                    mastery.attempt_drift(answers_in_attempt.get(topic_key, 0)),
+                )
+                answers_in_attempt[topic_key] = answers_in_attempt.get(topic_key, 0) + 1
                 topic_state["n_answers"] += 1
                 if in_scope:
                     touched_this_attempt.add(("grammar_topic", gid))

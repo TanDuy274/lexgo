@@ -22,7 +22,9 @@ from app.models.mastery import (
 )
 from app.models.analytics import ScorePrediction
 from app.services import mastery
+from app.services.prediction import skill_prediction, total_prediction
 from app.services.aggregates import (
+    question_b_values,
     compute_mean_b,
     compute_trend_7d,
     latest_mastery_pct_before,
@@ -38,7 +40,6 @@ from app.services.error_classification import (
     get_personal_median_time,
     classify_error,
 )
-from app.services.score_conversion import raw_to_scaled
 from app.services.toeic_format import (
     PART_QUESTION_COUNTS,
     LISTENING_PARTS,
@@ -272,53 +273,29 @@ def get_prediction(
             "predicted_at": _iso_z(datetime.utcnow()),
         }
 
-    def expected_raw(part_id: int, theta: float) -> float:
-        mean_b = compute_mean_b(db, "part", part_id)
-        c = mastery.c_for_part(part_id)
-        p = mastery.prob(theta, mean_b, c)
-        return PART_QUESTION_COUNTS[part_id] * p
-
-    def skill_bounds(part_ids: set):
-        point = low = high = 0.0
-        skill_n_answers = 0
-        for pid in part_ids:
-            row = part_rows.get(pid)
-            skill_n_answers += row.n_answers if row else 0
-            theta = float(row.theta) if row else 0.0
-            se = float(row.se) if row and row.se is not None else 1.0
-            theta_lo = max(mastery.THETA_MIN, theta - 1.28 * se)
-            theta_hi = min(mastery.THETA_MAX, theta + 1.28 * se)
-            point += expected_raw(pid, theta)
-            low += expected_raw(pid, theta_lo)
-            high += expected_raw(pid, theta_hi)
-        return point, low, high, skill_n_answers
-
-    l_point, l_low, l_high, l_n = skill_bounds(LISTENING_PARTS)
-    r_point, r_low, r_high, r_n = skill_bounds(READING_PARTS)
+    states = {
+        pid: (float(r.theta), float(r.se) if r.se is not None else None)
+        for pid, r in part_rows.items()
+    }
+    b_values = {pid: question_b_values(db, "part", pid) for pid in PART_QUESTION_COUNTS}
+    l_n = sum(part_rows[p].n_answers for p in LISTENING_PARTS if p in part_rows)
+    r_n = sum(part_rows[p].n_answers for p in READING_PARTS if p in part_rows)
 
     # Chưa làm câu nào của riêng 1 kỹ năng thì trả null cho kỹ năng đó (không suy ra điểm
     # từ theta=0/se=1 mặc định) — vd. user chỉ luyện Reading thì Listening vẫn phải là null,
     # dù n_answers TỔNG > 0 nên không rơi vào nhánh "chưa có dữ liệu gì" phía trên.
     listening = (
-        {"point": raw_to_scaled(l_point), "low": raw_to_scaled(l_low), "high": raw_to_scaled(l_high), "n_answers": l_n}
-        if l_n > 0
-        else None
+        {**skill_prediction(LISTENING_PARTS, states, b_values), "n_answers": l_n} if l_n > 0 else None
     )
     reading = (
-        {"point": raw_to_scaled(r_point), "low": raw_to_scaled(r_low), "high": raw_to_scaled(r_high), "n_answers": r_n}
-        if r_n > 0
-        else None
+        {**skill_prediction(READING_PARTS, states, b_values), "n_answers": r_n} if r_n > 0 else None
     )
 
     # total chỉ có ý nghĩa khi CẢ HAI kỹ năng đều có dữ liệu thật — cộng 1 nửa thật với 1
     # nửa suy diễn sẽ ra một "điểm tổng" trông như thật nhưng vô căn cứ.
     if listening is not None and reading is not None:
-        total_point = listening["point"] + reading["point"]
-        total = {
-            "point": total_point,
-            "low": listening["low"] + reading["low"],
-            "high": listening["high"] + reading["high"],
-        }
+        total = total_prediction(listening, reading)
+        total_point = total["point"]
     else:
         total_point = None
         total = None

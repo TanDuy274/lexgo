@@ -224,6 +224,10 @@ CREATE TABLE questions (
     current_version_no INT NOT NULL DEFAULT 1,
     is_ai_generated BOOLEAN NOT NULL DEFAULT false,
     review_status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+    pool ENUM('exam','practice') NOT NULL DEFAULT 'exam',
+                                            -- kho: exam = Full test / Mini test tổng hợp (đo năng lực),
+                                            -- practice = đề luyện + bài luyện điểm yếu; câu AI mặc định practice.
+                                            -- Một câu chỉ thuộc một kho (tests/question-pool.ts), đổi qua PATCH /questions/pool
     reviewed_by UUID,                       -- soft ref → user_svc.users
     embedding VECTOR(1536),
     created_at TIMESTAMP NOT NULL DEFAULT now(),

@@ -24,6 +24,7 @@ import { BatchCreateQuestionDto } from './dto/batch-create-question.dto';
 import { ApplyLabelsDto } from './dto/apply-labels.dto';
 import { SaveGroupDto } from './dto/save-group.dto';
 import { CheckDraftDto } from './dto/check-draft.dto';
+import { ChangePoolDto } from './dto/change-pool.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../../common/guards/optional-jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -170,6 +171,17 @@ export class QuestionsController {
   findOne(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
     const roles: string[] = req.user?.roles ?? [];
     return this.questionsService.findOne(id, roles);
+  }
+
+  /**
+   * PATCH /api/questions/pool — Chuyển câu (kèm cả nhóm) sang kho đề thi / kho luyện.
+   * Khai báo trước `:id` để không bị ParseUUIDPipe của route đó bắt.
+   */
+  @Patch('pool')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'content_manager')
+  changePool(@Body() dto: ChangePoolDto) {
+    return this.questionsService.changePool(dto.questionIds, dto.pool);
   }
 
   /** PATCH /api/questions/:id — Cập nhật (auto-versioning) */

@@ -74,6 +74,13 @@ export class Question {
   @Column({ type: 'varchar', length: 20, default: 'manual' })
   source!: 'mock' | 'ai' | 'manual' | 'import';
 
+  /**
+   * Kho: exam (đề đo năng lực) | practice (đề luyện, bài luyện điểm yếu). Một câu chỉ thuộc một kho;
+   * đổi kho qua PATCH /questions/pool (tests/question-pool.ts).
+   */
+  @Column({ type: 'enum', enum: ['exam', 'practice'], default: 'exam' })
+  pool!: 'exam' | 'practice';
+
   /** Chi tiết nguồn: id job AI, tên file import… */
   @Column({ name: 'source_ref', type: 'varchar', length: 120, nullable: true })
   sourceRef!: string | null;

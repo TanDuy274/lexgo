@@ -44,6 +44,7 @@ import {
   GROUP_PARTS,
   PART_CODES,
   PART_NAMES,
+  POOL_LABELS,
   SOURCE_LABELS,
   groupHeading,
   markdownImages,
@@ -55,6 +56,7 @@ import {
   type Paginated,
   type Part,
   type PartCode,
+  type QuestionPool,
   type Topic,
 } from "@/lib/content";
 import { cn } from "@/lib/utils";
@@ -82,6 +84,7 @@ export function QuestionBank() {
   const missing = sp.get("missing") ?? "";
   const difficulty = sp.get("difficulty") ?? "";
   const source = sp.get("source") ?? "";
+  const pool = sp.get("pool") ?? "";
   const q = sp.get("q") ?? "";
   const page = Math.max(1, Number(sp.get("page")) || 1);
   const isGroup = GROUP_PARTS.includes(part);
@@ -153,6 +156,7 @@ export function QuestionBank() {
   if (missing) params.set("missing", missing);
   if (difficulty) params.set("difficulty", difficulty);
   if (source) params.set("source", source);
+  if (pool) params.set("pool", pool);
   if (q) params.set("search", q);
   const url = `/content-svc/questions${isGroup ? "/groups" : ""}?${params}`;
   const requestKey = `${url}#${reloadKey}`;
@@ -253,6 +257,24 @@ export function QuestionBank() {
       });
     });
 
+  /** Chuyển kho: một request cho cả lô, backend chuyển cả nhóm và chặn câu đang nằm trong đề sai kho. */
+  const changePool = async (ids: string[], target: QuestionPool) => {
+    setBusy(true);
+    try {
+      const res: { updated: number } = await fetchApi("/content-svc/questions/pool", {
+        method: "PATCH",
+        body: JSON.stringify({ questionIds: ids, pool: target }),
+        silent: true,
+      });
+      toast.success(`Đã chuyển ${res.updated} câu sang ${POOL_LABELS[target].toLowerCase()}`);
+    } catch (e) {
+      toast.error("Chưa chuyển kho được", { description: (e as ApiError).message });
+    } finally {
+      setBusy(false);
+      reload();
+    }
+  };
+
   const executeDelete = async () => {
     if (!deleting) return;
     try {
@@ -272,7 +294,7 @@ export function QuestionBank() {
   const allIds = questions.map((x) => x.id);
   const allOn = allIds.length > 0 && allIds.every((id) => selected.has(id));
   const someOn = allIds.some((id) => selected.has(id));
-  const filtersOn = !!(status || missing || difficulty || source || q);
+  const filtersOn = !!(status || missing || difficulty || source || pool || q);
   const newHref = `/dashboard/content/questions/new?part=${part}`;
 
   return (
@@ -409,13 +431,19 @@ export function QuestionBank() {
             options={Object.entries(SOURCE_LABELS)}
             onChange={(v) => setParams({ source: v })}
           />
+          <FilterMenu
+            label="Kho"
+            value={pool}
+            options={Object.entries(POOL_LABELS)}
+            onChange={(v) => setParams({ pool: v })}
+          />
           {filtersOn && (
             <Button
               variant="ghost"
               size="sm"
               onClick={() => {
                 setSearch("");
-                setParams({ status: null, missing: null, difficulty: null, source: null, q: null });
+                setParams({ status: null, missing: null, difficulty: null, source: null, pool: null, q: null });
               }}
             >
               <X />
@@ -453,6 +481,19 @@ export function QuestionBank() {
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={busy} />}>
+                Chuyển kho
+                <ChevronDown />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                {(Object.entries(POOL_LABELS) as [QuestionPool, string][]).map(([k, v]) => (
+                  <DropdownMenuItem key={k} onClick={() => changePool(selectedIds, k)}>
+                    {v}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
             <TopicMenu
               disabled={busy}
               grammar={grammarTopics}
@@ -485,7 +526,7 @@ export function QuestionBank() {
                     variant="outline"
                     onClick={() => {
                       setSearch("");
-                      setParams({ status: null, missing: null, difficulty: null, source: null, q: null });
+                      setParams({ status: null, missing: null, difficulty: null, source: null, pool: null, q: null });
                     }}
                   >
                     Xóa lọc
@@ -714,6 +755,19 @@ function TopicMenu({
   );
 }
 
+/** Kho luyện tập mới gắn nhãn; kho đề thi là mặc định nên không hiện để dòng không rối. */
+function PoolTag({ pool }: { pool?: QuestionPool }) {
+  if (pool !== "practice") return null;
+  return (
+    <span
+      className="rounded bg-primary/10 px-1 text-[10px] font-semibold text-primary uppercase"
+      title="Chỉ dùng cho đề luyện và bài luyện điểm yếu, không đưa vào Full test / Mini test tổng hợp"
+    >
+      {POOL_LABELS.practice}
+    </span>
+  );
+}
+
 /** Nguồn nội dung: chỉ hiện khi khác "soạn tay" để dòng không rối. */
 function SourceTag({ source }: { source: ContentSource }) {
   if (source === "manual") return null;
@@ -823,6 +877,7 @@ function QuestionRow({
             <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
               <span className="font-mono font-semibold text-foreground/70">{q.code ?? `#${q.id.slice(0, 6)}`}</span>
               <SourceTag source={q.source} />
+              <PoolTag pool={q.pool} />
               {q.audioUrl && <Headphones className="size-3" aria-label="Có audio" />}
               {image && <ImageIcon className="size-3" aria-label="Có ảnh" />}
               {structure.length > 0 && (
@@ -930,6 +985,7 @@ function GroupRow({
               <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
                 <span>{n} câu</span>
                 <SourceTag source={group.passage.source} />
+                <PoolTag pool={group.questions[0]?.pool} />
                 {range && group.passage.source === "mock" && <span title="Số câu ghi trong nội dung mẫu">đề gốc câu {range}</span>}
                 {group.passage.audioUrl && <Headphones className="size-3" aria-label="Có audio" />}
                 {passageImages.length > 0 && <ImageIcon className="size-3" aria-label="Có ảnh" />}

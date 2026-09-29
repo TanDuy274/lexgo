@@ -3,7 +3,14 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
-import { Clock, ArrowRight, BookOpen, Headphones, FileText, Target, CheckCircle2 } from "lucide-react";
+import {
+  Clock,
+  ArrowRight,
+  BookOpen,
+  Headphones,
+  FileText,
+  Target,
+} from "lucide-react";
 import {
   Sheet,
   SheetContent,
@@ -21,7 +28,11 @@ interface HistorySheetProps {
   children: React.ReactNode;
 }
 
-export function HistorySheet({ testId, testTitle, children }: HistorySheetProps) {
+export function HistorySheet({
+  testId,
+  testTitle,
+  children,
+}: HistorySheetProps) {
   const [open, setOpen] = useState(false);
   const [attempts, setAttempts] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -52,32 +63,31 @@ export function HistorySheet({ testId, testTitle, children }: HistorySheetProps)
       return {
         icon: <Headphones className="mr-1 h-3 w-3" />,
         label: "Listening",
-        color: "bg-blue-500/10 text-blue-600 border-blue-200",
       };
     if (scope === "reading")
       return {
         icon: <BookOpen className="mr-1 h-3 w-3" />,
         label: "Reading",
-        color: "bg-orange-500/10 text-orange-600 border-orange-200",
       };
     if (scope === "full")
       return {
         icon: <FileText className="mr-1 h-3 w-3" />,
         label: "Full Test",
-        color: "bg-emerald-500/10 text-emerald-600 border-emerald-200",
       };
     if (scope?.startsWith("parts-")) {
-      const parts = scope.replace("parts-", "").split("_").map((p) => p.replace("part", "Part ")).join(", ");
+      const parts = scope
+        .replace("parts-", "")
+        .split("_")
+        .map((p) => p.replace("part", "Part "))
+        .join(", ");
       return {
         icon: <Target className="mr-1 h-3 w-3" />,
         label: `Luyện tập ${parts}`,
-        color: "bg-purple-500/10 text-purple-600 border-purple-200",
       };
     }
     return {
       icon: <FileText className="mr-1 h-3 w-3" />,
       label: scope || "Luyện tập",
-      color: "bg-gray-500/10 text-gray-600 border-gray-200",
     };
   };
 
@@ -117,7 +127,10 @@ export function HistorySheet({ testId, testTitle, children }: HistorySheetProps)
               const isPartPractice = attempt.scope?.startsWith("parts-");
 
               return (
-                <Card key={attempt.id} className="p-4 overflow-hidden shadow-sm">
+                <Card
+                  key={attempt.id}
+                  className="p-4 overflow-hidden shadow-sm"
+                >
                   <div className="flex justify-between items-start mb-3">
                     <div>
                       <div className="flex items-center text-xs font-medium text-muted-foreground bg-muted/50 px-2 py-1 rounded w-fit mb-2">
@@ -125,15 +138,23 @@ export function HistorySheet({ testId, testTitle, children }: HistorySheetProps)
                         {formattedDate}
                       </div>
                       <div className="flex flex-wrap gap-1.5">
-                        <Badge variant="outline" className={`text-[10px] py-0 h-5 ${scopeInfo.color}`}>
+                        <Badge
+                          variant="outline"
+                          className="h-5 py-0 text-[10px]"
+                        >
                           {scopeInfo.icon} {scopeInfo.label}
                         </Badge>
-                        <Badge variant={attempt.mode === "exam" ? "default" : "secondary"} className="text-[10px] py-0 h-5">
+                        <Badge
+                          variant={
+                            attempt.mode === "exam" ? "default" : "secondary"
+                          }
+                          className="text-[10px] py-0 h-5"
+                        >
                           {attempt.mode === "exam" ? "Thi thật" : "Luyện tập"}
                         </Badge>
                       </div>
                     </div>
-                    
+
                     <div className="text-right">
                       <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider mb-0.5">
                         {isPartPractice ? "Số câu đúng" : "Tổng điểm"}
@@ -157,27 +178,26 @@ export function HistorySheet({ testId, testTitle, children }: HistorySheetProps)
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 mt-4 pt-4 border-t">
-                    <Link href={`/practice/results/${attempt.id}`}>
-                      <Button size="sm" variant="outline" className="w-full h-8 text-xs">
-                        Chi tiết <ArrowRight className="ml-1 h-3 w-3" />
-                      </Button>
-                    </Link>
-                    <Link href={`/exam/${attempt.testId}?mode=review&attemptId=${attempt.id}&scope=${attempt.scope || "full"}`}>
-                      <Button size="sm" variant="secondary" className="w-full h-8 text-xs">
-                        Xem lại
-                      </Button>
-                    </Link>
-                    <Link href={`/exam/${attempt.testId}?mode=review&attemptId=${attempt.id}&scope=${attempt.scope || "full"}&filter=wrong`}>
-                      <Button size="sm" variant="outline" className="w-full h-8 text-xs border-orange-500 text-orange-500 hover:bg-orange-500/10">
-                        Xem câu sai
-                      </Button>
-                    </Link>
-                    <Link href={`/exam/${attempt.testId}?mode=practice&sourceAttemptId=${attempt.id}&scope=${attempt.scope || "full"}&filter=wrong`}>
-                      <Button size="sm" className="w-full h-8 text-xs bg-primary hover:bg-primary/90">
-                        Làm lại câu sai
-                      </Button>
-                    </Link>
+                  <div className="mt-4 grid grid-cols-2 gap-2 border-t pt-4">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      render={<Link href={`/practice/results/${attempt.id}`} />}
+                      nativeButton={false}
+                    >
+                      Kết quả <ArrowRight />
+                    </Button>
+                    <Button
+                      size="sm"
+                      render={
+                        <Link
+                          href={`/exam/${attempt.testId}?mode=practice&sourceAttemptId=${attempt.id}&scope=${attempt.scope || "full"}&filter=wrong`}
+                        />
+                      }
+                      nativeButton={false}
+                    >
+                      Làm lại câu sai
+                    </Button>
                   </div>
                 </Card>
               );

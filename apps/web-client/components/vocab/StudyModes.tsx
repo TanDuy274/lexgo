@@ -48,9 +48,19 @@ export function FlashcardMode({ deck }: { deck: VocabDeck }) {
   }, [deck.words]);
 
   const w = cards[i];
-  
-  if (loading) return <div className="p-10 flex flex-col items-center justify-center text-muted-foreground"><Loader2 className="h-6 w-6 animate-spin mb-2" /> Đang tải từ vựng...</div>;
-  if (!w) return <div className="p-10 text-center text-muted-foreground">Bạn đã hoàn thành phiên học! 🎉</div>;
+
+  if (loading)
+    return (
+      <div className="p-10 flex flex-col items-center justify-center text-muted-foreground">
+        <Loader2 className="h-6 w-6 animate-spin mb-2" /> Đang tải từ vựng...
+      </div>
+    );
+  if (!w)
+    return (
+      <div className="p-10 text-center text-muted-foreground">
+        Bạn đã học hết các thẻ trong phiên này.
+      </div>
+    );
 
   const next = (repeat = false) => {
     setFlipped(false);
@@ -82,8 +92,7 @@ export function FlashcardMode({ deck }: { deck: VocabDeck }) {
         onClick={() => setFlipped((f) => !f)}
         className={cn(
           "relative flex min-h-[280px] w-full items-center justify-center rounded-3xl border p-8 text-center transition sm:min-h-[340px]",
-          "bg-gradient-to-br shadow-(--shadow-card) hover:shadow-lg",
-          deck.color,
+          "bg-card shadow-(--shadow-card) hover:shadow-lg",
         )}
       >
         {!flipped ? (
@@ -95,7 +104,14 @@ export function FlashcardMode({ deck }: { deck: VocabDeck }) {
               {w.word}
             </div>
             <div className="text-sm text-muted-foreground">{w.phonetic}</div>
-            <Button size="sm" variant="ghost" className="mt-2 gap-1.5" onClick={(e) => { e.stopPropagation(); /* logic phát âm */}}>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="mt-2 gap-1.5"
+              onClick={(e) => {
+                e.stopPropagation(); /* logic phát âm */
+              }}
+            >
               <Volume2 className="h-4 w-4" /> Nghe phát âm
             </Button>
           </div>
@@ -116,35 +132,60 @@ export function FlashcardMode({ deck }: { deck: VocabDeck }) {
 
       <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
         {!flipped ? (
-          <Button onClick={() => setFlipped(true)} size="lg" className="w-full sm:w-auto min-w-[200px]">
+          <Button
+            onClick={() => setFlipped(true)}
+            size="lg"
+            className="w-full sm:w-auto min-w-[200px]"
+          >
             <RotateCw className="mr-2 h-4 w-4" /> Xem đáp án
           </Button>
         ) : (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 w-full">
             {[
-              { label: 'Quên', q: 'again', color: 'destructive', desc: '< 1 phút' },
-              { label: 'Khó', q: 'hard', color: 'orange-500', desc: '6 phút' },
-              { label: 'Tốt', q: 'good', color: 'success', desc: '10 phút' },
-              { label: 'Dễ', q: 'easy', color: 'primary', desc: '4 ngày' },
+              // Class cố định (Tailwind không sinh được class ghép động như `border-${color}`)
+              {
+                label: "Quên",
+                q: "again",
+                cls: "border-destructive text-destructive hover:bg-destructive/10",
+                desc: "< 1 phút",
+              },
+              {
+                label: "Khó",
+                q: "hard",
+                cls: "border-warning text-warning-foreground hover:bg-warning/15",
+                desc: "6 phút",
+              },
+              {
+                label: "Tốt",
+                q: "good",
+                cls: "border-success text-success hover:bg-success/10",
+                desc: "10 phút",
+              },
+              {
+                label: "Dễ",
+                q: "easy",
+                cls: "border-primary text-primary hover:bg-primary/10",
+                desc: "4 ngày",
+              },
             ].map((btn) => (
               <Button
                 key={btn.q}
                 variant="outline"
-                className={`flex-col h-auto py-2 border-${btn.color} text-${btn.color} hover:bg-${btn.color} hover:text-white`}
+                className={cn("h-auto flex-col py-2", btn.cls)}
                 onClick={async () => {
                   try {
                     const { apiFetch } = await import("@/lib/api");
-                    await apiFetch('/api/content-svc/vocabulary/evaluate', {
-                      method: 'POST',
+                    await apiFetch("/api/content-svc/vocabulary/evaluate", {
+                      method: "POST",
                       body: JSON.stringify({
                         vocabularyId: w.id,
                         quality: btn.q,
                       }),
                     });
                   } catch (e) {
-                    console.error('Failed to save progress', e);
+                    console.error("Failed to save progress", e);
                   } finally {
-                    const shouldRepeat = btn.q === 'again' || btn.q === 'hard';
+                    const shouldRepeat = btn.q === "again" || btn.q === "hard";
                     next(shouldRepeat);
                   }
                 }}
@@ -174,15 +215,28 @@ export function QuizMode({ deck }: { deck: VocabDeck }) {
       .sort(() => Math.random() - 0.5)
       .slice(0, 3)
       .map((x) => x.meaning);
-      
-    const fallback = ["tạm biệt", "cảm ơn", "nhà ga", "sân bay", "khách sạn", "hộ chiếu", "chuyến bay", "nhà hàng", "thời gian", "báo cáo", "hợp đồng", "phỏng vấn"];
+
+    const fallback = [
+      "tạm biệt",
+      "cảm ơn",
+      "nhà ga",
+      "sân bay",
+      "khách sạn",
+      "hộ chiếu",
+      "chuyến bay",
+      "nhà hàng",
+      "thời gian",
+      "báo cáo",
+      "hợp đồng",
+      "phỏng vấn",
+    ];
     while (others.length < 3) {
       const rand = fallback[Math.floor(Math.random() * fallback.length)];
       if (!others.includes(rand) && rand !== w.meaning) {
         others.push(rand);
       }
     }
-    
+
     return [w.meaning, ...others].sort(() => Math.random() - 0.5);
   }, [w, deck.words]);
 

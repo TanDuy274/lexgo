@@ -158,8 +158,12 @@ class ContentServiceClient:
                     headers=self._headers,
                 )
                 resp.raise_for_status()
+                # content-svc trả {created: [{id}], failed: [{index, error}], total}
                 data = resp.json()
-                return data.get("createdIds", [])
+                failed = data.get("failed") or []
+                if failed:
+                    logger.warning("content-svc từ chối %d/%s câu: %s", len(failed), data.get("total"), failed[:3])
+                return [q["id"] for q in data.get("created") or [] if q.get("id")]
         except httpx.HTTPStatusError as e:
             logger.error("Lỗi HTTP từ content-svc: %s %s", e.response.status_code, e.response.text)
             raise RuntimeError(f"HTTPStatusError: {e.response.text}")

@@ -60,7 +60,18 @@ export type Prediction = {
   predicted_at: string;
 };
 
-export type ErrorType = "knowledge_gap" | "guess_careless" | "slip" | "slow_correct";
+/** C9: dự đoán điểm tại mỗi bài làm, cùng quy tắc `null` với `Prediction`. Sắp tăng dần theo `t`. */
+export type PredictionHistory = {
+  points: {
+    t: string;
+    attempt_id: string;
+    listening: ScoreRange | null;
+    reading: ScoreRange | null;
+    total: ScoreRange | null;
+  }[];
+};
+
+export type ErrorType ="knowledge_gap" | "guess_careless" | "slip" | "slow_correct";
 
 export const ERROR_TYPE_LABEL: Record<ErrorType, string> = {
   knowledge_gap: "Hổng kiến thức",
@@ -163,6 +174,9 @@ export function getPrediction(target?: number | null) {
   const q = target ? `?target=${target}` : "";
   return getJson<Prediction>(`/prediction${q}`, () => mocks.prediction(target ?? null));
 }
+
+export const getPredictionHistory = (days = 30) =>
+  getJson<PredictionHistory>(`/prediction/history?days=${days}`, () => mocks.predictionHistory);
 
 export const getErrorProfile = (days = 30) =>
   getJson<ErrorProfile>(`/error-profile?days=${days}`, () => mocks.errorProfile);

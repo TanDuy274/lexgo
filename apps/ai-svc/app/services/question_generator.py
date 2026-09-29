@@ -23,6 +23,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from typing import Optional, Callable
 
 from app.core.llm_client import llm_client
@@ -94,7 +95,7 @@ QUY TẮC BẮT BUỘC:
 - KHÔNG sao chép câu hỏi từ ví dụ đã cho — chỉ học phong cách và format.
 - Đối với grammar_topic_codes, CHỈ sử dụng các code sau (nếu có): tense, part-of-speech, conjunction, agreement, relative-clause, conditional, passive, comparison, modal, inversion.
 - Đối với vocab_topic_codes, CHỈ sử dụng các code sau (nếu có): business, office, finance, travel, health, technology, marketing, hr, logistics, legal, environment, dining.
-- Đối với question_format_codes, CHỈ sử dụng các code sau (nếu có): main-idea, detail, inference, vocabulary-in-context, purpose, not-stated, grammar-tense, grammar-part-of-speech, grammar-conjunction.
+- Đối với question_format_codes, CHỈ sử dụng các code sau (nếu có): grammar, vocabulary, main-idea, detail, inference, vocabulary-in-context, not-true, implied-meaning, sentence-insertion, cross-reference, graphic.
 - Độ khó yêu cầu: {difficulty}.
 - Số lượng cần sinh: {count}.
 {topic_hint}
@@ -463,6 +464,9 @@ async def _build_content_svc_payload(
                 "imageUrl": request.image_config.image_url if request.image_config.enabled else None,
                 "partId": request.part_id,
             }
+            if part_code == "P3":
+                # Đề chuẩn yêu cầu khai báo 2 hoặc 3 người nói (kiểm tra trước khi duyệt / publish)
+                passage_payload["speakerCount"] = _count_speakers(item.transcript)
         for q in item.questions:
             # Gán nhãn A, B, C, D cho các lựa chọn (AI đã tự ngẫu nhiên hóa đáp án đúng)
             if q.choices:
@@ -478,6 +482,10 @@ async def _build_content_svc_payload(
                     format_ids.append(fid)
             if not format_ids:
                 format_ids = request.question_format_ids
+            if part_code == "P6" and _is_sentence_insertion(q.choices):
+                fid = await content_client.get_question_format_id_by_code("sentence-insertion")
+                if fid and fid not in format_ids:
+                    format_ids = [*format_ids, fid]
 
             question_audio_url = None
             if request.audio_config.enabled and request.part_code in ["P1", "P2", "P3", "P4"]:
@@ -538,6 +546,23 @@ async def _build_content_svc_payload(
             result.append(payload)
 
     return result
+
+
+# "Man: ...", "Woman 2: ..." ở đầu dòng transcript hội thoại
+_SPEAKER_RE = re.compile(r"^\s*([A-Za-z][A-Za-z .]{0,19}?\s*\d?)\s*:", re.MULTILINE)
+
+
+def _count_speakers(transcript: Optional[str]) -> Optional[int]:
+    """Số người nói trong hội thoại Part 3 (đề chuẩn: 2 hoặc 3); đếm được ngoài khoảng đó thì None."""
+    names = {m.strip().lower() for m in _SPEAKER_RE.findall(transcript or "")}
+    return len(names) if 2 <= len(names) <= 3 else None
+
+
+def _is_sentence_insertion(choices) -> bool:
+    """Câu chèn câu Part 6: cả 4 phương án là câu hoàn chỉnh (nhiều từ, có dấu kết câu)."""
+    return len(choices) == 4 and all(
+        len(c.content.split()) >= 4 and c.content.rstrip().endswith((".", "!", "?")) for c in choices
+    )
 
 
 def _collect_unique_codes(

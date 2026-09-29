@@ -9,6 +9,7 @@ Dùng chung cho: consumer `exam_goal.created`, C5 `/roadmaps/internal/replan`, C
 import asyncio
 import json
 import logging
+import time
 from datetime import date
 
 import httpx
@@ -160,6 +161,21 @@ def name_stages(stages: list[dict], goal: dict) -> tuple[list[dict], str]:
     except Exception as e:
         logger.warning("Đặt tên chặng bằng LLM lỗi, dùng template: %s", e)
         return templates, "template"
+
+
+# ─── Giới hạn lập lại thủ công (nút "Cập nhật lộ trình" C6 và AI Coach dùng chung) ──
+
+REPLAN_COOLDOWN_SECONDS = 60
+_last_manual_replan: dict[str, float] = {}
+
+
+def claim_manual_replan(user_id: str) -> bool:
+    """True nếu được lập lại ngay (và ghi nhận lần này); False nếu vừa lập lại trong 60 giây."""
+    now = time.monotonic()
+    if now - _last_manual_replan.get(user_id, -REPLAN_COOLDOWN_SECONDS) < REPLAN_COOLDOWN_SECONDS:
+        return False
+    _last_manual_replan[user_id] = now
+    return True
 
 
 # ─── I/O ─────────────────────────────────────────────────────────────────────

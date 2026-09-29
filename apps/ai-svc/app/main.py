@@ -7,7 +7,7 @@ import logging
 logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
 logging.getLogger("app").setLevel(logging.INFO)
 
-from app.core.database import Base, engine
+from app.core.database import Base, add_missing_columns, engine
 from app.routers import explain, roadmap, generate, rag, assist, coach
 from app.consumers import goal_consumer
 
@@ -36,6 +36,7 @@ async def validation_exception_handler(request, exc):
 
 # Dev only — tạo bảng trực tiếp từ model. Khi có Alembic, XÓA dòng này và dùng migration thay thế.
 Base.metadata.create_all(bind=engine)
+add_missing_columns()
 
 app.include_router(explain.router, tags=["ai-explain"])
 app.include_router(roadmap.router, prefix="/roadmaps", tags=["ai-roadmap"])

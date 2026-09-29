@@ -1,44 +1,75 @@
 # ai-svc: AI Coach & RAG giải thích (B, nội bộ)
 
-## 1. `POST /api/ai-svc/coach/chat` (JWT)
+## 1. Một lượt Coach: `POST /api/ai-svc/coach/runs` + `GET /api/ai-svc/coach/runs/{id}` (JWT)
+Trang Coach dùng dạng **run** để hiện từng bước Coach đang làm (gateway đệm cả response nên không stream được):
+`POST /runs` trả `202 { id, status: "running" }`, client thăm dò `GET /runs/{id}` (~0,8 s/lần) tới khi
+`status = "done"`. Run giữ trong bộ nhớ ai-svc 10 phút, chỉ chủ run đọc được.
+`POST /api/ai-svc/coach/chat` nhận cùng request và trả thẳng `ChatResponse` (bộ đánh giá E3, client không cần hiện bước).
+
 ```jsonc
 // Request: gửi toàn bộ hội thoại (server không lưu phiên)
-{ "messages": [
-    { "role": "user", "content": "Hôm nay tôi nên học gì?" }
-] }
+{ "messages": [ { "role": "user", "content": "Hôm nay tôi nên học gì?" } ],
+  "context": {
+    "target_score": 750, "target_date": "2026-12-01",
+    "attempt_id": "uuid",             // hỏi về một bài (nút "Hỏi Coach về bài này" ở trang kết quả)
+    "last_seen": "2026-09-25T10:00:00Z" // bản tin: lần mở Coach trước
+  },
+  "fresh": false,  // nút "Hỏi lại": bỏ qua cache
+  "brief": false } // true = bản tin hôm nay (messages được để trống)
 
-// Response
+// GET /runs/{id}
+{ "id": "…", "status": "running" | "done",
+  "steps": [ // tool_trace tới thời điểm hiện tại; bước đang chạy có running = true
+    { "tool": "get_learning_path", "args": {}, "ok": true, "duration_ms": 420,
+      "summary": "nhiệm vụ: Từ loại, đang 37%", "running": false },
+    { "tool": "get_recent_mistakes", "args": { "topic_id": 2 }, "ok": false, "duration_ms": 0,
+      "summary": "", "running": true } ],
+  "result": null } // ChatResponse khi xong
+
+// ChatResponse
 {
-  "reply": "Bạn nên ưu tiên **Mệnh đề quan hệ**: đúng 38% trên 24 câu và sai lặp lại 4 lần gần đây…",
-  "tool_trace": [
-    { "tool": "get_next_actions", "args": {}, "ok": true, "duration_ms": 120 },
-    { "tool": "create_targeted_practice",
-      "args": { "topic_type": "grammar", "topic_id": 12, "difficulty": "easy", "n": 10 },
-      "ok": true, "duration_ms": 340 }
-  ],
+  "reply": "Hôm nay bạn nên luyện **Từ loại** (đang 37%, mục tiêu 40%)…",
+  "tool_trace": [ /* như steps */ ],
   "actions": [
-    { "type": "open_practice", "test_id": "uuid", "label": "Luyện 10 câu Mệnh đề quan hệ",
-      "href": "/exam/uuid?mode=practice&scope=targeted", "recommendation_id": "uuid" }
+    { "type": "open_link", "label": "Luyện 10 câu Từ loại",
+      "href": "/practice/targeted?type=grammar&id=2&name=T%E1%BB%AB+lo%E1%BA%A1i&n=10&difficulty=easy",
+      "test_id": null, "recommendation_id": "uuid",
+      "meta": { "topic": "Từ loại", "n": 10, "difficulty": "Dễ", "minutes": 6, "from_path": true } },
+    { "type": "path_updated", "label": "Xem lộ trình mới", "href": "/journey",
+      "meta": { "note": "Đang lập lại lộ trình…" } }
   ],
-  "fallback": false
+  "fallback": false,
+  "model_used": "gemini-3.6-flash"
 }
 ```
-- Tối đa **4 vòng** tool-calling. Quá số vòng thì trả lời với dữ liệu đã có.
-- LLM lỗi/timeout: `fallback: true`, `reply` sinh bằng template từ `/me/next-actions`.
-- Mỗi action có `recommendation_id` (dòng trong `ai_svc.recommendation_logs`).
+- Chuỗi suy luận nhiều bước: tối đa **4 vòng tool** + 1 vòng trả lời; vòng 1 bắt buộc gọi tool, vòng cuối không gửi tool.
+- `actions.type`: `open_practice` (bài Coach vừa tạo), `open_link` (nhiệm vụ lộ trình / gợi ý / chủ đề yếu của bài),
+  `path_updated` (vừa lập lại lộ trình). `meta` dùng để vẽ thẻ.
+- Gemini lỗi / hết lượt → chạy lại cả lượt bằng provider dự phòng (Groq `COACH_FALLBACK_*`, bỏ qua Gemini 5 phút);
+  cả hai lỗi → `fallback: true`, `reply` dựng từ số liệu đã lấy (báo cáo bài / lỗi / điểm / nhiệm vụ lộ trình / next-actions).
+- Mọi action (trừ `path_updated`) có `recommendation_id`: một dòng `ai_svc.recommendation_logs` kèm `source`
+  (`coach_created` | `path_task` | `next_action` | `attempt_weak`), `dimension_type`, `dimension_id`.
 
-**Tools** (gọi analytics-svc bằng bearer token của người dùng):
+**Tools** (gọi bằng bearer token của người dùng):
 
 | Tool | Tham số | Gọi tới |
 |---|---|---|
+| `get_learning_path` | – | practice-svc `GET /learning-paths/current` (+ `x-user-id`) |
+| `update_learning_path` | – | `path_planner.build_and_save_plan` (reason `manual`, chung giới hạn 60 s với C6) |
 | `get_skill_mastery` | – | `GET /me/mastery` |
 | `get_error_profile` | `days?` | `GET /me/error-profile` |
 | `get_next_actions` | – | `GET /me/next-actions` |
 | `get_score_prediction` | – | `GET /me/prediction` |
+| `get_recent_attempts` | `limit?` | practice-svc `GET /attempts` |
+| `get_recent_mistakes` | `part?`, `topic_id?`, `limit?` | practice-svc + content-svc `for-tagging` + `/me/attempts/{id}/report` |
+| `get_attempt_report` | – (bài trong `context.attempt_id`, không có thì bài gần nhất) | `GET /me/attempts/{id}/report` |
+| `search_study_tips` | `query`, `part?` | content-svc `internal/knowledge-base/search` |
 | `create_targeted_practice` | `topic_type`, `topic_id`, `topic_name`, `difficulty?`, `n?` | content-svc `generate-targeted` |
 
-## 2. `POST /api/ai-svc/coach/recommendations/{id}/accept` (JWT)
-Người học bấm mở bài luyện, set `was_accepted = true`. Response `204`.
+## 2. Gợi ý (FR-20)
+- `POST /api/ai-svc/coach/recommendations/{id}/accept` (JWT): người học bấm thẻ / nút, set `was_accepted = true`. `204`.
+- `GET /api/ai-svc/coach/recommendations/stats` (JWT, admin):
+  `{ total, accepted, accept_rate, by_source: [{ source, total, accepted, accept_rate }] }`.
 
 ## 3. `POST /explain-question` (nội bộ, content-svc → ai-svc): thêm field
 ```jsonc

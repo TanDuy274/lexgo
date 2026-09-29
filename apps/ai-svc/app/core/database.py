@@ -1,6 +1,6 @@
 from urllib.parse import urlparse, parse_qs, urlunparse
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker, declarative_base
 
 from app.core.config import settings
@@ -26,6 +26,22 @@ engine = create_engine(
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
+
+
+# Cột thêm sau khi bảng đã có: create_all không ALTER bảng cũ → bổ sung khi khởi động (mẫu của analytics-svc)
+ADDED_COLUMNS = [
+    # FR-20: gợi ý đến từ đâu (bài Coach tạo / nhiệm vụ lộ trình / gợi ý học tiếp) và cho chiều năng lực nào
+    ("recommendation_logs", "source", "VARCHAR(20)"),
+    ("recommendation_logs", "dimension_type", "VARCHAR(20)"),
+    ("recommendation_logs", "dimension_id", "INTEGER"),
+]
+
+
+def add_missing_columns():
+    schema = DB_SCHEMA or "public"
+    with engine.begin() as conn:
+        for table, column, ddl_type in ADDED_COLUMNS:
+            conn.execute(text(f'ALTER TABLE "{schema}"."{table}" ADD COLUMN IF NOT EXISTS "{column}" {ddl_type}'))
 
 
 def get_db():

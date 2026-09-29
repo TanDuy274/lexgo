@@ -1,4 +1,3 @@
-import time
 import uuid
 from typing import Literal
 
@@ -8,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import get_current_user
 from app.core.database import get_db
-from app.services.path_planner import build_and_save_plan
+from app.services.path_planner import build_and_save_plan, claim_manual_replan
 from app.models.ai import LearningRoadmap, RecommendationLog
 from app.schemas.ai import RoadmapOut, RoadmapGenerateRequest, RecommendationOut
 
@@ -130,9 +129,6 @@ class ReplanRequest(ReplanGoal):
     goal_id: uuid.UUID
 
 
-REPLAN_COOLDOWN_SECONDS = 60
-_last_manual_replan: dict[str, float] = {}
-
 
 @router.post("/internal/replan", status_code=202)
 def replan_internal(payload: InternalReplanRequest, background: BackgroundTasks,
@@ -149,10 +145,8 @@ def replan_internal(payload: InternalReplanRequest, background: BackgroundTasks,
 def replan(payload: ReplanRequest, background: BackgroundTasks, user: dict = Depends(get_current_user)):
     """C6: nút "Cập nhật lộ trình" của học viên; tối đa 1 lần / 60 giây / người."""
     user_id = user["sub"]
-    now = time.monotonic()
-    if now - _last_manual_replan.get(user_id, -REPLAN_COOLDOWN_SECONDS) < REPLAN_COOLDOWN_SECONDS:
+    if not claim_manual_replan(user_id):
         raise HTTPException(status_code=429, detail="Lộ trình vừa được cập nhật, thử lại sau ít phút.")
-    _last_manual_replan[user_id] = now
     goal = payload.model_dump(exclude={"goal_id"})
     background.add_task(build_and_save_plan, user_id, str(payload.goal_id), goal, "manual")
     return {"status": "accepted"}

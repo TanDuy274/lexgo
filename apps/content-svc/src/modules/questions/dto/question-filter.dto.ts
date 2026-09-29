@@ -67,6 +67,11 @@ export class QuestionFilterDto extends PaginationDto {
   @IsString()
   excludeTestId?: string;
 
+  /** Kho: exam (đề đo năng lực) | practice (luyện tập) */
+  @IsOptional()
+  @IsIn(['exam', 'practice'])
+  pool?: 'exam' | 'practice';
+
   /** Nguồn: mock (dữ liệu mẫu) | ai | manual | import */
   @IsOptional()
   @IsIn(['mock', 'ai', 'manual', 'import'])

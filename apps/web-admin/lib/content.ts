@@ -13,6 +13,14 @@ export const SOURCE_LABELS: Record<ContentSource, string> = {
   import: "Nhập file",
 };
 
+/** Kho: exam = dùng cho Full test / Mini test tổng hợp (đo năng lực); practice = đề luyện, bài luyện điểm yếu */
+export type QuestionPool = "exam" | "practice";
+
+export const POOL_LABELS: Record<QuestionPool, string> = {
+  exam: "Kho đề thi",
+  practice: "Kho luyện tập",
+};
+
 export type BankQuestion = {
   id: string;
   content: string;
@@ -27,6 +35,7 @@ export type BankQuestion = {
   code: string | null;
   source: ContentSource;
   sourceRef?: string | null;
+  pool: QuestionPool;
   part: Part;
   grammarTopics: Topic[];
   vocabTopics: Topic[];

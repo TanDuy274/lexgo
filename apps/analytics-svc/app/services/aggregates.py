@@ -142,24 +142,30 @@ def dominant_part_for_topic(db: Session, dimension_id: int) -> Optional[int]:
 MIN_QUESTIONS_FOR_RECOMMENDATION = 3
 
 
+# Kho luyện — khớp content-svc `tests/question-pool.ts` + `TestsService.generateTargeted`:
+# câu `pool = 'practice'` đã duyệt; câu thuộc đoạn văn chỉ tính khi cả nhóm đã duyệt.
+_PRACTICE_POOL_SQL = (
+    "q.pool = 'practice' AND q.review_status = 'approved' AND q.deleted_at IS NULL "
+    "AND (q.passage_id IS NULL OR NOT EXISTS (SELECT 1 FROM content_svc.questions o "
+    "WHERE o.passage_id = q.passage_id AND o.deleted_at IS NULL AND o.review_status <> 'approved'))"
+)
+
+
 def available_question_count(db: Session, dimension_type: str, dimension_id: int) -> int:
-    """Số câu đã duyệt (review_status='approved', chưa xóa) hiện có trong content_svc cho 1
-    chiều năng lực — dùng ở next-actions để không gợi ý luyện một chủ đề mà ngân hàng câu hỏi
-    không đủ câu (vd. chủ đề "So sánh" chỉ có 1 câu, gợi ý "Luyện 10 câu" sẽ sai)."""
+    """Số câu trong kho luyện của content_svc cho 1 chiều năng lực — dùng ở next-actions để không gợi ý
+    luyện một chủ đề mà kho luyện không đủ câu (vd. chủ đề "So sánh" chỉ có 1 câu, gợi ý "Luyện 10 câu"
+    sẽ sai). Chủ đề ngữ pháp chỉ đếm câu lẻ (Part 5), vì bài luyện chủ đề không lấy câu trong đoạn văn."""
     if dimension_type == "part":
         count = db.execute(
-            text(
-                "SELECT count(*) FROM content_svc.questions "
-                "WHERE part_id = :dim_id AND review_status = 'approved' AND deleted_at IS NULL"
-            ),
+            text(f"SELECT count(*) FROM content_svc.questions q WHERE q.part_id = :dim_id AND {_PRACTICE_POOL_SQL}"),
             {"dim_id": dimension_id},
         ).scalar()
     else:
         count = db.execute(
             text(
-                "SELECT count(DISTINCT q.id) FROM content_svc.questions q "
-                "JOIN content_svc.question_grammar_topics qgt ON qgt.question_id = q.id "
-                "WHERE qgt.topic_id = :dim_id AND q.review_status = 'approved' AND q.deleted_at IS NULL"
+                "SELECT count(*) FROM content_svc.questions q "
+                "WHERE q.passage_id IS NULL AND EXISTS (SELECT 1 FROM content_svc.question_grammar_topics g "
+                f"WHERE g.question_id = q.id AND g.topic_id = :dim_id) AND {_PRACTICE_POOL_SQL}"
             ),
             {"dim_id": dimension_id},
         ).scalar()

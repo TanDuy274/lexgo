@@ -192,6 +192,7 @@ export class QuestionsService {
               newPassage.translation = pData.translation ?? (undefined as any);
               newPassage.audioUrl = pData.audioUrl ?? (undefined as any);
               newPassage.imageUrl = pData.imageUrl ?? (undefined as any);
+              newPassage.speakerCount = pData.speakerCount ?? null;
               if (partForPassage) newPassage.part = partForPassage;
               if (passageType) newPassage.type = passageType;
               newPassage.source = 'ai';

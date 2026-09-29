@@ -9,6 +9,9 @@ import {
   ArrayMinSize,
   ArrayMaxSize,
   Length,
+  IsInt,
+  Min,
+  Max,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -51,6 +54,13 @@ export class BatchPassageDto {
   @IsOptional()
   @IsString()
   imageUrl?: string | null;
+
+  /** Số người nói trong hội thoại Part 3 (2 hoặc 3), ai-svc đếm từ transcript */
+  @IsOptional()
+  @IsInt()
+  @Min(2)
+  @Max(3)
+  speakerCount?: number | null;
 }
 
 /** 1 lựa chọn đáp án */

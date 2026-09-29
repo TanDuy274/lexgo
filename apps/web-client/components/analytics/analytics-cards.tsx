@@ -1,706 +1,513 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import {
-  AlertTriangle,
-  BarChart3,
-  LineChart as LineIcon,
-  Repeat,
-} from "lucide-react";
+import { useState } from "react";
+import { BarChart3 } from "lucide-react";
 import {
   Area,
   CartesianGrid,
-  Cell,
   ComposedChart,
   Line,
-  LineChart,
-  Pie,
-  PieChart,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EmptyState, RowsSkeleton } from "@/components/lexgo/empty-state";
-import { ScoreTrack } from "@/components/lexgo/score-track";
-import { SkillList } from "@/components/lexgo/skill-list";
 import type { Loadable } from "@/components/dashboard/dashboard-cards";
-import {
-  ERROR_TYPE_LABEL,
-  getMasteryHistory,
-  getPredictionHistory,
-  type ErrorProfile,
-  type ErrorType,
-  type Mastery,
-  type MasteryHistory,
-  type Prediction,
-  type PredictionHistory,
+import type {
+  ErrorProfile,
+  ErrorType,
+  Mastery,
+  MasteryDim,
+  Prediction,
+  PredictionHistory,
 } from "@/lib/analytics-api";
+import type { LearningPath } from "@/lib/learning-path-api";
 import { partLabel, targetedPracticeHref } from "@/lib/toeic";
+import { cn } from "@/lib/utils";
 
-const CONFIDENCE_LABEL: Record<Prediction["confidence"], string> = {
-  none: "Chưa có dữ liệu",
-  low: "Tin cậy thấp",
-  medium: "Tin cậy trung bình",
-  high: "Tin cậy cao",
-};
+/**
+ * Trang Năng lực v2 (artboard InsightsV2 trên canvas): mỗi khối trả lời một câu hỏi, ít khung, một điểm nhấn.
+ * Số liệu từ analytics-svc `/me/*` (docs/api-contracts/analytics-v2.md, C9 trong adaptive-path.md).
+ */
 
-const SERIES_COLORS = ["var(--chart-1)", "var(--chart-3)", "var(--chart-5)"];
+const WEAK = 50;
 
-const ERROR_COLORS: Record<ErrorType, string> = {
-  knowledge_gap: "var(--chart-1)",
-  slip: "var(--chart-3)",
-  slow_correct: "var(--chart-4)",
-  guess_careless: "var(--chart-5)",
-};
+// ---------- Dự đoán điểm ----------
 
-const ERROR_HINT: Record<ErrorType, string> = {
-  knowledge_gap:
-    "Sai do chưa nắm kiến thức (làm lâu, hoặc mức thành thạo dưới 50%)",
-  slip: "Sai dù đã nắm khá, tốc độ bình thường",
-  slow_correct: "Đúng nhưng mất hơn 1,5 lần thời gian quen thuộc của bạn",
-  guess_careless: "Sai và trả lời quá nhanh (dưới nửa thời gian quen thuộc)",
-};
+type ScorePoint = { t: number; v: number; band: [number, number] };
 
-// ---------- Tổng quan ----------
-
-/** Số câu, mức thành thạo chung, độ tin cậy và khoảng cách tới mục tiêu. */
-export function OverviewCard({
-  mastery,
-  prediction,
-}: {
-  mastery: Loadable<Mastery>;
-  prediction: Loadable<Prediction>;
-}) {
-  const overall = mastery?.overall;
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-xl font-bold">Tổng quan</CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-5">
-        {mastery === undefined ? (
-          <RowsSkeleton rows={3} />
-        ) : !overall ? (
-          <p className="text-sm text-muted-foreground">Bạn chưa làm câu nào.</p>
-        ) : (
-          <>
-            <dl className="grid grid-cols-2 gap-4">
-              <Stat
-                label="Câu đã làm"
-                value={overall.n_answers.toLocaleString("vi-VN")}
-              />
-              <Stat
-                label="Thành thạo chung"
-                value={`${Math.round(overall.mastery_pct)}%`}
-              />
-            </dl>
-            {prediction && prediction.confidence !== "none" && (
-              <Badge variant="outline" className="self-start">
-                {CONFIDENCE_LABEL[prediction.confidence]} ·{" "}
-                {prediction.n_answers} câu
-              </Badge>
-            )}
-            {prediction?.target_score ? (
-              <div className="flex flex-col gap-2">
-                <p className="text-sm">
-                  {prediction.gap_to_target && prediction.gap_to_target > 0 ? (
-                    <>
-                      Còn thiếu <b>{prediction.gap_to_target}</b> điểm tới mục
-                      tiêu <b>{prediction.target_score}</b>.
-                    </>
-                  ) : (
-                    <>
-                      Dự đoán đã chạm mục tiêu <b>{prediction.target_score}</b>.
-                    </>
-                  )}
-                </p>
-                <ScoreTrack
-                  current={prediction.total?.point}
-                  target={prediction.target_score}
-                />
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                Chưa đặt mục tiêu điểm.{" "}
-                <Link
-                  href="/goal-setting"
-                  className="font-semibold text-foreground hover:underline"
-                >
-                  Đặt mục tiêu
-                </Link>{" "}
-                để xem còn thiếu bao nhiêu.
-              </p>
-            )}
-          </>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex flex-col gap-1">
-      <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="font-display text-3xl font-bold tabular-nums">{value}</dd>
-    </div>
-  );
-}
-
-// ---------- Năng lực theo Part ----------
-
-export function PartMasteryCard({ data }: { data: Loadable<Mastery> }) {
-  const byId = new Map((data?.parts ?? []).map((p) => [p.dimension_id, p]));
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-xl font-bold">Năng lực theo Part</CardTitle>
-        <CardDescription>
-          Mức thành thạo ước lượng từ các câu bạn đã làm; số bên phải là thay
-          đổi trong 7 ngày.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        {data === undefined ? (
-          <RowsSkeleton rows={7} />
-        ) : !data?.parts.length ? (
-          <EmptyState icon={BarChart3} message="Chưa có dữ liệu theo Part." />
-        ) : (
-          <>
-            <SkillList
-              rows={[1, 2, 3, 4, 5, 6, 7]
-                .filter((id) => byId.has(id))
-                .map((id) => {
-                  const p = byId.get(id)!;
-                  return {
-                    id: `p${id}`,
-                    name: partLabel(id),
-                    value: p.mastery_pct,
-                    trend: p.trend_7d,
-                    href: targetedPracticeHref({
-                      type: "part",
-                      id,
-                      name: `Part ${id}`,
-                    }),
-                  };
-                })}
-            />
-            {[1, 2, 3, 4, 5, 6, 7].some((id) => !byId.has(id)) && (
-              <p className="text-xs text-muted-foreground">
-                Chưa làm:{" "}
-                {[1, 2, 3, 4, 5, 6, 7]
-                  .filter((id) => !byId.has(id))
-                  .map((id) => `Part ${id}`)
-                  .join(", ")}
-              </p>
-            )}
-          </>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-// ---------- Xu hướng ----------
-
-type Dim = "part" | "grammar_topic";
-type TrendTab = "score" | Dim;
-
-const TREND_HINT: Record<TrendTab, string> = {
-  score: "Điểm dự đoán sau mỗi bài, dải mờ là khoảng tin cậy.",
-  part: "Mức thành thạo sau mỗi bài của 3 Part yếu nhất.",
-  grammar_topic: "Mức thành thạo sau mỗi bài của 3 chủ đề yếu nhất.",
-};
-
-/** Tiến bộ 30 ngày: điểm dự đoán (C9) hoặc mastery của 3 chiều yếu nhất do API chọn. */
-export function TrendCard({ target }: { target?: number | null }) {
-  const [tab, setTab] = useState<TrendTab>("score");
-  return (
-    <Card>
-      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
-        <div className="flex flex-col gap-1.5">
-          <CardTitle className="text-xl font-bold">Tiến bộ 30 ngày</CardTitle>
-          <CardDescription>{TREND_HINT[tab]}</CardDescription>
-        </div>
-        <Tabs value={tab} onValueChange={(v) => setTab(v as TrendTab)}>
-          <TabsList>
-            <TabsTrigger value="score">Điểm dự đoán</TabsTrigger>
-            <TabsTrigger value="part">Part</TabsTrigger>
-            <TabsTrigger value="grammar_topic">Chủ đề</TabsTrigger>
-          </TabsList>
-        </Tabs>
-      </CardHeader>
-      <CardContent>
-        {tab === "score" ? (
-          <ScoreTrend target={target} />
-        ) : (
-          <MasteryTrend dim={tab} />
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-const dateTick = (t: number) =>
-  new Date(t).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
-const AXIS_TICK = { fontSize: 12, fill: "var(--muted-foreground)" };
-
-/** Điểm dự đoán tổng theo thời gian + dải khoảng tin cậy + đường mục tiêu. */
-function ScoreTrend({ target }: { target?: number | null }) {
-  const [data, setData] = useState<Loadable<PredictionHistory>>(undefined);
-  useEffect(() => {
-    getPredictionHistory(30)
-      .then(setData)
-      .catch(() => setData(null));
-  }, []);
-
-  if (data === undefined) {
-    return (
-      <div
-        className="h-64 animate-pulse rounded-lg bg-muted"
-        aria-busy="true"
-        aria-label="Đang tải"
-      />
-    );
-  }
-  // Bài mới làm một kỹ năng thì chưa có điểm tổng → bỏ qua
-  const points = (data?.points ?? [])
+/** Bài mới làm một kỹ năng thì chưa có điểm tổng → bỏ qua. */
+export function scorePoints(
+  history: Loadable<PredictionHistory>,
+): ScorePoint[] {
+  return (history?.points ?? [])
     .filter((p) => p.total)
     .map((p) => ({
       t: new Date(p.t).getTime(),
       v: p.total!.point,
       band: [p.total!.low, p.total!.high],
     }));
-  if (points.length < 2) {
-    return (
-      <EmptyState
-        icon={LineIcon}
-        message="Cần ít nhất hai bài có cả phần Nghe và Đọc để thấy xu hướng điểm. Làm thêm bài nhé."
-      />
-    );
-  }
-  const values = points.flatMap((p) => p.band).concat(target ? [target] : []);
-  const lo = Math.max(10, Math.floor((Math.min(...values) - 30) / 50) * 50);
-  const hi = Math.min(990, Math.ceil((Math.max(...values) + 30) / 50) * 50);
-  const first = points[0].v;
-  const last = points[points.length - 1].v;
-
-  return (
-    <>
-      <div
-        className="h-64"
-        role="img"
-        aria-label={`Điểm dự đoán từ ${first} lên ${last}${target ? `, mục tiêu ${target}` : ""}`}
-      >
-        <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart
-            data={points}
-            margin={{ top: 8, right: 12, left: -8, bottom: 0 }}
-          >
-            <CartesianGrid
-              strokeDasharray="3 3"
-              stroke="var(--border)"
-              vertical={false}
-            />
-            <XAxis
-              dataKey="t"
-              type="number"
-              scale="time"
-              domain={["dataMin", "dataMax"]}
-              tickFormatter={dateTick}
-              tick={AXIS_TICK}
-              tickLine={false}
-              axisLine={false}
-            />
-            <YAxis
-              domain={[lo, hi]}
-              tick={AXIS_TICK}
-              tickLine={false}
-              axisLine={false}
-              allowDecimals={false}
-            />
-            <Tooltip
-              labelFormatter={(t) =>
-                new Date(Number(t)).toLocaleDateString("vi-VN")
-              }
-              formatter={(v, n) =>
-                Array.isArray(v)
-                  ? [`${v[0]} – ${v[1]}`, "Khoảng tin cậy"]
-                  : [v, String(n)]
-              }
-              contentStyle={{
-                borderRadius: 8,
-                borderColor: "var(--border)",
-                fontSize: 13,
-              }}
-            />
-            <Area
-              dataKey="band"
-              stroke="none"
-              fill="var(--chart-1)"
-              fillOpacity={0.15}
-              isAnimationActive={false}
-            />
-            {target && (
-              <ReferenceLine
-                y={target}
-                stroke="var(--foreground)"
-                strokeDasharray="6 4"
-                label={{
-                  value: `Mục tiêu ${target}`,
-                  position: "insideTopRight",
-                  fontSize: 12,
-                  fill: "var(--foreground)",
-                }}
-              />
-            )}
-            <Line
-              dataKey="v"
-              name="Điểm dự đoán"
-              stroke="var(--chart-1)"
-              strokeWidth={2.5}
-              dot={{ r: 3 }}
-              isAnimationActive={false}
-            />
-          </ComposedChart>
-        </ResponsiveContainer>
-      </div>
-      <p className="mt-3 text-xs font-semibold">
-        {first} → {last}{" "}
-        <span className={last >= first ? "text-success" : "text-destructive"}>
-          ({last >= first ? "+" : ""}
-          {last - first})
-        </span>
-        <span className="font-normal text-muted-foreground">
-          {" "}
-          · không phải điểm chính thức của ETS
-        </span>
-      </p>
-    </>
-  );
 }
 
-function MasteryTrend({ dim }: { dim: Dim }) {
-  const [data, setData] = useState<Record<Dim, Loadable<MasteryHistory>>>({
-    part: undefined,
-    grammar_topic: undefined,
-  });
-
-  useEffect(() => {
-    if (data[dim] !== undefined) return;
-    getMasteryHistory(dim, { days: 30 })
-      .then((h) => setData((d) => ({ ...d, [dim]: h })))
-      .catch(() => setData((d) => ({ ...d, [dim]: null })));
-  }, [dim, data]);
-
-  const history = data[dim];
-  const series = history?.series ?? [];
-  const name = (s: MasteryHistory["series"][number]) =>
-    dim === "part" ? partLabel(s.dimension_id) : s.name;
-
-  return (
-    <>
-      {history === undefined ? (
-        <div
-          className="h-64 animate-pulse rounded-lg bg-muted"
+export function ScoreHero({
+  prediction,
+  history,
+  target,
+}: {
+  prediction: Loadable<Prediction>;
+  history: Loadable<PredictionHistory>;
+  target: number | null;
+}) {
+  if (prediction === undefined) {
+    return (
+      <Card>
+        <CardContent
+          className="flex flex-col gap-4"
           aria-busy="true"
           aria-label="Đang tải"
-        />
-      ) : series.every((x) => x.points.length < 2) ? (
-        <EmptyState
-          icon={LineIcon}
-          message={
-            series.length === 0
-              ? "Cần làm ít nhất một bài để thấy xu hướng."
-              : "Mỗi phần mới có một bài làm. Làm thêm bài để thấy mức thành thạo thay đổi thế nào."
-          }
-        />
-      ) : (
-        <>
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  stroke="var(--border)"
-                  vertical={false}
-                />
-                <XAxis
-                  dataKey="t"
-                  type="number"
-                  scale="time"
-                  domain={["dataMin", "dataMax"]}
-                  tickFormatter={(t) =>
-                    new Date(t).toLocaleDateString("vi-VN", {
-                      day: "2-digit",
-                      month: "2-digit",
-                    })
-                  }
-                  tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
-                  tickLine={false}
-                  axisLine={false}
-                />
-                <YAxis
-                  domain={[0, 100]}
-                  ticks={[0, 25, 50, 75, 100]}
-                  tickFormatter={(v) => `${v}%`}
-                  tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
-                  tickLine={false}
-                  axisLine={false}
-                />
-                <Tooltip
-                  labelFormatter={(t) =>
-                    new Date(Number(t)).toLocaleDateString("vi-VN")
-                  }
-                  formatter={(v, n) => [`${Math.round(Number(v))}%`, n]}
-                  contentStyle={{
-                    borderRadius: 8,
-                    borderColor: "var(--border)",
-                    fontSize: 13,
-                  }}
-                />
-                {series.map((s, i) => (
-                  <Line
-                    key={s.dimension_id}
-                    name={name(s)}
-                    data={s.points.map((p) => ({
-                      t: new Date(p.t).getTime(),
-                      v: p.mastery_pct,
-                    }))}
-                    dataKey="v"
-                    stroke={SERIES_COLORS[i % SERIES_COLORS.length]}
-                    strokeWidth={2.5}
-                    dot={{ r: 3 }}
-                    isAnimationActive={false}
-                  />
-                ))}
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="mt-3 flex flex-wrap gap-4 text-xs font-semibold">
-            {series.map((s, i) => {
-              const first = s.points[0]?.mastery_pct ?? 0;
-              const last = s.points[s.points.length - 1]?.mastery_pct ?? 0;
-              const delta = Math.round(last - first);
-              return (
-                <span
-                  key={s.dimension_id}
-                  className="flex items-center gap-1.5"
-                >
-                  <span
-                    className="size-2.5 rounded-full"
-                    style={{
-                      background: SERIES_COLORS[i % SERIES_COLORS.length],
-                    }}
-                  />
-                  {name(s)}
-                  {s.points.length > 1 && (
-                    <span
-                      className={
-                        delta >= 0 ? "text-success" : "text-destructive"
-                      }
-                    >
-                      {delta >= 0 ? "+" : ""}
-                      {delta}
-                    </span>
-                  )}
-                </span>
-              );
-            })}
-          </div>
-        </>
-      )}
-    </>
-  );
-}
-
-// ---------- Kiểu lỗi ----------
-
-export function ErrorProfileCard({ data }: { data: Loadable<ErrorProfile> }) {
-  const types = Object.keys(ERROR_TYPE_LABEL) as ErrorType[];
-  const slices = data
-    ? types
-        .map((t) => ({ type: t, value: data.distribution[t] ?? 0 }))
-        .filter((s) => s.value > 0)
-        .sort((a, b) => b.value - a.value)
-    : [];
-  // Part có nhiều lỗi "hổng kiến thức" nhất: gợi ý cụ thể nhất để hành động
-  const worstPart = data?.by_part.length
-    ? [...data.by_part].sort((a, b) => b.knowledge_gap - a.knowledge_gap)[0]
-    : null;
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-xl font-bold">Kiểu lỗi</CardTitle>
-        <CardDescription>
-          {data
-            ? `${data.total_errors} câu sai hoặc làm chậm trong ${data.days} ngày qua.`
-            : "Trong 30 ngày qua."}
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        {data === undefined ? (
-          <RowsSkeleton rows={4} />
-        ) : !data || data.total_errors === 0 ? (
-          <EmptyState
-            icon={AlertTriangle}
-            message="Chưa có lỗi nào để phân tích trong 30 ngày qua."
-          />
-        ) : (
-          <div className="flex flex-col gap-5">
-            <div className="grid items-center gap-6 sm:grid-cols-[160px_minmax(0,1fr)]">
-              <div className="relative mx-auto size-40">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={slices}
-                      dataKey="value"
-                      nameKey="type"
-                      innerRadius={48}
-                      outerRadius={76}
-                      paddingAngle={2}
-                      stroke="none"
-                      isAnimationActive={false}
-                    >
-                      {slices.map((s) => (
-                        <Cell key={s.type} fill={ERROR_COLORS[s.type]} />
-                      ))}
-                    </Pie>
-                  </PieChart>
-                </ResponsiveContainer>
-                <span className="absolute inset-0 grid place-items-center text-center">
-                  <span>
-                    <b className="block font-display text-2xl tabular-nums">
-                      {data.total_errors}
-                    </b>
-                    <span className="text-xs text-muted-foreground">câu</span>
-                  </span>
-                </span>
-              </div>
-              <ul className="flex flex-col gap-3">
-                {slices.map((s) => (
-                  <li key={s.type} className="flex gap-2.5">
-                    <span
-                      className="mt-1.5 size-2.5 shrink-0 rounded-full"
-                      style={{ background: ERROR_COLORS[s.type] }}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex justify-between gap-2 text-sm font-semibold">
-                        {ERROR_TYPE_LABEL[s.type]}
-                        <span className="tabular-nums">
-                          {Math.round(s.value * 100)}%
-                        </span>
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        {ERROR_HINT[s.type]}
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            {worstPart && worstPart.knowledge_gap > 0 && (
-              <p className="rounded-lg bg-muted px-3 py-2 text-sm">
-                Hổng kiến thức tập trung ở{" "}
-                <b>{partLabel(worstPart.dimension_id)}</b> (
-                {worstPart.knowledge_gap} câu).
-              </p>
-            )}
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-// ---------- Chủ đề ngữ pháp ----------
-
-export function GrammarCard({
-  mastery,
-  errors,
-}: {
-  mastery: Loadable<Mastery>;
-  errors: Loadable<ErrorProfile>;
-}) {
-  const recurring = new Map(
-    (errors?.recurring ?? []).map((r) => [r.name, r.wrong_in_last_10]),
-  );
-  const rows = [...(mastery?.grammar_topics ?? [])].sort(
-    (a, b) => a.mastery_pct - b.mastery_pct,
-  );
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-xl font-bold">Chủ đề ngữ pháp</CardTitle>
-        <CardDescription>
-          Từ các câu Part 5 và Part 6 bạn đã làm; bấm vào chủ đề để luyện riêng.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {mastery === undefined ? (
-          <RowsSkeleton rows={4} />
-        ) : rows.length === 0 ? (
+        >
+          <Skeleton className="h-14 w-48" />
+          <Skeleton className="h-48 w-full" />
+        </CardContent>
+      </Card>
+    );
+  }
+  if (!prediction || (!prediction.listening && !prediction.reading)) {
+    return (
+      <Card>
+        <CardContent>
           <EmptyState
             icon={BarChart3}
-            message="Chưa có dữ liệu ngữ pháp. Làm vài câu Part 5 để hệ thống ước lượng."
+            message="Chưa đủ dữ liệu để dự đoán điểm. Làm một bài Full Test hoặc vài bài luyện để hệ thống ước lượng trình độ của bạn."
             action={
               <Button
                 variant="outline"
-                render={<Link href="/practice/reading" />}
+                render={<Link href="/practice/full-test" />}
                 nativeButton={false}
               >
-                Luyện Reading
+                Làm Full Test
               </Button>
             }
           />
-        ) : (
-          <>
-            <SkillList
-              rows={rows.map((g) => ({
-                id: `g${g.dimension_id}`,
-                name: g.name,
-                value: g.mastery_pct,
-                trend: g.trend_7d,
-                href: targetedPracticeHref({
-                  type: "grammar",
-                  id: g.dimension_id,
-                  name: g.name,
-                }),
-              }))}
-              showLegend={false}
-            />
-            {recurring.size > 0 && (
-              <div className="flex flex-col gap-2 border-t pt-4">
-                <span className="flex items-center gap-1.5 text-sm font-semibold">
-                  <Repeat className="size-4 text-destructive" />
-                  Lỗi lặp lại
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const total = prediction.total?.point;
+  const points = scorePoints(history);
+  const delta =
+    points.length > 1 ? points[points.length - 1].v - points[0].v : null;
+  const gap = total != null && target ? target - total : null;
+
+  return (
+    <Card>
+      <CardContent className="flex flex-col gap-6">
+        <div className="flex flex-wrap items-end justify-between gap-6">
+          <div className="flex flex-col gap-1">
+            <span className="text-sm font-semibold text-muted-foreground">
+              Dự đoán điểm TOEIC
+            </span>
+            {total != null ? (
+              <div className="flex flex-wrap items-baseline gap-4">
+                <span className="text-[56px] leading-[60px] font-extrabold text-primary">
+                  {total}
                 </span>
-                <div className="flex flex-wrap gap-2">
-                  {[...recurring].map(([name, n]) => (
-                    <Badge key={name} variant="outline">
-                      {name}: sai {n}/10 câu gần nhất
-                    </Badge>
+                {gap != null &&
+                  (gap > 0 ? (
+                    <span className="font-semibold">
+                      Còn {gap} điểm tới mục tiêu {target}
+                    </span>
+                  ) : (
+                    <span className="font-semibold text-success">
+                      Đã chạm mục tiêu {target}
+                    </span>
                   ))}
-                </div>
               </div>
+            ) : (
+              <p className="max-w-md text-sm">
+                Làm cả phần Nghe và phần Đọc để có điểm tổng.
+              </p>
             )}
-          </>
-        )}
+          </div>
+          <dl className="flex gap-8 text-sm">
+            <Stat label="Listening" value={prediction.listening?.point} />
+            <Stat label="Reading" value={prediction.reading?.point} />
+            {delta != null && (
+              <Stat
+                label="30 ngày qua"
+                value={`${delta >= 0 ? "+" : ""}${delta}`}
+                className={delta >= 0 ? "text-success" : "text-destructive"}
+              />
+            )}
+          </dl>
+        </div>
+        {history === undefined ? (
+          <Skeleton className="h-48 w-full" />
+        ) : points.length > 1 ? (
+          <ScoreChart points={points} target={target} />
+        ) : null}
       </CardContent>
     </Card>
+  );
+}
+
+function Stat({
+  label,
+  value,
+  className,
+}: {
+  label: string;
+  value?: number | string;
+  className?: string;
+}) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className={cn("text-[22px] leading-7 font-bold", className)}>
+        {value ?? "—"}
+      </dd>
+    </div>
+  );
+}
+
+const AXIS_TICK = { fontSize: 12, fill: "var(--muted-foreground)" };
+
+/** Một đường (điểm dự đoán), dải mờ = khoảng tin cậy, vạch đứt = mục tiêu. */
+function ScoreChart({
+  points,
+  target,
+}: {
+  points: ScorePoint[];
+  target: number | null;
+}) {
+  const values = points.flatMap((p) => p.band).concat(target ? [target] : []);
+  const lo = Math.max(10, Math.floor((Math.min(...values) - 20) / 50) * 50);
+  const hi = Math.min(990, Math.ceil((Math.max(...values) + 20) / 50) * 50);
+  const first = points[0].v;
+  const last = points[points.length - 1].v;
+  return (
+    <div
+      className="h-52"
+      role="img"
+      aria-label={`Điểm dự đoán từ ${first} lên ${last}${target ? `, mục tiêu ${target}` : ""}`}
+    >
+      <ResponsiveContainer width="100%" height="100%">
+        <ComposedChart
+          data={points}
+          margin={{ top: 8, right: 12, left: -8, bottom: 0 }}
+        >
+          <CartesianGrid stroke="var(--border)" vertical={false} />
+          <XAxis
+            dataKey="t"
+            type="number"
+            scale="time"
+            domain={["dataMin", "dataMax"]}
+            tickFormatter={(t) =>
+              new Date(t).toLocaleDateString("vi-VN", {
+                day: "2-digit",
+                month: "2-digit",
+              })
+            }
+            tick={AXIS_TICK}
+            tickLine={false}
+            axisLine={false}
+          />
+          <YAxis
+            domain={[lo, hi]}
+            tick={AXIS_TICK}
+            tickLine={false}
+            axisLine={false}
+            allowDecimals={false}
+          />
+          <Tooltip
+            labelFormatter={(t) =>
+              new Date(Number(t)).toLocaleDateString("vi-VN")
+            }
+            formatter={(v) =>
+              Array.isArray(v)
+                ? [`${v[0]} – ${v[1]}`, "Khoảng"]
+                : [v, "Dự đoán"]
+            }
+            contentStyle={{
+              borderRadius: 8,
+              borderColor: "var(--border)",
+              fontSize: 13,
+            }}
+          />
+          <Area
+            dataKey="band"
+            stroke="none"
+            fill="var(--primary)"
+            fillOpacity={0.1}
+            isAnimationActive={false}
+          />
+          {target && (
+            <ReferenceLine
+              y={target}
+              stroke="var(--muted-foreground)"
+              strokeWidth={1.5}
+              strokeDasharray="6 4"
+              label={{
+                value: `Mục tiêu ${target}`,
+                position: "insideTopLeft",
+                fontSize: 12,
+                fontWeight: 600,
+                fill: "var(--muted-foreground)",
+              }}
+            />
+          )}
+          <Line
+            dataKey="v"
+            stroke="var(--primary)"
+            strokeWidth={2}
+            dot={false}
+            activeDot={{ r: 5, stroke: "var(--card)", strokeWidth: 2 }}
+            isAnimationActive={false}
+          />
+        </ComposedChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+// ---------- Kỹ năng ----------
+
+type Dim = "part" | "grammar_topic";
+/** Chủ đề ít câu thì % chưa đáng tin → ghi chú thay vì để người học đọc như số chắc chắn */
+const FEW_ANSWERS = 10;
+
+export function SkillsSection({ mastery }: { mastery: Loadable<Mastery> }) {
+  const [dim, setDim] = useState<Dim>("part");
+  const rows: MasteryDim[] =
+    dim === "part"
+      ? [...(mastery?.parts ?? [])].sort(
+          (a, b) => a.dimension_id - b.dimension_id,
+        )
+      : [...(mastery?.grammar_topics ?? [])].sort(
+          (a, b) => a.mastery_pct - b.mastery_pct,
+        );
+
+  return (
+    <section className="flex flex-col gap-4" aria-labelledby="skills-title">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="skills-title" className="text-xl font-bold">
+          Kỹ năng
+        </h2>
+        <Tabs value={dim} onValueChange={(v) => setDim(v as Dim)}>
+          <TabsList>
+            <TabsTrigger value="part">Theo Part</TabsTrigger>
+            <TabsTrigger value="grammar_topic">
+              Theo chủ đề ngữ pháp
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </div>
+      {mastery === undefined ? (
+        <RowsSkeleton rows={7} />
+      ) : rows.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          {dim === "part"
+            ? "Chưa có dữ liệu theo Part."
+            : "Chưa có câu nào được gắn chủ đề ngữ pháp."}
+        </p>
+      ) : (
+        <>
+          <ul className="flex flex-col">
+            {rows.map((r) => {
+              const name = dim === "part" ? partLabel(r.dimension_id) : r.name;
+              const weak = r.mastery_pct < WEAK;
+              return (
+                <li key={r.dimension_id}>
+                  <Link
+                    href={targetedPracticeHref({
+                      type: dim === "part" ? "part" : "grammar",
+                      id: r.dimension_id,
+                      name: dim === "part" ? `Part ${r.dimension_id}` : r.name,
+                    })}
+                    className="grid min-h-12 grid-cols-[minmax(0,15rem)_minmax(0,1fr)_3.5rem_4rem] items-center gap-5 border-b text-sm hover:bg-muted/40"
+                  >
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate font-semibold">{name}</span>
+                      {r.n_answers < FEW_ANSWERS && (
+                        <span className="text-xs text-muted-foreground">
+                          mới {r.n_answers} câu
+                        </span>
+                      )}
+                    </span>
+                    <span
+                      className="h-1.5 overflow-hidden rounded-full bg-muted"
+                      role="img"
+                      aria-label={`${name}: ${Math.round(r.mastery_pct)}%${weak ? ", nên ưu tiên" : ""}`}
+                    >
+                      <span
+                        className={cn(
+                          "block h-full rounded-full",
+                          weak ? "bg-warning" : "bg-primary",
+                        )}
+                        style={{ width: `${Math.min(100, r.mastery_pct)}%` }}
+                      />
+                    </span>
+                    <b className="text-right">{Math.round(r.mastery_pct)}%</b>
+                    <span className="text-right text-xs text-muted-foreground">
+                      {r.trend_7d == null
+                        ? ""
+                        : `${r.trend_7d >= 0 ? "+" : ""}${Math.round(r.trend_7d)}`}
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="text-xs text-muted-foreground">
+            Thanh cam: dưới {WEAK}%, nên ưu tiên · số bên phải: thay đổi trong 7
+            ngày · bấm để luyện
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
+// ---------- Vì sao mất điểm ----------
+
+const LOSS_ORDER: ErrorType[] = [
+  "knowledge_gap",
+  "slip",
+  "slow_correct",
+  "guess_careless",
+];
+const LOSS_COLOR: Record<ErrorType, string> = {
+  knowledge_gap: "bg-primary",
+  slip: "bg-chart-3",
+  slow_correct: "bg-muted-foreground/50",
+  guess_careless: "bg-border",
+};
+/** Cách nói với người học, thay cho tên loại lỗi của mô hình */
+const LOSS_PHRASE: Record<ErrorType, string> = {
+  knowledge_gap: "do chưa nắm kiến thức",
+  slip: "lỡ sai ở phần đã khá",
+  slow_correct: "đúng nhưng làm chậm",
+  guess_careless: "làm quá nhanh, đoán",
+};
+
+export function LossSummary({ errors }: { errors: Loadable<ErrorProfile> }) {
+  const shares = LOSS_ORDER.map((k) => ({
+    k,
+    v: errors?.distribution[k] ?? 0,
+  })).filter((s) => s.v > 0);
+  const top = [...shares].sort((a, b) => b.v - a.v).slice(0, 2);
+  const pct = (v: number) => `${Math.round(v * 100)}%`;
+  return (
+    <section className="flex flex-col gap-3" aria-labelledby="loss-title">
+      <h2 id="loss-title" className="text-xl font-bold">
+        Vì sao bạn mất điểm
+      </h2>
+      {errors === undefined ? (
+        <Skeleton className="h-16 w-full" />
+      ) : !errors || errors.total_errors === 0 || !top.length ? (
+        <p className="text-sm text-muted-foreground">
+          Chưa có câu sai nào trong 30 ngày qua.
+        </p>
+      ) : (
+        <>
+          <div
+            className="flex h-2.5 gap-0.5 overflow-hidden rounded-full"
+            aria-hidden="true"
+          >
+            {shares.map((s) => (
+              <span
+                key={s.k}
+                className={LOSS_COLOR[s.k]}
+                style={{ width: pct(s.v) }}
+              />
+            ))}
+          </div>
+          <p className="text-sm leading-6">
+            <b>
+              {pct(top[0].v)} {LOSS_PHRASE[top[0].k]}
+            </b>
+            {top[1] && (
+              <>
+                , {pct(top[1].v)} {LOSS_PHRASE[top[1].k]}
+              </>
+            )}
+            .{" "}
+            <span className="text-muted-foreground">
+              {errors.total_errors} câu sai trong 30 ngày.
+            </span>
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
+// ---------- Đang luyện ----------
+
+/** Thay cho các thẻ "Học gì tiếp": việc nên làm tiếp nằm ở lộ trình. */
+export function CurrentStage({ path }: { path: Loadable<LearningPath> }) {
+  const stage = path?.modules.find((m) => m.status === "in_progress");
+  const task = stage?.tasks.find(
+    (t) => t.status !== "completed" && t.taskType === "targeted_practice",
+  );
+  return (
+    <section className="flex flex-col gap-3" aria-labelledby="stage-title">
+      <h2 id="stage-title" className="text-xl font-bold">
+        Đang luyện
+      </h2>
+      {path === undefined ? (
+        <Skeleton className="h-16 w-full" />
+      ) : stage ? (
+        <>
+          <p className="text-sm leading-6">
+            Chặng {path!.modules.indexOf(stage) + 1} của lộ trình:{" "}
+            <b>{stage.title}</b>
+            {task?.baselineMasteryPct != null &&
+              task.targetMasteryPct != null && (
+                <span className="text-muted-foreground">
+                  {" "}
+                  ({Math.round(task.baselineMasteryPct)}%, mục tiêu{" "}
+                  {Math.round(task.targetMasteryPct)}%)
+                </span>
+              )}
+            .
+          </p>
+          <div>
+            <Button
+              variant="outline"
+              size="lg"
+              render={<Link href="/journey" />}
+              nativeButton={false}
+            >
+              Mở lộ trình
+            </Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="text-sm text-muted-foreground">
+            Bạn chưa có lộ trình. Đặt mục tiêu để hệ thống dựng lộ trình.
+          </p>
+          <div>
+            <Button
+              variant="outline"
+              size="lg"
+              render={<Link href="/journey" />}
+              nativeButton={false}
+            >
+              Xem lộ trình
+            </Button>
+          </div>
+        </>
+      )}
+    </section>
   );
 }

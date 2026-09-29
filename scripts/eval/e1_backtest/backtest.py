@@ -22,6 +22,11 @@ persona thật]: E1 viết trước với dữ liệu giả lập nhỏ"):
       khỏi "độ khó") — bug này đã bị bắt được khi chạy thử lần đầu (MAE Elo dao động vô
       nghĩa, không hội tụ) và đã sửa bằng cách dùng ItemBank dùng chung dưới đây.
 
+Cập nhật 29/09 (xem experiments.py): engine đổi sang cập nhật θ/SE dạng Kalman với độ trôi theo
+bài làm (mastery.update_theta_se + attempt_drift), dự đoán = số câu × trung bình p qua các câu, khoảng tin cậy gộp √Σ
+(app/services/prediction.py). "Điểm thật" cũng sửa thành điểm kỳ vọng của bài thi (trung bình p
+qua các câu thật) thay vì p tại b trung bình — cách cũ lệch 5–15 điểm mỗi kỹ năng, bất lợi cho WMA.
+
 ⚠️ Giới hạn (đúng như kế hoạch tổng §8 đã lường trước): dữ liệu mô phỏng sinh ra đúng theo
 công thức IRT nên bản chất đã thiên vị cho Elo/Rasch. Đây là kiểm chứng ENGINE CHẠY ĐÚNG
 THIẾT KẾ, chưa phải bằng chứng trên người thật — thực nghiệm thật chạy sau khi có persona/
@@ -37,6 +42,7 @@ from pathlib import Path
 ANALYTICS_SVC_ROOT = Path(__file__).resolve().parents[3] / "apps" / "analytics-svc"
 sys.path.insert(0, str(ANALYTICS_SVC_ROOT))
 from app.services import mastery  # noqa: E402
+from app.services.prediction import raw_interval, total_prediction  # noqa: E402
 from app.services.score_conversion import raw_to_scaled  # noqa: E402
 
 OUTPUT_DIR = Path(__file__).resolve().parent / "output"
@@ -67,10 +73,15 @@ class SectionState:
         self.theta = 0.0
         self.se = None
         self.n_answers = 0
+        self.in_attempt = 0
 
-    def observe(self, y: int, p: float):
-        self.theta = mastery.update_theta(self.theta, self.n_answers, y, p)
-        self.se = mastery.se_from_sum_pq(mastery.accumulate_sum_pq(self.se, p))
+    def new_attempt(self):
+        self.in_attempt = 0
+
+    def observe(self, y: int, b: float, c: float):
+        drift = mastery.attempt_drift(self.in_attempt)
+        self.theta, self.se = mastery.update_theta_se(self.theta, self.se, y, b, c, drift)
+        self.in_attempt += 1
         self.n_answers += 1
 
 
@@ -84,12 +95,6 @@ class ItemBank:
         self.calib_b = [0.0] * n_items  # ước lượng ban đầu = "medium" cho mọi item
         self.n_responses = [0] * n_items
 
-    def mean_calib_b(self) -> float:
-        return sum(self.calib_b) / len(self.calib_b)
-
-    def mean_true_b(self) -> float:
-        return sum(self.true_b) / len(self.true_b)
-
     def answer(self, item_idx: int, theta_true: float, section: SectionState, c: float, rng: random.Random) -> int:
         p_true = mastery.prob(theta_true, self.true_b[item_idx], c)
         y = 1 if rng.random() < p_true else 0
@@ -98,20 +103,14 @@ class ItemBank:
         p_est = mastery.prob(section.theta, b_before, c)  # p ước lượng, dùng chính theta hiện tại của persona này
         self.calib_b[item_idx] = mastery.update_b(b_before, self.n_responses[item_idx], y, p_est)
         self.n_responses[item_idx] += 1
-        section.observe(y, p_est)
+        section.observe(y, b_before, c)
         return y
 
 
-def expected_scaled(theta: float, mean_b: float, c: float) -> int:
-    p = mastery.prob(theta, mean_b, c)
-    return raw_to_scaled(QUESTIONS_PER_TEST_SECTION * p)
-
-
-def confidence_interval_scaled(theta: float, se: float, mean_b: float, c: float):
-    se = se if se is not None else 1.0
-    theta_lo = max(mastery.THETA_MIN, theta - 1.28 * se)
-    theta_hi = min(mastery.THETA_MAX, theta + 1.28 * se)
-    return expected_scaled(theta_lo, mean_b, c), expected_scaled(theta_hi, mean_b, c)
+def section_prediction(section: SectionState, bank: ItemBank, c: float) -> dict:
+    """Giống /me/prediction: dùng đúng hàm của app/services/prediction.py."""
+    point, low, high = raw_interval(section.theta, section.se, bank.calib_b, c, QUESTIONS_PER_TEST_SECTION)
+    return {"point": raw_to_scaled(point), "low": raw_to_scaled(low), "high": raw_to_scaled(high)}
 
 
 def compute_wma(recent_totals_desc: list) -> int:
@@ -123,11 +122,12 @@ def compute_wma(recent_totals_desc: list) -> int:
 
 
 def true_expected_total(theta_true: float, listening_bank: ItemBank, reading_bank: ItemBank, c: float) -> int:
-    """Điểm 'thật' dùng làm mốc so sánh — kỳ vọng lý thuyết từ theta_true và độ khó THẬT
-    (true_b) của ngân hàng câu hỏi, KHÔNG phải trung bình các lần mô phỏng ngẫu nhiên."""
-    l_scaled = expected_scaled(theta_true, listening_bank.mean_true_b(), c)
-    r_scaled = expected_scaled(theta_true, reading_bank.mean_true_b(), c)
-    return l_scaled + r_scaled
+    """Điểm 'thật' dùng làm mốc so sánh — điểm kỳ vọng của bài thi từ theta_true và độ khó THẬT
+    (true_b) của từng câu (trung bình p qua các câu), KHÔNG phải trung bình các lần mô phỏng."""
+    return sum(
+        raw_to_scaled(QUESTIONS_PER_TEST_SECTION * sum(mastery.prob(theta_true, b, c) for b in bank.true_b) / len(bank.true_b))
+        for bank in (listening_bank, reading_bank)
+    )
 
 
 def run_backtest(k_tests: int, seed: int) -> list:
@@ -153,6 +153,8 @@ def run_backtest(k_tests: int, seed: int) -> list:
     for k in range(1, k_tests + 1):
         for name, theta_true in personas:
             state = personas_state[name]
+            state["listening"].new_attempt()
+            state["reading"].new_attempt()
 
             l_correct = 0
             for _ in range(QUESTIONS_PER_TEST_SECTION):
@@ -168,13 +170,11 @@ def run_backtest(k_tests: int, seed: int) -> list:
             state["recent_totals_asc"].append(realized_total)
             wma_pred = compute_wma(list(reversed(state["recent_totals_asc"][-3:])))
 
-            l_pred = expected_scaled(state["listening"].theta, listening_bank.mean_calib_b(), c)
-            r_pred = expected_scaled(state["reading"].theta, reading_bank.mean_calib_b(), c)
-            elo_pred = l_pred + r_pred
-
-            l_lo, l_hi = confidence_interval_scaled(state["listening"].theta, state["listening"].se, listening_bank.mean_calib_b(), c)
-            r_lo, r_hi = confidence_interval_scaled(state["reading"].theta, state["reading"].se, reading_bank.mean_calib_b(), c)
-            elo_lo, elo_hi = l_lo + r_lo, l_hi + r_hi
+            total = total_prediction(
+                section_prediction(state["listening"], listening_bank, c),
+                section_prediction(state["reading"], reading_bank, c),
+            )
+            elo_pred, elo_lo, elo_hi = total["point"], total["low"], total["high"]
 
             true_total = state["true_total"]
             rows.append({
@@ -290,30 +290,18 @@ def main():
     except ImportError:
         print("\n(matplotlib chưa cài — bỏ qua vẽ PNG; `pip install -r requirements.txt` để có PNG)")
 
-    first_half = summary[: len(summary) // 2] or summary
-    second_half = summary[len(summary) // 2 :] or summary
-    ci_first = sum(r["true_in_elo_ci_rate"] for r in first_half) / len(first_half)
-    ci_second = sum(r["true_in_elo_ci_rate"] for r in second_half) / len(second_half)
-    if ci_second < ci_first - 0.1:
-        print(
-            f"\n⚠️  %true_in_elo_ci GIẢM theo k ({ci_first:.0%} nửa đầu -> {ci_second:.0%} nửa "
-            "sau): SE co hẹp dần (đúng thiết kế) nhưng theta vẫn còn nhiễu vì Kθ có ngưỡng "
-            "dưới 0.15 (không giảm tiếp về 0 dù có thêm bao nhiêu câu trả lời) — khoảng tin "
-            "cậy vì vậy dần trở nên quá tự tin (quá hẹp) so với sai số thực tế. Đây là hạn "
-            "chế thật của công thức Kθ cố định trong kế hoạch, nên nêu rõ khi báo cáo, không "
-            "nên diễn giải %CI thấp dần là lỗi code."
-        )
-
+    k3 = [r for r in summary if r["k"] >= 3]
+    wins = sum(r["mae_elo"] <= r["mae_wma"] for r in k3)
+    cov = [r["true_in_elo_ci_rate"] for r in summary]
+    print(
+        f"\nMAE Elo ≤ WMA ở {wins}/{len(k3)} mốc k ≥ 3; độ phủ khoảng tin cậy 80%: "
+        f"{min(cov):.2f}–{max(cov):.2f} (trung bình {sum(cov) / len(cov):.2f})."
+    )
     print(
         "\n⚠️  Lưu ý: dữ liệu mô phỏng sinh đúng theo công thức IRT nên bản chất thiên vị "
         "Elo/Rasch.\n    Đây là kiểm chứng engine chạy đúng thiết kế, CHƯA phải bằng chứng "
-        "trên người thật\n    (xem §8 docs/ke_hoach_demo_giua_ky.md). Với năng lực CỐ ĐỊNH "
-        "(không tiến bộ) và quy mô mô phỏng này, Elo/Rasch KHÔNG cho thấy MAE thấp hơn rõ "
-        "rệt so với WMA — nêu trung thực số liệu này, đừng diễn giải quá tay; lợi thế thật "
-        "của Elo là tách được năng lực theo từng Part/chủ đề + có khoảng tin cậy, không chỉ "
-        "nằm ở MAE tổng."
+        "trên người thật.\n    So sánh engine cũ / các phương án sửa: python experiments.py."
     )
-
 
 if __name__ == "__main__":
     main()

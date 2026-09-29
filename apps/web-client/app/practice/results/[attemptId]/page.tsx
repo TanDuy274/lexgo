@@ -8,6 +8,7 @@ import { apiFetch } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { AttemptReportBlock } from "@/components/analytics/attempt-report";
+import { PathProgressBlock } from "@/components/analytics/path-progress";
 import { cn } from "@/lib/utils";
 
 type AttemptDetail = {
@@ -157,6 +158,8 @@ export default function ResultPage() {
         reviewWrongHref={review("&filter=wrong")}
         showCorrect={isFull}
       />
+
+      <PathProgressBlock attemptId={attemptId} />
 
       <div className="flex flex-wrap justify-center gap-1 text-sm">
         <Button

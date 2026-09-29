@@ -38,7 +38,23 @@ export class LearningPath {
   @Column({ name: 'ai_model_version', length: 50, nullable: true })
   aiModelVersion!: string;
 
-  @OneToMany(() => LearningPathModule, (module) => module.learningPath, { cascade: true })
+  // Lý do lập lộ trình này (hiện trên Journey), vd. "Hoàn thành chặng Mệnh đề quan hệ".
+  @Column({ name: 'plan_reason', type: 'text', nullable: true })
+  planReason!: string | null;
+
+  // Mục tiêu đang theo (plan_meta của C3), để lập lại lộ trình mà không cần gọi user-svc.
+  @Column({ name: 'target_score', type: 'int', nullable: true })
+  targetScore!: number | null;
+
+  @Column({ name: 'target_date', type: 'date', nullable: true })
+  targetDate!: string | null;
+
+  @Column({ name: 'daily_minutes', type: 'int', nullable: true })
+  dailyMinutes!: number | null;
+
+  @OneToMany(() => LearningPathModule, (module) => module.learningPath, {
+    cascade: true,
+  })
   modules!: LearningPathModule[];
 
   @CreateDateColumn({ name: 'created_at' })

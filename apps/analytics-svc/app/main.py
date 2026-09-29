@@ -4,7 +4,7 @@ import logging
 
 from app.core.database import Base, engine
 import app.models  # noqa: F401 - đảm bảo mọi model đã đăng ký vào Base.metadata trước create_all
-from app.routers import analytics, me, admin
+from app.routers import analytics, me, admin, internal
 from app.consumers.attempt_consumer import start_consumer
 
 logger = logging.getLogger(__name__)
@@ -27,6 +27,7 @@ Base.metadata.create_all(bind=engine)
 app.include_router(analytics.router, prefix="/users", tags=["analytics"])
 app.include_router(me.router, prefix="/me", tags=["me"])
 app.include_router(admin.router, tags=["admin"])
+app.include_router(internal.router, tags=["internal"])
 
 
 @app.get("/health")

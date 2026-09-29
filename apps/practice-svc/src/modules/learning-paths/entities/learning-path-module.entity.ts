@@ -17,7 +17,9 @@ export class LearningPathModule {
   @Column({ name: 'path_id', type: 'uuid' })
   pathId!: string;
 
-  @ManyToOne(() => LearningPath, (path) => path.modules, { onDelete: 'CASCADE' })
+  @ManyToOne(() => LearningPath, (path) => path.modules, {
+    onDelete: 'CASCADE',
+  })
   @JoinColumn({ name: 'path_id' })
   learningPath!: LearningPath;
 

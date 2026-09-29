@@ -1,12 +1,68 @@
-import { Injectable } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
+import {
+  DataSource,
+  EntityManager,
+  FindOptionsWhere,
+  Repository,
+} from 'typeorm';
 import { LearningPath } from './entities/learning-path.entity';
 import { LearningPathModule as LPModule } from './entities/learning-path-module.entity';
 import { LearningPathTask } from './entities/learning-path-task.entity';
 
+/**
+ * Lộ trình thích ứng — hợp đồng docs/api-contracts/adaptive-path.md (C3, C4, C5, C7, C8).
+ * Thuật toán chọn nội dung nằm ở ai-svc; service này lưu lộ trình, đánh dấu task theo
+ * mastery (C4) / người học tự đánh dấu (C7), và gọi ai-svc lập lại lộ trình khi xong chặng.
+ */
+
+const TASK_TYPES = [
+  'lesson',
+  'mini_test',
+  'full_test',
+  'vocab_practice',
+  'targeted_practice',
+];
+const DIMENSION_TYPES = ['part', 'grammar_topic'];
+const DIFFICULTIES = ['easy', 'medium', 'hard'];
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// C4: chỉ tính lượt khi luyện đúng chiều (scope targeted) với ít nhất 5 câu thuộc chiều đó;
+// đủ 3 lượt chưa đạt mục tiêu thì vẫn đóng task để chặng không kẹt.
+const MIN_ANSWERS_PER_ATTEMPT = 5;
+const MAX_ATTEMPTS_PER_TASK = 3;
+
+export interface MasteryProgress {
+  dimensionType: string;
+  dimensionId: number;
+  masteryPct: number;
+  nAnswers: number;
+}
+
+export interface ProgressPayload {
+  userId: string;
+  attemptId?: string;
+  scope?: string;
+  mastery?: MasteryProgress[];
+}
+
+export interface ProgressResult {
+  completedTaskIds: string[];
+  moduleCompleted: boolean;
+  replanRequested: boolean;
+}
+
 @Injectable()
 export class LearningPathsService {
+  private readonly logger = new Logger(LearningPathsService.name);
+
   constructor(
     @InjectRepository(LearningPath)
     private readonly pathRepo: Repository<LearningPath>,
@@ -14,52 +70,152 @@ export class LearningPathsService {
     private readonly moduleRepo: Repository<LPModule>,
     @InjectRepository(LearningPathTask)
     private readonly taskRepo: Repository<LearningPathTask>,
+    @InjectDataSource()
+    private readonly dataSource: DataSource,
   ) {}
 
+  // ───────────────────────── C3: tạo lộ trình (ai-svc gọi) ─────────────────────────
+
   async createPathFromJson(payload: any) {
-    // payload = { userId, goalId, ai_model_version, modules: [...] }
+    this.validatePathPayload(payload);
+    const meta = payload.plan_meta ?? {};
+    const replaceActive = payload.replace_active !== false;
 
-    // Tạo Path
-    const path = this.pathRepo.create({
-      userId: payload.userId,
-      goalId: payload.goalId,
-      status: 'active',
-      aiModelVersion: payload.ai_model_version,
-    });
-    const savedPath = await this.pathRepo.save(path);
-
-    // Tạo Modules & Tasks
-    let moduleOrder = 1;
-    for (const m of payload.modules) {
-      const newModule = this.moduleRepo.create({
-        pathId: savedPath.id,
-        orderIndex: moduleOrder++,
-        title: m.title,
-        description: m.description,
-        focusTags: m.focus_tags,
-        status: moduleOrder === 2 ? 'in_progress' : 'locked', // Unlock tuần đầu
-      });
-      const savedModule = await this.moduleRepo.save(newModule);
-
-      let taskOrder = 1;
-      for (const t of m.tasks) {
-        const newTask = this.taskRepo.create({
-          moduleId: savedModule.id,
-          orderIndex: taskOrder++,
-          taskType: t.task_type,
-          referenceId: t.reference_id,
-          estimatedDurationMinutes: t.estimated_duration_minutes,
-        });
-        await this.taskRepo.save(newTask);
+    const pathId = await this.dataSource.transaction(async (manager) => {
+      if (replaceActive) {
+        // Lộ trình cũ chuyển abandoned TRƯỚC khi tạo mới: mỗi user chỉ có 1 lộ trình active.
+        await manager.update(
+          LearningPath,
+          { userId: payload.userId, status: 'active' },
+          { status: 'abandoned', endDate: new Date() },
+        );
       }
-    }
 
-    return savedPath;
+      const savedPath = await manager.save(
+        manager.create(LearningPath, {
+          userId: payload.userId,
+          goalId: payload.goalId,
+          status: 'active',
+          startDate: new Date(),
+          aiModelVersion: payload.ai_model_version,
+          planReason: payload.plan_reason ?? null,
+          targetScore: this.toIntOrNull(meta.target_score),
+          targetDate: meta.target_date ?? null,
+          dailyMinutes: this.toIntOrNull(meta.daily_minutes),
+        }),
+      );
+
+      let moduleOrder = 1;
+      for (const m of payload.modules) {
+        const isFirst = moduleOrder === 1;
+        const savedModule = await manager.save(
+          manager.create(LPModule, {
+            pathId: savedPath.id,
+            orderIndex: moduleOrder++,
+            title: m.title,
+            description: m.description,
+            focusTags: m.focus_tags ?? [],
+            status: isFirst ? 'in_progress' : 'locked', // chỉ mở chặng đầu
+          }),
+        );
+
+        let taskOrder = 1;
+        for (const t of m.tasks) {
+          const targeted = t.task_type === 'targeted_practice';
+          await manager.save(
+            manager.create(LearningPathTask, {
+              moduleId: savedModule.id,
+              orderIndex: taskOrder++,
+              taskType: t.task_type,
+              referenceId: t.reference_id ?? null,
+              estimatedDurationMinutes: t.estimated_duration_minutes,
+              dimensionType: targeted ? t.dimension_type : null,
+              dimensionId: targeted ? Number(t.dimension_id) : null,
+              dimensionName: targeted ? t.dimension_name : null,
+              difficulty: targeted ? t.difficulty : null,
+              nQuestions: targeted ? Number(t.n_questions) : null,
+              baselineMasteryPct: targeted
+                ? Number(t.baseline_mastery_pct)
+                : null,
+              targetMasteryPct: targeted ? Number(t.target_mastery_pct) : null,
+            }),
+          );
+        }
+      }
+      return savedPath.id;
+    });
+
+    this.logger.log(
+      `Tạo lộ trình ${pathId} cho user ${payload.userId} (${payload.plan_reason ?? 'không có lý do'})`,
+    );
+    return this.findPathWithTasks({ id: pathId });
   }
 
+  private validatePathPayload(payload: any) {
+    const fail = (msg: string) => {
+      throw new BadRequestException(msg);
+    };
+    if (!payload || typeof payload !== 'object') fail('Body rỗng');
+    if (!UUID_RE.test(payload.userId ?? '')) fail('userId phải là uuid');
+    if (!UUID_RE.test(payload.goalId ?? '')) fail('goalId phải là uuid');
+    if (!Array.isArray(payload.modules) || payload.modules.length === 0) {
+      fail('modules phải là mảng không rỗng');
+    }
+    payload.modules.forEach((m: any, i: number) => {
+      const where = `modules[${i}]`;
+      if (!m?.title) fail(`${where}.title bắt buộc`);
+      if (!Array.isArray(m.tasks) || m.tasks.length === 0) {
+        fail(`${where}.tasks phải là mảng không rỗng`);
+      }
+      m.tasks.forEach((t: any, j: number) => {
+        const tw = `${where}.tasks[${j}]`;
+        if (!TASK_TYPES.includes(t?.task_type)) {
+          fail(`${tw}.task_type phải thuộc ${TASK_TYPES.join(' | ')}`);
+        }
+        if (t.task_type !== 'targeted_practice') {
+          if (!UUID_RE.test(t.reference_id ?? '')) {
+            fail(`${tw}.reference_id (uuid) bắt buộc với ${t.task_type}`);
+          }
+          return;
+        }
+        if (!DIMENSION_TYPES.includes(t.dimension_type)) {
+          fail(`${tw}.dimension_type phải là part | grammar_topic`);
+        }
+        if (!Number.isInteger(t.dimension_id)) {
+          fail(`${tw}.dimension_id (số nguyên) bắt buộc`);
+        }
+        if (!t.dimension_name) fail(`${tw}.dimension_name bắt buộc`);
+        if (!DIFFICULTIES.includes(t.difficulty)) {
+          fail(`${tw}.difficulty phải là easy | medium | hard`);
+        }
+        if (!Number.isInteger(t.n_questions) || t.n_questions <= 0) {
+          fail(`${tw}.n_questions (số nguyên dương) bắt buộc`);
+        }
+        for (const k of ['baseline_mastery_pct', 'target_mastery_pct']) {
+          const v = t[k];
+          if (typeof v !== 'number' || v < 0 || v > 100) {
+            fail(`${tw}.${k} (0–100) bắt buộc`);
+          }
+        }
+      });
+    });
+  }
+
+  private toIntOrNull(v: unknown): number | null {
+    if (v === null || v === undefined || v === '') return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.round(n) : null;
+  }
+
+  // ───────────────────────── C8: lộ trình hiện tại ─────────────────────────
+
   async getCurrentPath(userId: string) {
+    return this.findPathWithTasks({ userId, status: 'active' });
+  }
+
+  private findPathWithTasks(where: FindOptionsWhere<LearningPath>) {
     return this.pathRepo.findOne({
-      where: { userId, status: 'active' },
+      where,
       relations: {
         modules: {
           tasks: true,
@@ -77,93 +233,280 @@ export class LearningPathsService {
     });
   }
 
+  // ─────────── Nộp bài full/mini test: đánh dấu task có reference_id ───────────
+
+  /**
+   * Chạy ngay lúc nộp bài (trước khi analytics cập nhật mastery), nên CHỈ đánh dấu task
+   * có reference_id trùng testId. Việc đóng chặng + lập lại lộ trình để C4 làm (analytics
+   * gọi sau khi đã commit mastery), để lộ trình mới được lập từ năng lực đã tính bài này.
+   */
   async processAttemptSubmitted(userId: string, testId: string, score: number) {
     const currentPath = await this.getCurrentPath(userId);
-    if (!currentPath) return;
+    if (!currentPath) return false;
 
-    let pathUpdated = false;
-
-    // Find in-progress module
     const inProgressModule = currentPath.modules.find(
       (m) => m.status === 'in_progress',
     );
-    if (!inProgressModule) return;
+    if (!inProgressModule) return false;
 
-    // Find pending task matching the testId
     const targetTask = inProgressModule.tasks.find(
-      (t) => t.status === 'pending' && t.referenceId === testId,
+      (t) =>
+        t.status !== 'completed' &&
+        t.taskType !== 'targeted_practice' &&
+        t.referenceId === testId,
     );
-    if (!targetTask) return;
+    if (!targetTask) return false;
 
-    // Mark task as completed
     targetTask.status = 'completed';
     targetTask.completedAt = new Date();
     targetTask.scoreAchieved = score;
     await this.taskRepo.save(targetTask);
-    pathUpdated = true;
-
-    // Check if module is completed
-    const allTasksCompleted = inProgressModule.tasks.every(
-      (t) => t.id === targetTask.id || t.status === 'completed',
-    );
-    if (allTasksCompleted) {
-      inProgressModule.status = 'completed';
-      await this.moduleRepo.save(inProgressModule);
-
-      // Unlock next module
-      const nextModule = currentPath.modules.find(
-        (m) => m.orderIndex === inProgressModule.orderIndex + 1,
-      );
-      if (nextModule) {
-        nextModule.status = 'in_progress';
-        await this.moduleRepo.save(nextModule);
-
-        for (const task of nextModule.tasks) {
-          if (task.isLocked) {
-            task.isLocked = false;
-            await this.taskRepo.save(task);
-          }
-        }
-      } else {
-        // No more modules, path completed
-        currentPath.status = 'completed';
-        currentPath.endDate = new Date();
-        await this.pathRepo.save(currentPath);
-      }
-    }
-
-    return pathUpdated;
+    return true;
   }
 
-  async generateReviewTest(userId: string, payload: { topicId?: number, partId?: number, type: 'grammar' | 'part' }) {
+  // ───────────────────────── C4: tiến độ theo mastery (analytics gọi) ─────────────────────────
+
+  async recordProgress(payload: ProgressPayload): Promise<ProgressResult> {
+    const result: ProgressResult = {
+      completedTaskIds: [],
+      moduleCompleted: false,
+      replanRequested: false,
+    };
+    if (!payload?.userId) return result;
+
+    const path = await this.getCurrentPath(payload.userId);
+    const module = path?.modules.find((m) => m.status === 'in_progress');
+    if (!path || !module) return result;
+
+    const now = new Date();
+    const countsAsAttempt = payload.scope === 'targeted';
+
+    for (const m of payload.mastery ?? []) {
+      const pct = Number(m.masteryPct);
+      if (!Number.isFinite(pct)) continue;
+      const tasks = module.tasks.filter(
+        (t) =>
+          t.taskType === 'targeted_practice' &&
+          t.status !== 'completed' &&
+          t.dimensionType === m.dimensionType &&
+          t.dimensionId === Number(m.dimensionId),
+      );
+      if (tasks.length === 0) continue;
+
+      const changed = new Set<LearningPathTask>();
+      const complete = (t: LearningPathTask) => {
+        t.status = 'completed';
+        t.scoreAchieved = Math.round(pct * 100) / 100;
+        t.completedAt = now;
+        changed.add(t);
+        result.completedTaskIds.push(t.id);
+      };
+
+      // Đạt mục tiêu (bất kể scope): mọi task cùng chiều có mục tiêu ≤ mastery hiện tại.
+      const reached = tasks.filter((t) => pct >= (t.targetMasteryPct ?? 0));
+      reached.forEach(complete);
+
+      // Tính lượt: chỉ cho task ĐANG làm của chiều này (task chưa xong có orderIndex nhỏ nhất),
+      // và chỉ khi bài này chưa làm xong task nào của chiều đó — để 1 bài không đóng cả chặng.
+      if (
+        reached.length === 0 &&
+        countsAsAttempt &&
+        Number(m.nAnswers) >= MIN_ANSWERS_PER_ATTEMPT
+      ) {
+        const current = tasks[0]; // module.tasks đã sắp theo orderIndex
+        current.attemptsCount = (current.attemptsCount ?? 0) + 1;
+        changed.add(current);
+        if (current.attemptsCount >= MAX_ATTEMPTS_PER_TASK) complete(current);
+      }
+
+      if (changed.size > 0) await this.taskRepo.save([...changed]);
+    }
+
+    // Kiểm tra đóng chặng kể cả khi bài này không đổi task nào: task full/mini test đã
+    // được processAttemptSubmitted đánh dấu lúc nộp, tới đây mastery mới sẵn sàng để lập lại.
+    const advanced = await this.advanceIfModuleDone(path, module);
+    result.moduleCompleted = advanced;
+    result.replanRequested = advanced;
+
+    if (result.completedTaskIds.length || advanced) {
+      this.logger.log(
+        `C4 attempt ${payload.attemptId} (${payload.scope}): task xong ${result.completedTaskIds.length}, xong chặng: ${advanced}`,
+      );
+    }
+    return result;
+  }
+
+  // ───────────────────────── C7: người học tự đánh dấu task ─────────────────────────
+
+  async completeTaskManually(userId: string, taskId: string) {
+    if (!UUID_RE.test(taskId ?? '')) {
+      throw new NotFoundException(
+        'Không tìm thấy task trong lộ trình hiện tại',
+      );
+    }
+    const path = await this.getCurrentPath(userId);
+    const module = path?.modules.find((m) =>
+      m.tasks.some((t) => t.id === taskId),
+    );
+    const task = module?.tasks.find((t) => t.id === taskId);
+    if (!path || !module || !task) {
+      throw new NotFoundException(
+        'Không tìm thấy task trong lộ trình hiện tại',
+      );
+    }
+    if (task.taskType === 'targeted_practice') {
+      throw new UnprocessableEntityException(
+        'Task luyện mục tiêu chỉ hoàn thành khi mastery đạt mục tiêu',
+      );
+    }
+
+    if (task.status !== 'completed') {
+      task.status = 'completed';
+      task.completedAt = new Date();
+      await this.taskRepo.save(task);
+      if (module.status === 'in_progress') {
+        await this.advanceIfModuleDone(path, module);
+      }
+    }
+    return task;
+  }
+
+  // ───────────────────────── Đóng chặng + lập lại lộ trình (C5) ─────────────────────────
+
+  /** Mọi task của chặng xong → chặng completed, mở chặng kế (hoặc xong lộ trình), gọi C5. */
+  private async advanceIfModuleDone(
+    path: LearningPath,
+    module: LPModule,
+  ): Promise<boolean> {
+    if (!module.tasks.every((t) => t.status === 'completed')) return false;
+
+    // Đổi trạng thái có điều kiện: 2 request đồng thời (C4 + C7) không cùng đóng chặng 2 lần.
+    const closed = await this.dataSource.transaction(
+      async (manager: EntityManager) => {
+        const res = await manager.update(
+          LPModule,
+          { id: module.id, status: 'in_progress' },
+          { status: 'completed' },
+        );
+        if (!res.affected) return false;
+
+        const nextModule = path.modules.find(
+          (m) => m.orderIndex === module.orderIndex + 1,
+        );
+        if (nextModule) {
+          await manager.update(
+            LPModule,
+            { id: nextModule.id },
+            { status: 'in_progress' },
+          );
+          await manager.update(
+            LearningPathTask,
+            { moduleId: nextModule.id, isLocked: true },
+            { isLocked: false },
+          );
+        } else {
+          await manager.update(
+            LearningPath,
+            { id: path.id },
+            { status: 'completed', endDate: new Date() },
+          );
+        }
+        return true;
+      },
+    );
+    if (!closed) return false;
+
+    module.status = 'completed';
+    this.requestReplan(path, module);
+    return true;
+  }
+
+  private requestReplan(path: LearningPath, module: LPModule) {
+    if (!path.targetScore) {
+      this.logger.warn(
+        `Lộ trình ${path.id} không có target_score (plan_meta), bỏ qua lập lại lộ trình`,
+      );
+      return;
+    }
+    const detail =
+      module.tasks.find((t) => t.dimensionName)?.dimensionName ?? module.title;
+    const body = {
+      user_id: path.userId,
+      goal_id: path.goalId,
+      reason: 'module_completed',
+      reason_detail: detail,
+      goal: {
+        target_score: path.targetScore,
+        target_date: path.targetDate,
+        daily_minutes: path.dailyMinutes,
+      },
+    };
+    const url = `${process.env.AI_SVC_URL ?? 'http://ai-svc:8000'}/roadmaps/internal/replan`;
+
+    // Fire-and-forget: ai-svc trả 202 rồi tự chạy nền; lỗi chỉ log, lộ trình cũ vẫn dùng được.
+    fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-internal-secret':
+          process.env.INTERNAL_SECRET ?? 'lexgo-internal-secret-2026',
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(5000),
+    })
+      .then((res) => {
+        if (!res.ok) {
+          this.logger.error(
+            `C5 replan cho user ${path.userId}: HTTP ${res.status}`,
+          );
+        } else {
+          this.logger.log(
+            `C5 replan cho user ${path.userId} (xong chặng "${detail}")`,
+          );
+        }
+      })
+      .catch((err) =>
+        this.logger.error(`C5 replan cho user ${path.userId} lỗi: ${err}`),
+      );
+  }
+
+  // ───────────────────────── Luồng cũ ─────────────────────────
+
+  async generateReviewTest(
+    userId: string,
+    payload: { topicId?: number; partId?: number; type: 'grammar' | 'part' },
+  ) {
     // Determine payload for ai-svc
     const aiPayload = {
       exam_id: 1, // Default TOEIC
       part_id: payload.partId || 5, // Default Part 5 for grammar if not specified
       part_code: `P${payload.partId || 5}`,
       count: 10,
-      difficulty: "medium",
-      grammar_topic_ids: payload.type === 'grammar' && payload.topicId ? [payload.topicId] : [],
+      difficulty: 'medium',
+      grammar_topic_ids:
+        payload.type === 'grammar' && payload.topicId ? [payload.topicId] : [],
       vocab_topic_ids: [],
       question_format_ids: [],
-      requested_by: userId
+      requested_by: userId,
     };
 
     try {
       const response = await fetch('http://ai-svc:8000/generate/question', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(aiPayload)
+        body: JSON.stringify(aiPayload),
       });
-      
+
       if (!response.ok) {
-        throw new Error(`Failed to generate review test: ${response.statusText}`);
+        throw new Error(
+          `Failed to generate review test: ${response.statusText}`,
+        );
       }
-      
+
       const data = await response.json();
       return {
         success: true,
-        job_id: data.job_id
+        job_id: data.job_id,
       };
     } catch (err) {
       console.error('Error generating review test:', err);

@@ -253,6 +253,9 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-toeic}:${POSTGRES_PASSWORD:-toeic_pass}@postgres:5432/${POSTGRES_DB:-toeic_db}?schema=practice_svc  # ⚠️ tương tự — khai báo schema trong DataSourceOptions
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-toeic}:${RABBITMQ_PASS:-toeic_pass}@rabbitmq:5672
       CONTENT_SVC_URL: http://content-svc:3002
+      # Lộ trình thích ứng: gọi ai-svc lập lại lộ trình khi xong chặng (C5); route internal* bắt buộc secret
+      AI_SVC_URL: http://ai-svc:8000
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-lexgo-internal-secret-2026}
     # ports:
     #   - "3003:3003"   # CHỈ bật tạm khi cần debug 1 instance trực tiếp
     volumes:
@@ -283,6 +286,9 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-toeic}:${POSTGRES_PASSWORD:-toeic_pass}@postgres:5432/${POSTGRES_DB:-toeic_db}?schema=analytics_svc  # ⚠️ SQLAlchemy cũng KHÔNG tự đọc ?schema= — dùng schema_translate_map hoặc set search_path khi tạo engine
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-toeic}:${RABBITMQ_PASS:-toeic_pass}@rabbitmq:5672
+      # Báo tiến độ lộ trình cho practice-svc sau mỗi attempt (C4); /internal/* và /admin/* dùng secret
+      PRACTICE_SVC_URL: http://practice-svc:3003
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-lexgo-internal-secret-2026}
     # ports:
     #   - "8001:8000"   # CHỈ bật tạm khi cần debug 1 instance trực tiếp
     volumes:

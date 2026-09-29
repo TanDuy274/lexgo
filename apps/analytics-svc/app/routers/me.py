@@ -135,6 +135,46 @@ def get_mastery(
 
 
 # ---------------------------------------------------------------------------
+# C2. GET /me/strengths  (docs/api-contracts/adaptive-path.md)
+# ---------------------------------------------------------------------------
+STRENGTH_RULE = {"min_mastery_pct": 70, "min_answers": 20, "max_se": 0.5}
+MAX_STRENGTHS = 5
+
+
+@router.get("/strengths")
+def get_strengths(
+    user_id: uuid.UUID = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+):
+    """Điểm mạnh = chiều năng lực đã chắc chắn tốt: mastery cao, đủ câu, SE đủ nhỏ.
+    Dùng lại đúng các dòng của /me/mastery để số liệu hai nơi luôn khớp."""
+    m = get_mastery(user_id=user_id, db=db)
+    rows = [("part", d) for d in m["parts"]] + [("grammar_topic", d) for d in m["grammar_topics"]]
+    strengths = [
+        {
+            "dimension_type": dim_type,
+            "dimension_id": d["dimension_id"],
+            "name": d["name"],
+            "mastery_pct": d["mastery_pct"],
+            "n_answers": d["n_answers"],
+            "se": d["se"],
+            "trend_7d": d["trend_7d"],
+        }
+        for dim_type, d in rows
+        if d["mastery_pct"] >= STRENGTH_RULE["min_mastery_pct"]
+        and d["n_answers"] >= STRENGTH_RULE["min_answers"]
+        and d["se"] is not None
+        and d["se"] <= STRENGTH_RULE["max_se"]
+    ]
+    strengths.sort(key=lambda x: (-x["mastery_pct"], x["dimension_type"], x["dimension_id"]))
+    return {
+        "strengths": strengths[:MAX_STRENGTHS],
+        "rule": STRENGTH_RULE,
+        "generated_at": _iso_z(datetime.utcnow()),
+    }
+
+
+# ---------------------------------------------------------------------------
 # 2. GET /me/mastery/history
 # ---------------------------------------------------------------------------
 @router.get("/mastery/history")

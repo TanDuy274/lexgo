@@ -8,7 +8,7 @@ học viên thấy ở trang Năng lực.
 from collections import defaultdict
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -35,7 +35,13 @@ def require_admin(payload: dict = Depends(get_current_user)) -> dict:
 
 
 @router.get("/admin/overview")
-def admin_overview(db: Session = Depends(get_db), _: dict = Depends(require_admin)):
+def admin_overview(
+    topics: str = Query("weakest", pattern="^(weakest|all)$"),
+    db: Session = Depends(get_db),
+    _: dict = Depends(require_admin),
+):
+    """`topics=weakest` (mặc định, trang Tổng quan): tối đa 5 chủ đề yếu nhất có ≥ 20 câu trả lời.
+    `topics=all` (trang Kho luyện tập): mọi chủ đề có câu trả lời; bên dùng tự xem `n_answers` để biết độ tin cậy."""
     since = datetime.utcnow() - timedelta(days=ACTIVE_DAYS)
 
     learners = db.query(func.count(func.distinct(AnswerEvent.user_id))).scalar() or 0
@@ -90,7 +96,9 @@ def admin_overview(db: Session = Depends(get_db), _: dict = Depends(require_admi
         for d in rows("part")
     ]
 
-    topic_rows = [d for d in rows("grammar_topic") if d["n_answers"] >= MIN_TOPIC_ANSWERS][:MAX_TOPICS]
+    topic_rows = rows("grammar_topic")
+    if topics == "weakest":
+        topic_rows = [d for d in topic_rows if d["n_answers"] >= MIN_TOPIC_ANSWERS][:MAX_TOPICS]
     names = get_grammar_topic_names(db, [d["id"] for d in topic_rows])
     grammar_topics = [
         {"topic_id": d["id"], "name": names.get(d["id"], f"Topic {d['id']}"),

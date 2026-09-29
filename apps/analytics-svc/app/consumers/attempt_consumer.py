@@ -16,6 +16,7 @@ thầm ack một message đã xử lý thất bại (bug cũ).
 import asyncio
 import json
 import logging
+import urllib.request
 import uuid
 from datetime import datetime
 
@@ -41,6 +42,31 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("attempt_consumer")
 
 QUEUE_NAME = "attempt.submitted"
+PROGRESS_TIMEOUT_SECONDS = 3
+
+
+def _post_progress(body: dict) -> dict:
+    req = urllib.request.Request(
+        f"{settings.practice_svc_url}/learning-paths/internal/progress",
+        data=json.dumps(body).encode(),
+        headers={"Content-Type": "application/json", "x-internal-secret": settings.internal_secret},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=PROGRESS_TIMEOUT_SECONDS) as res:
+        return json.loads(res.read() or b"{}")
+
+
+async def report_learning_path_progress(user_id, attempt_id, scope, progress: list[dict]):
+    """C4 (docs/api-contracts/adaptive-path.md): báo mastery SAU cập nhật cho practice-svc để
+    đánh dấu task lộ trình đạt mục tiêu. Gọi sau khi đã commit; lỗi chỉ log, không raise
+    (message đã xử lý xong, không được nack vì lỗi ở service khác)."""
+    body = {"userId": str(user_id), "attemptId": str(attempt_id), "scope": scope, "mastery": progress}
+    try:
+        res = await asyncio.to_thread(_post_progress, body)
+        if res.get("completedTaskIds") or res.get("moduleCompleted"):
+            logger.info("Lộ trình của user %s sau attempt %s: %s", user_id, attempt_id, res)
+    except Exception as e:
+        logger.warning("Không báo được tiến độ lộ trình cho attempt %s: %s", attempt_id, e)
 
 
 def _parse_submitted_at(value) -> datetime:
@@ -130,6 +156,8 @@ async def handle_message(message: aio_pika.IncomingMessage):
             # ---- UserSkillStat (dashboard cũ) + M (engine năng lực mới), 1 lượt duyệt answers ----
             stats_map: dict[tuple, dict] = {}
             touched_dimensions: set[tuple[str, int]] = set()
+            # Số câu CỦA BÀI NÀY theo từng chiều — C4 chỉ tính lượt luyện khi đủ câu
+            answers_per_dim: dict[tuple[str, int], int] = {}
 
             for ans in answers:
                 part_id = ans.get("partId")
@@ -241,6 +269,7 @@ async def handle_message(message: aio_pika.IncomingMessage):
                 )
                 part_row.n_answers += 1
                 touched_dimensions.add(("part", part_id))
+                answers_per_dim[("part", part_id)] = answers_per_dim.get(("part", part_id), 0) + 1
 
                 for gid in grammar_ids:
                     topic_row = (
@@ -277,6 +306,7 @@ async def handle_message(message: aio_pika.IncomingMessage):
                     )
                     topic_row.n_answers += 1
                     touched_dimensions.add(("grammar_topic", gid))
+                    answers_per_dim[("grammar_topic", gid)] = answers_per_dim.get(("grammar_topic", gid), 0) + 1
 
             # -- Ghi UserSkillStat (dashboard cũ), không đổi hành vi ngoài việc grammar giờ
             # lặp qua mảng thay vì chỉ 1 topic --
@@ -330,6 +360,7 @@ async def handle_message(message: aio_pika.IncomingMessage):
             # -- Snapshot skill_mastery_history: đúng 1 dòng/chiều năng lực đã đụng tới
             # trong CẢ attempt này (không phải mỗi câu) --
             db.flush()
+            progress: list[dict] = []
             for dim_type, dim_id in touched_dimensions:
                 row = (
                     db.query(SkillMastery)
@@ -340,13 +371,20 @@ async def handle_message(message: aio_pika.IncomingMessage):
                 )
                 mean_b = compute_mean_b(db, dim_type, dim_id)
                 theta_value = float(row.theta)
+                pct_after = mastery.mastery_pct(theta_value, mean_b)
+                progress.append({
+                    "dimensionType": dim_type,
+                    "dimensionId": dim_id,
+                    "masteryPct": round(pct_after, 1),  # = after_pct của báo cáo sau bài
+                    "nAnswers": answers_per_dim.get((dim_type, dim_id), 0),
+                })
                 db.add(
                     SkillMasteryHistory(
                         user_id=user_id,
                         dimension_type=dim_type,
                         dimension_id=dim_id,
                         theta=theta_value,
-                        mastery_pct=mastery.mastery_pct(theta_value, mean_b),
+                        mastery_pct=pct_after,
                         n_answers=row.n_answers,
                         attempt_id=attempt_id,
                         snapshot_at=submitted_at,
@@ -365,6 +403,10 @@ async def handle_message(message: aio_pika.IncomingMessage):
             raise  # để message.process() tự nack(requeue=False), không âm thầm ack lỗi
         finally:
             db.close()
+
+        # Ngoài try: chỉ tới đây khi attempt vừa được commit lần đầu (trùng / lỗi đã return / raise).
+        # Gọi cả khi progress rỗng để practice-svc kiểm tra đóng chặng có task full/mini test.
+        await report_learning_path_progress(user_id, attempt_id, scope, progress)
 
 
 async def start_consumer():

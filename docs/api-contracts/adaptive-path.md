@@ -133,6 +133,8 @@ analytics-svc gọi **sau khi đã commit** cập nhật mastery của một att
   - **Đạt mục tiêu** (bất kể `scope`): `masteryPct ≥ target_mastery_pct` → `completed`, `score_achieved = masteryPct`, `completed_at = now`.
   - **Tính lượt** chỉ khi `scope = "targeted"` **và** `nAnswers ≥ 5`: khi đó `attempts_count += 1`. Full Test, Mini Test, luyện theo Part hay bài có ít câu thuộc chiều này **không** được tính lượt, để task không bị đóng khi người học chưa luyện đúng chỗ yếu.
   - `attempts_count ≥ 3` mà chưa đạt → vẫn `completed` (ghi `masteryPct` thật) để chặng không kẹt.
+  - Một chặng có nhiều task cùng chiều (mục tiêu tăng dần): "đạt mục tiêu" đóng **mọi** task có `target_mastery_pct ≤ masteryPct`; lượt chỉ tính cho **task đang làm** của chiều đó (task chưa xong có `orderIndex` nhỏ nhất) và chỉ khi bài này không đóng được task nào của chiều đó, để một bài không đóng cả chặng.
+- Task `mini_test` / `full_test` được đánh dấu lúc nộp bài (khớp `reference_id`), nhưng việc **đóng chặng + gọi C5** chỉ làm ở C4, sau khi mastery đã commit, để lộ trình mới được lập từ năng lực đã tính cả bài đó (quan trọng với chặng "Làm bài chẩn đoán"). Vì vậy analytics gọi C4 cho **mọi** attempt, kể cả khi `mastery[]` rỗng.
 - Mọi task của module xong → module `completed`, mở module kế, `moduleCompleted = true`, `replanRequested = true`, và practice-svc gọi C5.
 - Không có path `active` / không task nào khớp: `200 {"completedTaskIds": [], "moduleCompleted": false, "replanRequested": false}`.
 - **Không idempotent tuyệt đối**: analytics-svc chỉ gọi đúng 1 lần mỗi attempt (sau khi claim `processed_attempts`). `/admin/recompute` **không** gọi C4.

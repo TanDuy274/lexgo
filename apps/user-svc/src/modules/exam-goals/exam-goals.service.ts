@@ -23,6 +23,11 @@ export class UexamUgoalsService {
       where: { user: { id: userId }, examId: dto.examId },
     });
 
+    const isNew = !goal;
+    // Ghi nhớ các field quyết định lộ trình TRƯỚC khi gán DTO, để chỉ lập lại lộ trình khi
+    // chúng thật sự đổi (sửa mục tiêu hằng ngày, số phút... không được làm mất tiến độ).
+    const before = goal ? this.planKey(goal) : null;
+
     if (!goal) {
       goal = this.goalRepo.create({
         user: { id: userId } as User,
@@ -39,22 +44,33 @@ export class UexamUgoalsService {
     if (dto.studyDays !== undefined) goal.studyDays = dto.studyDays;
     if (dto.focusSkills !== undefined) goal.focusSkills = dto.focusSkills;
     if (dto.timeSlot !== undefined) goal.timeSlot = dto.timeSlot;
-    if (dto.dailyGoalConfig !== undefined) goal.dailyGoalConfig = dto.dailyGoalConfig;
+    if (dto.dailyGoalConfig !== undefined)
+      goal.dailyGoalConfig = dto.dailyGoalConfig;
 
     const savedGoal = await this.goalRepo.save(goal);
 
-    // Phát event bất đồng bộ sang ai-svc qua RabbitMQ
-    await firstValueFrom(
-      this.rmqClient.emit('exam_goal.created', {
-        userId,
-        goalId: savedGoal.id,
-        examId: savedGoal.examId,
-        targetScore: savedGoal.targetScore,
-        targetDate: savedGoal.targetDate,
-      }),
-    );
+    // Phát event sang ai-svc lập lộ trình — chỉ khi goal mới tạo hoặc điểm / ngày / kỳ thi đổi
+    // (docs/api-contracts/adaptive-path.md §E). targetScore giữ dạng chuỗi như cũ.
+    if (isNew || before !== this.planKey(savedGoal)) {
+      await firstValueFrom(
+        this.rmqClient.emit('exam_goal.created', {
+          userId,
+          goalId: savedGoal.id,
+          examId: savedGoal.examId,
+          targetScore: savedGoal.targetScore,
+          targetDate: savedGoal.targetDate,
+          dailyMinutes: savedGoal.dailyMinutes ?? null,
+          reason: isNew ? 'created' : 'goal_changed',
+        }),
+      );
+    }
 
     return savedGoal;
+  }
+
+  private planKey(goal: UserExamGoal): string {
+    const date = goal.targetDate ? String(goal.targetDate).slice(0, 10) : '';
+    return `${goal.examId}|${String(goal.targetScore ?? '').trim()}|${date}`;
   }
 
   async getGoal(userId: string, examId: number): Promise<UserExamGoal | null> {

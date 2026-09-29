@@ -11,6 +11,15 @@ class Settings(BaseSettings):
     llm_models: str = ""
     # Model riêng cho AI Coach (ngăn bằng dấu phẩy); rỗng = mọi model trong danh sách trừ bản "lite"
     coach_models: str = ""
+    # Provider dự phòng riêng cho AI Coach (API tương thích OpenAI, có tool-calling) khi Gemini lỗi / hết
+    # lượt / treo. Key rỗng thì dùng lại E2_API_KEY (Groq, đã dùng cho đánh giá E2); không có key thì tắt.
+    coach_fallback_base_url: str = "https://api.groq.com/openai/v1"
+    coach_fallback_model: str = "openai/gpt-oss-120b"
+    coach_fallback_api_key: str = ""
+    e2_api_key: str = ""
+    # Thời gian chờ tối đa mỗi lần gọi LLM của Coach và tổng thời gian thử các model Gemini (giây)
+    coach_llm_timeout: float = 25
+    coach_llm_budget: float = 45
     practice_svc_url: str = "http://practice-svc:3003"
 
     # URL nội bộ Docker để ai-svc gọi content-svc (không qua api-gateway)

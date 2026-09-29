@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 
 const SUGGESTIONS = [
   "Hôm nay tôi nên học gì?",
+  "Tôi đang ở chặng nào của lộ trình?",
   "Tôi đang được khoảng bao nhiêu điểm?",
   "Tôi hay mắc kiểu lỗi nào?",
   "Bài gần nhất tôi sai những câu nào?",

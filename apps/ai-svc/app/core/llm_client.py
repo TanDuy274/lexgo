@@ -1,7 +1,7 @@
 import time
 from datetime import date
 
-from openai import APIStatusError, AsyncOpenAI, OpenAI, RateLimitError
+from openai import APIConnectionError, APIStatusError, AsyncOpenAI, OpenAI, RateLimitError
 import httpx
 import base64
 import logging
@@ -85,11 +85,13 @@ class LLMClient:
         ready = [m for m in self._models if self._exhausted.get(m) != today]
         return ready or self._models  # hết cả thì vẫn thử lại (có thể đã qua ngày theo giờ Google)
 
-    def chat(self, model: str | None = None, only: list[str] | None = None, **kwargs):
+    def chat(self, model: str | None = None, only: list[str] | None = None, budget: float | None = None, **kwargs):
         """chat.completions.create với xoay vòng model: model hết lượt ngày / quá tải (429, 503) thì
         chuyển sang model kế tiếp. Lỗi khác ném ra ngay.
         `model`: ghim một model, không xoay (vd. các vòng tool-calling sau phải cùng model với vòng đầu,
-        vì chữ ký thought_signature của Gemini chỉ hợp lệ với chính model đã tạo ra nó)."""
+        vì chữ ký thought_signature của Gemini chỉ hợp lệ với chính model đã tạo ra nó).
+        `budget`: tổng số giây được thử (kể cả chờ); hết thì dừng, không thử model kế tiếp."""
+        deadline = time.monotonic() + budget if budget else None
         last_err: Exception | None = None
         pinned = model is not None
         # Model ghim không đổi được → quá tải thì chờ 2s, 4s rồi thử lại (tối đa 3 lần)
@@ -98,6 +100,9 @@ class LLMClient:
         if not candidates:
             raise RuntimeError("Không còn model phù hợp còn lượt hôm nay")
         for attempt, name in enumerate(candidates):
+            if deadline and attempt and time.monotonic() > deadline:
+                logger.warning("LLM hết thời gian cho phép (%ss), dừng thử model khác", budget)
+                break
             if pinned and attempt:
                 time.sleep(2 * attempt)
             try:
@@ -113,6 +118,10 @@ class LLMClient:
                         break  # hết lượt ngày thì thử lại cũng vô ích
                 else:
                     logger.warning("LLM %s bị giới hạn theo phút, thử lại / model khác", name)
+            except APIConnectionError as e:
+                # Gồm cả quá thời gian chờ (APITimeoutError): model treo thì xử lý như quá tải
+                logger.warning("LLM %s không phản hồi (%s), thử lại / model khác", name, type(e).__name__)
+                last_err = e
             except APIStatusError as e:
                 if e.status_code == 404 and not pinned:
                     # Model không còn mở cho key này (vd. Google ngừng model cũ với key mới) → bỏ qua cả ngày

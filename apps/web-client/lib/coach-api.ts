@@ -25,6 +25,8 @@ export type CoachReply = {
 
 /** Tên dễ hiểu của các nguồn số liệu Coach đã xem */
 export const TOOL_LABEL: Record<string, string> = {
+  get_learning_path: "Lộ trình",
+  update_learning_path: "Cập nhật lộ trình",
   get_skill_mastery: "Mức thành thạo",
   get_error_profile: "Kiểu lỗi",
   get_next_actions: "Gợi ý học tiếp",

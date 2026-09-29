@@ -19,6 +19,7 @@
 ```
 
 **Hành vi mới:**
+- **Kho luyện** = câu `approved`, **không** thuộc Full Test / Mini Test do admin soạn (`tests.type IN ('full_test','mini_test') AND is_ai_generated = false`). Đề đo năng lực không bị lộ qua bài luyện, nên bài chẩn đoán và dự đoán điểm vẫn đo đúng. `available_question_count` ở analytics-svc (next-actions) đếm cùng kho này.
 - Có `difficulty`: ưu tiên câu đúng độ khó. Thiếu thì bù độ khó lân cận (easy ↔ medium ↔ hard).
 - `tests.difficulty` = `difficulty` được yêu cầu (hiện luôn là `medium`).
 - Không đủ câu (kể cả sau khi bù): trả những câu có. `0` câu thì `404 {"message": "Chưa có câu hỏi cho chủ đề này"}`.

@@ -935,7 +935,17 @@ export class TestsService {
     const qb = this.questionRepo
       .createQueryBuilder('q')
       .leftJoinAndSelect('q.part', 'part')
-      .where('q.review_status = :status', { status: 'approved' });
+      .where('q.review_status = :status', { status: 'approved' })
+      // Không lấy câu thuộc đề đo năng lực (Full/Mini Test do admin soạn): nếu người học đã
+      // gặp câu khi luyện thì bài chẩn đoán + dự đoán điểm bị thổi phồng. Phải khớp với
+      // available_question_count của analytics-svc (next-actions đếm cùng kho này).
+      .andWhere(
+        `NOT EXISTS (SELECT 1 FROM content_svc.test_questions etq
+          JOIN content_svc.tests et ON et.id = etq.test_id
+          WHERE etq.question_id = q.id
+            AND et.type IN ('full_test', 'mini_test')
+            AND et.is_ai_generated = false)`,
+      );
 
     if (dto.topicType === 'grammar' && dto.topicId) {
       qb.innerJoin('q.grammarTopics', 'gt', 'gt.id = :tid', {

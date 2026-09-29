@@ -142,15 +142,26 @@ def dominant_part_for_topic(db: Session, dimension_id: int) -> Optional[int]:
 MIN_QUESTIONS_FOR_RECOMMENDATION = 3
 
 
+# Câu thuộc đề đo năng lực (Full/Mini Test do admin soạn) không nằm trong kho luyện — khớp với
+# điều kiện loại trừ ở content-svc TestsService.generateTargeted.
+_NOT_IN_EXAM_SQL = (
+    "NOT EXISTS (SELECT 1 FROM content_svc.test_questions etq "
+    "JOIN content_svc.tests et ON et.id = etq.test_id "
+    "WHERE etq.question_id = q.id AND et.type IN ('full_test', 'mini_test') "
+    "AND et.is_ai_generated = false)"
+)
+
+
 def available_question_count(db: Session, dimension_type: str, dimension_id: int) -> int:
-    """Số câu đã duyệt (review_status='approved', chưa xóa) hiện có trong content_svc cho 1
-    chiều năng lực — dùng ở next-actions để không gợi ý luyện một chủ đề mà ngân hàng câu hỏi
-    không đủ câu (vd. chủ đề "So sánh" chỉ có 1 câu, gợi ý "Luyện 10 câu" sẽ sai)."""
+    """Số câu trong kho luyện (review_status='approved', chưa xóa, không thuộc Full/Mini Test)
+    của content_svc cho 1 chiều năng lực — dùng ở next-actions để không gợi ý luyện một chủ đề
+    mà kho luyện không đủ câu (vd. chủ đề "So sánh" chỉ có 1 câu, gợi ý "Luyện 10 câu" sẽ sai)."""
     if dimension_type == "part":
         count = db.execute(
             text(
-                "SELECT count(*) FROM content_svc.questions "
-                "WHERE part_id = :dim_id AND review_status = 'approved' AND deleted_at IS NULL"
+                "SELECT count(*) FROM content_svc.questions q "
+                "WHERE q.part_id = :dim_id AND q.review_status = 'approved' AND q.deleted_at IS NULL "
+                f"AND {_NOT_IN_EXAM_SQL}"
             ),
             {"dim_id": dimension_id},
         ).scalar()
@@ -159,7 +170,8 @@ def available_question_count(db: Session, dimension_type: str, dimension_id: int
             text(
                 "SELECT count(DISTINCT q.id) FROM content_svc.questions q "
                 "JOIN content_svc.question_grammar_topics qgt ON qgt.question_id = q.id "
-                "WHERE qgt.topic_id = :dim_id AND q.review_status = 'approved' AND q.deleted_at IS NULL"
+                "WHERE qgt.topic_id = :dim_id AND q.review_status = 'approved' AND q.deleted_at IS NULL "
+                f"AND {_NOT_IN_EXAM_SQL}"
             ),
             {"dim_id": dimension_id},
         ).scalar()

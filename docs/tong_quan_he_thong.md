@@ -54,7 +54,17 @@ Ký hiệu: ✅ đã chạy và đã kiểm thử · 🟡 đang làm / còn thi�
 | Đáp án đúng chỉ lấy khi được phép hiện (luyện: sau khi chọn; xem lại) | ✅ |
 | Giải thích của người soạn + "Hỏi AI giải thích thêm" có nguồn tham chiếu | ✅ |
 | Trang kết quả: điểm theo loại đề, điểm chính, kết quả theo Part, nên làm tiếp | ✅ |
-| Đồng bộ giao diện các trang còn lại (lịch sử, lộ trình, từ vựng, cài đặt…) | 🟡 |
+| Đồng bộ giao diện các trang còn lại (lịch sử, từ vựng, cài đặt…) | 🟡 |
+
+### 3.2b Lộ trình thích ứng (ai-svc, practice-svc, analytics-svc, web-client)
+| Tính năng | Trạng thái |
+|---|---|
+| Lập lộ trình từ mức thành thạo: chặng = phần yếu nhất (next-actions) + "Giữ phong độ" cho điểm mạnh; người mới làm bài chẩn đoán | ✅ |
+| LLM chỉ đặt tên / mô tả chặng (tối đa 20 giây, lỗi thì dùng template) | ✅ |
+| Task luyện có mục tiêu mastery; tự đánh dấu xong khi đạt, hoặc sau 3 lượt luyện đúng chủ đề | ✅ |
+| Xong chặng / đổi mục tiêu / bấm "Cập nhật lộ trình" → lập lại từ năng lực mới, lộ trình cũ lưu trữ | ✅ |
+| Trang Lộ trình: thanh các chặng, task đang làm có thanh ban đầu → hiện tại → mục tiêu | ✅ |
+| Khối "Tiến độ lộ trình" trên trang kết quả, biểu đồ dự đoán theo thời gian | 🟡 |
 
 ### 3.3 Learning analytics (analytics-svc, web-client)
 | Tính năng | Trạng thái |
@@ -87,15 +97,16 @@ Ký hiệu: ✅ đã chạy và đã kiểm thử · 🟡 đang làm / còn thi�
 
 5 persona (`scripts/seed_personas`, email `*@sim.lexgo.local`), 33 bài / 2.493 câu trả lời, nộp qua API thật:
 
-| Persona | Dự đoán | Đặc trưng thể hiện được |
-|---|---|---|
-| Lan | 680 (630–735) | Tiến bộ: Full test 111 → 143/200; yếu Từ loại; 41% lỗi hổng kiến thức |
-| Minh | 840 (795–875) | 52% "đúng nhưng chậm" (Part 7) |
-| Hùng | 610 (560–665) | 26% "đoán / ẩu" |
-| An | 800 (755–845) | Đi ngang (Full test 162 → 159) |
-| Mai | 675 (465–845) | 22 câu, độ tin cậy thấp, khoảng rất rộng |
+| Persona | Mục tiêu | Dự đoán | Điểm mạnh / yếu (engine mới) | Lộ trình được lập |
+|---|---|---|---|---|
+| Lan | 650 | 650 (620–680) | Chưa có điểm mạnh; yếu Từ loại 37% | Từ loại → Thì động từ → Liên từ – Giới từ |
+| Minh | 850 | 830 (810–850) | Mạnh Part 4 91%, Part 3 85% | 3 chặng ngữ pháp + Giữ phong độ Part 4 |
+| Hùng | 600 | 590 (560–620) | Chưa có điểm mạnh; yếu Từ loại 53% | Câu bị động → Từ loại → Liên từ – Giới từ |
+| An | 700 | 785 (760–805) | Mạnh Từ loại 84%, Part 6 80%; đi ngang | 3 chặng ngữ pháp + chặng Từ loại mức Khó |
+| Mai | 500 | 670 (585–745), tin cậy thấp | 22 câu, khoảng rất rộng | Liên từ – Giới từ → Từ loại → Thì động từ |
 
-Số liệu lấy từ API ngày 28/09; thay đổi nếu tài khoản persona làm thêm bài.
+Số liệu lấy từ API ngày 29/09, sau khi A đổi engine (E1) và seed lại persona kèm mục tiêu; thay đổi nếu
+tài khoản persona làm thêm bài. Thử vòng lặp nên dùng tài khoản riêng, không dùng persona.
 
 Kho tri thức: 18 câu thử, mục đúng được đưa vào prompt 18/18, câu không liên quan không lấy mục nào.
 
@@ -120,7 +131,7 @@ Kho tri thức: 18 câu thử, mục đúng được đưa vào prompt 18/18, c�
 ## 6. Hướng phát triển (sau giữa kỳ)
 1. Thực nghiệm pre/post có nhóm đối chứng; hiệu chỉnh độ khó bằng dữ liệu thật; chạy lại E1 trên người thật.
 2. Ngân hàng tự soạn đủ lớn thay dữ liệu mẫu; AI sinh cả đề theo khung chuẩn (kèm audio), người duyệt.
-3. Lộ trình tự điều chỉnh theo mức thành thạo; mini-CAT đầu vào; ôn ngắt quãng câu sai.
+3. Mini-CAT đầu vào thay bài chẩn đoán cố định; ôn ngắt quãng câu sai; lộ trình có cả chặng theo Part / tốc độ làm bài.
 4. Đo thời gian theo đáp án chốt; cấp đáp án theo lượt làm bài.
 5. Lưu phiên AI Coach phía server, đánh giá Coach định kỳ; key LLM trả phí cho vận hành thật.
 6. Redis, CI/CD, monitoring, test tự động.

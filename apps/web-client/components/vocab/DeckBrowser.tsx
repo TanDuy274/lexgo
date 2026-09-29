@@ -1,13 +1,20 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
-import { BookOpen, Search, ChevronRight, Layers, Sparkles, Plus, Loader2 } from "lucide-react";
+import {
+  BookOpen,
+  Search,
+  ChevronRight,
+  Layers,
+  Sparkles,
+  Plus,
+  Loader2,
+} from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { cn } from "@/lib/utils";
 import { type VocabDeck } from "@/lib/vocab-data";
 import { fetchVocabularySets } from "@/lib/vocab-api";
 
@@ -30,8 +37,14 @@ export function DeckBrowser({ onOpen }: { onOpen: (d: VocabDeck) => void }) {
     loadDecks();
   }, []);
 
-  const topicDecks = useMemo(() => decks.filter(d => d.createdBy === null), [decks]);
-  const myDecks = useMemo(() => decks.filter(d => d.createdBy !== null), [decks]);
+  const topicDecks = useMemo(
+    () => decks.filter((d) => d.createdBy === null),
+    [decks],
+  );
+  const myDecks = useMemo(
+    () => decks.filter((d) => d.createdBy !== null),
+    [decks],
+  );
 
   return (
     <>
@@ -112,7 +125,10 @@ export function DeckBrowser({ onOpen }: { onOpen: (d: VocabDeck) => void }) {
           )}
         </TabsContent>
 
-        <TabsContent value="mine" className="mt-0 space-y-3 min-h-[200px] relative">
+        <TabsContent
+          value="mine"
+          className="mt-0 space-y-3 min-h-[200px] relative"
+        >
           <div className="flex justify-end">
             <Button variant="outline" className="gap-1.5">
               <Plus className="h-4 w-4" /> Tạo bộ từ mới
@@ -166,12 +182,7 @@ function DeckGrid({
         >
           <Card className="h-full border-0 shadow-(--shadow-card) transition hover:-translate-y-0.5 hover:shadow-lg">
             <CardContent className="flex h-full flex-col gap-3 p-5">
-              <div
-                className={cn(
-                  "grid h-12 w-12 place-items-center rounded-xl bg-gradient-to-br text-primary",
-                  deck.color,
-                )}
-              >
+              <div className="grid h-12 w-12 place-items-center rounded-xl bg-muted text-primary">
                 <BookOpen className="h-5 w-5" />
               </div>
               <div className="min-w-0">

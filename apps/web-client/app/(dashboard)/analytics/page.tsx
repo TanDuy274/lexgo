@@ -40,6 +40,7 @@ export default function AnalyticsPage() {
   const [mastery, setMastery] = useState<Loadable<Mastery>>(undefined);
   const [errors, setErrors] = useState<Loadable<ErrorProfile>>(undefined);
   const [strengths, setStrengths] = useState<Loadable<Strengths>>(undefined);
+  const [target, setTarget] = useState<number | null>(null);
   const [actions, setActions] = useState<Loadable<NextAction[]>>(undefined);
 
   useEffect(() => {
@@ -61,6 +62,7 @@ export default function AnalyticsPage() {
       .catch(() => null)
       .then((g: { targetScore?: string | null } | null) => {
         const target = parseInt(g?.targetScore ?? "", 10) || null;
+        setTarget(target);
         return getPrediction(target);
       })
       .then((p) => setPrediction(p.n_answers > 0 ? p : null))
@@ -83,7 +85,7 @@ export default function AnalyticsPage() {
         <PartMasteryCard data={mastery} />
         <div className="flex flex-col gap-6">
           <StrengthsCard data={strengths} />
-          <TrendCard />
+          <TrendCard target={target} />
         </div>
       </div>
 

@@ -7,13 +7,14 @@ from __future__ import annotations
 import json
 import uuid
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import aio_pika
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.core.auth import get_current_user
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.ai import AiGenerationJob
@@ -236,6 +237,43 @@ async def trigger_generate_vocabulary_audio(
         )
 
     return GenerateJobResponse(job_id=job.id)
+
+
+# ---------------------------------------------------------------------------
+# GET /generate/jobs/summary — cho mục "Cần xử lý" ở Tổng quan admin
+# ---------------------------------------------------------------------------
+
+STUCK_AFTER = timedelta(minutes=30)
+
+
+def require_staff(user: dict = Depends(get_current_user)) -> dict:
+    if not {"admin", "content_manager"} & set(user.get("roles") or []):
+        raise HTTPException(status_code=403, detail="Chỉ quản trị viên xem được thống kê job AI")
+    return user
+
+
+@router.get("/jobs/summary")
+def jobs_summary(db: Session = Depends(get_db), _: dict = Depends(require_staff)):
+    """Job lỗi trong 7 ngày và job treo (queued / processing quá 30 phút)."""
+    now = datetime.now(timezone.utc).replace(tzinfo=None)  # cột TIMESTAMP không có múi giờ
+    failed = (
+        db.query(AiGenerationJob)
+        .filter(AiGenerationJob.status == "failed", AiGenerationJob.created_at >= now - timedelta(days=7))
+        .order_by(AiGenerationJob.created_at.desc())
+        .all()
+    )
+    stuck = (
+        db.query(AiGenerationJob)
+        .filter(AiGenerationJob.status.in_(["queued", "processing"]),
+                AiGenerationJob.created_at < now - STUCK_AFTER)
+        .count()
+    )
+    return {
+        "failed_7d": len(failed),
+        "stuck": stuck,
+        "last_error": ((failed[0].output_payload or {}).get("error") if failed else None),
+        "last_failed_at": failed[0].created_at.isoformat() if failed else None,
+    }
 
 
 # ---------------------------------------------------------------------------

@@ -69,9 +69,15 @@ export default function GenerateQuestionAiPage() {
       setGrammarTopics(gData);
       setVocabTopics(vData);
       setQuestionFormats(qfData);
-      // Mặc định chọn P5
-      const p5 = filtered.find((p: any) => p.code === 'P5');
-      if (p5) setPartId(p5.id.toString());
+      // Mở từ Tổng quan ("Sinh 10 câu" cho phần học viên yếu): ?part=5&topic=2&count=10 điền sẵn; mặc định P5
+      const q = new URLSearchParams(window.location.search);
+      const wanted =
+        filtered.find((p: any) => p.code === `P${q.get('part') ?? '5'}`) ?? filtered.find((p: any) => p.code === 'P5');
+      if (wanted) setPartId(wanted.id.toString());
+      const topic = Number(q.get('topic'));
+      if (topic && (gData as any[]).some((t: any) => t.id === topic)) setGrammarTopicIds([topic]);
+      const n = Number(q.get('count'));
+      if (n > 0) setCount(n);
     } catch (e) {
       console.error('Failed to load taxonomy', e);
     }

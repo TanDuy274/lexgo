@@ -3,16 +3,34 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, CheckCircle, Loader2 } from "lucide-react";
+import { format } from "date-fns";
+import { Loader2 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { AttemptReportBlock } from "@/components/analytics/attempt-report";
-import { PathProgressBlock } from "@/components/analytics/path-progress";
-import { cn } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  DetailedAnalysis,
+  MasteryChanges,
+  useAttemptReport,
+  usePracticeSuggestion,
+  WrongSummary,
+} from "@/components/analytics/attempt-report";
+import {
+  nextPathTask,
+  PathProgressLine,
+  usePathAfterAttempt,
+} from "@/components/analytics/path-progress";
 
 type AttemptDetail = {
-  attempt: { id: string; testId: string; scope?: string | null; mode?: string };
+  attempt: {
+    id: string;
+    testId: string;
+    scope?: string | null;
+    mode?: string;
+    startedAt?: string | null;
+    submittedAt?: string | null;
+  };
   scores?: { listening?: number; reading?: number; total?: number };
   answers?: { questionId: string; isCorrect?: boolean }[];
 };
@@ -22,6 +40,10 @@ type TestInfo = {
   questions: { id: string; orderNo: number }[];
 };
 
+/**
+ * Kết quả bài làm: "bài này thế nào, tôi có tiến bộ không" (artboard ResultV2 trên canvas).
+ * Một thẻ chính (kết quả + thay đổi + lộ trình) → câu sai → hành động → phân tích chi tiết thu gọn.
+ */
 export default function ResultPage() {
   const params = useParams();
   const router = useRouter();
@@ -31,6 +53,10 @@ export default function ResultPage() {
   const [data, setData] = useState<AttemptDetail | null>(null);
   const [test, setTest] = useState<TestInfo | null>(null);
   const [error, setError] = useState("");
+  const report = useAttemptReport(attemptId);
+  const ready = report && report !== "error" ? report : null;
+  const pathState = usePathAfterAttempt(ready);
+  const suggestion = usePracticeSuggestion(ready);
 
   useEffect(() => {
     if (!attemptId) return;
@@ -40,7 +66,7 @@ export default function ResultPage() {
         if (!res.ok) throw new Error("Không thể tải kết quả");
         const json = (await res.json()) as AttemptDetail;
         setData(json);
-        // Loại đề (Full test mới có điểm quy đổi) + số câu trong đề cho phần phân tích
+        // Loại đề (Full test mới có điểm quy đổi) + số câu trong đề cho phần câu sai
         const testRes = await apiFetch(
           `/api/content-svc/tests/${json.attempt.testId}`,
         ).catch(() => null);
@@ -57,11 +83,10 @@ export default function ResultPage() {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center">
         <Loader2 className="size-8 animate-spin text-primary" />
-        <p className="mt-4 text-muted-foreground">Đang tải điểm...</p>
+        <p className="mt-4 text-muted-foreground">Đang tải kết quả…</p>
       </div>
     );
   }
-
   if (error || !data) {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center">
@@ -82,143 +107,150 @@ export default function ResultPage() {
   const answered = data.answers ?? [];
   const correct = answered.filter((a) => a.isCorrect).length;
   const total = test?.questions.length || answered.length;
+  const wrongCount = total - correct;
   // Điểm quy đổi 10–990 chỉ có nghĩa với đề Full test làm đủ; đề luyện / mini hiện số câu đúng
   const isFull = test?.type === "full_test" && scope === "full";
+  const skillScore =
+    scope === "listening"
+      ? data.scores?.listening
+      : scope === "reading"
+        ? data.scores?.reading
+        : null;
+
+  const { startedAt, submittedAt } = data.attempt;
+  const minutes =
+    startedAt && submittedAt
+      ? Math.max(
+          1,
+          Math.round(
+            (new Date(submittedAt).getTime() - new Date(startedAt).getTime()) /
+              60000,
+          ),
+        )
+      : null;
+  const next = nextPathTask(pathState?.path ?? null) ?? suggestion;
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-8 p-4 sm:p-8">
-      <div className="flex flex-col items-center gap-2 text-center">
-        <CheckCircle className="size-14 text-success" />
-        <h1 className="font-display text-3xl font-bold">
-          Bạn đã hoàn thành bài làm!
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-10 p-4 sm:py-12">
+      <header className="flex flex-col gap-1">
+        <h1 className="font-display text-[32px] leading-10 font-bold text-balance">
+          {test?.title ?? "Kết quả bài làm"}
         </h1>
-        {test && <p className="text-muted-foreground">{test.title}</p>}
-      </div>
-
-      <div className="flex flex-col gap-3">
-        {isFull ? (
-          <div className="grid gap-4 md:grid-cols-3">
-            <ScoreCard
-              label="Điểm tổng"
-              value={data.scores?.total}
-              max={990}
-              primary
-            />
-            <ScoreCard
-              label="Listening"
-              value={data.scores?.listening}
-              max={495}
-            />
-            <ScoreCard label="Reading" value={data.scores?.reading} max={495} />
-          </div>
-        ) : scope === "listening" || scope === "reading" ? (
-          <div className="mx-auto w-full max-w-sm">
-            <ScoreCard
-              label={scope === "listening" ? "Điểm Listening" : "Điểm Reading"}
-              value={
-                scope === "listening"
-                  ? data.scores?.listening
-                  : data.scores?.reading
-              }
-              max={495}
-              primary
-            />
-          </div>
-        ) : (
-          <div className="mx-auto w-full max-w-sm">
-            <Card className="bg-primary/5">
-              <CardContent className="flex flex-col items-center gap-1">
-                <span className="font-semibold text-primary">Số câu đúng</span>
-                <span className="font-display text-5xl font-bold text-primary tabular-nums">
-                  {correct}
-                  <span className="text-2xl text-muted-foreground">
-                    {" "}
-                    / {total}
-                  </span>
-                </span>
-                {total > 0 && (
-                  <span className="text-sm text-muted-foreground">
-                    {Math.round((correct / total) * 100)}% đúng
-                  </span>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-        )}
-        {isFull && (
-          <p className="text-center text-xs text-muted-foreground">
-            Điểm quy đổi của riêng bài này.
+        {submittedAt && (
+          <p className="text-sm text-muted-foreground">
+            Nộp lúc {format(new Date(submittedAt), "HH:mm dd/MM/yyyy")}
+            {minutes && ` · làm trong ${minutes} phút`}
           </p>
         )}
-      </div>
+      </header>
 
-      <AttemptReportBlock
-        attemptId={attemptId}
-        questionNumbers={numbers}
-        reviewWrongHref={review("&filter=wrong")}
-        showCorrect={isFull}
-      />
+      <Card>
+        <CardContent className="flex flex-col gap-6">
+          <div className="grid items-start gap-8 md:grid-cols-[16rem_minmax(0,1fr)] md:gap-10">
+            {isFull ? (
+              <div className="flex flex-col gap-1">
+                <span className="text-sm font-semibold text-muted-foreground">
+                  Điểm của bạn
+                </span>
+                <p className="flex items-baseline gap-2">
+                  <span className="text-[56px] leading-[60px] font-extrabold text-primary">
+                    {data.scores?.total ?? "—"}
+                  </span>
+                  <span className="text-xl text-muted-foreground">/ 990</span>
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  Listening{" "}
+                  <b className="text-foreground">
+                    {data.scores?.listening ?? "—"}
+                  </b>{" "}
+                  · Reading{" "}
+                  <b className="text-foreground">
+                    {data.scores?.reading ?? "—"}
+                  </b>
+                </p>
+              </div>
+            ) : skillScore != null ? (
+              <div className="flex flex-col gap-1">
+                <span className="text-sm font-semibold text-muted-foreground">
+                  Điểm {scope === "listening" ? "Listening" : "Reading"}
+                </span>
+                <p className="flex items-baseline gap-2">
+                  <span className="text-[56px] leading-[60px] font-extrabold text-primary">
+                    {skillScore}
+                  </span>
+                  <span className="text-xl text-muted-foreground">/ 495</span>
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  Đúng {correct}/{total} câu
+                </p>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-1">
+                <span className="text-sm font-semibold text-muted-foreground">
+                  Số câu đúng
+                </span>
+                <p className="flex items-baseline gap-2">
+                  <span className="text-[56px] leading-[60px] font-extrabold text-primary">
+                    {correct}
+                  </span>
+                  <span className="text-xl text-muted-foreground">
+                    / {total}
+                  </span>
+                </p>
+              </div>
+            )}
+            {ready ? (
+              <MasteryChanges report={ready} />
+            ) : report === undefined ? (
+              <div
+                className="flex flex-col gap-3"
+                aria-busy="true"
+                aria-label="Đang phân tích"
+              >
+                <Skeleton className="h-4 w-32" />
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-full" />
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                {report === "error"
+                  ? "Chưa tải được phân tích bài làm."
+                  : "Hệ thống vẫn đang phân tích bài làm. Tải lại trang sau ít phút để xem."}
+              </p>
+            )}
+          </div>
+          {pathState?.view && <PathProgressLine view={pathState.view} />}
+        </CardContent>
+      </Card>
 
-      <PathProgressBlock attemptId={attemptId} />
+      {ready && <WrongSummary report={ready} questionNumbers={numbers} />}
 
-      <div className="flex flex-wrap justify-center gap-1 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        {next && (
+          <Button
+            size="lg"
+            render={<Link href={next.href} />}
+            nativeButton={false}
+          >
+            {next.label}
+          </Button>
+        )}
         <Button
-          variant="ghost"
-          render={<Link href="/practice/full-test" />}
-          nativeButton={false}
-        >
-          <ArrowLeft /> Về danh sách đề
-        </Button>
-        <Button
-          variant="ghost"
-          render={<Link href={review()} />}
-          nativeButton={false}
-        >
-          Xem lại tất cả câu
-        </Button>
-        <Button
-          variant="ghost"
+          size="lg"
+          variant={next ? "outline" : "default"}
           render={
-            <Link
-              href={`/exam/${data.attempt.testId}?mode=practice&sourceAttemptId=${attemptId}&scope=${scope}&filter=wrong`}
-            />
+            <Link href={wrongCount > 0 ? review("&filter=wrong") : review()} />
           }
           nativeButton={false}
         >
-          Làm lại câu sai
+          {wrongCount > 0 ? "Xem lại câu sai" : "Xem lại bài"}
+        </Button>
+        <Button variant="link" render={<Link href="/" />} nativeButton={false}>
+          Về tổng quan
         </Button>
       </div>
-    </div>
-  );
-}
 
-function ScoreCard({
-  label,
-  value,
-  max,
-  primary,
-}: {
-  label: string;
-  value?: number;
-  max: number;
-  primary?: boolean;
-}) {
-  return (
-    <Card className={cn(primary && "bg-primary/5")}>
-      <CardContent className="flex flex-col items-center gap-1">
-        <span className={cn("font-semibold", primary && "text-primary")}>
-          {label}
-        </span>
-        <span
-          className={cn(
-            "font-display font-bold tabular-nums",
-            primary ? "text-5xl text-primary" : "text-4xl",
-          )}
-        >
-          {value ?? "—"}
-        </span>
-        <span className="text-sm text-muted-foreground">/ {max}</span>
-      </CardContent>
-    </Card>
+      {ready && <DetailedAnalysis report={ready} questionNumbers={numbers} />}
+    </div>
   );
 }

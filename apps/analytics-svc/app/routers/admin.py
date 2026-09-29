@@ -89,6 +89,7 @@ def recompute(
                     dimension_type=dim_type,
                     dimension_id=dim_id,
                     theta=state["theta"],
+                    se=state["se"],
                     mastery_pct=mastery.mastery_pct(state["theta"], mean_b),
                     n_answers=state["n_answers"],
                     attempt_id=attempt_id,

@@ -73,6 +73,9 @@ class SkillMasteryHistory(Base):
     dimension_type = Column(String(20), nullable=False)
     dimension_id = Column(Integer, nullable=False)
     theta = Column(Numeric(6, 3), nullable=False)
+    # SE tại thời điểm snapshot, để tính lại khoảng tin cậy dự đoán điểm theo thời gian (C9).
+    # Thêm sau khi bảng đã có → bổ sung cột ở app/core/database.py::add_missing_columns.
+    se = Column(Numeric(6, 3), nullable=True)
     mastery_pct = Column(Numeric(5, 2), nullable=False)
     n_answers = Column(Integer, nullable=False)
     attempt_id = Column(UUID(as_uuid=True), nullable=False, index=True)

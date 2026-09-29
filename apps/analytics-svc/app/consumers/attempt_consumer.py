@@ -380,6 +380,7 @@ async def handle_message(message: aio_pika.IncomingMessage):
                         dimension_type=dim_type,
                         dimension_id=dim_id,
                         theta=theta_value,
+                        se=row.se,
                         mastery_pct=pct_after,
                         n_answers=row.n_answers,
                         attempt_id=attempt_id,

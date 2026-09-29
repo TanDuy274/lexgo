@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import Column, String, Text, TIMESTAMP, Boolean, func
+from sqlalchemy import Column, String, Text, TIMESTAMP, Boolean, Integer, func
 from sqlalchemy.dialects.postgresql import UUID, JSONB, ARRAY
 
 from app.core.database import Base
@@ -43,6 +43,10 @@ class RecommendationLog(Base):
     recommended_test_id = Column(UUID(as_uuid=True))
     reason = Column(Text)
     was_accepted = Column(Boolean, nullable=True)
+    # coach_created | path_task | next_action (thêm sau: xem ADDED_COLUMNS ở app/core/database.py)
+    source = Column(String(20), nullable=True)
+    dimension_type = Column(String(20), nullable=True)
+    dimension_id = Column(Integer, nullable=True)
     created_at = Column(TIMESTAMP(timezone=False), server_default=func.now())
 
 

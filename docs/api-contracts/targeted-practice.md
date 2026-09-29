@@ -30,3 +30,18 @@
 - Không truyền field mới thì chạy y như cũ, nên frontend gọi trước khi A làm xong vẫn không vỡ.
 
 Frontend mở bài: `/exam/{testId}?mode=practice&scope=targeted`.
+
+## Độ phủ kho luyện (trang "Kho luyện tập" của admin)
+`GET /api/content-svc/tests/practice-coverage` (JWT, `admin` | `content_manager`)
+
+```jsonc
+{
+  "topics": [ { "id": 7, "code": "passive", "name": "Câu bị động",
+                "byDifficulty": { "easy": { "approved": 9, "pending": 2 }, "medium": { ... }, "hard": { ... } } } ],
+  "parts":  [ { "id": 3, "code": "P3", "name": "...", "skill": "listening",
+                "byDifficulty": { "medium": { "approved": 12, "pending": 0 } },
+                "groups": { "approved": 4, "pending": 0 } } ]
+}
+```
+- Chỉ đếm câu `pool = 'practice'`, chưa xóa, `approved` / `pending`. Chủ đề = câu lẻ Part 5 (giống `generate-targeted`); `groups` = số đoạn của Part nhóm câu (nhóm "đã duyệt" khi mọi câu đã duyệt). Độ khó không rõ nằm ở khóa `unknown`.
+- Web-admin `/dashboard/content/practice-pool` so với chỉ tiêu (mặc định 30 câu mỗi mục: Dễ 30% · TB 40% · Khó 30%) và gửi phần thiếu tới ai-svc `POST /generate/question` (≤ 20 câu/đoạn mỗi lượt). Câu sinh ra ở trạng thái chờ duyệt, thuộc kho luyện.

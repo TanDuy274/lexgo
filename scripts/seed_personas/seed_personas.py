@@ -14,8 +14,9 @@ lưu attempt và event attempt.submitted đều đi đúng luồng của practic
 Cuối cùng gọi POST /admin/recompute của analytics-svc để tính lại theo đúng thứ tự thời gian.
 
 Chỉ dùng thư viện chuẩn Python. Chạy trên máy host khi stack đang chạy (docker compose up):
-    python scripts/seed_personas/seed_personas.py            # tạo persona + nộp bài + recompute
-    python scripts/seed_personas/seed_personas.py --dry-run  # chỉ mô phỏng, in thống kê, ghi theta_true.json
+    python scripts/seed_personas/seed_personas.py              # tạo persona + nộp bài + recompute + mục tiêu
+    python scripts/seed_personas/seed_personas.py --dry-run    # chỉ mô phỏng, in thống kê, ghi theta_true.json
+    python scripts/seed_personas/seed_personas.py --goals-only # chỉ đặt mục tiêu → lộ trình thích ứng
 Persona đã có bài làm thì bỏ qua (chạy lại an toàn). Làm lại từ đầu: chạy scripts/dev/reset-learner-data.sql.
 
 Kết quả: scripts/seed_personas/out/theta_true.json (θ_true theo Part tại mỗi lần làm bài, b_true theo
@@ -238,7 +239,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true", help="Chỉ mô phỏng, không nộp bài")
     ap.add_argument("--start", help="Ngày bắt đầu 4 tuần (YYYY-MM-DD), mặc định 28 ngày trước")
+    ap.add_argument("--goals-only", action="store_true",
+                    help="Chỉ đặt mục tiêu + lập lộ trình cho persona đã có bài làm")
     args = ap.parse_args()
+    if args.goals_only:
+        set_goals()
+        return
 
     secret = internal_secret()
     start = (datetime.fromisoformat(args.start).replace(tzinfo=timezone.utc) if args.start
@@ -337,7 +343,46 @@ def main():
         status, res = Client().call("POST", f"{INTERNAL}/analytics-svc/admin/recompute", {},
                                     headers={"x-internal-secret": secret})
         print(f"Recompute: {status} {json.dumps(res, ensure_ascii=False)[:300]}")
+    if not args.dry_run:
+        set_goals()
         print(f"Đăng nhập xem thử: lan@sim.lexgo.local / {PASSWORD}")
+
+
+# Mục tiêu thi của từng persona (docs/ke_hoach_hoan_thien_B.md, mục D): tạo mục tiêu → user-svc phát
+# exam_goal.created → ai-svc lập lộ trình thích ứng từ mức thành thạo đã recompute.
+GOALS = {"lan": 650, "minh": 850, "hung": 600, "an": 700, "mai": 500}
+GOAL_WEEKS = 6
+DAILY_MINUTES = 30
+
+
+def set_goals():
+    target_date = (datetime.now(timezone.utc) + timedelta(weeks=GOAL_WEEKS)).date().isoformat()
+    for p in PERSONAS:
+        client = login(p)
+        target = GOALS[p["key"]]
+        _, goal = client.call("GET", f"{API}/user-svc/exam-goals/1", ok=(200, 404))
+        _, path = client.call("GET", f"{API}/practice-svc/learning-paths/current")
+        if (isinstance(goal, dict) and str(goal.get("targetScore")) == str(target)
+                and isinstance(path, dict) and path.get("planReason")):
+            print(f"- {p['name']}: đã có mục tiêu {target} và lộ trình thích ứng, bỏ qua")
+            continue
+        before = path.get("id") if isinstance(path, dict) else None
+        status, res = client.call("POST", f"{API}/user-svc/exam-goals", {
+            "examId": 1, "targetScore": str(target), "targetDate": target_date, "dailyMinutes": DAILY_MINUTES,
+            "studyDays": ["T2", "T3", "T4", "T5", "T6"],
+        })
+        if status not in (200, 201):
+            sys.exit(f"Đặt mục tiêu cho {p['name']} lỗi: {status} {res}")
+        # Lộ trình do ai-svc dựng nền (LLM đặt tên chặng tối đa ~20 giây)
+        for _ in range(30):
+            time.sleep(2)
+            _, path = client.call("GET", f"{API}/practice-svc/learning-paths/current")
+            if isinstance(path, dict) and path.get("id") != before:
+                stages = ", ".join(m["title"] for m in path["modules"])
+                print(f"- {p['name']}: mục tiêu {target} → lộ trình {len(path['modules'])} chặng ({stages})")
+                break
+        else:
+            print(f"- {p['name']}: mục tiêu {target} đã lưu nhưng chưa thấy lộ trình mới (xem log ai-svc)")
 
 
 if __name__ == "__main__":

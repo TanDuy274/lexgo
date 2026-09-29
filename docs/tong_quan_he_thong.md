@@ -79,11 +79,14 @@ Ký hiệu: ✅ đã chạy và đã kiểm thử · 🟡 đang làm / còn thi�
 ### 3.4 AI Coach (ai-svc)
 | Tính năng | Trạng thái |
 |---|---|
-| Agent tool-calling: năng lực, lỗi, gợi ý, dự đoán, bài đã làm, câu sai gần đây, kho tri thức, tạo bài luyện | ✅ |
-| Trace công cụ đã dùng, nút mở bài luyện, ghi và đo tỉ lệ chấp nhận gợi ý | ✅ |
-| Tự đổi model khi hết lượt / quá tải; câu trả lời dự phòng dựng từ số liệu khi LLM lỗi | ✅ |
+| Agent tool-calling nhiều bước (tối đa 4): lộ trình, năng lực, lỗi, gợi ý, dự đoán, bài đã làm, báo cáo từng bài, câu sai theo Part / chủ đề, kho tri thức, tạo bài luyện, lập lại lộ trình | ✅ |
+| Hiện từng bước Coach đang làm (run + thăm dò), thẻ hành động (bài luyện, lộ trình vừa lập lại) | ✅ |
+| Chủ động: bản tin hôm nay khi mở Coach, "Hỏi Coach về bài này" ở trang kết quả | ✅ |
+| Ghi mọi gợi ý kèm nguồn và chiều năng lực, đo tỉ lệ bấm theo (FR-20, `/coach/recommendations/stats`) | ✅ |
+| Tự đổi model khi hết lượt / quá tải; provider dự phòng (Groq); câu trả lời dựng từ số liệu khi cả hai lỗi | ✅ |
 | Lưu hội thoại trong trình duyệt, trò chuyện mới, hỏi lại | ✅ |
-| Lưu phiên phía server, bộ câu hỏi đánh giá Coach | 🟡 |
+| Bộ câu hỏi đánh giá Coach (E3) | 🟡 |
+| Lưu phiên / trí nhớ dài hạn phía server | ⏭ |
 
 ### 3.5 Đánh giá
 | | Trạng thái |

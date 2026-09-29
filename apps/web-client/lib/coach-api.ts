@@ -1,29 +1,59 @@
 /**
  * Client cho AI Coach (ai-svc /coach/*), theo docs/api-contracts/coach-and-explain.md.
  * Server không lưu phiên: mỗi lần gửi toàn bộ hội thoại.
+ * Mỗi lượt chạy dạng "run": POST /coach/runs rồi thăm dò GET /coach/runs/{id} để hiện từng bước Coach
+ * đang làm (gateway đệm cả response nên không stream được).
  */
 import { ApiError, apiFetch } from "@/lib/api";
 
 export type CoachMessage = { role: "user" | "assistant"; content: string };
 
+export type CoachContext = {
+  target_score?: number | null;
+  target_date?: string | null;
+  /** Hỏi về một bài làm cụ thể (nút "Hỏi Coach về bài này" ở trang kết quả) */
+  attempt_id?: string | null;
+  /** Lần mở trang Coach trước (ISO), cho bản tin "kể từ lần trước" */
+  last_seen?: string | null;
+};
+
 export type CoachAction = {
-  type: "open_practice" | "open_link";
+  type: "open_practice" | "open_link" | "path_updated";
   label: string;
   href: string;
   test_id?: string | null;
   recommendation_id?: string | null;
+  meta?: {
+    topic?: string;
+    n?: number;
+    difficulty?: string | null;
+    minutes?: number;
+    /** Nhiệm vụ đang làm của lộ trình */
+    from_path?: boolean;
+    note?: string;
+  };
+};
+
+export type CoachStep = {
+  tool: string;
+  args: Record<string, unknown>;
+  ok: boolean;
+  duration_ms: number;
+  /** Kết quả tóm một dòng, vd. "nhiệm vụ: Từ loại, đang 37%" */
+  summary?: string;
+  running?: boolean;
 };
 
 export type CoachReply = {
   reply: string;
-  tool_trace: { tool: string; args: Record<string, unknown>; ok: boolean; duration_ms: number }[];
+  tool_trace: CoachStep[];
   actions: CoachAction[];
   /** true = AI tạm bận, câu trả lời sinh từ template số liệu */
   fallback: boolean;
   model_used?: string | null;
 };
 
-/** Tên dễ hiểu của các nguồn số liệu Coach đã xem */
+/** Tên nguồn số liệu Coach đã xem (dòng "Đã tra cứu") */
 export const TOOL_LABEL: Record<string, string> = {
   get_learning_path: "Lộ trình",
   update_learning_path: "Cập nhật lộ trình",
@@ -33,26 +63,72 @@ export const TOOL_LABEL: Record<string, string> = {
   get_score_prediction: "Dự đoán điểm",
   get_recent_attempts: "Bài đã làm",
   get_recent_mistakes: "Câu sai gần đây",
+  get_attempt_report: "Báo cáo bài làm",
   search_study_tips: "Kho tri thức",
   create_targeted_practice: "Tạo bài luyện",
 };
 
-export async function askCoach(
-  messages: CoachMessage[],
-  context: { target_score?: number | null; target_date?: string | null },
-  /** true = bỏ qua câu trả lời đã lưu tạm (nút "Hỏi lại") */
-  fresh = false,
+/** Việc Coach đang làm ở từng bước (danh sách bước khi đang chạy) */
+export const STEP_LABEL: Record<string, string> = {
+  get_learning_path: "Xem lộ trình",
+  update_learning_path: "Lập lại lộ trình",
+  get_skill_mastery: "Xem mức thành thạo",
+  get_error_profile: "Phân loại lỗi",
+  get_next_actions: "Xem gợi ý học tiếp",
+  get_score_prediction: "Ước lượng điểm",
+  get_recent_attempts: "Xem bài đã làm",
+  get_recent_mistakes: "Xem câu sai gần đây",
+  get_attempt_report: "Đọc báo cáo bài làm",
+  search_study_tips: "Tra kho tri thức",
+  create_targeted_practice: "Tạo bài luyện",
+};
+
+type RunState = {
+  id: string;
+  status: "running" | "done";
+  steps: CoachStep[];
+  result: CoachReply | null;
+};
+
+const POLL_MS = 800;
+/** Coach có thể thử nhiều model và tối đa 4 bước tool; quá thời gian này thì báo lỗi */
+const MAX_WAIT_MS = 180_000;
+
+/**
+ * Chạy một lượt Coach. `onSteps` nhận danh sách bước mỗi lần thăm dò (bước đang chạy có `running`).
+ * `brief` = bản tin hôm nay (không cần câu hỏi).
+ */
+export async function runCoach(
+  body: {
+    messages?: CoachMessage[];
+    context: CoachContext;
+    /** true = bỏ qua câu trả lời đã lưu tạm (nút "Hỏi lại") */
+    fresh?: boolean;
+    brief?: boolean;
+  },
+  onSteps?: (steps: CoachStep[]) => void,
 ): Promise<CoachReply> {
-  const res = await apiFetch("/api/ai-svc/coach/chat", {
+  const res = await apiFetch("/api/ai-svc/coach/runs", {
     method: "POST",
-    body: JSON.stringify({ messages, context, fresh }),
+    body: JSON.stringify(body),
   });
-  const data = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError(res.status, data, `coach: ${res.status}`);
-  return data as CoachReply;
+  let run = (await res.json().catch(() => null)) as RunState | null;
+  if (!res.ok || !run) throw new ApiError(res.status, run, `coach: ${res.status}`);
+  const deadline = Date.now() + MAX_WAIT_MS;
+  while (run.status !== "done") {
+    if (Date.now() > deadline) throw new Error("coach: quá thời gian chờ");
+    await new Promise((r) => setTimeout(r, POLL_MS));
+    const poll = await apiFetch(`/api/ai-svc/coach/runs/${run.id}`);
+    const data = (await poll.json().catch(() => null)) as RunState | null;
+    if (!poll.ok || !data) throw new ApiError(poll.status, data, `coach run: ${poll.status}`);
+    run = data;
+    onSteps?.(run.steps);
+  }
+  if (!run.result) throw new Error("coach: run không có kết quả");
+  return run.result;
 }
 
-/** Người học bấm mở bài luyện Coach đề xuất (đo tỉ lệ chấp nhận gợi ý). Lỗi thì bỏ qua. */
+/** Người học bấm theo gợi ý của Coach (đo tỉ lệ chấp nhận gợi ý, FR-20). Lỗi thì bỏ qua. */
 export function acceptRecommendation(id: string) {
   apiFetch(`/api/ai-svc/coach/recommendations/${id}/accept`, { method: "POST" }).catch(() => {});
 }

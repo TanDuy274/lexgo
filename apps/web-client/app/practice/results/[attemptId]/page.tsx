@@ -9,6 +9,7 @@ import { apiFetch } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { CraneIcon } from "@/components/lexgo/crane-icon";
 import {
   DetailedAnalysis,
   MasteryChanges,
@@ -245,6 +246,23 @@ export default function ResultPage() {
         >
           {wrongCount > 0 ? "Xem lại câu sai" : "Xem lại bài"}
         </Button>
+        {ready && (
+          <Button
+            size="lg"
+            variant="outline"
+            render={
+              <Link
+                href={`/ai-coach?attempt=${attemptId}&q=${encodeURIComponent(
+                  `Phân tích giúp tôi bài ${test?.title ?? "vừa làm"}`,
+                )}`}
+              />
+            }
+            nativeButton={false}
+          >
+            <CraneIcon className="text-secondary" />
+            Hỏi Coach về bài này
+          </Button>
+        )}
         <Button variant="link" render={<Link href="/" />} nativeButton={false}>
           Về tổng quan
         </Button>

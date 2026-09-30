@@ -304,8 +304,12 @@ class Tools:
             arg = f"part={summary['part']}" if "part" in summary else f"topic_id={summary['topic_id']}"
             hint = (f"Muốn biết vì sao người học còn yếu ở nhiệm vụ này: get_recent_mistakes({arg}), "
                     "rồi search_study_tips đúng lỗi thấy được.")
+        completed = p.get("status") == "completed"
         return {
             "has_path": True,
+            "status": p.get("status"),
+            **({"note": "Người học đã hoàn thành lộ trình này (mọi chặng xong). Gợi ý lập lộ trình tiếp theo "
+                        "(update_learning_path nếu người học đồng ý) hoặc nâng mục tiêu điểm."} if completed else {}),
             "next_step_hint": hint,
             "updated_reason": p.get("planReason"),
             "target_score": p.get("targetScore"),
@@ -510,6 +514,8 @@ def _summarize(name: str, args: dict, r) -> str:
         if name == "get_learning_path":
             if not r.get("has_path"):
                 return "chưa có lộ trình"
+            if r.get("status") == "completed":
+                return "đã hoàn thành lộ trình"
             t = r.get("current_task") or {}
             if t.get("type") == "targeted_practice":
                 now = f", đang {t['mastery_now']}%" if t.get("mastery_now") is not None else ""
@@ -838,6 +844,8 @@ def _fallback_brief(tools: Tools, trace: list[ToolTrace], db: Session, user_id: 
         lines.append(f"- **Hôm nay**: làm bài kiểm tra của chặng **{path.get('current_stage')}**.")
     elif isinstance(path, dict) and not path.get("has_path"):
         lines.append("- **Hôm nay**: đặt mục tiêu điểm để Lexgo lập lộ trình cho bạn.")
+    elif isinstance(path, dict) and path.get("status") == "completed":
+        lines.append("- **Hôm nay**: bạn đã hoàn thành lộ trình, mở Lộ trình học để lập lộ trình tiếp theo.")
     total = pred.get("total") if isinstance(pred, dict) else None
     if total and total.get("point"):
         gap = pred.get("gap_to_target")

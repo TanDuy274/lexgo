@@ -43,12 +43,13 @@ export class LearningPathsController {
     return this.learningPathsService.recordProgress(payload);
   }
 
+  /** C8: lộ trình `active`, không có thì lộ trình `completed` gần nhất. */
   @Get('current')
   async getCurrentLearningPath(@Headers('x-user-id') userId: string) {
     if (!userId) {
       return null;
     }
-    return this.learningPathsService.getCurrentPath(userId);
+    return this.learningPathsService.getPathForLearner(userId);
   }
 
   /** C7: người học tự đánh dấu task không đo được bằng bài làm (ôn từ vựng, bài học). */

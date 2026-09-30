@@ -7,14 +7,22 @@ import {
   CheckCircle2,
   ChevronRight,
   History,
+  Loader2,
   Map as MapIcon,
   RefreshCw,
+  Trophy,
 } from "lucide-react";
 import { ApiError, apiFetch } from "@/lib/api";
-import { getMastery, type Mastery } from "@/lib/analytics-api";
+import {
+  getMastery,
+  getPrediction,
+  type Mastery,
+  type Prediction,
+} from "@/lib/analytics-api";
 import {
   completeTask,
   getCurrentPath,
+  isDiagnosticPath,
   MAX_TASK_ATTEMPTS,
   requestReplan,
   type Difficulty,
@@ -82,7 +90,8 @@ const POLL_TRIES = 15;
 
 /**
  * Lộ trình học thích ứng (docs/ke_hoach_hoan_thien_truoc_demo.md §3): chặng và task do thuật toán chọn
- * từ mức thành thạo; mỗi task có mục tiêu mastery, tự hoàn thành khi đạt; lộ trình tự lập lại khi xong chặng.
+ * từ mức thành thạo; mỗi task có mục tiêu mastery, tự hoàn thành khi đạt; xong chặng thì mở chặng kế,
+ * xong chặng cuối thì lộ trình hoàn thành và người học lập lộ trình tiếp theo từ năng lực mới.
  * Bố cục theo artboard Journey trong canvas thiết kế: thanh các chặng, thẻ chặng đang xem, bài làm gần đây.
  */
 export default function JourneyPage() {
@@ -90,6 +99,7 @@ export default function JourneyPage() {
   const [pathError, setPathError] = useState(false);
   const [goal, setGoal] = useState<Loadable<ExamGoal>>(undefined);
   const [mastery, setMastery] = useState<Loadable<Mastery>>(undefined);
+  const [prediction, setPrediction] = useState<Loadable<Prediction>>(undefined);
   const [attempts, setAttempts] = useState<Loadable<Attempt[]>>(undefined);
   const [selected, setSelected] = useState<string | null>(null);
   const [replan, setReplan] = useState<{
@@ -136,6 +146,34 @@ export default function JourneyPage() {
 
   const targetScore = parseInt(goal?.targetScore ?? "", 10) || null;
   const canReplan = !!goal?.id && !!targetScore;
+  const completed = path?.status === "completed";
+  // Xong bài chẩn đoán → server tự dựng lộ trình thật (C5); trang chờ lộ trình mới xuất hiện
+  const diagnosticDone = completed && isDiagnosticPath(path);
+  const [buildTimedOut, setBuildTimedOut] = useState(false);
+
+  const pathId = path?.id ?? null;
+  useEffect(() => {
+    if (!diagnosticDone) return;
+    let alive = true;
+    (async () => {
+      for (let i = 0; i < POLL_TRIES && alive; i++) {
+        await new Promise((r) => setTimeout(r, POLL_MS));
+        const p = await loadPath();
+        if (p && p.id !== pathId) return;
+      }
+      if (alive) setBuildTimedOut(true);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [diagnosticDone, pathId, loadPath]);
+
+  useEffect(() => {
+    if (!completed) return;
+    getPrediction()
+      .then(setPrediction)
+      .catch(() => setPrediction(null));
+  }, [completed]);
 
   const onReplan = async () => {
     if (!goal?.id || !targetScore) return;
@@ -188,7 +226,7 @@ export default function JourneyPage() {
           <HeaderLine goal={goal} targetScore={targetScore} path={path} />
         }
         action={
-          path ? (
+          path && !completed ? (
             <Button
               variant="outline"
               size="lg"
@@ -259,6 +297,17 @@ export default function JourneyPage() {
         </Card>
       ) : (
         <>
+          {completed && (
+            <PathCompleted
+              path={path}
+              mastery={mastery}
+              prediction={prediction}
+              targetScore={targetScore}
+              waiting={diagnosticDone && !buildTimedOut}
+              replanning={replan.state === "pending"}
+              onReplan={canReplan ? onReplan : undefined}
+            />
+          )}
           {modules.length > 1 && (
             <StageStepper
               modules={modules}
@@ -333,6 +382,161 @@ function HeaderLine({
         </span>
       ))}
     </>
+  );
+}
+
+// ---------- Hoàn thành lộ trình ----------
+
+/** Kết quả mỗi chặng: chiều năng lực của chặng, lúc lập lộ trình → hiện tại. */
+function stageOutcomes(path: LearningPath, mastery: Loadable<Mastery>) {
+  return path.modules.flatMap((m) => {
+    const tasks = m.tasks.filter(isTargeted);
+    const first = tasks[0];
+    if (!first || first.baselineMasteryPct == null) return [];
+    const now =
+      currentMastery(mastery, first) ??
+      tasks.reduce<number | null>(
+        (best, t) =>
+          t.scoreAchieved != null && (best == null || t.scoreAchieved > best)
+            ? t.scoreAchieved
+            : best,
+        null,
+      );
+    return [
+      {
+        id: m.id,
+        name: taskName(first),
+        from: first.baselineMasteryPct,
+        now,
+      },
+    ];
+  });
+}
+
+function PathCompleted({
+  path,
+  mastery,
+  prediction,
+  targetScore,
+  waiting,
+  replanning,
+  onReplan,
+}: {
+  path: LearningPath;
+  mastery: Loadable<Mastery>;
+  prediction: Loadable<Prediction>;
+  targetScore: number | null;
+  /** Xong bài chẩn đoán, lộ trình thật đang được dựng */
+  waiting: boolean;
+  replanning: boolean;
+  onReplan?: () => void;
+}) {
+  if (isDiagnosticPath(path)) {
+    return (
+      <Card>
+        <CardContent className="flex flex-col items-start gap-4">
+          <div className="flex flex-col gap-1.5">
+            <h2 className="font-display text-2xl font-bold">
+              Bạn đã xong bài chẩn đoán
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              {waiting
+                ? "Hệ thống đang dựng lộ trình từ những phần bạn đang yếu nhất…"
+                : "Lộ trình mới đang được dựng lâu hơn dự kiến. Bấm để dựng lại."}
+            </p>
+          </div>
+          {waiting ? (
+            <Loader2 className="size-5 animate-spin text-primary" />
+          ) : (
+            onReplan && (
+              <Button onClick={onReplan} disabled={replanning}>
+                {replanning ? "Đang dựng lộ trình…" : "Dựng lộ trình"}
+              </Button>
+            )
+          )}
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const nTasks = path.modules.reduce((n, m) => n + m.tasks.length, 0);
+  const outcomes = stageOutcomes(path, mastery);
+  const total = prediction?.total ?? null;
+  const reached = total != null && targetScore != null && total.point >= targetScore;
+
+  return (
+    <Card>
+      <CardContent className="flex flex-col gap-5">
+        <div className="flex items-start gap-4">
+          <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-success/15 text-success">
+            <Trophy className="size-6" />
+          </span>
+          <div className="flex flex-col gap-1">
+            <h2 className="font-display text-2xl font-bold text-balance">
+              Bạn đã hoàn thành lộ trình
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              {path.modules.length} chặng · {nTasks} nhiệm vụ. Lộ trình tiếp
+              theo sẽ chọn lại từ năng lực mới nhất của bạn.
+            </p>
+          </div>
+        </div>
+
+        {outcomes.length > 0 && (
+          <ul className="flex flex-col gap-2 text-sm">
+            {outcomes.map((o) => (
+              <li key={o.id} className="flex items-center gap-3">
+                <CheckCircle2 className="size-4.5 shrink-0 text-success" />
+                <span className="grow">{o.name}</span>
+                <span className="tabular-nums text-muted-foreground">
+                  {pct(o.from)} →{" "}
+                  <b className="text-foreground">
+                    {o.now != null ? pct(o.now) : "?"}
+                  </b>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {total && (
+          <p className="text-sm">
+            Điểm dự đoán hiện tại khoảng <b>{total.point}</b>{" "}
+            <span className="text-muted-foreground">
+              ({total.low}–{total.high})
+            </span>
+            {targetScore != null &&
+              (reached ? (
+                <>
+                  , đã chạm mục tiêu <b>{targetScore}</b>.
+                </>
+              ) : (
+                <>
+                  , còn cách mục tiêu {targetScore} khoảng{" "}
+                  <b>{targetScore - total.point}</b> điểm.
+                </>
+              ))}
+          </p>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2">
+          {onReplan && (
+            <Button size="lg" onClick={onReplan} disabled={replanning}>
+              <RefreshCw className={cn(replanning && "animate-spin")} />
+              {replanning ? "Đang lập lộ trình…" : "Lập lộ trình tiếp theo"}
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            size="lg"
+            render={<Link href="/goal-setting" />}
+            nativeButton={false}
+          >
+            {reached ? "Nâng mục tiêu" : "Đổi mục tiêu"}
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 

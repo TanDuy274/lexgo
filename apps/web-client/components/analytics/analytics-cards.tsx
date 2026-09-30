@@ -485,6 +485,23 @@ export function CurrentStage({ path }: { path: Loadable<LearningPath> }) {
       </h2>
       {path === undefined ? (
         <Skeleton className="h-16 w-full" />
+      ) : path?.status === "completed" ? (
+        <>
+          <p className="text-sm leading-6">
+            Bạn đã <b>hoàn thành lộ trình</b> ({path.modules.length} chặng).
+            Lập lộ trình tiếp theo để luyện tiếp từ năng lực mới nhất.
+          </p>
+          <div>
+            <Button
+              variant="outline"
+              size="lg"
+              render={<Link href="/journey" />}
+              nativeButton={false}
+            >
+              Mở lộ trình
+            </Button>
+          </div>
+        </>
       ) : stage ? (
         <>
           <p className="text-sm leading-6">

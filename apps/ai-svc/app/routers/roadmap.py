@@ -133,7 +133,8 @@ class ReplanRequest(ReplanGoal):
 @router.post("/internal/replan", status_code=202)
 def replan_internal(payload: InternalReplanRequest, background: BackgroundTasks,
                     x_internal_secret: str = Header(None)):
-    """C5: practice-svc gọi khi xong một chặng. Chạy nền để practice-svc không phải chờ LLM."""
+    """C5: practice-svc gọi khi xong lộ trình chẩn đoán (người mới), để dựng lộ trình thật từ kết quả
+    bài chẩn đoán. Chạy nền để practice-svc không phải chờ LLM."""
     if x_internal_secret != settings.internal_secret:
         raise HTTPException(status_code=401, detail="Sai hoặc thiếu x-internal-secret")
     background.add_task(build_and_save_plan, str(payload.user_id), str(payload.goal_id),

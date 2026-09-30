@@ -1103,6 +1103,24 @@ export class TestsService {
       (r) => !excluded.has(r.id) && !recentPassages.has(r.passageId),
     );
 
+    // Câu đã có trong bài luyện trước của người học này (test do chính họ tạo qua endpoint này):
+    // pickTargeted ưu tiên câu chưa làm, rồi câu làm lâu nhất.
+    if (candidates.length) {
+      const seen: { questionId: string; seenAt: Date }[] =
+        await this.testRepo.manager.query(
+          `SELECT tq.question_id AS "questionId", max(t.created_at) AS "seenAt"
+           FROM content_svc.test_questions tq
+           JOIN content_svc.tests t ON t.id = tq.test_id
+           WHERE t.created_by = $1 AND tq.question_id = ANY($2::uuid[])
+           GROUP BY tq.question_id`,
+          [userId, candidates.map((c) => c.id)],
+        );
+      const seenAt = new Map(
+        seen.map((s) => [s.questionId, new Date(s.seenAt).getTime()]),
+      );
+      for (const c of candidates) c.seenAt = seenAt.get(c.id) ?? null;
+    }
+
     // MỚI (N): ưu tiên đúng độ khó yêu cầu, thiếu câu thì bù độ khó lân cận.
     const pickedIds = pickTargeted(candidates, limit, dto.difficulty);
     if (pickedIds.length === 0) {

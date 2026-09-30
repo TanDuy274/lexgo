@@ -8,12 +8,16 @@ export type TargetedCandidate = {
   passageId: string | null;
   groupOrder: number | null;
   difficulty: string | null;
+  /** Lần gần nhất câu này có trong bài luyện của người học (epoch ms); chưa từng có thì bỏ trống. */
+  seenAt?: number | null;
 };
 
 export type TargetedUnit = {
   key: string;
   questionIds: string[];
   difficulty: string | null;
+  /** Lần gần nhất một câu của mục đã có trong bài luyện của người học; 0 = chưa từng. */
+  seenAt: number;
 };
 
 // Thứ tự ưu tiên bù độ khó lân cận khi không đủ câu đúng độ khó yêu cầu (N).
@@ -29,7 +33,12 @@ export function toUnits(cands: TargetedCandidate[]): TargetedUnit[] {
   const units: TargetedUnit[] = [];
   for (const c of cands) {
     if (!c.passageId) {
-      units.push({ key: c.id, questionIds: [c.id], difficulty: c.difficulty });
+      units.push({
+        key: c.id,
+        questionIds: [c.id],
+        difficulty: c.difficulty,
+        seenAt: c.seenAt ?? 0,
+      });
       continue;
     }
     const g = groups.get(c.passageId);
@@ -42,13 +51,17 @@ export function toUnits(cands: TargetedCandidate[]): TargetedUnit[] {
       key: passageId,
       questionIds: qs.map((q) => q.id),
       difficulty: qs[0].difficulty,
+      seenAt: Math.max(...qs.map((q) => q.seenAt ?? 0)),
     });
   }
   return units;
 }
 
 /**
- * Xáo ngẫu nhiên, ưu tiên đúng độ khó rồi tới độ khó lân cận, lấy trọn mục cho tới `limit` câu.
+ * Xáo ngẫu nhiên rồi xếp: câu CHƯA làm trước, câu làm lâu nhất tiếp theo (kho luyện nhỏ thì các task
+ * cùng chặng không bốc lại y một bộ câu); cùng mức đó thì đúng độ khó trước, rồi độ khó lân cận.
+ * Không loại hẳn câu đã làm: kho chỉ ~12 câu mà loại thì bài còn vài câu, không đủ để tính lượt.
+ * Lấy trọn mục cho tới `limit` câu.
  * Không vượt `limit` (nhóm không vừa thì bỏ qua, thử nhóm nhỏ hơn); riêng khi chưa lấy được câu nào
  * mà mọi nhóm đều lớn hơn `limit` thì vẫn lấy 1 nhóm, để bài không rỗng.
  */
@@ -65,13 +78,13 @@ export function pickTargeted(
     [units[i], units[j]] = [units[j], units[i]];
   }
   const order = difficulty ? DIFFICULTY_NEIGHBORS[difficulty] : undefined;
-  if (order) {
-    const rank = (u: TargetedUnit) => {
-      const r = order.indexOf(u.difficulty ?? '');
-      return r === -1 ? order.length : r; // không rõ độ khó → cuối cùng
-    };
-    units.sort((a, b) => rank(a) - rank(b)); // sort ổn định → giữ thứ tự ngẫu nhiên trong cùng hạng
-  }
+  const rank = (u: TargetedUnit) => {
+    if (!order) return 0;
+    const r = order.indexOf(u.difficulty ?? '');
+    return r === -1 ? order.length : r; // không rõ độ khó → cuối cùng
+  };
+  // sort ổn định → giữ thứ tự ngẫu nhiên trong cùng hạng
+  units.sort((a, b) => a.seenAt - b.seenAt || rank(a) - rank(b));
 
   const picked: string[] = [];
   for (const u of units) {

@@ -83,6 +83,35 @@ describe('pickTargeted', () => {
     expect(pickTargeted(cands, 2, 'hard', noShuffle)).toEqual(['h1', 'm1']);
   });
 
+  it('ưu tiên câu chưa làm, rồi câu làm lâu nhất, trước cả độ khó', () => {
+    const seen = (id: string, seenAt: number, difficulty = 'easy') => ({
+      ...single(id, difficulty),
+      seenAt,
+    });
+    const cands = [
+      seen('e-new', 200),
+      seen('e-old', 100),
+      single('h-unseen', 'hard'),
+      single('e-unseen', 'easy'),
+    ];
+    expect(pickTargeted(cands, 3, 'easy', noShuffle)).toEqual([
+      'e-unseen',
+      'h-unseen',
+      'e-old',
+    ]);
+  });
+
+  it('nhóm câu tính là đã làm nếu có một câu đã làm', () => {
+    const p1 = group('p1', 2).map((c, i) => ({ ...c, seenAt: i ? 100 : null }));
+    const picked = pickTargeted(
+      [...p1, ...group('p2', 2)],
+      2,
+      undefined,
+      noShuffle,
+    );
+    expect(picked).toEqual(['p2-1', 'p2-2']);
+  });
+
   it('không có ứng viên → rỗng', () => {
     expect(pickTargeted([], 10)).toEqual([]);
   });

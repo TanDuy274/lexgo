@@ -76,7 +76,18 @@ function normalize(p: LearningPath): LearningPath {
   };
 }
 
-/** C8. Không có lộ trình `active` thì server trả body rỗng → `null`. */
+/**
+ * Lộ trình chẩn đoán (người mới): chỉ có bài kiểm tra, chưa có task luyện mục tiêu. Xong lộ trình này thì
+ * server tự dựng lộ trình thật (C5); xong lộ trình thường thì người học chủ động lập tiếp (C6).
+ */
+export function isDiagnosticPath(p: LearningPath) {
+  return !p.modules.some((m) => m.tasks.some((t) => t.taskType === "targeted_practice"));
+}
+
+/**
+ * C8: lộ trình `active`; không có thì lộ trình `completed` gần nhất (`status` = "completed", mọi chặng xong).
+ * Chưa có lộ trình nào thì server trả body rỗng → `null`.
+ */
 export async function getCurrentPath(): Promise<LearningPath | null> {
   if (isAnalyticsMock) return normalize(structuredClone(mocks.currentPath));
   const res = await apiFetch("/api/practice-svc/learning-paths/current", { method: "GET" });

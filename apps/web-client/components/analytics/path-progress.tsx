@@ -1,26 +1,36 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CheckCircle2, Loader2, Map as MapIcon } from "lucide-react";
+import { CheckCircle2, Loader2, Map as MapIcon, Trophy } from "lucide-react";
 import type { AttemptReport } from "@/lib/analytics-api";
 import {
   getCurrentPath,
+  isDiagnosticPath,
   MAX_TASK_ATTEMPTS,
   type LearningPath,
   type PathTask,
 } from "@/lib/learning-path-api";
 import { partLabel, targetedPracticeHref } from "@/lib/toeic";
 
-/** Xong chặng → ai-svc lập lại lộ trình nền (tối đa ~20 giây): hỏi lại mỗi 5 giây, tối đa 8 lần. */
+/** Xong bài chẩn đoán → ai-svc dựng lộ trình thật nền (tối đa ~20 giây): hỏi lại mỗi 5 giây, tối đa 8 lần. */
 const REPLAN_POLL_MS = 5000;
 const REPLAN_POLL_TRIES = 8;
 
 const DIFFICULTY_LABEL = { easy: "Dễ", medium: "Vừa", hard: "Khó" } as const;
 const pct = (v: number) => `${Math.round(v)}%`;
 
+/**
+ * `stage`: bài này đóng chặng nào. "next" = mở chặng kế (tên ở `nextStage`), "path" = xong lộ trình,
+ * "diagnostic" = xong bài chẩn đoán, lộ trình thật đang được dựng.
+ */
 export type PathView =
   | { kind: "replanned"; path: LearningPath }
-  | { kind: "completed"; tasks: PathTask[]; stageDone: boolean }
+  | {
+      kind: "completed";
+      tasks: PathTask[];
+      stage: "none" | "next" | "path" | "diagnostic";
+      nextStage?: string;
+    }
   | { kind: "progress"; task: PathTask; now: number };
 
 function taskName(t: PathTask) {
@@ -36,7 +46,7 @@ function taskName(t: PathTask) {
 /** Bài vừa nộp tác động tới lộ trình thế nào; không liên quan thì null. */
 function viewOf(path: LearningPath, report: AttemptReport): PathView | null {
   const submitted = new Date(report.submitted_at).getTime();
-  // Lộ trình lập sau khi nộp bài = bài này làm xong chặng (C4 → C5)
+  // Lộ trình lập sau khi nộp bài = bài này làm xong bài chẩn đoán (C4 → C5)
   if (new Date(path.createdAt).getTime() > submitted && path.planReason) {
     return { kind: "replanned", path };
   }
@@ -48,10 +58,19 @@ function viewOf(path: LearningPath, report: AttemptReport): PathView | null {
       new Date(t.completedAt).getTime() >= submitted,
   );
   if (justDone.length) {
+    const stageDone = justDone.some(({ m }) => m.status === "completed");
+    const nextStage = path.modules.find((m) => m.status === "in_progress");
     return {
       kind: "completed",
       tasks: justDone.map(({ t }) => t),
-      stageDone: justDone.some(({ m }) => m.status === "completed"),
+      stage: !stageDone
+        ? "none"
+        : path.status !== "completed"
+          ? "next"
+          : isDiagnosticPath(path)
+            ? "diagnostic"
+            : "path",
+      nextStage: nextStage?.title,
     };
   }
   const current = path.modules
@@ -72,8 +91,8 @@ function viewOf(path: LearningPath, report: AttemptReport): PathView | null {
 }
 
 /**
- * Lộ trình hiện tại và tác động của bài vừa nộp. Bài làm xong một chặng thì chờ lộ trình mới
- * (ai-svc lập lại nền) để nút "nhiệm vụ tiếp theo" trỏ đúng chặng mới.
+ * Lộ trình hiện tại và tác động của bài vừa nộp. Bài làm xong bài chẩn đoán thì chờ lộ trình thật
+ * (ai-svc dựng nền) để nút "nhiệm vụ tiếp theo" trỏ đúng chặng đầu của lộ trình đó.
  */
 export function usePathAfterAttempt(report: AttemptReport | null | undefined) {
   const [state, setState] = useState<
@@ -89,7 +108,7 @@ export function usePathAfterAttempt(report: AttemptReport | null | undefined) {
         if (!alive) return;
         setState({ path, view });
         if (
-          !(view?.kind === "completed" && view.stageDone) ||
+          !(view?.kind === "completed" && view.stage === "diagnostic") ||
           i >= REPLAN_POLL_TRIES
         )
           return;
@@ -111,7 +130,7 @@ export function PathProgressLine({ view }: { view: PathView }) {
         <p className="flex items-start gap-2.5">
           <MapIcon className="mt-0.5 size-4.5 shrink-0 text-primary" />
           <span>
-            Lộ trình đã cập nhật theo năng lực mới. Chặng tiếp theo:{" "}
+            Đã dựng lộ trình theo kết quả của bạn. Chặng đầu tiên:{" "}
             <b>
               {view.path.modules.find((m) => m.status === "in_progress")?.title}
             </b>
@@ -131,10 +150,27 @@ export function PathProgressLine({ view }: { view: PathView }) {
               </span>
             </p>
           ))}
-          {view.stageDone && (
+          {view.stage === "next" && (
+            <p className="flex items-start gap-2.5">
+              <MapIcon className="mt-0.5 size-4.5 shrink-0 text-primary" />
+              <span>
+                Xong một chặng! Chặng tiếp theo: <b>{view.nextStage}</b>.
+              </span>
+            </p>
+          )}
+          {view.stage === "path" && (
+            <p className="flex items-start gap-2.5">
+              <Trophy className="mt-0.5 size-4.5 shrink-0 text-success" />
+              <span>
+                Bạn đã <b>hoàn thành lộ trình</b>. Mở Lộ trình học để lập lộ
+                trình tiếp theo.
+              </span>
+            </p>
+          )}
+          {view.stage === "diagnostic" && (
             <p className="flex items-center gap-2.5 text-muted-foreground">
               <Loader2 className="size-4 animate-spin" />
-              Bạn đã xong một chặng, hệ thống đang cập nhật chặng tiếp theo…
+              Bạn đã xong bài chẩn đoán, hệ thống đang dựng lộ trình…
             </p>
           )}
         </>
@@ -158,6 +194,9 @@ export function PathProgressLine({ view }: { view: PathView }) {
 export function nextPathTask(
   path: LearningPath | null,
 ): { label: string; href: string } | null {
+  if (path?.status === "completed" && !isDiagnosticPath(path)) {
+    return { label: "Lập lộ trình tiếp theo", href: "/journey" };
+  }
   const task = path?.modules
     .find((m) => m.status === "in_progress")
     ?.tasks.find((t) => t.status !== "completed");

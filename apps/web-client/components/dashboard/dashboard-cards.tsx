@@ -1,13 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { BookOpen, Map as MapIcon } from "lucide-react";
+import { BookOpen, Map as MapIcon, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/lexgo/empty-state";
 import type { Mastery, NextAction } from "@/lib/analytics-api";
-import type { LearningPath, PathTask } from "@/lib/learning-path-api";
+import {
+  isDiagnosticPath,
+  type LearningPath,
+  type PathTask,
+} from "@/lib/learning-path-api";
 import type { StreakInfo } from "@/lib/streak";
 import { partLabel, targetedPracticeHref } from "@/lib/toeic";
 import { cn } from "@/lib/utils";
@@ -148,19 +152,15 @@ export function TodayBlock({
     );
   }
   const today = todayFrom(path, mastery ?? null, action);
-  // Có lộ trình nhưng chặng đang học đã xong hết → lộ trình mới đang được lập
-  const waiting =
-    path &&
-    !path.modules.some(
-      (m) =>
-        m.status === "in_progress" &&
-        m.tasks.some((t) => t.status !== "completed"),
-    );
+  // Lộ trình đã xong mọi chặng: xong bài chẩn đoán thì lộ trình thật đang được dựng,
+  // xong lộ trình thường thì mời lập lộ trình tiếp theo
+  const done = path?.status === "completed" ? path : null;
+  const diagnostic = done != null && isDiagnosticPath(done);
 
   return (
     <Card>
       <CardContent className="flex flex-col gap-6">
-        {today && !waiting ? (
+        {today && !done ? (
           <>
             <div className="flex flex-col gap-1.5">
               <span className="text-sm font-semibold text-muted-foreground">
@@ -195,17 +195,21 @@ export function TodayBlock({
               )}
             </div>
           </>
-        ) : waiting ? (
+        ) : done ? (
           <EmptyState
-            icon={MapIcon}
-            message="Bạn đã xong chặng đang học. Hệ thống đang cập nhật chặng tiếp theo theo năng lực mới."
+            icon={diagnostic ? MapIcon : Trophy}
+            message={
+              diagnostic
+                ? "Bạn đã xong bài chẩn đoán. Hệ thống đang dựng lộ trình từ những phần bạn đang yếu nhất."
+                : "Bạn đã hoàn thành lộ trình. Lập lộ trình tiếp theo để luyện tiếp từ năng lực mới nhất."
+            }
             action={
               <Button
-                variant="outline"
+                variant={diagnostic ? "outline" : "default"}
                 render={<Link href="/journey" />}
                 nativeButton={false}
               >
-                Xem lộ trình
+                {diagnostic ? "Xem lộ trình" : "Lập lộ trình tiếp theo"}
               </Button>
             }
           />

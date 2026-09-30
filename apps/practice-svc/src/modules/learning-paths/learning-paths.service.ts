@@ -19,7 +19,8 @@ import { LearningPathTask } from './entities/learning-path-task.entity';
 /**
  * Lộ trình thích ứng — hợp đồng docs/api-contracts/adaptive-path.md (C3, C4, C5, C7, C8).
  * Thuật toán chọn nội dung nằm ở ai-svc; service này lưu lộ trình, đánh dấu task theo
- * mastery (C4) / người học tự đánh dấu (C7), và gọi ai-svc lập lại lộ trình khi xong chặng.
+ * mastery (C4) / người học tự đánh dấu (C7), mở chặng kế khi xong chặng và đóng lộ trình khi
+ * xong chặng cuối. Chỉ lộ trình chẩn đoán mới tự gọi ai-svc lập lộ trình tiếp (C5).
  */
 
 const TASK_TYPES = [
@@ -59,8 +60,12 @@ export interface ProgressPayload {
 export interface ProgressResult {
   completedTaskIds: string[];
   moduleCompleted: boolean;
+  pathCompleted: boolean;
   replanRequested: boolean;
 }
+
+/** Kết quả đóng chặng: chưa đóng / mở chặng kế / xong chặng cuối (lộ trình completed). */
+type ModuleAdvance = 'none' | 'next_module' | 'path_completed';
 
 @Injectable()
 export class LearningPathsService {
@@ -216,6 +221,17 @@ export class LearningPathsService {
     return this.findPathWithTasks({ userId, status: 'active' });
   }
 
+  /**
+   * C8 cho người học: lộ trình `active`; không có thì lộ trình `completed` gần nhất, để Journey
+   * hiện "Hoàn thành lộ trình" và nút lập lộ trình tiếp theo thay vì màn trống.
+   */
+  async getPathForLearner(userId: string) {
+    return (
+      (await this.getCurrentPath(userId)) ??
+      this.findPathWithTasks({ userId, status: 'completed' })
+    );
+  }
+
   private findPathWithTasks(where: FindOptionsWhere<LearningPath>) {
     return this.pathRepo.findOne({
       where,
@@ -273,6 +289,7 @@ export class LearningPathsService {
     const result: ProgressResult = {
       completedTaskIds: [],
       moduleCompleted: false,
+      pathCompleted: false,
       replanRequested: false,
     };
     if (!payload?.userId) return result;
@@ -327,13 +344,15 @@ export class LearningPathsService {
 
     // Kiểm tra đóng chặng kể cả khi bài này không đổi task nào: task full/mini test đã
     // được processAttemptSubmitted đánh dấu lúc nộp, tới đây mastery mới sẵn sàng để lập lại.
-    const advanced = await this.advanceIfModuleDone(path, module);
-    result.moduleCompleted = advanced;
-    result.replanRequested = advanced;
+    const advance = await this.advanceIfModuleDone(path, module);
+    result.moduleCompleted = advance !== 'none';
+    result.pathCompleted = advance === 'path_completed';
+    result.replanRequested =
+      result.pathCompleted && this.isDiagnosticPath(path);
 
-    if (result.completedTaskIds.length || advanced) {
+    if (result.completedTaskIds.length || result.moduleCompleted) {
       this.logger.log(
-        `C4 attempt ${payload.attemptId} (${payload.scope}): task xong ${result.completedTaskIds.length}, xong chặng: ${advanced}`,
+        `C4 attempt ${payload.attemptId} (${payload.scope}): task xong ${result.completedTaskIds.length}, đóng chặng: ${advance}`,
       );
     }
     return result;
@@ -374,24 +393,29 @@ export class LearningPathsService {
     return task;
   }
 
-  // ───────────────────────── Đóng chặng + lập lại lộ trình (C5) ─────────────────────────
+  // ───────────────────────── Đóng chặng / lộ trình (C5 chỉ sau chẩn đoán) ─────────────────────────
 
-  /** Mọi task của chặng xong → chặng completed, mở chặng kế (hoặc xong lộ trình), gọi C5. */
+  /**
+   * Mọi task của chặng xong → chặng completed, mở chặng kế; hết chặng thì lộ trình completed.
+   * KHÔNG lập lại lộ trình khi xong chặng (trước đây lập lại làm các chặng sau không bao giờ tới
+   * và lộ trình không bao giờ xong). Riêng lộ trình chẩn đoán xong thì gọi C5 để dựng lộ trình
+   * thật từ kết quả bài chẩn đoán. Lộ trình thường xong thì người học chủ động lập tiếp (C6).
+   */
   private async advanceIfModuleDone(
     path: LearningPath,
     module: LPModule,
-  ): Promise<boolean> {
-    if (!module.tasks.every((t) => t.status === 'completed')) return false;
+  ): Promise<ModuleAdvance> {
+    if (!module.tasks.every((t) => t.status === 'completed')) return 'none';
 
     // Đổi trạng thái có điều kiện: 2 request đồng thời (C4 + C7) không cùng đóng chặng 2 lần.
-    const closed = await this.dataSource.transaction(
-      async (manager: EntityManager) => {
+    const advance = await this.dataSource.transaction(
+      async (manager: EntityManager): Promise<ModuleAdvance> => {
         const res = await manager.update(
           LPModule,
           { id: module.id, status: 'in_progress' },
           { status: 'completed' },
         );
-        if (!res.affected) return false;
+        if (!res.affected) return 'none';
 
         const nextModule = path.modules.find(
           (m) => m.orderIndex === module.orderIndex + 1,
@@ -407,21 +431,32 @@ export class LearningPathsService {
             { moduleId: nextModule.id, isLocked: true },
             { isLocked: false },
           );
-        } else {
-          await manager.update(
-            LearningPath,
-            { id: path.id },
-            { status: 'completed', endDate: new Date() },
-          );
+          return 'next_module';
         }
-        return true;
+        await manager.update(
+          LearningPath,
+          { id: path.id },
+          { status: 'completed', endDate: new Date() },
+        );
+        return 'path_completed';
       },
     );
-    if (!closed) return false;
+    if (advance === 'none') return advance;
 
     module.status = 'completed';
-    this.requestReplan(path, module);
-    return true;
+    if (advance === 'path_completed') {
+      path.status = 'completed';
+      this.logger.log(`Lộ trình ${path.id} của user ${path.userId} hoàn thành`);
+      if (this.isDiagnosticPath(path)) this.requestReplan(path, module);
+    }
+    return advance;
+  }
+
+  /** Lộ trình chẩn đoán (người mới): chỉ có bài kiểm tra, chưa có task luyện mục tiêu nào. */
+  private isDiagnosticPath(path: LearningPath) {
+    return !path.modules.some((m) =>
+      m.tasks.some((t) => t.taskType === 'targeted_practice'),
+    );
   }
 
   private requestReplan(path: LearningPath, module: LPModule) {

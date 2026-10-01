@@ -4,6 +4,7 @@ import {
   UnauthorizedException,
   ForbiddenException,
   InternalServerErrorException,
+  Logger,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -18,8 +19,13 @@ import { EmailVerificationToken } from './entities/email-verification-token.enti
 import { Role } from './entities/role.entity';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
+import { MailService } from '../mail/mail.service';
 
 const ADMIN_ROLES = ['admin', 'content_manager'];
+// true: tài khoản mới chờ xác minh email (gửi qua Gmail, cấu hình MAIL_* trong .env).
+// false: kích hoạt ngay khi đăng ký — dùng khi chưa cấu hình mail, để người dùng mới không bị kẹt ở pending_verify.
+const EMAIL_VERIFICATION_REQUIRED =
+  process.env.EMAIL_VERIFICATION_REQUIRED === 'true';
 const GRACE_PERIOD_SECONDS = parseInt(
   process.env.REFRESH_TOKEN_GRACE_PERIOD_SECONDS ?? '10',
   10,
@@ -27,6 +33,7 @@ const GRACE_PERIOD_SECONDS = parseInt(
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
   private redis: Redis;
 
   constructor(
@@ -38,6 +45,7 @@ export class AuthService {
     private verifyRepo: Repository<EmailVerificationToken>,
     @InjectRepository(Role) private roleRepo: Repository<Role>,
     private jwtService: JwtService,
+    private mailService: MailService,
   ) {
     this.redis = new Redis(process.env.REDIS_URL ?? 'redis://localhost:6379');
   }
@@ -47,14 +55,6 @@ export class AuthService {
   async register(dto: RegisterDto) {
     if (dto.password !== dto.confirmPassword) {
       throw new ConflictException('Mật khẩu xác nhận không khớp');
-    }
-
-    // Email cooldown — chống email bombing
-    const cooldownKey = `mail-cooldown:${dto.email}`;
-    if (await this.redis.get(cooldownKey)) {
-      throw new ConflictException(
-        'Vui lòng đợi trước khi gửi lại email xác minh',
-      );
     }
 
     const existing = await this.userRepo.findOne({
@@ -82,51 +82,106 @@ export class AuthService {
         email: dto.email,
         fullName: dto.fullName,
         passwordHash,
-        status: 'pending_verify',
+        status: EMAIL_VERIFICATION_REQUIRED ? 'pending_verify' : 'active',
         roles: [studentRole],
       }),
     );
 
-    // Sinh verification token
+    if (!EMAIL_VERIFICATION_REQUIRED) {
+      return { message: 'Đăng ký thành công, bạn có thể đăng nhập ngay' };
+    }
+
+    await this.sendVerification(user);
+    return { message: 'Đăng ký thành công. Vui lòng kiểm tra email để xác minh tài khoản' };
+  }
+
+  /**
+   * Gửi lại mail xác minh. Luôn trả cùng một thông báo dù email có tồn tại hay không (chống dò tài khoản).
+   */
+  async resendVerification(email: string) {
+    const message =
+      'Nếu email đã đăng ký và chưa xác minh, chúng tôi đã gửi lại link xác minh';
+    if (!EMAIL_VERIFICATION_REQUIRED || !email) return { message };
+
+    const cooldownKey = `mail-cooldown:${email}`;
+    if (await this.redis.get(cooldownKey)) {
+      throw new ConflictException(
+        'Vui lòng đợi một chút trước khi gửi lại email xác minh',
+      );
+    }
+    const user = await this.userRepo.findOne({ where: { email } });
+    if (user?.status === 'pending_verify') {
+      await this.sendVerification(user);
+    }
+    return { message };
+  }
+
+  /** Sinh token mới (xóa token cũ của user), gửi mail chứa link xác minh, đặt cooldown chống spam mail */
+  private async sendVerification(user: User) {
     const rawToken = crypto.randomBytes(32).toString('hex');
+    await this.verifyRepo.delete({ userId: user.id });
     await this.verifyRepo.save(
       this.verifyRepo.create({
         userId: user.id,
         tokenHash: this.sha256(rawToken),
         expiresAt: this.addHours(
           new Date(),
-          parseInt(process.env.EMAIL_VERIFICATION_EXPIRES_IN_HOURS ?? '24', 10),
+          parseInt(process.env.EMAIL_VERIFICATION_EXPIRES_IN_HOURS ?? '2', 10),
         ),
       }),
     );
 
-    // Đặt cooldown
     await this.redis.set(
-      cooldownKey,
+      `mail-cooldown:${user.email}`,
       '1',
       'EX',
       parseInt(process.env.EMAIL_COOLDOWN_SECONDS ?? '60', 10),
     );
 
-    // TODO Phase mail: gọi mailService.sendVerificationEmail(user.email, rawToken)
-    // Trong dev: log token để test
-    console.log(`[DEV] Verify email token for ${user.email}: ${rawToken}`);
-
-    return { message: 'Vui lòng kiểm tra email để xác minh tài khoản' };
+    // Link mở trang /verify-email của web-client; xác minh chỉ xảy ra khi người dùng bấm nút trên trang
+    const baseUrl = (process.env.APP_PUBLIC_URL ?? 'http://localhost').replace(/\/+$/, '');
+    const link = `${baseUrl}/verify-email?token=${rawToken}`;
+    try {
+      await this.mailService.sendVerificationEmail(user.email, user.fullName, link);
+    } catch (err) {
+      // Không chặn đăng ký vì lỗi SMTP: người dùng bấm "Gửi lại email xác minh" ở trang đăng nhập
+      this.logger.error(`Gửi mail xác minh tới ${user.email} thất bại: ${(err as Error).message}`);
+    }
   }
 
+  /**
+   * Xác minh email rồi đăng nhập luôn (trả cặp token như login, gateway đặt cookie).
+   * Gọi bằng POST từ trang /verify-email khi người dùng bấm nút "Xác nhận email" — không xác minh bằng GET,
+   * vì trình quét link của hộp thư sẽ mở link trước và nhận luôn phiên đăng nhập.
+   * Chỉ cấp phiên cho tài khoản đang chờ xác minh; token dùng một lần.
+   */
   async verifyEmail(rawToken: string) {
-    const record = await this.verifyRepo.findOne({
-      where: { tokenHash: this.sha256(rawToken) },
-    });
+    const record = rawToken
+      ? await this.verifyRepo.findOne({
+          where: { tokenHash: this.sha256(rawToken) },
+        })
+      : null;
     if (!record || record.expiresAt < new Date()) {
       throw new UnauthorizedException(
         'Link xác minh không hợp lệ hoặc đã hết hạn',
       );
     }
-    await this.userRepo.update({ id: record.userId }, { status: 'active' });
-    await this.verifyRepo.delete({ id: record.id });
-    return { verified: true };
+    await this.verifyRepo.delete({ userId: record.userId });
+
+    const user = await this.userRepo.findOne({
+      where: { id: record.userId },
+      relations: { roles: true },
+    });
+    if (!user || user.status === 'banned') {
+      throw new UnauthorizedException('Tài khoản không tồn tại hoặc đã bị khóa');
+    }
+    if (user.status !== 'pending_verify') {
+      throw new ConflictException('Email đã được xác minh, vui lòng đăng nhập');
+    }
+
+    user.status = 'active';
+    await this.userRepo.update({ id: user.id }, { status: 'active' });
+    return this.issueTokenPair(user, (user.roles ?? []).map((r) => r.name));
   }
 
   // ─────────────── LOGIN ───────────────
@@ -144,7 +199,7 @@ export class AuthService {
     if (!user || user.status === 'banned') {
       throw new UnauthorizedException('Sai thông tin đăng nhập');
     }
-    if (user.status === 'pending_verify') {
+    if (EMAIL_VERIFICATION_REQUIRED && user.status === 'pending_verify') {
       throw new ForbiddenException(
         'Vui lòng xác minh email trước khi đăng nhập',
       );

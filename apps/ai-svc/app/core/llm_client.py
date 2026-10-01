@@ -155,7 +155,9 @@ class LLMClient:
 
         if image_url:
             # Thay thế localhost bằng minio để tải file từ local network trong Docker
-            internal_url = image_url.replace("localhost", "minio")
+            internal_url = image_url.replace(
+                settings.minio_public_base_url, f"http://{settings.minio_endpoint}:{settings.minio_port}"
+            ).replace("localhost", "minio")
             try:
                 response_img = httpx.get(internal_url, timeout=10.0)
                 response_img.raise_for_status()

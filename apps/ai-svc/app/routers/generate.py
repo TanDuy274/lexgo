@@ -33,6 +33,13 @@ logger = logging.getLogger(__name__)
 QUEUE_NAME = "ai.generation_jobs"
 
 
+def require_staff(user: dict = Depends(get_current_user)) -> dict:
+    # Mọi route /generate/* đều tốn hạn mức LLM/TTS và ghi vào kho nội dung → chỉ admin / content manager
+    if not {"admin", "content_manager"} & set(user.get("roles") or []):
+        raise HTTPException(status_code=403, detail="Chỉ quản trị viên / người soạn nội dung dùng được sinh nội dung AI")
+    return user
+
+
 # ---------------------------------------------------------------------------
 # POST /generate/question
 # ---------------------------------------------------------------------------
@@ -41,6 +48,7 @@ QUEUE_NAME = "ai.generation_jobs"
 async def trigger_generate_question(
     payload: GenerateQuestionRequest,
     db: Session = Depends(get_db),
+    _: dict = Depends(require_staff),
 ):
     """
     Nhận yêu cầu sinh câu hỏi từ admin, tạo job record ngay với status='queued',
@@ -97,6 +105,7 @@ async def trigger_generate_question(
 async def trigger_generate_test_audio(
     payload: GenerateTestAudioRequest,
     db: Session = Depends(get_db),
+    _: dict = Depends(require_staff),
 ):
     """
     Nhận yêu cầu ghép audio cho bài test từ content-svc, tạo job record với status='queued',
@@ -148,6 +157,7 @@ async def trigger_generate_test_audio(
 async def trigger_generate_vocabulary(
     payload: GenerateVocabularyRequest,
     db: Session = Depends(get_db),
+    _: dict = Depends(require_staff),
 ):
     """
     Nhận yêu cầu sinh từ vựng bằng AI, tạo job record với status='queued',
@@ -199,6 +209,7 @@ async def trigger_generate_vocabulary(
 async def trigger_generate_vocabulary_audio(
     payload: GenerateVocabularyAudioRequest,
     db: Session = Depends(get_db),
+    _: dict = Depends(require_staff),
 ):
     job = AiGenerationJob(
         job_type="generate_vocabulary_audio",
@@ -246,12 +257,6 @@ async def trigger_generate_vocabulary_audio(
 STUCK_AFTER = timedelta(minutes=30)
 
 
-def require_staff(user: dict = Depends(get_current_user)) -> dict:
-    if not {"admin", "content_manager"} & set(user.get("roles") or []):
-        raise HTTPException(status_code=403, detail="Chỉ quản trị viên xem được thống kê job AI")
-    return user
-
-
 @router.get("/jobs/summary")
 def jobs_summary(db: Session = Depends(get_db), _: dict = Depends(require_staff)):
     """Job lỗi trong 7 ngày và job treo (queued / processing quá 30 phút)."""
@@ -284,6 +289,7 @@ def jobs_summary(db: Session = Depends(get_db), _: dict = Depends(require_staff)
 def get_job_status(
     job_id: uuid.UUID,
     db: Session = Depends(get_db),
+    _: dict = Depends(require_staff),
 ):
     """Polling endpoint — client hỏi status của job theo job_id."""
     job = db.query(AiGenerationJob).filter(AiGenerationJob.id == job_id).first()
@@ -323,6 +329,7 @@ def get_job_status(
 def cancel_job(
     job_id: uuid.UUID,
     db: Session = Depends(get_db),
+    _: dict = Depends(require_staff),
 ):
     """
     Client yêu cầu hủy job.

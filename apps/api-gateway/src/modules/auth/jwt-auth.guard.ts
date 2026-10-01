@@ -24,6 +24,12 @@ export class JwtAuthGuard implements CanActivate {
     ]);
 
     const req = context.switchToHttp().getRequest<Request>();
+
+    // x-internal-secret chỉ dùng cho gọi nội bộ service ↔ service (không qua gateway).
+    // Proxy chuyển tiếp nguyên header của client, nên phải gỡ ở đây — nếu không, ai biết
+    // secret có thể gọi route internal* qua /api/content-svc/* (proxy này @Public) mà không cần đăng nhập.
+    delete req.headers['x-internal-secret'];
+
     const token = req.cookies?.access_token as string | undefined;
 
     // Nếu không có token

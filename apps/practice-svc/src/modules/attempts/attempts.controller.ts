@@ -11,6 +11,7 @@ import {
 import { UattemptsService } from './attempts.service';
 import { SubmitAttemptDto } from './dto/submit-attempt.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { InternalSecretGuard } from '../../common/guards/internal-secret.guard';
 
 @Controller('attempts')
 export class UattemptsController {
@@ -63,7 +64,8 @@ export class UattemptsController {
     return this.uattemptsService.saveVocab(userId, dto.vocabId);
   }
 
-  // Internal API for ai-svc, no JwtAuthGuard
+  // Internal API cho service khác — route lọt qua gateway nên bắt buộc x-internal-secret
+  @UseGuards(InternalSecretGuard)
   @Get('internal/user/:userId/analytics')
   async getUserAnalytics(@Param('userId') userId: string) {
     return this.uattemptsService.getUserAnalytics(userId);

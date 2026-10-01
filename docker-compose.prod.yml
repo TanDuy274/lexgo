@@ -1,0 +1,137 @@
+# =====================================================================
+# docker-compose.prod.yml — override cho bản demo public qua Cloudflare Tunnel
+#
+# Chạy:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Yêu cầu Docker Compose >= 2.24 (để dùng !reset / !override) và BuildKit (mặc định từ Docker 23)
+# để mỗi Dockerfile.prod dùng file Dockerfile.prod.dockerignore riêng.
+# Kiểm tra: docker compose version
+#
+# Trong .env cần thêm — 2 chế độ:
+#   a) Test bằng IP trong mạng nhà (chưa có domain, không chạy cloudflared):
+#        PUBLIC_BASE_URL=http://<ip-may-ubuntu>:8081
+#        PUBLIC_BIND=0.0.0.0          (mở port 8081 ra LAN; mặc định chỉ 127.0.0.1)
+#        COOKIE_SECURE=false          (http thường → cookie Secure sẽ bị trình duyệt bỏ, không đăng nhập được)
+#   b) Public qua Cloudflare Tunnel:
+#        PUBLIC_BASE_URL=https://demo.example.com  (KHÔNG có dấu / cuối)
+#        COOKIE_SECURE=true, bỏ PUBLIC_BIND
+#        CF_TUNNEL_TOKEN=...          (Cloudflare Zero Trust → Tunnels)
+#        COMPOSE_PROFILES=tunnel      (bật service cloudflared)
+#   Đổi PUBLIC_BASE_URL thì phải build lại web-client và chạy lại scripts/deploy/rewrite-media-urls.sql.
+# và ĐỔI các mật khẩu/secret mặc định (chỉ dùng chữ + số: chúng được ghép vào DATABASE_URL / RABBITMQ_URL):
+#   POSTGRES_PASSWORD, RABBITMQ_PASS, MINIO_ROOT_PASSWORD, INTERNAL_SECRET
+# Lưu ý: POSTGRES_PASSWORD / RABBITMQ_PASS chỉ có hiệu lực khi volume còn trống (lần init đầu).
+# =====================================================================
+
+services:
+  # ---------- Traefik: tắt dashboard, không publish port ra LAN ----------
+  traefik:
+    command:
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:80"          # nội bộ BE ↔ BE (không publish)
+      - "--entrypoints.public.address=:8081"     # cloudflared trỏ vào đây
+      - "--log.level=WARN"
+    ports: !override
+      # Mặc định chỉ trên máy Ubuntu (curl localhost:8081); PUBLIC_BIND=0.0.0.0 để test bằng IP từ máy khác
+      - "${PUBLIC_BIND:-127.0.0.1}:8081:8081"
+
+  # ---------- Hạ tầng: bỏ hết port publish (trong mạng Docker vẫn gọi nhau bình thường) ----------
+  postgres:
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Dat POSTGRES_PASSWORD trong .env}
+  redis:
+    ports: !reset []
+  rabbitmq:
+    ports: !reset []
+    environment:
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:?Dat RABBITMQ_PASS trong .env}
+  minio:
+    ports: !reset []
+    environment:
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Dat MINIO_ROOT_PASSWORD trong .env}
+    # File media đi CÙNG domain qua Traefik: https://<domain>/<bucket>/<key> → minio:9000/<bucket>/<key>
+    # (không strip prefix, giữ Host) nên URL ký sẵn (presigned PUT) của content-svc vẫn khớp chữ ký.
+    # Chỉ mở đúng các bucket app dùng; bucket public-read (GET), PUT bắt buộc có chữ ký.
+    # Đổi MINIO_BUCKET thì sửa rule tương ứng.
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.minio-public.rule=(PathPrefix(`/content/`) || PathPrefix(`/media/`) || PathPrefix(`/toeic-media/`)) && (Method(`GET`) || Method(`HEAD`) || Method(`PUT`))"
+      - "traefik.http.routers.minio-public.entrypoints=public"
+      - "traefik.http.services.minio-public.loadbalancer.server.port=9000"
+
+  # ---------- App: build bản production (Dockerfile.prod), bỏ bind-mount source ----------
+  api-gateway:
+    build:
+      dockerfile: Dockerfile.prod
+    volumes: !reset []
+    environment:
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}   # trình duyệt thấy HTTPS (Cloudflare) → cookie Secure
+  web-client:
+    build:
+      dockerfile: Dockerfile.prod
+      args:
+        NEXT_PUBLIC_MEDIA_URL: ${PUBLIC_BASE_URL:?Dat PUBLIC_BASE_URL trong .env}
+    volumes: !reset []
+  web-admin:
+    build:
+      dockerfile: Dockerfile.prod
+      args:
+        NEXT_PUBLIC_API_URL: /api
+    volumes: !reset []
+  user-svc:
+    build:
+      dockerfile: Dockerfile.prod
+    volumes: !reset []
+  content-svc:
+    build:
+      dockerfile: Dockerfile.prod
+    volumes: !override
+      - ./data:/data
+    environment:
+      MINIO_PUBLIC_URL: ${PUBLIC_BASE_URL:?Dat PUBLIC_BASE_URL trong .env}
+      INTERNAL_SECRET: ${INTERNAL_SECRET:?Dat INTERNAL_SECRET trong .env}
+  practice-svc:
+    build:
+      dockerfile: Dockerfile.prod
+    volumes: !reset []
+    environment:
+      INTERNAL_SECRET: ${INTERNAL_SECRET:?Dat INTERNAL_SECRET trong .env}
+  analytics-svc:
+    build:
+      dockerfile: Dockerfile.prod
+    volumes: !reset []
+    environment:
+      INTERNAL_SECRET: ${INTERNAL_SECRET:?Dat INTERNAL_SECRET trong .env}
+  ai-svc:
+    build:
+      dockerfile: Dockerfile.prod
+    volumes: !reset []
+    environment: &ai-env
+      INTERNAL_SECRET: ${INTERNAL_SECRET:?Dat INTERNAL_SECRET trong .env}
+      MINIO_PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:?Dat PUBLIC_BASE_URL trong .env}
+      # ai-svc đọc MINIO_ACCESS_KEY/SECRET_KEY (mặc định toeic/toeic_pass), không đọc MINIO_ROOT_*
+      # → đổi MINIO_ROOT_PASSWORD mà không truyền ở đây thì TTS / ghép audio upload lỗi 403.
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-toeic}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?Dat MINIO_ROOT_PASSWORD trong .env}
+  ai-consumer:
+    build:
+      dockerfile: Dockerfile.prod
+    volumes: !reset []
+    environment: *ai-env
+
+  # ---------- Cloudflare Tunnel ----------
+  # Trên dashboard, Public Hostname trỏ Service = http://traefik:8081
+  # Chỉ chạy khi bật profile: COMPOSE_PROFILES=tunnel (trong .env) hoặc --profile tunnel
+  cloudflared:
+    profiles: ["tunnel"]
+    image: cloudflare/cloudflared:latest
+    container_name: toeic_cloudflared
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CF_TUNNEL_TOKEN:-}
+    depends_on:
+      - traefik

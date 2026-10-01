@@ -1,25 +1,29 @@
 import { QuestionGroup } from "@/types/exam";
 
+// Gốc URL file MinIO (bucket public-read). Dev: MinIO publish ở localhost:9000;
+// prod (docker-compose.prod.yml) truyền NEXT_PUBLIC_MEDIA_URL = domain public lúc build.
+export const MEDIA_BASE_URL = process.env.NEXT_PUBLIC_MEDIA_URL || "http://localhost:9000";
+
 export const PART_DIRECTIONS: Record<string, { title: string; text: string; audioUrl?: string }> = {
   part_1: {
     title: "Part 1: Photographs",
     text: "Directions: For each question in this part, you will hear four statements about a picture in your test book. When you hear the statements, you must select the one statement that best describes what you see in the picture. Then find the number of the question on your answer sheet and mark your answer. The statements will not be printed in your test book and will be spoken only one time.",
-    audioUrl: "http://localhost:9000/media/directions/directions_part1.mp3",
+    audioUrl: `${MEDIA_BASE_URL}/media/directions/directions_part1.mp3`,
   },
   part_2: {
     title: "Part 2: Question-Response",
     text: "Directions: You will hear a question or statement and three responses spoken in English. They will not be printed in your test book and will be spoken only one time. Select the best response to the question or statement.",
-    audioUrl: "http://localhost:9000/media/directions/directions_part2.mp3",
+    audioUrl: `${MEDIA_BASE_URL}/media/directions/directions_part2.mp3`,
   },
   part_3: {
     title: "Part 3: Conversations",
     text: "Directions: You will hear some conversations between two or more people. You will be asked to answer three questions about what the speakers say in each conversation. Select the best response to each question and mark the letter (A), (B), (C), or (D) on your answer sheet. The conversations will not be printed in your test book and will be spoken only one time.",
-    audioUrl: "http://localhost:9000/media/directions/directions_part3.mp3",
+    audioUrl: `${MEDIA_BASE_URL}/media/directions/directions_part3.mp3`,
   },
   part_4: {
     title: "Part 4: Short Talks",
     text: "Directions: You will hear some talks given by a single speaker. You will be asked to answer three questions about what the speaker says in each talk. Select the best response to each question and mark the letter (A), (B), (C), or (D) on your answer sheet. The talks will not be printed in your test book and will be spoken only one time.",
-    audioUrl: "http://localhost:9000/media/directions/directions_part4.mp3",
+    audioUrl: `${MEDIA_BASE_URL}/media/directions/directions_part4.mp3`,
   },
   part_5: {
     title: "Part 5: Incomplete Sentences",

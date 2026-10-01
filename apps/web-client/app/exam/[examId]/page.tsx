@@ -26,7 +26,7 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 
 import { QuestionData, QuestionGroup } from "@/types/exam";
-import { PART_DIRECTIONS, sampleGroups } from "@/constants/exam";
+import { MEDIA_BASE_URL, PART_DIRECTIONS, sampleGroups } from "@/constants/exam";
 import { QuestionGrid } from "../../../components/exam/QuestionGrid";
 import { PassagePane } from "../../../components/exam/PassagePane";
 import { QuestionListPane } from "../../../components/exam/QuestionListPane";
@@ -92,7 +92,7 @@ export default function ExamRoom({
     if (loading || !g) return undefined;
     if (phase === "main_intro")
       return (
-        examInfo?.introAudioUrl || "http://localhost:9000/media/intro/intro.mp3"
+        examInfo?.introAudioUrl || `${MEDIA_BASE_URL}/media/intro/intro.mp3`
       );
     if (phase === "part_direction")
       return g.directionAudioUrl || PART_DIRECTIONS[g.partCode]?.audioUrl;

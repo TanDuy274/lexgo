@@ -224,9 +224,12 @@ export class QuestionsController {
     return this.questionsService.findRevisions(id);
   }
 
-  /** POST /api/questions/:id/explain[?ai=1] — Giải thích câu hỏi (ai=1: giải thích AI có RAG + nguồn) */
+  /**
+   * POST /api/questions/:id/explain[?ai=1] — Giải thích câu hỏi (ai=1: giải thích AI có RAG + nguồn).
+   * Bắt buộc đăng nhập như answer-key: lời giải nêu đáp án đúng, và ?ai=1 tốn quota LLM.
+   */
   @Post(':id/explain')
-  @UseGuards(OptionalJwtAuthGuard)
+  @UseGuards(JwtAuthGuard)
   explainQuestion(
     @Param('id', ParseUUIDPipe) id: string,
     @Query('ai') ai?: string,

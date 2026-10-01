@@ -1,0 +1,22 @@
+# Bản production cho demo (dùng qua docker-compose.prod.yml). Dockerfile (dev, next dev) giữ nguyên.
+FROM node:20-alpine AS build
+WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1
+COPY package*.json ./
+RUN npm ci
+COPY . .
+# Biến NEXT_PUBLIC_* được nhúng vào bundle LÚC BUILD — đặt ở environment: của compose là không đủ.
+ARG NEXT_PUBLIC_MEDIA_URL
+ENV NEXT_PUBLIC_MEDIA_URL=$NEXT_PUBLIC_MEDIA_URL
+RUN npm run build && npm prune --omit=dev
+
+FROM node:20-alpine
+WORKDIR /app
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
+COPY --from=build /app/package*.json /app/next.config.ts ./
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/public ./public
+COPY --from=build --chown=node:node /app/.next ./.next
+USER node
+EXPOSE 3000
+CMD ["node_modules/.bin/next", "start"]

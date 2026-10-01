@@ -3,7 +3,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.core.auth import get_current_user
+from app.core.auth import get_current_user, require_self_or_internal
 from app.core.database import get_db
 from app.models.analytics import UserSkillStat, UserFormatStat, ScorePrediction
 from app.schemas.analytics import UserSkillStatOut, UserFormatStatOut, ScorePredictionOut
@@ -121,17 +121,17 @@ def get_platform_summary(
     }
 
 
-@router.get("/{user_id}/skill-stats", response_model=list[UserSkillStatOut])
+@router.get("/{user_id}/skill-stats", response_model=list[UserSkillStatOut], dependencies=[Depends(require_self_or_internal)])
 def get_skill_stats(user_id: uuid.UUID, db: Session = Depends(get_db)):
     return db.query(UserSkillStat).filter(UserSkillStat.user_id == user_id).all()
 
 
-@router.get("/{user_id}/format-stats", response_model=list[UserFormatStatOut])
+@router.get("/{user_id}/format-stats", response_model=list[UserFormatStatOut], dependencies=[Depends(require_self_or_internal)])
 def get_format_stats(user_id: uuid.UUID, db: Session = Depends(get_db)):
     return db.query(UserFormatStat).filter(UserFormatStat.user_id == user_id).all()
 
 
-@router.get("/{user_id}/score-predictions", response_model=list[ScorePredictionOut])
+@router.get("/{user_id}/score-predictions", response_model=list[ScorePredictionOut], dependencies=[Depends(require_self_or_internal)])
 def get_score_predictions(user_id: uuid.UUID, db: Session = Depends(get_db)):
     return (
         db.query(ScorePrediction)
@@ -141,7 +141,7 @@ def get_score_predictions(user_id: uuid.UUID, db: Session = Depends(get_db)):
     )
 
 
-@router.get("/{user_id}/dashboard-analytics")
+@router.get("/{user_id}/dashboard-analytics", dependencies=[Depends(require_self_or_internal)])
 def get_dashboard_analytics(user_id: uuid.UUID, db: Session = Depends(get_db)):
     """
     Returns analytics data expected by practice-svc and ai-svc.

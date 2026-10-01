@@ -1,8 +1,14 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, ILike } from 'typeorm';
 import { User } from './entities/user.entity';
 import { Role } from '../auth/entities/role.entity';
+
+const ALLOWED_ROLES = ['admin', 'content_manager', 'student'];
 
 @Injectable()
 export class UusersService {
@@ -106,6 +112,12 @@ export class UusersService {
       throw new NotFoundException('User not found');
     }
 
+    // Chỉ nhận vai trò đã định nghĩa — trước đây chuỗi bất kỳ đều được tạo thành role mới
+    if (!ALLOWED_ROLES.includes(roleName)) {
+      throw new BadRequestException(
+        `Vai trò không hợp lệ (chỉ nhận: ${ALLOWED_ROLES.join(', ')})`,
+      );
+    }
     let role = await this.roleRepository.findOne({ where: { name: roleName } });
     if (!role) {
       role = this.roleRepository.create({ name: roleName });

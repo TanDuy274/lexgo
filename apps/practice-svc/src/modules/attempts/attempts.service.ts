@@ -409,13 +409,20 @@ export class UattemptsService {
           tfCondition = ` AND a.submitted_at >= '${fromDate}' AND a.submitted_at <= '${toDate} 23:59:59'`;
         }
       }
+      // analytics-svc chỉ cho chính chủ hoặc service nội bộ đọc /users/{id}/*
+      const internalHeaders = {
+        'x-internal-secret':
+          process.env.INTERNAL_SECRET ?? 'lexgo-internal-secret-2026',
+      };
       const dashRes = await fetch(
         `http://analytics-svc:8000/users/${userId}/dashboard-analytics`,
+        { headers: internalHeaders },
       );
       const dashData = await dashRes.json();
 
       const statsRes = await fetch(
         `http://analytics-svc:8000/users/${userId}/skill-stats`,
+        { headers: internalHeaders },
       );
       const statsData = await statsRes.json();
 

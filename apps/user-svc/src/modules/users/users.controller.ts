@@ -1,7 +1,27 @@
-import { Controller, Get, Patch, Param, Body, Query } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Patch,
+  Param,
+  Body,
+  Query,
+  Req,
+  UseGuards,
+  ParseUUIDPipe,
+  BadRequestException,
+} from '@nestjs/common';
 import { UusersService } from './users.service';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../../common/guards/roles.guard';
+import { Roles } from '../../common/decorators/roles.decorator';
 
+/**
+ * Quản lý người dùng — chỉ admin. Gateway proxy nguyên /user-svc/* cho mọi user đã đăng nhập,
+ * nên quyền phải kiểm ở đây: trước đây học viên gọi được PATCH admin/:id/role để tự nâng lên admin.
+ */
 @Controller('users')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('admin')
 export class UusersController {
   constructor(private readonly uusersService: UusersService) {}
 
@@ -27,18 +47,28 @@ export class UusersController {
 
   @Patch('admin/:id/status')
   updateStatus(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body('status') status: string,
+    @Req() req: any,
   ) {
+    this.assertNotSelf(req, id);
     return this.uusersService.updateStatus(id, status);
   }
 
   @Patch('admin/:id/role')
   updateRole(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body('role') role: string,
+    @Req() req: any,
   ) {
+    this.assertNotSelf(req, id);
     return this.uusersService.updateRole(id, role);
   }
-}
 
+  /** Admin không tự khóa / tự hạ quyền mình, tránh hệ thống mất admin cuối cùng */
+  private assertNotSelf(req: any, id: string) {
+    if (req.user?.sub === id) {
+      throw new BadRequestException('Không thể tự đổi trạng thái hoặc vai trò của chính mình');
+    }
+  }
+}

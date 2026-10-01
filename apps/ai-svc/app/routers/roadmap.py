@@ -48,7 +48,8 @@ def generate_roadmap(payload: RoadmapGenerateRequest, db: Session = Depends(get_
     try:
         with httpx.Client() as client:
             res = client.get(
-                f"{settings.analytics_svc_url}/users/{payload.user_id}/dashboard-analytics", timeout=5.0
+                f"{settings.analytics_svc_url}/users/{payload.user_id}/dashboard-analytics",
+                headers={"x-internal-secret": settings.internal_secret}, timeout=5.0,
             )
             if res.status_code == 200:
                 analytics_data = res.json()

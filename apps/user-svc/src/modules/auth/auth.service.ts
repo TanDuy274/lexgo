@@ -20,6 +20,10 @@ import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 
 const ADMIN_ROLES = ['admin', 'content_manager'];
+// Chưa có dịch vụ gửi mail: mặc định kích hoạt tài khoản ngay khi đăng ký. Trước đây tài khoản mới kẹt ở
+// pending_verify (email không bao giờ được gửi) nên không đăng nhập được. Có mail thì đặt biến này = true.
+const EMAIL_VERIFICATION_REQUIRED =
+  process.env.EMAIL_VERIFICATION_REQUIRED === 'true';
 const GRACE_PERIOD_SECONDS = parseInt(
   process.env.REFRESH_TOKEN_GRACE_PERIOD_SECONDS ?? '10',
   10,
@@ -51,7 +55,7 @@ export class AuthService {
 
     // Email cooldown — chống email bombing
     const cooldownKey = `mail-cooldown:${dto.email}`;
-    if (await this.redis.get(cooldownKey)) {
+    if (EMAIL_VERIFICATION_REQUIRED && (await this.redis.get(cooldownKey))) {
       throw new ConflictException(
         'Vui lòng đợi trước khi gửi lại email xác minh',
       );
@@ -82,10 +86,14 @@ export class AuthService {
         email: dto.email,
         fullName: dto.fullName,
         passwordHash,
-        status: 'pending_verify',
+        status: EMAIL_VERIFICATION_REQUIRED ? 'pending_verify' : 'active',
         roles: [studentRole],
       }),
     );
+
+    if (!EMAIL_VERIFICATION_REQUIRED) {
+      return { message: 'Đăng ký thành công, bạn có thể đăng nhập ngay' };
+    }
 
     // Sinh verification token
     const rawToken = crypto.randomBytes(32).toString('hex');
@@ -144,7 +152,7 @@ export class AuthService {
     if (!user || user.status === 'banned') {
       throw new UnauthorizedException('Sai thông tin đăng nhập');
     }
-    if (user.status === 'pending_verify') {
+    if (EMAIL_VERIFICATION_REQUIRED && user.status === 'pending_verify') {
       throw new ForbiddenException(
         'Vui lòng xác minh email trước khi đăng nhập',
       );

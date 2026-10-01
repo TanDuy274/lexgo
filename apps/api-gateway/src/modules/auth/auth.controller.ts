@@ -43,23 +43,51 @@ export class AuthController {
   }
 
   /**
-   * GET /api/auth/verify-email?token=...
-   * Redirect về trang login sau khi xác minh thành công.
+   * GET /api/auth/verify-email?token=... — link kiểu cũ trong các mail đã gửi trước đây.
+   * Không xác minh ở GET (trình quét link của hộp thư sẽ mở trước); chuyển sang trang /verify-email
+   * để người dùng tự bấm "Xác nhận email".
    */
   @Public()
   @Get('verify-email')
+  verifyEmailLegacy(@Query('token') token: string, @Res() res: Response) {
+    const feUrl = (process.env.APP_PUBLIC_URL ?? process.env.FE_URL ?? 'http://localhost').replace(/\/+$/, '');
+    return res.redirect(`${feUrl}/verify-email?token=${encodeURIComponent(token ?? '')}`);
+  }
+
+  /**
+   * POST /api/auth/verify-email { token }
+   * Xác minh email rồi đăng nhập luôn: set httpOnly cookies như login, trả user info.
+   */
+  @Public()
+  @Post('verify-email')
   async verifyEmail(
-    @Query('token') token: string,
-    @Res() res: Response,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: Response,
   ) {
     try {
-      await firstValueFrom(
-        this.http.get(`${process.env.USER_SVC_URL}/auth/verify-email`, {
-          params: { token },
-        }),
+      const { data } = await firstValueFrom(
+        this.http.post(`${process.env.USER_SVC_URL}/auth/verify-email`, body),
       );
-      // Redirect về trang login sau khi verify xong
-      return res.redirect(`${process.env.FE_URL ?? 'http://localhost'}/login?verified=true`);
+      this.setAuthCookies(res, data);
+      return { user: data.user };
+    } catch (error: any) {
+      if (error.response) throw new HttpException(error.response.data, error.response.status);
+      throw error;
+    }
+  }
+
+  /**
+   * POST /api/auth/resend-verification { email }
+   * Public: gửi lại mail xác minh cho tài khoản chưa xác minh.
+   */
+  @Public()
+  @Post('resend-verification')
+  async resendVerification(@Body() body: unknown) {
+    try {
+      const { data } = await firstValueFrom(
+        this.http.post(`${process.env.USER_SVC_URL}/auth/resend-verification`, body),
+      );
+      return data;
     } catch (error: any) {
       if (error.response) throw new HttpException(error.response.data, error.response.status);
       throw error;

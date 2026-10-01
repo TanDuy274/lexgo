@@ -13,6 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
 import { LogoWordmark } from "@/components/lexgo/logo";
+import { ResendVerification } from "@/components/auth/ResendVerification";
 
 const registerSchema = z
   .object({
@@ -44,6 +45,8 @@ export default function AuthPage() {
   const router = useRouter();
   const { session } = useAuth();
 
+  const [tab, setTab] = useState("login");
+
   useEffect(() => {
     if (session) router.push("/");
   }, [session, router]);
@@ -64,7 +67,7 @@ export default function AuthPage() {
             Học thích ứng cùng AI Coach
           </div>
 
-          <Tabs defaultValue="login" className="w-full">
+          <Tabs value={tab} onValueChange={setTab} className="w-full">
             <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="login">Đăng nhập</TabsTrigger>
               <TabsTrigger value="register">Đăng ký</TabsTrigger>
@@ -73,7 +76,7 @@ export default function AuthPage() {
               <LoginForm />
             </TabsContent>
             <TabsContent value="register" className="mt-6">
-              <RegisterForm />
+              <RegisterForm onRegistered={() => setTab("login")} />
             </TabsContent>
           </Tabs>
         </div>
@@ -91,6 +94,8 @@ function LoginForm() {
   const { refreshAuth } = useAuth();
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // null = không cần; chuỗi = email điền sẵn cho ô gửi lại mail xác minh
+  const [resendEmail, setResendEmail] = useState<string | null>(null);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -122,6 +127,11 @@ function LoginForm() {
 
       if (!res.ok) {
         toast.error(data.message || "Sai thông tin đăng nhập");
+        // 403 = tài khoản chưa xác minh email
+        if (res.status === 403) {
+          const typed = parsed.data.usernameOrEmail;
+          setResendEmail(typed.includes("@") ? typed : "");
+        }
         setLoading(false);
         return;
       }
@@ -167,12 +177,17 @@ function LoginForm() {
         {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
         Đăng nhập
       </Button>
+      {resendEmail !== null && (
+        <ResendVerification
+          initialEmail={resendEmail}
+          hint="Tài khoản chưa xác minh email. Không thấy mail? Kiểm tra thư mục Spam hoặc gửi lại."
+        />
+      )}
     </form>
   );
 }
 
-function RegisterForm() {
-  const router = useRouter();
+function RegisterForm({ onRegistered }: { onRegistered: () => void }) {
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -219,6 +234,7 @@ function RegisterForm() {
       toast.success(
         data.message || "Vui lòng kiểm tra email để xác minh tài khoản",
       );
+      onRegistered();
     } catch (err) {
       toast.error("Có lỗi xảy ra, vui lòng thử lại");
     } finally {

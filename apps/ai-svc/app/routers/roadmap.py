@@ -14,8 +14,15 @@ from app.schemas.ai import RoadmapOut, RoadmapGenerateRequest, RecommendationOut
 router = APIRouter()
 
 
+def _assert_self_or_staff(user: dict, user_id) -> None:
+    """Route nhận user_id trên URL / body: chỉ chính chủ hoặc admin / content manager được gọi."""
+    if str(user_id) != str(user.get("sub")) and not {"admin", "content_manager"} & set(user.get("roles") or []):
+        raise HTTPException(status_code=403, detail="Không có quyền với dữ liệu của người dùng khác")
+
+
 @router.get("/{user_id}", response_model=list[RoadmapOut])
-def get_roadmaps(user_id: uuid.UUID, db: Session = Depends(get_db)):
+def get_roadmaps(user_id: uuid.UUID, db: Session = Depends(get_db), user: dict = Depends(get_current_user)):
+    _assert_self_or_staff(user, user_id)
     return (
         db.query(LearningRoadmap)
         .filter(LearningRoadmap.user_id == user_id, LearningRoadmap.status == "active")
@@ -34,7 +41,9 @@ from app.core.llm_client import llm_client
 logger = logging.getLogger(__name__)
 
 @router.post("/generate", response_model=RoadmapOut, deprecated=True)
-def generate_roadmap(payload: RoadmapGenerateRequest, db: Session = Depends(get_db)):
+def generate_roadmap(payload: RoadmapGenerateRequest, db: Session = Depends(get_db),
+                     user: dict = Depends(get_current_user)):
+    _assert_self_or_staff(user, payload.user_id)
     analytics_data = {}
     try:
         with httpx.Client() as client:
@@ -157,7 +166,8 @@ recommendation_router = APIRouter()
 
 
 @recommendation_router.get("/{user_id}", response_model=list[RecommendationOut])
-def get_recommendations(user_id: uuid.UUID, db: Session = Depends(get_db)):
+def get_recommendations(user_id: uuid.UUID, db: Session = Depends(get_db), user: dict = Depends(get_current_user)):
+    _assert_self_or_staff(user, user_id)
     return (
         db.query(RecommendationLog)
         .filter(RecommendationLog.user_id == user_id)

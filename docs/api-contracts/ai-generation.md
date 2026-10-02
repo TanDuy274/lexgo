@@ -1,0 +1,132 @@
+# Sinh nội dung bằng AI: lô sinh, lưu câu, duyệt (B ↔ A)
+
+> **BẢN NHÁP**, 01/10/2026. Nghiệp vụ: [../phan_tich_sinh_bang_ai.md](../phan_tich_sinh_bang_ai.md). Thay đổi chạm vùng A: [../thong_bao_A_sinh_ai.md](../thong_bao_A_sinh_ai.md).
+> Giai đoạn 1 (câu lẻ P5 → P2 → P1, kèm phần nền). Các endpoint cũ giữ nguyên field cũ, **chỉ thêm**.
+
+## 1. ai-svc `/generate/*`
+
+Mọi endpoint dưới đây yêu cầu JWT có vai trò `admin` hoặc `content_manager`; thiếu thì `403`.
+
+### `POST /api/ai-svc/generate/question` (202)
+```jsonc
+{
+  // field cũ giữ nguyên: exam_id, part_id, part_code, count, difficulty, grammar_topic_ids, vocab_topic_ids,
+  // question_format_ids, style_notes, questions_per_passage, passage_type_id, passage_format, audio_config, image_config
+  "pool": "practice",          // MỚI: practice | exam. Thiếu = practice (trang Kho luyện tập hiện chưa gửi)
+  "source_page": "practice_pool", // MỚI, tùy chọn: practice_pool | exam_pool | test_builder | bank | overview
+  "test_id": null,             // MỚI, tùy chọn: đề đang ráp (sinh từ trình dựng đề)
+  "question_format": "grammar",// MỚI, tùy chọn, P5: grammar | vocabulary
+  "rag_explanation": true      // MỚI: giải thích qua RAG có nguồn (mặc định bật)
+}
+// → { "job_id": "uuid", "status": "queued" }
+```
+- `requested_by` lấy từ JWT (`sub`), không nhận từ body.
+- P1–P4: audio luôn được tạo (Part 1/2 bắt buộc có audio theo chuẩn đề), `audio_config.enabled` bị bỏ qua.
+
+### `GET /api/ai-svc/generate/jobs` (MỚI)
+Query: `pool`, `status` (`queued|processing|done|failed|cancelled`), `limit` (mặc định 20, tối đa 100).
+```jsonc
+[{
+  "job_id": "uuid", "job_type": "generate_question", "status": "done",
+  "created_at": "…", "finished_at": "…", "requested_by": "uuid",
+  "pool": "practice", "source_page": "practice_pool", "test_id": null,
+  "request": { "part_code": "P5", "count": 6, "difficulty": "hard", "grammar_topic_ids": [2], "question_format": "grammar",
+               "questions_per_passage": 3, "passage_format": "single" },
+  "result": { "requested": 6, "created": 5, "rejected": 1, "llm_calls": 8 },
+  "error": null
+}]
+```
+
+### `GET /api/ai-svc/generate/job/{id}`
+Giữ field cũ (`job_id`, `job_type`, `status`, `created_at`, `finished_at`, `created_question_ids`, `error_message`, `vocabulary_data`, `vocabulary_list_data`), thêm:
+```jsonc
+{
+  "pool": "practice", "source_page": "practice_pool", "test_id": null, "requested_by": "uuid",
+  "request": { /* như /jobs */ },
+  "result": { "requested": 6, "created": 5, "rejected": 1, "llm_calls": 8, "models": ["gemini-2.5-flash"] },
+  "rejected": [
+    { "stage": "check",     "reasons": ["Hai đáp án trùng nhau: (B) và (D)."], "preview": "The new scheduling software is far more ------- …" },
+    { "stage": "duplicate", "reasons": ["Giống 0,93 với P5-0087."],          "preview": "…" },
+    { "stage": "save",      "reasons": ["Câu Part 5 cần chỗ trống (-------)."], "preview": "…" }
+  ],
+  "duplicates": [ { "question_id": "uuid", "similar_code": "P5-0087", "similarity": 0.88 } ]
+}
+```
+- `stage`: `check` = kiểm tra trong ai-svc; `duplicate` = quá giống câu đã có (≥ 0,92, bị loại); `save` = bộ kiểm tra chuẩn đề ở content-svc từ chối.
+- `duplicates`: câu **đã lưu** nhưng giống câu khác 0,85–0,92, để người duyệt xem.
+
+### `POST /api/ai-svc/generate/job/{id}/refill` (MỚI, 202)
+Sinh bù: tạo lô mới cùng yêu cầu, `count` = `requested − created` của lô gốc (câu lẻ: số câu; nhóm: số nhóm). Lô gốc chưa xong hoặc không hụt → `400`. → `{ "job_id": "uuid", "status": "queued" }`.
+
+### `POST /api/ai-svc/generate/job/{id}/cancel`
+Như cũ, thêm kiểm vai trò.
+
+### `GET /api/ai-svc/generate/photos?query=&page=` (MỚI): ảnh Part 1 từ Unsplash
+Key (`UNSPLASH_ACCESS_KEY`) giữ ở server. Chưa cấu hình / key sai / hết lượt → `503` kèm câu đọc được.
+```jsonc
+{ "total": 1200, "remaining": "47", "results": [{
+  "id": "abc", "url": "https://images.unsplash.com/…",   // hotlink, KHÔNG tải về lưu lại
+  "thumb": "https://images.unsplash.com/…&w=400", "alt": "…",
+  "download_location": "https://api.unsplash.com/photos/abc/download?…",
+  "credit": { "provider": "unsplash", "name": "Jane Doe",
+              "profileUrl": "https://unsplash.com/@jane?utm_source=lexgo&utm_medium=referral",
+              "sourceUrl": "https://unsplash.com/photos/abc?utm_source=lexgo&utm_medium=referral" } }] }
+```
+Đặt lô P1 bằng ảnh Unsplash: `image_config = { enabled: true, mode: "stock", image_url: url, credit, download_location }`. Khi lô chạy, ai-consumer gọi `download_location` (chỉ chấp nhận host `api.unsplash.com`); câu lưu `imageCredit`, trang làm bài hiện "Ảnh: Tên / Unsplash". Điều khoản: [Unsplash API Guidelines](https://help.unsplash.com/en/articles/2511245-unsplash-api-guidelines).
+
+### `POST /api/ai-svc/generate/embeddings/backfill` (MỚI, admin)
+Tạo embedding cho câu chưa có (để kiểm trùng). Query `limit` (mặc định 100). → `{ "embedded": 100, "remaining": 0 }`.
+
+## 2. content-svc `questions`
+
+### `POST /questions/batch` (nội bộ, `x-internal-secret`)
+Thêm vào body:
+```jsonc
+{
+  "pool": "practice",        // MỚI, bắt buộc: practice | exam (bỏ mặc định cứng practice)
+  "createdBy": "uuid",       // MỚI, tùy chọn: người yêu cầu lô
+  "sourceRef": "job-uuid",   // như cũ
+  "questions": [{
+    /* field cũ */
+    "questionTypeCode": "fill-blank", // MỚI: single | group | fill-blank; questionTypeId thành tùy chọn
+    "embedding": [0.01, …],  // MỚI, tùy chọn: 1536 số, để kiểm trùng về sau
+    "passage": { /* field cũ */ "typeCode": "email", // MỚI, ưu tiên hơn typeId
+                 "documents": [{ "type": "email", "content": "…", "translation": "…" }] } // MỚI
+  }]
+}
+```
+Hành vi mới:
+- **Gửi mã, không gửi id** loại câu / loại đoạn văn: id khác nhau giữa các máy sau khi seed lại (máy B: `fill-blank` = 10, `email` = 31). `partId` và id chủ đề vẫn là id, ai-svc lấy từ danh mục.
+- Kiểm thêm tầng 3 chuẩn đề (`contentIssues`): đáp án không trùng nhau, nội dung không chứa số câu.
+- Câu lẻ chạy `structureIssues`; nhóm câu (cùng `passageGroupKey`) chạy `groupStructureIssues` cho **cả nhóm**. Vi phạm thì **không lưu** câu / cả nhóm đó.
+- Mỗi câu lẻ / mỗi nhóm lưu trong một transaction.
+- Response thêm `index` cho câu tạo được và `reasons` cho câu bị từ chối:
+```jsonc
+{ "created": [{ "id": "uuid", "index": 0 }], "failed": [{ "index": 3, "error": "…", "reasons": ["…"] }], "total": 6 }
+```
+
+### `POST /questions/internal/similar` (MỚI, nội bộ)
+```jsonc
+// body
+{ "vector": [ … 1536 số ], "partId": 5, "limit": 3, "excludeIds": [] }
+// → câu đã có embedding, sắp theo độ giống (1 − khoảng cách cosine)
+[{ "id": "uuid", "code": "P5-0087", "content": "…", "similarity": 0.88 }]
+```
+
+### `GET /questions/internal/without-embedding?limit=` và `PATCH /questions/internal/embeddings` (MỚI, nội bộ)
+Dùng cho backfill: lấy `{ id, partId, text }` của câu chưa có embedding; ghi `[{ id, embedding }]`.
+
+### `GET /questions` thêm query `sourceRef`
+Lọc câu theo lô (duyệt theo lô).
+
+### `PATCH /questions/:id/review` thêm field
+```jsonc
+{ "status": "approved", "difficulty": "medium", "difficultyConfirmed": true }
+```
+- Câu `source = 'ai'` thuộc **kho đề**: duyệt (`approved`) mà không có `difficultyConfirmed: true` → `400 "Câu AI thuộc kho đề cần xác nhận độ khó trước khi duyệt."`.
+- Có `difficulty` thì cập nhật độ khó; `difficultyConfirmed: true` ghi `difficulty_confirmed_by`, `difficulty_confirmed_at`.
+
+### Bảng `questions` (migration)
+`image_credit jsonb null` (`{ provider, name, profileUrl, sourceUrl }`): ghi công ảnh kho ảnh, trả trong DTO câu cho học viên (`/tests/:id`) và admin; batch nhận `imageCredit`; đổi ảnh khác trong trình soạn thì xóa ghi công.
+
+`created_by uuid null`, `difficulty_confirmed_by uuid null`, `difficulty_confirmed_at timestamp null`. Trả trong `GET /questions/:id` và danh sách: `createdBy`, `difficultyConfirmedAt`.

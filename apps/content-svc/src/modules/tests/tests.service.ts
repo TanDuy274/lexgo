@@ -941,6 +941,8 @@ export class TestsService {
       content: question.content,
       audioUrl: question.audioUrl,
       imageUrl: question.imageUrl,
+      // Ghi công ảnh kho ảnh (Unsplash) phải hiện cùng ảnh
+      imageCredit: question.imageCredit,
       difficulty: question.difficulty,
       part: question.part,
       questionType: question.questionType,

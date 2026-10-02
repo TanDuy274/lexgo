@@ -27,12 +27,17 @@ import { QuestionFilterDto } from './dto/question-filter.dto';
 import { ReviewQuestionDto } from './dto/review-question.dto';
 import { BatchCreateQuestionDto } from './dto/batch-create-question.dto';
 import { ApplyLabelsDto } from './dto/apply-labels.dto';
+import {
+  SetEmbeddingsDto,
+  SimilarQuestionsDto,
+} from './dto/question-embedding.dto';
 import { PassageType } from '../taxonomy/entities/passage-type.entity';
 import { nextItemCode } from './item-code';
 import { paginate } from '../../common/dto/pagination.dto';
 import {
   approvalIssues,
   choiceIssues,
+  contentIssues,
   groupStructureIssues,
   structureIssues,
 } from './question-rules';
@@ -125,6 +130,7 @@ export class QuestionsService {
         currentVersionNo: 1,
         reviewStatus: dto.submit ? 'pending' : 'draft',
         isAiGenerated: false,
+        createdBy: userId ?? null,
         ...taxonomies,
       });
       await em.save(question);
@@ -148,140 +154,307 @@ export class QuestionsService {
     });
   }
 
+  /**
+   * Lưu câu AI sinh (ai-svc job_consumer), docs/api-contracts/ai-generation.md.
+   * Đơn vị lưu = 1 câu lẻ hoặc cả nhóm câu (cùng passageGroupKey): chạy cùng bộ kiểm tra như soạn tay
+   * (chuẩn đề §5) cho cả đơn vị; vi phạm thì không lưu đơn vị đó và trả lý do. Mỗi đơn vị một transaction.
+   */
   async batchCreate(dto: BatchCreateQuestionDto, requestedBy?: string) {
-    const created: { id: string }[] = [];
-    const failed: { index: number; error: string }[] = [];
+    const created: { id: string; index: number }[] = [];
+    const failed: { index: number; error: string; reasons?: string[] }[] = [];
+    const createdBy = dto.createdBy ?? requestedBy ?? null;
 
-    // Map: passageGroupKey → Passage entity đã tạo
-    // Dùng để share passage giữa các câu hỏi cùng nhóm (P6/P7/P3/P4)
-    const passageCache = new Map<string, Passage>();
-    // Thứ tự câu trong từng nhóm AI sinh (theo thứ tự trong lô)
-    const groupCount = new Map<string, number>();
+    const units: number[][] = [];
+    const byKey = new Map<string, number[]>();
+    dto.questions.forEach((item, i) => {
+      const key =
+        item.passageGroupKey ??
+        (item.passageId ? `passage:${item.passageId}` : null);
+      if (!key) return units.push([i]);
+      if (!byKey.has(key)) {
+        byKey.set(key, []);
+        units.push(byKey.get(key)!);
+      }
+      byKey.get(key)!.push(i);
+    });
 
-    for (let i = 0; i < dto.questions.length; i++) {
-      const item = dto.questions[i];
+    const parts = new Map(
+      (await this.dataSource.getRepository(Part).find()).map((p) => [p.id, p]),
+    );
+    const formatIds = [
+      ...new Set(dto.questions.flatMap((q) => q.questionFormatIds ?? [])),
+    ];
+    const formatCode = new Map(
+      formatIds.length
+        ? (
+            await this.dataSource
+              .getRepository(QuestionFormat)
+              .findBy({ id: In(formatIds) })
+          ).map((f) => [f.id, f.code])
+        : [],
+    );
+
+    for (const indexes of units) {
+      const items = indexes.map((i) => dto.questions[i]);
+      const part = parts.get(items[0].partId);
+      const issues = part
+        ? this._batchUnitIssues(part.code, items, formatCode)
+        : [`Không có Part ${items[0].partId}.`];
+      if (issues.length) {
+        for (const index of indexes)
+          failed.push({ index, error: issues.join(' '), reasons: issues });
+        continue;
+      }
       try {
-        const result = await this.dataSource.transaction(async (em) => {
-          // 1. Xử lý passage
-          let passage: Passage | null = null;
-
-          if (item.passageId) {
-            // Đã có passage_id sẵn → tìm trong DB
-            passage = await em.findOne(Passage, {
-              where: { id: item.passageId },
-            });
-          } else if (item.passage) {
-            const groupKey = item.passageGroupKey;
-
-            // Kiểm tra cache: nếu cùng groupKey đã tạo passage rồi thì reuse
-            if (groupKey && passageCache.has(groupKey)) {
-              passage = passageCache.get(groupKey)!;
-            } else {
-              // Tạo passage mới
-              const pData = item.passage;
-              const passageType = pData.typeId
-                ? await em.findOne(PassageType, { where: { id: pData.typeId } })
-                : null;
-              const partForPassage = await em.findOne(Part, {
-                where: { id: item.partId },
-              });
-              const newPassage = em.create(Passage);
-              newPassage.content = pData.content ?? (undefined as any);
-              newPassage.format = pData.format ?? (undefined as any);
-              newPassage.transcript = pData.transcript ?? (undefined as any);
-              newPassage.translation = pData.translation ?? (undefined as any);
-              newPassage.audioUrl = pData.audioUrl ?? (undefined as any);
-              newPassage.imageUrl = pData.imageUrl ?? (undefined as any);
-              newPassage.speakerCount = pData.speakerCount ?? null;
-              if (partForPassage) newPassage.part = partForPassage;
-              if (passageType) newPassage.type = passageType;
-              newPassage.source = 'ai';
-              newPassage.sourceRef = dto.sourceRef ?? null;
-              if (partForPassage)
-                newPassage.code = await nextItemCode(em, partForPassage.code);
-              passage = await em.save(newPassage);
-              // Cache lại nếu có groupKey
-              if (groupKey) {
-                passageCache.set(groupKey, passage);
-              }
-            }
-          }
-
-          // 2. Resolve taxonomy
-          const part = await em.findOne(Part, { where: { id: item.partId } });
-          if (!part) throw new Error(`Part ${item.partId} not found`);
-          const questionType = await em.findOne(QuestionType, {
-            where: { id: item.questionTypeId },
-          });
-          if (!questionType)
-            throw new Error(`QuestionType ${item.questionTypeId} not found`);
-
-          const grammarTopics = item.grammarTopicIds?.length
-            ? await em.findBy(GrammarTopic, { id: In(item.grammarTopicIds) })
-            : [];
-          const vocabTopics = item.vocabTopicIds?.length
-            ? await em.findBy(VocabTopic, { id: In(item.vocabTopicIds) })
-            : [];
-          const questionFormats = item.questionFormatIds?.length
-            ? await em.findBy(QuestionFormat, {
-                id: In(item.questionFormatIds),
-              })
-            : [];
-
-          // 3. Tạo Question
-          const question = em.create(Question);
-          question.content = item.content;
-          if (item.audioUrl) question.audioUrl = item.audioUrl;
-          if (item.imageUrl) question.imageUrl = item.imageUrl;
-          question.difficulty = item.difficulty as any;
-          question.explanation = item.explanation as any;
-          question.translation = item.translation as any;
-          question.currentVersionNo = 1;
-          question.isAiGenerated = true;
-          question.source = 'ai';
-          // Câu AI mặc định vào kho luyện; admin chuyển sang kho đề thi khi cần (PATCH /questions/pool)
-          question.pool = 'practice';
-          question.sourceRef = dto.sourceRef ?? null;
-          if (!passage) question.code = await nextItemCode(em, part.code);
-          question.reviewStatus = 'pending' as any;
-          question.part = part;
-          question.questionType = questionType;
-          if (passage) {
-            question.passage = passage;
-            const n = (groupCount.get(passage.id) ?? 0) + 1;
-            groupCount.set(passage.id, n);
-            question.groupOrder = n;
-          }
-          question.grammarTopics = grammarTopics;
-          question.vocabTopics = vocabTopics;
-          question.questionFormats = questionFormats;
-          await em.save(question);
-
-          // 4. Tạo Choices
-          const choices = item.choices.map((c) =>
-            em.create(Choice, { ...c, question }),
-          );
-          await em.save(choices);
-
-          // 5. Tạo initial Revision (version 1)
-          await em.save(QuestionRevision, {
-            question,
-            versionNo: 1,
-            content: item.content,
-            explanation: item.explanation ?? undefined,
-            choicesSnapshot: item.choices,
-            createdBy: requestedBy ?? undefined,
-          });
-
-          return { id: question.id };
-        });
-        created.push(result);
-      } catch (err: any) {
-        failed.push({ index: i, error: err?.message ?? String(err) });
+        const ids = await this.dataSource.transaction((em) =>
+          this._saveBatchUnit(em, part!, items, dto, createdBy),
+        );
+        ids.forEach((id, k) => created.push({ id, index: indexes[k] }));
+      } catch (err: unknown) {
+        const error = err instanceof Error ? err.message : String(err);
+        for (const index of indexes)
+          failed.push({ index, error, reasons: [error] });
       }
     }
 
     return { created, failed, total: dto.questions.length };
+  }
+
+  // ── Kiểm trùng bằng embedding (ai-svc), docs/api-contracts/ai-generation.md ──
+
+  /** Câu đã có embedding giống `vector` nhất (độ giống = 1 − khoảng cách cosine) */
+  async similar(dto: SimilarQuestionsDto) {
+    const params: unknown[] = [`[${dto.vector.join(',')}]`];
+    let where = 'q.embedding IS NOT NULL AND q.deleted_at IS NULL';
+    if (dto.partId) {
+      params.push(dto.partId);
+      where += ` AND q.part_id = $${params.length}`;
+    }
+    if (dto.excludeIds?.length) {
+      params.push(dto.excludeIds);
+      where += ` AND NOT (q.id = ANY($${params.length}::uuid[]))`;
+    }
+    params.push(dto.limit ?? 3);
+    const rows: {
+      id: string;
+      code: string;
+      content: string;
+      similarity: string;
+    }[] = await this.dataSource.query(
+      `SELECT q.id, COALESCE(q.code, p.code) AS code, q.content,
+                1 - (q.embedding <=> $1::vector) AS similarity
+           FROM content_svc.questions q
+           LEFT JOIN content_svc.passages p ON p.id = q.passage_id
+          WHERE ${where}
+          ORDER BY q.embedding <=> $1::vector
+          LIMIT $${params.length}`,
+      params,
+    );
+    return rows.map((r) => ({
+      ...r,
+      similarity: Math.round(Number(r.similarity) * 1000) / 1000,
+    }));
+  }
+
+  /**
+   * Câu chưa có embedding (backfill). `text` ghép giống ai-svc khi sinh:
+   * 600 ký tự đầu của đoạn văn / transcript, nội dung câu, các đáp án.
+   */
+  async withoutEmbedding(limit = 100) {
+    const rows: {
+      id: string;
+      partId: number;
+      text: string;
+      remaining: string;
+    }[] = await this.dataSource.query(
+      `SELECT q.id, q.part_id AS "partId",
+                concat_ws(E'\\n',
+                  NULLIF(left(COALESCE(p.content, p.transcript, ''), 600), ''),
+                  NULLIF(q.content, ''),
+                  (SELECT string_agg(c.label || ') ' || c.content, ' | ' ORDER BY c.label)
+                     FROM content_svc.choices c WHERE c.question_id = q.id)) AS text,
+                count(*) OVER () AS remaining
+           FROM content_svc.questions q
+           LEFT JOIN content_svc.passages p ON p.id = q.passage_id
+          WHERE q.embedding IS NULL AND q.deleted_at IS NULL
+          ORDER BY q.created_at
+          LIMIT $1`,
+      [Math.min(Math.max(limit, 1), 200)],
+    );
+    return {
+      remaining: Number(rows[0]?.remaining ?? 0),
+      items: rows.map((r) => ({ id: r.id, partId: r.partId, text: r.text })),
+    };
+  }
+
+  async setEmbeddings(dto: SetEmbeddingsDto) {
+    for (const item of dto.items)
+      await this.dataSource.query(
+        `UPDATE content_svc.questions SET embedding = $2::vector WHERE id = $1`,
+        [item.id, `[${item.embedding.join(',')}]`],
+      );
+    return { updated: dto.items.length };
+  }
+
+  /** Bộ kiểm tra chuẩn đề cho một câu lẻ hoặc cả nhóm câu của lô AI */
+  private _batchUnitIssues(
+    partCode: string,
+    items: BatchCreateQuestionDto['questions'],
+    formatCode: Map<number, string>,
+  ): string[] {
+    const content = items.flatMap((q, k) =>
+      contentIssues(q.content, q.choices).map((m) =>
+        items.length > 1 ? `Câu ${k + 1}: ${m}` : m,
+      ),
+    );
+    const first = items[0];
+    if (!first.passage && !first.passageId) {
+      return [
+        ...structureIssues(
+          { ...first, part: { code: partCode }, passage: null },
+          first.choices,
+        ),
+        ...content,
+      ];
+    }
+    if (first.passageId) return content; // nhóm đã có sẵn: chỉ thêm câu, không kiểm lại cả nhóm
+    const p = first.passage!;
+    return [
+      ...groupStructureIssues(
+        partCode,
+        {
+          documents: p.documents ?? null,
+          content: p.content ?? null,
+          transcript: p.transcript ?? null,
+          audioUrl: p.audioUrl ?? null,
+          imageUrl: p.imageUrl ?? null,
+          speakerCount: p.speakerCount ?? null,
+        },
+        items.map((q) => ({
+          content: q.content,
+          choices: q.choices,
+          formats: (q.questionFormatIds ?? [])
+            .map((id) => formatCode.get(id))
+            .filter((c): c is string => !!c),
+        })),
+      ),
+      ...content,
+    ];
+  }
+
+  /** Lưu một câu lẻ hoặc cả nhóm câu (passage tạo một lần), trả id câu theo thứ tự */
+  private async _saveBatchUnit(
+    em: EntityManager,
+    part: Part,
+    items: BatchCreateQuestionDto['questions'],
+    dto: BatchCreateQuestionDto,
+    createdBy: string | null,
+  ): Promise<string[]> {
+    let passage: Passage | null = null;
+    let order = 0;
+    const first = items[0];
+    if (first.passageId) {
+      passage = await em.findOne(Passage, { where: { id: first.passageId } });
+      if (!passage) throw new Error(`Không có nhóm câu ${first.passageId}`);
+      order = await em.count(Question, {
+        where: { passage: { id: passage.id } },
+      });
+    } else if (first.passage) {
+      const p = first.passage;
+      const passageType = p.typeCode
+        ? await em.findOne(PassageType, { where: { code: p.typeCode } })
+        : p.typeId
+          ? await em.findOne(PassageType, { where: { id: p.typeId } })
+          : null;
+      const docs = (p.documents ?? []).filter((d) => d.content.trim());
+      const newPassage = em.create(Passage);
+      newPassage.content = (p.content ??
+        (docs.length ? docs.map((d) => d.content).join('\n\n') : null)) as any;
+      newPassage.documents = docs.length ? docs : null;
+      newPassage.format = (p.format ??
+        (docs.length === 2
+          ? 'double'
+          : docs.length === 3
+            ? 'triple'
+            : null)) as any;
+      newPassage.transcript = p.transcript ?? (undefined as any);
+      newPassage.translation = p.translation ?? (undefined as any);
+      newPassage.audioUrl = p.audioUrl ?? (undefined as any);
+      newPassage.imageUrl = p.imageUrl ?? (undefined as any);
+      newPassage.speakerCount = p.speakerCount ?? null;
+      newPassage.part = part;
+      if (passageType) newPassage.type = passageType;
+      newPassage.source = 'ai';
+      newPassage.sourceRef = dto.sourceRef ?? null;
+      newPassage.code = await nextItemCode(em, part.code);
+      passage = await em.save(newPassage);
+    }
+
+    const ids: string[] = [];
+    for (const item of items) {
+      const questionType = await em.findOne(QuestionType, {
+        where: item.questionTypeCode
+          ? { code: item.questionTypeCode }
+          : { id: item.questionTypeId },
+      });
+      if (!questionType)
+        throw new Error(
+          `Không có loại câu ${item.questionTypeCode ?? item.questionTypeId}`,
+        );
+      const [grammarTopics, vocabTopics, questionFormats] = await Promise.all([
+        item.grammarTopicIds?.length
+          ? em.findBy(GrammarTopic, { id: In(item.grammarTopicIds) })
+          : [],
+        item.vocabTopicIds?.length
+          ? em.findBy(VocabTopic, { id: In(item.vocabTopicIds) })
+          : [],
+        item.questionFormatIds?.length
+          ? em.findBy(QuestionFormat, { id: In(item.questionFormatIds) })
+          : [],
+      ]);
+
+      const question = em.create(Question);
+      question.content = item.content;
+      if (item.audioUrl) question.audioUrl = item.audioUrl;
+      if (item.imageUrl) question.imageUrl = item.imageUrl;
+      question.imageCredit = item.imageCredit ?? null;
+      question.difficulty = item.difficulty as any;
+      question.explanation = item.explanation as any;
+      question.translation = item.translation as any;
+      question.currentVersionNo = 1;
+      question.isAiGenerated = true;
+      question.source = 'ai';
+      question.pool = dto.pool;
+      question.sourceRef = dto.sourceRef ?? null;
+      question.createdBy = createdBy;
+      if (item.embedding) question.embedding = `[${item.embedding.join(',')}]`;
+      if (!passage) question.code = await nextItemCode(em, part.code);
+      question.reviewStatus = 'pending' as any;
+      question.part = part;
+      question.questionType = questionType;
+      if (passage) {
+        question.passage = passage;
+        question.groupOrder = ++order;
+      }
+      question.grammarTopics = grammarTopics;
+      question.vocabTopics = vocabTopics;
+      question.questionFormats = questionFormats;
+      await em.save(question);
+
+      await em.save(
+        item.choices.map((c) => em.create(Choice, { ...c, question })),
+      );
+      await em.save(QuestionRevision, {
+        question,
+        versionNo: 1,
+        content: item.content,
+        explanation: item.explanation ?? undefined,
+        choicesSnapshot: item.choices,
+        createdBy: createdBy ?? undefined,
+      });
+      ids.push(question.id);
+    }
+    return ids;
   }
 
   // ──────────────────────────────────────────────
@@ -619,6 +792,7 @@ export class QuestionsService {
           q.isAiGenerated = false;
           q.currentVersionNo = 1;
           q.reviewStatus = 'draft';
+          q.createdBy = userId ?? null;
         } else if (changed) {
           q.currentVersionNo += 1;
         }
@@ -773,6 +947,9 @@ export class QuestionsService {
     if (filter.source)
       qb.andWhere('q.source = :source', { source: filter.source });
     if (filter.pool) qb.andWhere('q.pool = :pool', { pool: filter.pool });
+    // Duyệt theo lô: câu do một job AI sinh ra
+    if (filter.sourceRef)
+      qb.andWhere('q.source_ref = :sourceRef', { sourceRef: filter.sourceRef });
     if (filter.unused)
       qb.andWhere(
         `NOT EXISTS (SELECT 1 FROM content_svc.test_questions utq
@@ -882,7 +1059,11 @@ export class QuestionsService {
       // Update scalar fields
       if (dto.content !== undefined) question.content = dto.content;
       if (dto.audioUrl !== undefined) question.audioUrl = dto.audioUrl;
-      if (dto.imageUrl !== undefined) question.imageUrl = dto.imageUrl;
+      if (dto.imageUrl !== undefined) {
+        // Đổi sang ảnh khác thì ghi công ảnh cũ không còn đúng
+        if (dto.imageUrl !== question.imageUrl) question.imageCredit = null;
+        question.imageUrl = dto.imageUrl;
+      }
       if (dto.difficulty !== undefined) question.difficulty = dto.difficulty;
       if (dto.translation !== undefined) question.translation = dto.translation;
       if (dto.explanation !== undefined) question.explanation = dto.explanation;
@@ -1002,7 +1183,22 @@ export class QuestionsService {
 
   async review(id: string, dto: ReviewQuestionDto, reviewerId: string) {
     const question = await this._findOneWithRelations(id);
+    if (dto.difficulty) question.difficulty = dto.difficulty;
+    if (dto.difficultyConfirmed) {
+      question.difficultyConfirmedBy = reviewerId;
+      question.difficultyConfirmedAt = new Date();
+    }
     if (dto.status === 'approved') {
+      // Độ khó câu kho đề là giá trị khởi đầu khi tính điểm dự đoán: câu AI phải được người duyệt xác nhận
+      if (
+        question.source === 'ai' &&
+        question.pool === 'exam' &&
+        !question.difficultyConfirmedAt
+      )
+        throw new BadRequestException({
+          message: 'Câu AI thuộc kho đề cần xác nhận độ khó trước khi duyệt.',
+          issues: ['Chưa xác nhận độ khó.'],
+        });
       const choices = await this.choiceRepo.find({
         where: { question: { id } },
       });
@@ -1376,6 +1572,7 @@ export class QuestionsService {
       translation: question.translation,
       audioUrl: question.audioUrl,
       imageUrl: question.imageUrl,
+      imageCredit: question.imageCredit,
       difficulty: question.difficulty,
       aiExplanation: question.aiExplanation,
       part: question.part,
@@ -1408,8 +1605,18 @@ export class QuestionsService {
       sourceRef: question.sourceRef,
       pool: question.pool,
       currentVersionNo: question.currentVersionNo,
+      createdBy: question.createdBy,
+      difficultyConfirmedBy: question.difficultyConfirmedBy,
+      difficultyConfirmedAt: question.difficultyConfirmedAt,
       // Lý do chưa duyệt được (rỗng = đủ điều kiện). Admin hiện thành cờ "thiếu".
-      issues: approvalIssues(question, choices),
+      issues: [
+        ...approvalIssues(question, choices),
+        ...(question.source === 'ai' &&
+        question.pool === 'exam' &&
+        !question.difficultyConfirmedAt
+          ? ['Chưa xác nhận độ khó (câu AI thuộc kho đề).']
+          : []),
+      ],
       choices: choices.map((c) => ({
         id: c.id,
         label: c.label,

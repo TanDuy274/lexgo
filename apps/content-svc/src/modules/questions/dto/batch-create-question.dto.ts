@@ -12,6 +12,8 @@ import {
   IsInt,
   Min,
   Max,
+  IsUUID,
+  IsUrl,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -29,6 +31,11 @@ export class BatchPassageDto {
   @IsOptional()
   @IsNumber()
   typeId?: number;
+
+  /** Mã PassageType (email, memo, conversation…), ưu tiên hơn typeId */
+  @IsOptional()
+  @IsString()
+  typeCode?: string;
 
   /** Định dạng đoạn văn (single, double, triple) - dùng cho Part 7 */
   @IsOptional()
@@ -61,13 +68,47 @@ export class BatchPassageDto {
   @Min(2)
   @Max(3)
   speakerCount?: number | null;
+
+  /** Các văn bản của nhóm đọc (P6/P7; P7 đôi/ba có 2–3 văn bản) */
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => BatchDocumentDto)
+  documents?: BatchDocumentDto[];
+}
+
+export class BatchImageCreditDto {
+  @IsIn(['unsplash'])
+  provider: 'unsplash';
+
+  @IsString()
+  name: string;
+
+  @IsUrl({ protocols: ['https'], require_protocol: true })
+  profileUrl: string;
+
+  @IsUrl({ protocols: ['https'], require_protocol: true })
+  sourceUrl: string;
+}
+
+export class BatchDocumentDto {
+  /** Loại văn bản (email, memo, schedule…) theo danh mục chuẩn đề */
+  @IsString()
+  type: string;
+
+  @IsString()
+  content: string;
+
+  @IsOptional()
+  @IsString()
+  translation?: string;
 }
 
 /** 1 lựa chọn đáp án */
 export class BatchChoiceDto {
   @IsString()
   @Length(1, 1)
-  label: string;   // A, B, C, D
+  label: string; // A, B, C, D
 
   @IsString()
   content: string;
@@ -86,9 +127,15 @@ export class BatchCreateQuestionItemDto {
   @IsNumber()
   partId: number;
 
-  /** ID của QuestionType (1=single, 2=group, 3=fill-blank, khớp với DB) */
+  /** ID của QuestionType. Nên gửi questionTypeCode: id khác nhau giữa các máy sau khi seed lại */
+  @IsOptional()
   @IsNumber()
-  questionTypeId: number;
+  questionTypeId?: number;
+
+  /** Mã QuestionType: single | group | fill-blank (ưu tiên hơn questionTypeId) */
+  @IsOptional()
+  @IsIn(['single', 'group', 'fill-blank'])
+  questionTypeCode?: string;
 
   /** Mức độ khó */
   @IsOptional()
@@ -163,6 +210,20 @@ export class BatchCreateQuestionItemDto {
   @IsOptional()
   @IsString()
   imageUrl?: string | null;
+
+  /** Ghi công ảnh lấy từ kho ảnh (Part 1, Unsplash) */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => BatchImageCreditDto)
+  imageCredit?: BatchImageCreditDto;
+
+  /** Embedding nội dung câu (1536 chiều), để kiểm trùng các lô sau */
+  @IsOptional()
+  @IsArray()
+  @IsNumber({}, { each: true })
+  @ArrayMinSize(1536)
+  @ArrayMaxSize(1536)
+  embedding?: number[];
 }
 
 /** Body của POST /questions/batch */
@@ -177,4 +238,13 @@ export class BatchCreateQuestionDto {
   @IsOptional()
   @IsString()
   sourceRef?: string;
+
+  /** Kho đích, do nơi bấm sinh quyết định (docs/api-contracts/ai-generation.md): bắt buộc, không mặc định */
+  @IsIn(['exam', 'practice'])
+  pool: 'exam' | 'practice';
+
+  /** Người yêu cầu lô (sub trong JWT ở ai-svc) */
+  @IsOptional()
+  @IsUUID()
+  createdBy?: string;
 }

@@ -70,6 +70,40 @@ export function structureIssues(
   return issues;
 }
 
+/** "Questions 32-34 refer to…", "Number 7." — số câu do hệ thống ghép theo vị trí trong đề */
+const NUMBERING_RE = /\b(questions?\s+\d+|number\s+\d+)\b/i;
+
+/**
+ * Tầng 3 bộ kiểm tra chuẩn đề (docs/chuan_de_toeic_lr.md §5): nội dung không chứa số câu, các đáp án
+ * không trùng nhau. Dùng khi lưu câu AI sinh.
+ */
+export function contentIssues(
+  content: string | null | undefined,
+  choices: { label?: string; content?: string | null }[],
+): string[] {
+  const issues: string[] = [];
+  if (NUMBERING_RE.test(content ?? ''))
+    issues.push(
+      'Nội dung không được chứa số câu ("Questions 32…", "Number 7").',
+    );
+  const seen = new Map<string, string>();
+  for (const c of choices) {
+    const key = (c.content ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+    if (!key) {
+      issues.push(`Đáp án (${c.label ?? '?'}) để trống.`);
+      continue;
+    }
+    if (seen.has(key)) {
+      issues.push(
+        `Hai đáp án trùng nhau: (${seen.get(key)}) và (${c.label ?? '?'}).`,
+      );
+      continue;
+    }
+    seen.set(key, c.label ?? '?');
+  }
+  return issues;
+}
+
 export function approvalIssues(
   q: RuleQuestion,
   choices: RuleChoice[],

@@ -36,6 +36,14 @@ import {
 import { EmptyState, RowsSkeleton } from "@/components/lexgo/empty-state";
 import { CraneIcon } from "@/components/lexgo/crane-icon";
 import { ConfirmModal } from "@/components/admin/content/shared/confirm-modal";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { MissingChip, ReviewBadge } from "@/components/admin/status";
 import { ApiError, fetchApi } from "@/lib/api";
 import { useCurrentUser } from "@/lib/current-user";
@@ -85,6 +93,8 @@ export function QuestionBank() {
   const difficulty = sp.get("difficulty") ?? "";
   const source = sp.get("source") ?? "";
   const pool = sp.get("pool") ?? "";
+  // Duyệt theo lô: câu do một lô AI sinh ra (Lô gần đây → "Duyệt lô này")
+  const sourceRef = sp.get("sourceRef") ?? "";
   const q = sp.get("q") ?? "";
   const page = Math.max(1, Number(sp.get("page")) || 1);
   const isGroup = GROUP_PARTS.includes(part);
@@ -116,6 +126,8 @@ export function QuestionBank() {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
+  // Trả lại bắt buộc ghi lý do (người soạn thấy trong trình soạn)
+  const [rejecting, setRejecting] = useState<{ ids: string[]; reason: string } | null>(null);
   const [search, setSearch] = useState(q);
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -157,6 +169,7 @@ export function QuestionBank() {
   if (difficulty) params.set("difficulty", difficulty);
   if (source) params.set("source", source);
   if (pool) params.set("pool", pool);
+  if (sourceRef) params.set("sourceRef", sourceRef);
   if (q) params.set("search", q);
   const url = `/content-svc/questions${isGroup ? "/groups" : ""}?${params}`;
   const requestKey = `${url}#${reloadKey}`;
@@ -228,14 +241,28 @@ export function QuestionBank() {
         silent: true,
       }),
     );
-  const reject = (ids: string[]) =>
-    runBulk("Trả lại", ids, (x) =>
+  /** Câu AI thuộc kho đề: duyệt kèm độ khó người duyệt chốt (docs/phan_tich_sinh_bang_ai.md §2.4) */
+  const approveAs = (ids: string[], d: string) =>
+    runBulk("Duyệt", ids, (x) =>
       fetchApi(`/content-svc/questions/${x.id}/review`, {
         method: "PATCH",
-        body: JSON.stringify({ status: "rejected" }),
+        body: JSON.stringify({ status: "approved", difficulty: d, difficultyConfirmed: true }),
         silent: true,
       }),
     );
+  const reject = (ids: string[]) => setRejecting({ ids, reason: "" });
+  const confirmReject = async () => {
+    if (!rejecting?.reason.trim()) return;
+    const { ids, reason } = rejecting;
+    setRejecting(null);
+    await runBulk("Trả lại", ids, (x) =>
+      fetchApi(`/content-svc/questions/${x.id}/review`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "rejected", reason: reason.trim() }),
+        silent: true,
+      }),
+    );
+  };
   const setDifficulty = (ids: string[], d: string) =>
     runBulk("Gán độ khó", ids, (x) =>
       fetchApi(`/content-svc/questions/${x.id}`, {
@@ -294,7 +321,7 @@ export function QuestionBank() {
   const allIds = questions.map((x) => x.id);
   const allOn = allIds.length > 0 && allIds.every((id) => selected.has(id));
   const someOn = allIds.some((id) => selected.has(id));
-  const filtersOn = !!(status || missing || difficulty || source || pool || q);
+  const filtersOn = !!(status || missing || difficulty || source || pool || q || sourceRef);
   const newHref = `/dashboard/content/questions/new?part=${part}`;
 
   return (
@@ -309,14 +336,24 @@ export function QuestionBank() {
           </p>
         </div>
         <div className="flex gap-2">
-          <Button
-            variant="outline"
-            render={<Link href="/dashboard/content/questions/generate-ai" />}
-            nativeButton={false}
-          >
-            <CraneIcon className="text-secondary" />
-            Sinh bằng AI
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button variant="outline" />}>
+              <CraneIcon className="text-secondary" />
+              Sinh bằng AI
+              <ChevronDown />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-60">
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>Sinh câu cho</DropdownMenuLabel>
+                <DropdownMenuItem onClick={() => router.push("/dashboard/content/practice-pool")}>
+                  Kho luyện tập · bài luyện, lộ trình
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => router.push(`/dashboard/content/exam-pool?part=${part}&from=bank`)}>
+                  Kho đề thi · đề đo năng lực
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button render={<Link href={newHref} />} nativeButton={false}>
             <Plus />
             {isGroup ? "Thêm nhóm câu" : "Thêm câu hỏi"}
@@ -443,7 +480,7 @@ export function QuestionBank() {
               size="sm"
               onClick={() => {
                 setSearch("");
-                setParams({ status: null, missing: null, difficulty: null, source: null, pool: null, q: null });
+                setParams({ status: null, missing: null, difficulty: null, source: null, pool: null, q: null, sourceRef: null });
               }}
             >
               <X />
@@ -456,6 +493,18 @@ export function QuestionBank() {
               : `${total} câu`}
           </span>
         </div>
+
+        {sourceRef && (
+          <div className="flex flex-wrap items-center gap-2 border-b bg-secondary/10 px-3 py-2 text-sm">
+            <CraneIcon className="size-4 text-secondary" />
+            <span>
+              Đang xem câu của một lô AI <span className="font-mono text-xs text-muted-foreground">#{sourceRef.slice(0, 8)}</span>
+            </span>
+            <Button variant="ghost" size="xs" onClick={() => setParams({ sourceRef: null })}>
+              <X /> Bỏ lọc lô
+            </Button>
+          </div>
+        )}
 
         {/* Thao tác hàng loạt */}
         {selected.size > 0 && (
@@ -526,7 +575,7 @@ export function QuestionBank() {
                     variant="outline"
                     onClick={() => {
                       setSearch("");
-                      setParams({ status: null, missing: null, difficulty: null, source: null, pool: null, q: null });
+                      setParams({ status: null, missing: null, difficulty: null, source: null, pool: null, q: null, sourceRef: null });
                     }}
                   >
                     Xóa lọc
@@ -587,6 +636,7 @@ export function QuestionBank() {
                         onCheck={(v) => toggle([x.id], v)}
                         isAdmin={isAdmin}
                         onApprove={() => approve([x.id])}
+                        onApproveAs={(d) => approveAs([x.id], d)}
                         onReject={() => reject([x.id])}
                         onDelete={() => setDeleting(x.id)}
                       />
@@ -635,6 +685,32 @@ export function QuestionBank() {
         variant="destructive"
         onConfirm={executeDelete}
       />
+
+      <Dialog open={rejecting !== null} onOpenChange={(o) => !o && setRejecting(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              Trả lại {rejecting && rejecting.ids.length > 1 ? `${rejecting.ids.length} câu` : "câu hỏi"} cho người soạn
+            </DialogTitle>
+            <DialogDescription>Ghi rõ cần sửa gì; người soạn thấy lý do ngay trong trình soạn.</DialogDescription>
+          </DialogHeader>
+          <textarea
+            value={rejecting?.reason ?? ""}
+            onChange={(e) => setRejecting((r) => (r ? { ...r, reason: e.target.value } : r))}
+            rows={4}
+            className="rounded-lg border bg-card px-3 py-2 text-sm outline-none focus:ring-3 focus:ring-ring/30"
+            placeholder="Vd. Đáp án B và C đều đúng, sửa lại phương án nhiễu."
+          />
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setRejecting(null)}>
+              Hủy
+            </Button>
+            <Button disabled={!rejecting?.reason.trim() || busy} onClick={confirmReject}>
+              Trả lại
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -789,7 +865,7 @@ function SourceTag({ source }: { source: ContentSource }) {
 
 /** Nhãn đã có (chủ đề + độ khó) và ô "thiếu" theo issues từ backend. */
 function Labels({ q }: { q: BankQuestion }) {
-  const { labels } = splitIssues(q.issues);
+  const { labels, confirmDifficulty } = splitIssues(q.issues);
   const topics = [...q.grammarTopics, ...q.vocabTopics];
   return (
     <div className="flex flex-wrap gap-1">
@@ -804,8 +880,13 @@ function Labels({ q }: { q: BankQuestion }) {
         </Badge>
       )}
       {q.difficulty && (
-        <Badge variant="outline" className="font-normal">
+        <Badge
+          variant={confirmDifficulty ? "warning" : "outline"}
+          className="font-normal"
+          title={confirmDifficulty ? "AI gán; câu kho đề cần người duyệt chốt độ khó khi duyệt" : undefined}
+        >
           {DIFFICULTY_LABELS[q.difficulty]}
+          {confirmDifficulty && " · chưa chốt"}
         </Badge>
       )}
       {labels.map((l) => (
@@ -818,13 +899,18 @@ function Labels({ q }: { q: BankQuestion }) {
   );
 }
 
+/** Câu AI thuộc kho đề chưa được người duyệt xác nhận độ khó (bắt buộc trước khi duyệt) */
+function needsDifficultyConfirm(q: BankQuestion) {
+  return q.source === "ai" && q.pool === "exam" && !q.difficultyConfirmedAt;
+}
+
 function RowMenu({ children }: { children: React.ReactNode }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Thao tác" />}>
         <MoreHorizontal />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-44">
+      <DropdownMenuContent align="end" className="w-52">
         {children}
       </DropdownMenuContent>
     </DropdownMenu>
@@ -837,6 +923,7 @@ function QuestionRow({
   onCheck,
   isAdmin,
   onApprove,
+  onApproveAs,
   onReject,
   onDelete,
 }: {
@@ -845,6 +932,8 @@ function QuestionRow({
   onCheck: (v: boolean) => void;
   isAdmin: boolean;
   onApprove: () => void;
+  /** Duyệt kèm chốt độ khó (câu AI thuộc kho đề) */
+  onApproveAs: (difficulty: string) => void;
   onReject: () => void;
   onDelete: () => void;
 }) {
@@ -868,7 +957,7 @@ function QuestionRow({
         <div className="flex items-center gap-2.5">
           {image && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={image} alt="" className="size-9 shrink-0 rounded-md border object-cover" />
+            <img src={image} alt="" className="size-9 shrink-0 rounded-md border object-cover grayscale" />
           )}
           <div className="min-w-0">
             <div className="truncate">
@@ -901,8 +990,19 @@ function QuestionRow({
       <td className="pr-2 text-right" onClick={(e) => e.stopPropagation()}>
         <RowMenu>
           <DropdownMenuItem onClick={() => router.push(editHref)}>Sửa</DropdownMenuItem>
-          {isAdmin && q.reviewStatus !== "approved" && (
-            <DropdownMenuItem onClick={onApprove}>Duyệt</DropdownMenuItem>
+          {isAdmin && q.reviewStatus !== "approved" && needsDifficultyConfirm(q) ? (
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>Duyệt, chốt độ khó</DropdownMenuLabel>
+              {Object.entries(DIFFICULTY_LABELS).map(([k, v]) => (
+                <DropdownMenuItem key={k} onClick={() => onApproveAs(k)}>
+                  Duyệt · {v}
+                  {q.difficulty === k && <span className="ml-auto text-xs text-muted-foreground">AI gán</span>}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuGroup>
+          ) : (
+            isAdmin &&
+            q.reviewStatus !== "approved" && <DropdownMenuItem onClick={onApprove}>Duyệt</DropdownMenuItem>
           )}
           {isAdmin && q.reviewStatus !== "rejected" && (
             <DropdownMenuItem onClick={onReject}>Trả lại</DropdownMenuItem>

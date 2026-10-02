@@ -24,6 +24,9 @@ export type DraftQuestion = {
   reviewStatus?: string;
   reviewNote?: string | null;
   code?: string | null;
+  /** Kho và việc chốt độ khó: câu AI thuộc kho đề phải xác nhận độ khó trước khi duyệt */
+  pool?: "exam" | "practice";
+  difficultyConfirmedAt?: string | null;
   /** Nhãn AI gợi ý lần gần nhất (chỉ ở trình soạn) → so với nhãn lúc lưu để ghi giữ / sửa */
   aiLabels?: {
     difficulty: string | null;
@@ -162,6 +165,8 @@ type ApiQuestion = {
   reviewNote?: string | null;
   code?: string | null;
   source?: ContentSource;
+  pool?: "exam" | "practice";
+  difficultyConfirmedAt?: string | null;
   part: { code: string };
 };
 
@@ -187,6 +192,8 @@ export function questionFromApi(q: ApiQuestion): DraftQuestion {
     reviewStatus: q.reviewStatus,
     reviewNote: q.reviewNote,
     code: q.code,
+    pool: q.pool,
+    difficultyConfirmedAt: q.difficultyConfirmedAt,
   };
 }
 

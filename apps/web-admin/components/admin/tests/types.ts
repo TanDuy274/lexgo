@@ -75,3 +75,21 @@ export function partFilled(p: PartProgress) {
   if (p.target.questions != null) return p.current.questions >= p.target.questions;
   return p.current.questions > 0;
 }
+
+const LISTENING_PARTS: PartCode[] = ["P1", "P2", "P3", "P4"];
+
+/**
+ * Kho câu mà đề yêu cầu, cùng quy tắc với content-svc `tests/question-pool.ts`: đề đo năng lực (Full test,
+ * Mini test có cả Part nghe lẫn đọc) dùng kho đề; còn lại dùng kho luyện.
+ */
+export function requiredPool(test: Pick<BuilderData["test"], "type" | "skill" | "blueprint">): "exam" | "practice" {
+  if (test.type === "full_test") return "exam";
+  if (test.type !== "mini_test") return "practice";
+  const parts = Object.keys(test.blueprint?.parts ?? {}) as PartCode[];
+  if (parts.length) {
+    const listening = parts.some((c) => LISTENING_PARTS.includes(c));
+    const reading = parts.some((c) => !LISTENING_PARTS.includes(c));
+    return listening && reading ? "exam" : "practice";
+  }
+  return test.skill === "mixed" ? "exam" : "practice";
+}

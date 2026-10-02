@@ -13,6 +13,7 @@ import {
   Tags,
   LogOut,
   Dumbbell,
+  Lock,
 } from "lucide-react";
 
 import {
@@ -30,7 +31,6 @@ import {
 } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LogoMark } from "@/components/lexgo/logo";
-import { CraneIcon } from "@/components/lexgo/crane-icon";
 import { fetchApi } from "@/lib/api";
 import { useCurrentUser, roleLabel } from "@/lib/current-user";
 
@@ -54,12 +54,16 @@ const groups: { label?: string; items: Item[] }[] = [
     ],
   },
   {
-    label: "AI",
+    // Sinh bằng AI nằm trong từng kho, nơi thấy chỗ thiếu (docs/phan_tich_sinh_bang_ai.md §4)
+    label: "Kho câu",
     items: [
-      { title: "Sinh bằng AI", url: "/dashboard/content/questions/generate-ai", icon: CraneIcon },
+      { title: "Kho đề thi", url: "/dashboard/content/exam-pool", icon: Lock },
       { title: "Kho luyện tập", url: "/dashboard/content/practice-pool", icon: Dumbbell },
-      { title: "Kho tri thức", url: "/dashboard/knowledge-base", icon: Database },
     ],
+  },
+  {
+    label: "AI",
+    items: [{ title: "Kho tri thức", url: "/dashboard/knowledge-base", icon: Database }],
   },
   {
     label: "Hệ thống",

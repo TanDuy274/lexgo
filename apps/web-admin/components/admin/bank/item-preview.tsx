@@ -73,6 +73,7 @@ export function ItemPreview({
       )}
       <div className="flex flex-col gap-2">
         {questions.map((q, i) => {
+          // Ảnh gắn với câu lẻ là ảnh Part 1: hiện đen trắng như học viên thấy
           const img = q.imageUrl || markdownImages(q.content)[0];
           const topics = [...(q.grammarTopics ?? []), ...(q.vocabTopics ?? [])];
           return (
@@ -83,7 +84,7 @@ export function ItemPreview({
               </div>
               {img && (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={img} alt="" className="max-h-48 w-fit rounded-md border object-contain" />
+                <img src={img} alt="" className="max-h-48 w-fit rounded-md border object-contain grayscale" />
               )}
               {q.audioUrl && <audio controls preload="none" src={q.audioUrl} className="h-9 w-full" />}
               {!!q.choices?.length && (

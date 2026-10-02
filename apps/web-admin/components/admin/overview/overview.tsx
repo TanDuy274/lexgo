@@ -271,7 +271,7 @@ function Todo({
         .filter(Boolean)
         .join(" · "),
       count: jobs.failed_7d + jobs.stuck,
-      href: "/dashboard/content/questions/generate-ai",
+      href: "/dashboard/content/exam-pool?lots=all",
     });
   // Ngân hàng mỏng: gộp thành một việc, chỉ ra Part mỏng nhất so với số câu một đề cần
   const thin = (content?.byPart ?? [])
@@ -338,15 +338,15 @@ function WeakAreas({ data }: { data: Loadable<LearnerOverview> }) {
           name: `Part ${p.part_id} · ${PART_NAMES[p.part_id] ?? ""}`,
           tag: "Part",
           href: AI_PARTS.includes(p.part_id)
-            ? `/dashboard/content/questions/generate-ai?part=${p.part_id}&count=10`
+            ? "/dashboard/content/practice-pool"
             : `/dashboard/content/questions/new?part=P${p.part_id}`,
         })),
         ...data.grammar_topics.map((t) => ({
           ...t,
           key: `g${t.topic_id}`,
           tag: "Chủ đề",
-          // Chủ đề ngữ pháp sinh ở Part 5, điền sẵn chủ đề
-          href: `/dashboard/content/questions/generate-ai?part=5&topic=${t.topic_id}&count=10`,
+          // Chủ đề học viên yếu: lấp ở Kho luyện tập (docs/phan_tich_sinh_bang_ai.md §4)
+          href: "/dashboard/content/practice-pool",
         })),
       ]
         .sort((a, b) => a.avg_mastery_pct - b.avg_mastery_pct)

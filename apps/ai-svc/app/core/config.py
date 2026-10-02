@@ -39,6 +39,11 @@ class Settings(BaseSettings):
     minio_bucket: str = "content"
     minio_public_base_url: str = "http://localhost:9000"
 
+    # Kho ảnh Unsplash cho Part 1 (Access Key của ứng dụng; rỗng = tắt tìm ảnh). Tên app dùng trong utm_source
+    # của link ghi công, theo điều khoản Unsplash API.
+    unsplash_access_key: str = ""
+    unsplash_app_name: str = "lexgo"
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 

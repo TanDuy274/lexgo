@@ -47,9 +47,11 @@ class ContentServiceClient:
         Lấy tối đa `limit` câu hỏi đã approved cùng part_id để làm few-shot examples.
         Trả về list dict thô (content, choices, explanation).
         """
+        # Chỉ câu soạn tay: dữ liệu mẫu (source=mock) là đề ETS, làm mẫu sẽ sinh câu na ná đề gốc
         params: dict = {
             "partId": part_id,
             "reviewStatus": "approved",
+            "source": "manual",
             "limit": limit,
         }
         if difficulty:
@@ -129,6 +131,20 @@ class ContentServiceClient:
             self._question_format_map = {}
         return self._question_format_map
 
+    async def get_taxonomy(self, kind: str) -> list[dict]:
+        """Danh mục đầy đủ (id, code, name…): grammar-topics | vocab-topics | passage-types | parts. Cache theo tiến trình."""
+        cache = self.__dict__.setdefault("_taxonomy_cache", {})
+        if kind not in cache:
+            try:
+                async with httpx.AsyncClient(timeout=5) as client:
+                    resp = await client.get(f"{self._base_url}/taxonomy/{kind}", headers=self._headers)
+                    resp.raise_for_status()
+                    cache[kind] = resp.json()
+            except Exception as exc:
+                logger.warning("Không load taxonomy %s: %s", kind, exc)
+                return []
+        return cache[kind]
+
     async def get_grammar_topic_id_by_code(self, code: str) -> Optional[int]:
         m = await self._load_grammar_topic_map()
         return m.get(code)
@@ -145,31 +161,62 @@ class ContentServiceClient:
     # Batch insert câu hỏi vào content-svc (pending, is_ai_generated=true)
     # ------------------------------------------------------------------
 
-    async def batch_create_questions(self, payload: dict) -> list[str]:
+    async def batch_create_questions(self, payload: dict) -> dict:
         """
-        Gửi payload (JSON bọc GenerateQuestionRequest và list passage/questions)
-        tới content-svc /questions/batch (Internal API).
+        POST content-svc /questions/batch (docs/api-contracts/ai-generation.md). content-svc chạy bộ kiểm tra
+        chuẩn đề cho từng câu lẻ / cả nhóm; trả {created: [{id, index}], failed: [{index, error, reasons}], total}.
         """
         try:
-            async with httpx.AsyncClient(timeout=60) as client:
+            async with httpx.AsyncClient(timeout=120) as client:
                 resp = await client.post(
                     f"{self._base_url}/questions/batch",
                     json=payload,
                     headers=self._headers,
                 )
                 resp.raise_for_status()
-                # content-svc trả {created: [{id}], failed: [{index, error}], total}
                 data = resp.json()
-                failed = data.get("failed") or []
-                if failed:
-                    logger.warning("content-svc từ chối %d/%s câu: %s", len(failed), data.get("total"), failed[:3])
-                return [q["id"] for q in data.get("created") or [] if q.get("id")]
+                if data.get("failed"):
+                    logger.warning("content-svc từ chối %d/%s câu: %s", len(data["failed"]), data.get("total"),
+                                   data["failed"][:3])
+                return data
         except httpx.HTTPStatusError as e:
             logger.error("Lỗi HTTP từ content-svc: %s %s", e.response.status_code, e.response.text)
             raise RuntimeError(f"HTTPStatusError: {e.response.text}")
         except Exception as exc:
             logger.error("Không batch_create_questions được: %s", exc)
             raise
+
+    # ------------------------------------------------------------------
+    # Kiểm trùng bằng embedding
+    # ------------------------------------------------------------------
+
+    async def similar_questions(self, vector: list[float], part_id: Optional[int] = None, limit: int = 1) -> list[dict]:
+        """Câu đã có embedding giống nhất: [{id, code, content, similarity}]. Lỗi thì [] (không chặn lô)."""
+        body: dict = {"vector": vector, "limit": limit}
+        if part_id:
+            body["partId"] = part_id
+        try:
+            async with httpx.AsyncClient(timeout=15) as client:
+                resp = await client.post(f"{self._base_url}/questions/internal/similar", json=body,
+                                         headers=self._headers)
+                resp.raise_for_status()
+                return resp.json()
+        except Exception as exc:
+            logger.warning("Không kiểm trùng được: %s", exc)
+            return []
+
+    async def questions_without_embedding(self, limit: int = 50) -> dict:
+        async with httpx.AsyncClient(timeout=30) as client:
+            resp = await client.get(f"{self._base_url}/questions/internal/without-embedding",
+                                    params={"limit": limit}, headers=self._headers)
+            resp.raise_for_status()
+            return resp.json()
+
+    async def set_embeddings(self, items: list[dict]) -> None:
+        async with httpx.AsyncClient(timeout=60) as client:
+            resp = await client.patch(f"{self._base_url}/questions/internal/embeddings",
+                                      json={"items": items}, headers=self._headers)
+            resp.raise_for_status()
 
     async def update_test_audio(self, test_id: str, passages: list[dict]) -> None:
         """

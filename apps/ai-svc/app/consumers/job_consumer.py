@@ -22,6 +22,8 @@ from app.services.vocabulary_generator import (
     generate_vocabulary_by_topics
 )
 from app.services.content_client import content_client
+from app.core.llm_client import llm_client
+from app.services.stock_photos import trigger_download
 from app.services.tts_service import generate_audio_from_text, merge_audio_with_pydub
 import httpx
 import tempfile
@@ -31,6 +33,22 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("job_consumer")
 
 QUEUE_NAME = "ai.generation_jobs"
+# Mỗi lô sinh câu tạo thêm embedding cho tối đa chừng này câu cũ chưa có (kiểm trùng phủ dần cả ngân hàng)
+EMBED_BACKFILL_PER_JOB = 20
+
+
+def friendly_error(exc: Exception) -> str:
+    """Lỗi kỹ thuật → câu người soạn hiểu được và biết làm gì tiếp."""
+    msg = str(exc).lower()
+    if any(k in msg for k in ("429", "quota", "rate limit", "resource_exhausted")):
+        return "AI đang hết lượt hoặc quá tải. Thử lại sau ít phút (bấm Sinh bù)."
+    if "định dạng" in msg or "json" in msg:
+        return "AI trả kết quả sai định dạng nhiều lần. Thử lại, hoặc giảm số câu mỗi lô."
+    if "httpstatuserror" in msg or "content-svc" in msg:
+        return "Không lưu được câu vào ngân hàng (content-svc từ chối). Báo quản trị kỹ thuật xem log."
+    if "connect" in msg or "timeout" in msg:
+        return "Không kết nối được dịch vụ nội dung / AI. Thử lại sau."
+    return f"Lô gặp lỗi: {str(exc)[:200]}"
 
 
 async def download_file(url: str, dest_path: str):
@@ -130,32 +148,85 @@ async def handle_generate_test_audio(job: AiGenerationJob, db) -> None:
         job.finished_at = datetime.now(timezone.utc)
 
 async def handle_generate_question(job: AiGenerationJob, db) -> None:
-    """Xử lý job sinh câu hỏi: gọi LLM → batch insert vào content-svc."""
+    """Một lô sinh câu (docs/api-contracts/ai-generation.md): sinh + tự kiểm → content-svc kiểm chuẩn đề và lưu."""
     request = GenerateQuestionRequest.model_validate(job.input_payload)
 
     def check_cancel() -> bool:
         db.refresh(job)
         return job.status == "cancelled"
 
-    # 1. Gọi LLM sinh câu hỏi
-    questions_payload = await generate_questions(request, check_cancel=check_cancel)
-    logger.info("Job %s: LLM sinh được %d câu hỏi", job.id, len(questions_payload))
+    # Ảnh Unsplash được dùng cho lô này: báo Unsplash (điều khoản API), không chặn lô nếu lỗi
+    if request.image_config.enabled and request.image_config.download_location:
+        await asyncio.to_thread(trigger_download, request.image_config.download_location)
 
+    # 0. Kiểm trùng cần embedding của câu đã có: mỗi lô tạo thêm một ít cho câu cũ còn thiếu (soạn tay, dữ liệu mẫu)
+    await _backfill_embeddings(EMBED_BACKFILL_PER_JOB)
+
+    # 1. Sinh, kiểm từng câu, kiểm trùng, giải thích RAG, audio
+    gen = await generate_questions(request, check_cancel=check_cancel)
+    logger.info("Job %s: %d câu đạt, %d bị loại trước khi lưu", job.id, len(gen.payloads), len(gen.rejected))
     if check_cancel():
         raise asyncio.CancelledError("Job cancelled by user before insert")
 
-    # 2. Batch insert vào content-svc
-    # sourceRef: câu sinh ra truy ngược được về job (nguồn "ai" trong ngân hàng)
-    created_ids = await content_client.batch_create_questions(
-        {"questions": questions_payload, "sourceRef": str(job.id)}
-    )
-    logger.info("Job %s: Đã insert %d câu hỏi vào content-svc", job.id, len(created_ids))
+    # 2. content-svc chạy bộ kiểm tra chuẩn đề cho từng câu lẻ / cả nhóm rồi lưu (chờ duyệt, đúng kho)
+    rejected = list(gen.rejected)
+    created_ids: list[str] = []
+    created_units: set[str] = set()  # câu lẻ hoặc nhóm câu đã lưu (để sinh bù đúng số đơn vị)
+    duplicates: list[dict] = []
+    if gen.payloads:
+        body = {"questions": gen.payloads, "sourceRef": str(job.id), "pool": request.pool}
+        if job.requested_by:
+            body["createdBy"] = str(job.requested_by)
+        res = await content_client.batch_create_questions(body)
+        for c in res.get("created") or []:
+            created_ids.append(c["id"])
+            created_units.add(gen.payloads[c["index"]].get("passageGroupKey") or f"q{c['index']}")
+            if c.get("index") in gen.flagged:
+                duplicates.append({"question_id": c["id"], **gen.flagged[c["index"]]})
+        seen_groups: set[str] = set()
+        for f in res.get("failed") or []:
+            item = gen.payloads[f["index"]] if f.get("index") is not None and f["index"] < len(gen.payloads) else {}
+            group = item.get("passageGroupKey")
+            if group and group in seen_groups:
+                continue  # cả nhóm bị từ chối: chỉ ghi một lần
+            if group:
+                seen_groups.add(group)
+            preview = (item.get("content") or (item.get("passage") or {}).get("content") or "")[:140]
+            rejected.append({"stage": "save", "reasons": f.get("reasons") or [f.get("error")], "preview": preview})
+    logger.info("Job %s: lưu %d câu, loại tổng %d", job.id, len(created_ids), len(rejected))
 
-    # 3. Lưu kết quả
+    # 3. Kết quả lô
     if not job.status == "cancelled":
-        job.output_payload = {"created_question_ids": created_ids}
-        job.status = "done"
+        requested = request.count if request.part_code.upper() not in ("P3", "P4", "P6", "P7")             else request.count * request.questions_per_passage
+        job.output_payload = {
+            "created_question_ids": created_ids,
+            "rejected": rejected,
+            "duplicates": duplicates,
+            "requested": requested,
+            "created": len(created_ids),
+            "requested_units": request.count,
+            "created_units": len(created_units),
+            "llm_calls": gen.llm_calls,
+            "models": sorted(m for m in gen.models if m),
+        }
+        job.status = "done" if created_ids or not rejected else "failed"
+        if job.status == "failed":
+            job.output_payload["error"] = "Mọi câu đều bị loại: " + "; ".join(rejected[0]["reasons"][:2])
         job.finished_at = datetime.now(timezone.utc)
+
+async def _backfill_embeddings(limit: int) -> None:
+    """Embedding cho câu cũ chưa có; lỗi (thường là hết lượt) thì bỏ qua, lô sau làm tiếp."""
+    try:
+        data = await content_client.questions_without_embedding(limit)
+        items = []
+        for q in data.get("items") or []:
+            items.append({"id": q["id"], "embedding": await asyncio.to_thread(llm_client.embed, q["text"])})
+        if items:
+            await content_client.set_embeddings(items)
+            logger.info("Backfill embedding: %d câu, còn %s", len(items), max(int(data.get("remaining") or 0) - len(items), 0))
+    except Exception as exc:
+        logger.warning("Backfill embedding dừng: %s", exc)
+
 
 async def handle_generate_vocabulary(job: AiGenerationJob, db) -> None:
     """Xử lý job sinh từ vựng: gọi LLM → gọi TTS → trả về payload."""
@@ -293,7 +364,8 @@ async def handle_message(message: aio_pika.IncomingMessage):
             logger.error("Job %s thất bại: %s", job_id, exc, exc_info=True)
             try:
                 job.status = "failed"
-                job.output_payload = {"error": str(exc)}
+                # Người soạn đọc `error`; bản kỹ thuật giữ ở `error_detail` để tra log
+                job.output_payload = {"error": friendly_error(exc), "error_detail": str(exc)[:2000]}
                 job.finished_at = datetime.now(timezone.utc)
                 db.commit()
             except Exception:

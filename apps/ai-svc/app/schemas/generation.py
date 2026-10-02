@@ -10,7 +10,7 @@ Phân chia:
 from __future__ import annotations
 
 import uuid
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -33,6 +33,10 @@ class ImageGenerationConfig(BaseModel):
     enabled: bool = False
     mode: str = "upload"   # upload (admin tự upload) | ai (AI image gen)
     image_url: Optional[str] = None   # Dùng khi mode='upload', admin cung cấp URL sẵn
+    # mode='stock' (Unsplash): image_url là URL hotlink của Unsplash; ghi công lưu cùng câu, download_location
+    # được gọi khi lô chạy (ảnh được dùng), theo điều khoản Unsplash API
+    credit: Optional[dict] = None
+    download_location: Optional[str] = None
 
 
 class GenerateQuestionRequest(BaseModel):
@@ -57,6 +61,16 @@ class GenerateQuestionRequest(BaseModel):
     image_config: ImageGenerationConfig = Field(default_factory=ImageGenerationConfig)
     # Người kích hoạt — sẽ dùng để trace trong audit log
     requested_by: Optional[uuid.UUID] = None
+
+    # Lô sinh (docs/api-contracts/ai-generation.md)
+    pool: Literal["exam", "practice"] = Field(
+        "practice", description="Kho đích: practice (Kho luyện tập) | exam (Kho đề thi, đề đo năng lực)")
+    source_page: Optional[str] = Field(
+        None, max_length=20, description="Nơi bấm sinh: practice_pool | exam_pool | test_builder | bank | overview")
+    test_id: Optional[uuid.UUID] = Field(None, description="Đề đang ráp khi sinh từ trình dựng đề")
+    question_format: Optional[Literal["grammar", "vocabulary"]] = Field(
+        None, description="Part 5: câu ngữ pháp hay câu từ vựng")
+    rag_explanation: bool = Field(True, description="Giải thích qua RAG có nguồn (1 lượt AI mỗi câu lẻ / nhóm)")
 
 
 class QuestionToMerge(BaseModel):
@@ -129,7 +143,7 @@ class QuestionLLM(BaseModel):
     """Một câu hỏi trắc nghiệm hoàn chỉnh do LLM sinh."""
     content: str = Field(description="Nội dung câu hỏi tiếng Anh")
     translation: Optional[str] = Field(None, description="Dịch nghĩa tiếng Việt của nội dung câu hỏi")
-    explanation: str = Field(description="Giải thích tại sao đáp án đúng là đúng, bằng tiếng Việt")
+    explanation: str = Field("", description="Giải thích tại sao đáp án đúng là đúng, bằng tiếng Việt")
     difficulty: str = Field(description="easy | medium | hard")
     choices: list[ChoiceLLM] = Field(description="Danh sách 4 lựa chọn A/B/C/D, đúng 1 cái")
     grammar_topic_codes: list[str] = Field(
@@ -199,3 +213,12 @@ class GenerateJobStatusResponse(BaseModel):
     vocabulary_data: Optional[dict] = Field(None, description="Dữ liệu từ vựng được sinh ra (nếu job_type=generate_vocabulary và action=magic_fill)")
     vocabulary_list_data: Optional[list[dict]] = Field(None, description="Danh sách dữ liệu từ vựng (nếu job_type=generate_vocabulary và action=extract/generate)")
     error_message: Optional[str] = None
+    # Lô sinh câu (docs/api-contracts/ai-generation.md)
+    pool: Optional[str] = None
+    source_page: Optional[str] = None
+    test_id: Optional[str] = None
+    requested_by: Optional[str] = None
+    request: Optional[dict] = None
+    result: Optional[dict] = None
+    rejected: list[dict] = Field(default=[], description="Câu / nhóm bị loại: stage (check | duplicate | save), reasons, preview")
+    duplicates: list[dict] = Field(default=[], description="Câu đã lưu nhưng khá giống câu có sẵn, để người duyệt xem")

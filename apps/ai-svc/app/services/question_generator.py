@@ -1,121 +1,125 @@
 """
-Core service sinh câu hỏi TOEIC bằng LLM.
+Sinh câu hỏi TOEIC bằng LLM cho ngân hàng câu (docs/phan_tich_sinh_bang_ai.md, docs/api-contracts/ai-generation.md).
 
-Luồng:
-1. Build system prompt + few-shot examples (lấy từ content-svc)
-2. Gọi LLM với structured output (JSON schema + json_object mode)
-3. Validate output bằng Pydantic (retry tối đa MAX_RETRIES lần nếu fail)
-4. Resolve topic codes → IDs (tra DB qua content-svc API)
-5. Trả về list payload sẵn sàng để batch insert vào content-svc
+Luồng một lô:
+1. Khuôn sinh (item model) theo Part: phần cố định theo chuẩn đề + phần được thay (chủ đề, độ khó, dạng câu)
+   + câu mẫu tự soạn (không lấy dữ liệu ETS làm mẫu).
+2. Gọi LLM (JSON mode). Chỉ sinh lại khi output sai định dạng; câu sai quy tắc thì LOẠI kèm lý do.
+3. Xáo đáp án, gắn nhãn chủ đề theo TỪNG câu (không lấy chủ đề trong form làm nhãn thay).
+4. Giải thích qua RAG có nguồn (câu lẻ), audio TTS cho Part 1–4.
+5. Kiểm trùng bằng embedding với ngân hàng và trong lô.
+6. Trả payload cho content-svc /questions/batch (gửi MÃ loại câu / loại đoạn văn, không gửi id: id khác nhau giữa các máy).
 
-Dữ liệu thực tế từ DB (đã verify qua MCP postgres tool):
-  Parts:      P1=1, P2=2, P3=3, P4=4, P5=5, P6=6, P7=7
-  QuestionType: single=1, group=2, fill-blank=3
-  PassageType:  conversation=1, article=2, monologue=3, email=4,
-                notice=5, advertisement=6, form=7, talk=8, text=9
-  GrammarTopic codes: tense, part-of-speech, conjunction, agreement,
-                       relative-clause, conditional, passive, comparison, modal, inversion
-  VocabTopic codes:   business, office, finance, travel, health,
-                      technology, marketing, hr, logistics, legal, environment, dining
+Giai đoạn 1 làm lại câu lẻ P5 → P2 → P1. Nhóm câu P3/P4/P6/P7 giữ khuôn cũ, làm lại ở giai đoạn 2.
 """
 from __future__ import annotations
 
 import asyncio
 import json
 import logging
+import math
+import random
 import re
-from typing import Optional, Callable
+from dataclasses import dataclass, field
+from typing import Callable, Optional
 
 from app.core.llm_client import llm_client
 from app.schemas.generation import (
     GenerateQuestionRequest,
     GenerationOutputLLM,
     PassageWithQuestionsLLM,
+    QuestionLLM,
 )
 from app.services.content_client import content_client
+from app.services.explainer import explain_with_rag, with_sources
 from app.services.tts_service import generate_audio_from_text, generate_audio_with_pauses, generate_dialogue_audio
 
 logger = logging.getLogger(__name__)
 
 MAX_RETRIES = 4
-
-# ---------------------------------------------------------------------------
-# Part classification
-# ---------------------------------------------------------------------------
-
-# Parts sinh passage + câu hỏi con
 PASSAGE_PARTS = {"P3", "P4", "P6", "P7"}
-# Parts sinh câu hỏi độc lập (không có passage)
 QUESTION_ONLY_PARTS = {"P1", "P2", "P5"}
+LISTENING_PARTS = {"P1", "P2", "P3", "P4"}
+
+# Mã loại câu (content-svc question_types.code); id khác nhau giữa các máy nên gửi mã
+_PART_QUESTION_TYPE_CODE = {"P1": "single", "P2": "single", "P5": "fill-blank"}  # còn lại: group
+_CHOICES = {"P2": 3}  # còn lại: 4
+
+# Kiểm trùng (độ giống cosine của embedding): từ DUP_REJECT trở lên thì loại, từ DUP_FLAG thì để người duyệt xem
+DUP_REJECT = 0.92
+DUP_FLAG = 0.85
+
+_NUMBERING_RE = re.compile(r"\b(questions?\s+\d+|number\s+\d+)\b", re.IGNORECASE)
+_LABEL_PREFIX_RE = re.compile(r"^\s*\(?[A-D][.)]\s+")
+# Ảnh Part 1 in đen trắng như đề thật: câu mô tả không được dựa vào màu
+_COLOR_RE = re.compile(r"\b(red|blue|green|yellow|purple|pink|colou?rful|colou?red)\b", re.IGNORECASE)
+
+
+@dataclass
+class GenerationResult:
+    """Kết quả một lô: payload để lưu, câu bị loại, câu nghi trùng (theo vị trí trong payload), số lượt LLM."""
+    payloads: list[dict] = field(default_factory=list)
+    rejected: list[dict] = field(default_factory=list)
+    flagged: dict[int, dict] = field(default_factory=dict)
+    llm_calls: int = 0
+    models: set[str] = field(default_factory=set)
+
 
 # ---------------------------------------------------------------------------
-# Mapping Part code → question_type_id (khớp với DB thực tế)
-# ---------------------------------------------------------------------------
-
-_PART_QUESTION_TYPE: dict[str, int] = {
-    "P1": 1,   # single
-    "P2": 1,   # single
-    "P3": 2,   # group (câu hỏi thuộc passage hội thoại)
-    "P4": 2,   # group (câu hỏi thuộc passage độc thoại)
-    "P5": 3,   # fill-blank
-    "P6": 2,   # group (câu hỏi thuộc đoạn text completion)
-    "P7": 2,   # group (câu hỏi thuộc đoạn đọc hiểu)
-}
-
-# Mapping passage_type code → type_id (từ DB: passage_types)
-_PASSAGE_TYPE_ID: dict[str, int] = {
-    "conversation": 1,
-    "article":      2,
-    "monologue":    3,
-    "email":        4,
-    "notice":       5,
-    "advertisement":6,
-    "form":         7,
-    "talk":         8,
-    "text":         9,
-}
-
-# ---------------------------------------------------------------------------
-# System Prompt Templates theo Part
+# Khuôn sinh (item model)
 # ---------------------------------------------------------------------------
 
 _BASE_SYSTEM = """\
-Bạn là chuyên gia ra đề thi TOEIC theo chuẩn ETS.
-Nhiệm vụ: sinh câu hỏi TOEIC {part_code} đúng chuẩn, phục vụ luyện thi.
+Bạn là người ra đề TOEIC Listening & Reading. Nhiệm vụ: viết câu hỏi {part_code} MỚI theo đúng khuôn dưới đây.
 
-QUY TẮC BẮT BUỘC:
-- Mỗi câu chỉ có ĐÚNG 1 đáp án đúng (is_correct=true), các lựa chọn còn lại là nhiễu hợp lý.
-- Ngôn ngữ câu hỏi (content): tiếng Anh chuẩn. Dịch nghĩa câu hỏi (translation): tiếng Việt.
-- Giải thích (explanation) bằng tiếng Việt phải CỰC KỲ CHI TIẾT và RÕ RÀNG. Bạn phải sử dụng dấu chấm tròn (•) hoặc dấu hoa thị (*) ở đầu mỗi ý để phân tách các ý, KHÔNG được sử dụng gạch nối ngang (-).
-- Phải có phần giải thích chi tiết vì sao đáp án đúng lại đúng (ngữ pháp/ngữ cảnh) VÀ phân tích cụ thể vì sao TỪNG đáp án sai lại sai. Giải thích phải theo đúng thứ tự (A), (B), (C), (D).
-- Bạn nên làm nổi bật (in đậm) các từ khóa quan trọng hoặc đáp án bằng cách bọc chúng trong cặp dấu `**` (ví dụ: `**Đáp án đúng là (B)**`).
-- BẠN PHẢI NGẪU NHIÊN HÓA VỊ TRÍ ĐÁP ÁN ĐÚNG. Nghĩa là đáp án đúng không được luôn nằm ở (A), mà có thể là (A), (B), (C) hoặc (D) một cách ngẫu nhiên.
-- Bối cảnh phù hợp TOEIC: văn phòng / kinh doanh / du lịch công tác.
-- Tên người trong câu hỏi: dùng tên nước ngoài (Thomas, Sarah, David, Jennifer, Michael...).
-- KHÔNG sao chép câu hỏi từ ví dụ đã cho — chỉ học phong cách và format.
-- Đối với grammar_topic_codes, CHỈ sử dụng các code sau (nếu có): tense, part-of-speech, conjunction, agreement, relative-clause, conditional, passive, comparison, modal, inversion.
-- Đối với vocab_topic_codes, CHỈ sử dụng các code sau (nếu có): business, office, finance, travel, health, technology, marketing, hr, logistics, legal, environment, dining.
-- Đối với question_format_codes, CHỈ sử dụng các code sau (nếu có): grammar, vocabulary, main-idea, detail, inference, vocabulary-in-context, not-true, implied-meaning, sentence-insertion, cross-reference, graphic.
-- Độ khó yêu cầu: {difficulty}.
+QUY TẮC CHUNG:
+- Mỗi câu ĐÚNG 1 đáp án đúng (is_correct=true); các phương án còn lại là nhiễu hợp lý nhưng chắc chắn sai.
+- Các phương án không được trùng nhau. Không ghi nhãn "A." "(B)" ở đầu nội dung phương án.
+- Không ghi số câu ("Question 5", "Number 7") trong nội dung.
+- Bối cảnh công việc, văn phòng, kinh doanh, dịch vụ, du lịch công tác. Không nội dung nhạy cảm, định kiến.
+- Tên người đa dạng quốc tịch, không lặp giữa các câu.
+- KHÔNG chép câu mẫu; chỉ học khuôn và mức độ.
+- Độ khó yêu cầu: {difficulty}. Gán trường difficulty đúng mức bạn thực sự viết (easy | medium | hard).
+- grammar_topic_codes CHỈ dùng các mã: {grammar_codes}.
+- vocab_topic_codes CHỈ dùng các mã: {vocab_codes}.
+- question_format_codes CHỈ dùng các mã: grammar, vocabulary, main-idea, detail, inference, vocabulary-in-context, \
+not-true, implied-meaning, sentence-insertion, cross-reference, graphic.
+- translation: tiếng Việt. explanation: {explanation_rule}
 - Số lượng cần sinh: {count}.
-{topic_hint}
 
-OUTPUT FORMAT: Trả về JSON hợp lệ theo schema dưới đây, KHÔNG thêm bất kỳ text nào ngoài JSON.
+OUTPUT: chỉ một JSON hợp lệ theo schema, không thêm chữ nào khác.
 {schema}
 """
 
+_DIFFICULTY_GUIDE = {
+    "easy": "easy = từ vựng thông dụng, câu ngắn, đáp án đúng nhận ra ngay khi nắm quy tắc cơ bản.",
+    "medium": "medium = câu dài vừa, nhiễu cùng họ từ / cùng chức năng, phải đọc cả câu mới chọn được.",
+    "hard": "hard = câu dài, cấu trúc phức (mệnh đề, đảo ngữ…), từ vựng học thuật / kinh doanh, nhiễu rất gần nghĩa.",
+}
+
 _PART_HINTS: dict[str, str] = {
     "P5": """\
-PART 5 — Incomplete Sentences (Điền từ vào chỗ trống trong câu đơn):
-- Mỗi câu là 1 câu đơn hoàn chỉnh với đúng 1 chỗ trống biểu diễn bằng 7 dấu gạch ngang "-------".
-- Test ngữ pháp (verb form, preposition, pronoun, conjunction) hoặc từ vựng đồng nghĩa/trái nghĩa.
-- Mỗi item trong "items" là 1 câu hỏi độc lập: passage_content=null, passage_type_code=null, transcript=null.
-- questions chỉ có 1 phần tử cho mỗi item, có đúng 4 choices.
-- Trong trường `choices`, KHÔNG BAO GỒM các tiền tố "A.", "B.", "A)", "B)" vào `content`. Chỉ ghi nội dung đáp án.
-- Trong trường `translation`, hãy dịch TOÀN BỘ CÂU SAU KHI ĐÃ ĐIỀN ĐÁP ÁN ĐÚNG (không dịch câu có chứa chỗ trống).
-- Ví dụ câu hỏi: "The consultant offered an ------- assessment of the company's export potential."
-  → choices: A) object, B) objective (đúng), C) objectively, D) objection""",
-
+KHUÔN PART 5 · Incomplete Sentences:
+- Mỗi item là 1 câu độc lập, 1 câu hỏi: passage_content = null, passage_type_code = null, transcript = null.
+- content = 1 câu hoàn chỉnh có đúng 1 chỗ trống viết bằng 7 dấu gạch ngang "-------".
+- 4 phương án, mỗi phương án là 1 từ hoặc cụm ngắn điền vào chỗ trống.
+- translation = bản dịch CÂU ĐÃ ĐIỀN đáp án đúng.
+{format_rule}""",
+    "P2": """\
+KHUÔN PART 2 · Question-Response:
+- Mỗi item là 1 câu hỏi / câu nói ngắn (content) + ĐÚNG 3 phản hồi (choices). Không passage, không transcript.
+- Phân bố dạng: câu hỏi WH- (where, when, who, why, how), Yes/No, câu hỏi lựa chọn (A or B), lời đề nghị / yêu cầu,
+  câu trần thuật. Phản hồi đúng có thể gián tiếp (vd. "Let me check the schedule.").
+- Nhiễu kiểu TOEIC: lặp lại từ / từ đồng âm trong câu hỏi, trả lời sai loại câu hỏi (hỏi When đáp nơi chốn), lạc ý.
+- question_format_codes để trống. translation = bản dịch câu hỏi.""",
+    "P1": """\
+KHUÔN PART 1 · Photographs:
+- Có 1 bức ảnh đính kèm. Mỗi item là 1 câu: content = "Look at the picture." (cố định),
+  4 phương án là 4 câu mô tả ngắn bằng tiếng Anh, chỉ 1 câu mô tả ĐÚNG những gì thấy trong ảnh.
+- Nhiễu: sai hành động, sai vật, sai vị trí, dùng từ có trong ảnh nhưng mô tả sai.
+- Câu mô tả người thường dùng hiện tại tiếp diễn; mô tả vật dùng bị động / there is.
+- Ảnh hiện ĐEN TRẮNG như đề thật: KHÔNG mô tả màu sắc (red, blue, colorful…) ở bất kỳ phương án nào.
+- question_format_codes để trống. translation = bản dịch câu mô tả đúng.""",
     "P6": """\
 PART 6 — Text Completion (Hoàn thành đoạn văn):
 - Mỗi item gồm 1 đoạn văn ngắn (~150-200 từ) có số chỗ trống "____N____" (N=số thứ tự) BẰNG ĐÚNG với số lượng câu hỏi được yêu cầu.
@@ -125,7 +129,6 @@ PART 6 — Text Completion (Hoàn thành đoạn văn):
 - Câu hỏi cuối thường yêu cầu chọn câu hoàn chỉnh phù hợp ngữ cảnh (nếu có đủ số lượng câu hỏi).
 - Không cần transcript (audio = null với P6).
 - Trong trường `translation` của passage (nếu có), phải dịch TOÀN BỘ đoạn văn sang tiếng Việt.""",
-
     "P7": """\
 PART 7 — Reading Comprehension (Đọc hiểu):
 - Mỗi item gồm 1 đoạn văn đọc hiểu (200-350 từ) và kèm theo ĐÚNG SỐ LƯỢNG CÂU HỎI ĐƯỢC YÊU CẦU.
@@ -134,418 +137,414 @@ PART 7 — Reading Comprehension (Đọc hiểu):
 - Loại câu hỏi: main idea, detail, inference, vocabulary in context, purpose, not-stated.
 - Không cần transcript (audio = null với P7).
 - Trong trường `translation` của passage, phải dịch TOÀN BỘ đoạn văn sang tiếng Việt.""",
-
     "P3": """\
 PART 3 — Conversations (Hội thoại):
 - Mỗi item là 1 đoạn hội thoại (2-3 người, ~8-12 lượt thoại) và kèm theo ĐÚNG SỐ LƯỢNG CÂU HỎI ĐƯỢC YÊU CẦU.
 - Toàn bộ script hội thoại ghi vào trường "transcript" (dùng để convert sang audio TTS sau).
-- Format transcript: "Man: [câu thoại]\nWoman: [câu thoại]\nMan: [câu thoại]..." (dùng Man/Woman).
+- Format transcript: "Man: [câu thoại]\\nWoman: [câu thoại]\\nMan: [câu thoại]..." (dùng Man/Woman).
 - passage_content=null, passage_type_code="conversation".
 - Câu hỏi hỏi về nội dung hội thoại: điều gì đang xảy ra, người nói đề xuất gì, họ sẽ làm gì...
 - Trong trường `translation` của passage, phải dịch TOÀN BỘ nội dung đoạn hội thoại (transcript) sang tiếng Việt.""",
-
     "P4": """\
 PART 4 — Short Talks (Độc thoại ngắn):
 - Mỗi item là 1 đoạn độc thoại (~100-130 từ: announcement, recorded message, advertisement) và kèm theo ĐÚNG SỐ LƯỢNG CÂU HỎI ĐƯỢC YÊU CẦU.
 - Toàn bộ script ghi vào "transcript" (dùng TTS sau).
 - Format transcript: "[nội dung nói liên tục, 1 giọng]".
-- passage_content=null, passage_type_code phải là một trong: "monologue" | "talk" | "advertisement".
+- passage_content=null, passage_type_code phải là một trong: "talk" | "announcement" | "advertisement".
 - Câu hỏi hỏi về mục đích, chi tiết, hoặc suy luận từ đoạn nói.
 - Trong trường `translation` của passage, phải dịch TOÀN BỘ nội dung đoạn độc thoại (transcript) sang tiếng Việt.""",
+}
 
-    "P2": """\
-PART 2 — Question-Response (Hỏi đáp ngắn):
-- Mỗi item là 1 câu hỏi ngắn + 3 câu trả lời (A/B/C) — CHỈ 3 choices, KHÔNG phải 4.
-- Nội dung/Script câu hỏi ghi trực tiếp vào trường "content" của câu hỏi (để chuyển thành Audio sau).
-- KHÔNG dùng passage (bỏ trống passage_content, transcript, passage_type_code).
-- Chỉ có 1 đáp án đúng và 2 nhiễu hợp lý (vị trí đáp án đúng ngẫu nhiên trong A, B, C).
-- Tuyệt đối KHÔNG lặp lại A/B/C ở đầu trường 'content' của choices.""",
+_P5_FORMAT_RULE = {
+    "grammar": """\
+- Dạng NGỮ PHÁP: 4 phương án cùng gốc từ hoặc cùng chức năng (vd. efficient / efficiently / efficiency / efficiencies;
+  who / whom / whose / which), chỉ 1 phương án đúng ngữ pháp.
+- question_format_codes = ["grammar"]. grammar_topic_codes = ĐÚNG 1 mã: chủ điểm mà câu thực sự kiểm tra.""",
+    "vocabulary": """\
+- Dạng TỪ VỰNG: 4 phương án cùng từ loại, khác nghĩa; chỉ 1 phương án hợp nghĩa và hợp kết hợp từ (collocation).
+- question_format_codes = ["vocabulary"]. grammar_topic_codes = []. vocab_topic_codes = 1 mã chủ đề bối cảnh.""",
+    None: """\
+- Trộn dạng ngữ pháp (question_format_codes = ["grammar"], đúng 1 grammar_topic_code) và từ vựng
+  (question_format_codes = ["vocabulary"], grammar_topic_codes = []).""",
+}
 
-    "P1": """\
-PART 1 — Photographs (Mô tả ảnh):
-- Mỗi item mô tả 1 bức ảnh với 4 câu tiếng Anh — chọn câu mô tả ĐÚNG nhất.
-- Nội dung mô tả (script) ghi trực tiếp vào trường "content" của câu hỏi (để chuyển thành Audio sau).
-- KHÔNG dùng passage (bỏ trống passage_content, transcript, passage_type_code).
-- 4 choices: 1 đúng (mô tả chính xác) và 3 nhiễu (vị trí đáp án đúng ngẫu nhiên).
-- Câu mô tả đúng thường dùng "present continuous" (is/are + V-ing).
-- Tuyệt đối KHÔNG lặp lại A/B/C/D ở đầu trường 'content' của choices.""",
+# Câu mẫu tự soạn (parent item của khuôn), không lấy từ đề ETS
+_EXEMPLARS: dict[str, list[str]] = {
+    "P5:grammar": [
+        'content: "Ms. Okafor asked that the revised budget be sent to her ------- the end of the day."\n'
+        '  choices: by ✓ | until | within | since · grammar_topic_codes: ["conjunction"]',
+        'content: "The training session was postponed because several staff members were ------- to attend."\n'
+        '  choices: unable ✓ | inability | unably | disable · grammar_topic_codes: ["part-of-speech"]',
+    ],
+    "P5:vocabulary": [
+        'content: "Customers who ------- their subscription before May 1 will receive a 10 percent discount."\n'
+        '  choices: renew ✓ | resume | restore | remain · vocab_topic_codes: ["marketing"]',
+    ],
+    "P2": [
+        'content: "When will the new printer be delivered?"\n'
+        '  choices: Sometime on Thursday. ✓ | It prints in color. | To the second floor.',
+        'content: "Would you like me to book the conference room?"\n'
+        '  choices: Yes, that would be helpful. ✓ | It has twenty seats. | I booked it last week, didn\'t I?',
+    ],
+    "P1": [
+        'content: "Look at the picture."\n'
+        '  choices: A woman is typing on a laptop. ✓ | A woman is closing a window. | Some chairs are stacked. | '
+        'A man is answering the phone.',
+    ],
 }
 
 
-def _build_topic_hint(
-    grammar_topic_ids: list[int],
-    vocab_topic_ids: list[int],
-) -> str:
-    if not grammar_topic_ids and not vocab_topic_ids:
+def _exemplar_text(part_code: str, fmt: Optional[str], db_examples: list[dict]) -> str:
+    key = f"P5:{fmt or 'grammar'}" if part_code == "P5" else part_code
+    lines = list(_EXEMPLARS.get(key, []))
+    if part_code == "P5" and fmt is None:
+        lines += _EXEMPLARS["P5:vocabulary"]
+    for q in db_examples:  # câu soạn tay đã duyệt (source=manual), nếu có
+        choices = " | ".join(
+            f"{c.get('content', '')}{' ✓' if c.get('isCorrect', c.get('is_correct')) else ''}" for c in q.get("choices", [])
+        )
+        lines.append(f'content: "{q.get("content", "")}"\n  choices: {choices}')
+    if not lines:
         return ""
-    parts: list[str] = []
-    if grammar_topic_ids:
-        parts.append(f"- Ưu tiên kiểm tra ngữ pháp liên quan đến topic IDs: {grammar_topic_ids}")
-    if vocab_topic_ids:
-        parts.append(f"- Ưu tiên từ vựng liên quan đến topic IDs: {vocab_topic_ids}")
-    return "\n".join(parts)
+    return "\n--- CÂU MẪU (chỉ học khuôn, KHÔNG chép) ---\n" + "\n".join(f"- {l}" for l in lines) + "\n--- HẾT MẪU ---"
 
 
-def _format_few_shot(examples: list[dict]) -> str:
-    """Format few-shot examples từ content-svc API response (camelCase) thành text prompt."""
-    if not examples:
-        return ""
-    lines = [
-        "\n--- VÍ DỤ CÂU HỎI THẬT TỪ NGÂN HÀNG (học phong cách, KHÔNG được copy) ---"
-    ]
-    for i, q in enumerate(examples, 1):
-        lines.append(f"\n[Ví dụ {i}]")
-        lines.append(f"Câu hỏi: {q.get('content', '')}")
-        choices = q.get("choices", [])
-        for c in choices:
-            # API trả về camelCase (isCorrect) hoặc snake_case (is_correct)
-            is_correct = c.get("isCorrect", c.get("is_correct", False))
-            mark = "✓" if is_correct else " "
-            lines.append(f"  [{mark}] {c.get('label', '')}: {c.get('content', '')}")
-        if q.get("explanation"):
-            # Cắt ngắn explanation nếu quá dài để không chiếm quá nhiều token
-            expl = q["explanation"][:200] + "..." if len(q.get("explanation", "")) > 200 else q["explanation"]
-            lines.append(f"Giải thích: {expl}")
-    lines.append("--- KẾT THÚC VÍ DỤ ---")
-    return "\n".join(lines)
+async def _topic_hint(request: GenerateQuestionRequest, grammar: list[dict], vocab: list[dict]) -> str:
+    g = [t for t in grammar if t["id"] in request.grammar_topic_ids]
+    v = [t for t in vocab if t["id"] in request.vocab_topic_ids]
+    out = []
+    if g:
+        out.append("- MỌI câu phải kiểm tra chủ điểm ngữ pháp: "
+                   + ", ".join(f"{t['name']} (mã {t['code']})" for t in g) + ".")
+    if v:
+        out.append("- Bối cảnh / từ vựng thuộc chủ đề: " + ", ".join(f"{t['name']} (mã {t['code']})" for t in v) + ".")
+    return "\n".join(out)
 
+
+# ---------------------------------------------------------------------------
+# Gọi LLM
+# ---------------------------------------------------------------------------
 
 async def _generate_chunk(
-    system_prompt: str, 
-    user_prompt: str, 
-    part_code: str, 
+    system_prompt: str,
+    user_prompt: str,
     check_cancel: Optional[Callable[[], bool]],
-    image_url: Optional[str] = None
+    result: GenerationResult,
+    image_url: Optional[str] = None,
+    grayscale: bool = False,
 ) -> GenerationOutputLLM:
-    if check_cancel and check_cancel():
-        raise asyncio.CancelledError("Job cancelled by user")
-
+    """Gọi LLM tới khi ra JSON đúng schema. Câu sai quy tắc KHÔNG làm gọi lại: kiểm và loại ở bước sau."""
     last_error: Optional[Exception] = None
     for attempt in range(1, MAX_RETRIES + 2):
+        if check_cancel and check_cancel():
+            raise asyncio.CancelledError("Job cancelled by user")
         try:
-            if check_cancel and check_cancel():
-                raise asyncio.CancelledError("Job cancelled by user")
-                
-            raw = await asyncio.to_thread(llm_client.generate_json, system_prompt, user_prompt, image_url)
-            
+            result.llm_calls += 1
+            raw = await asyncio.to_thread(llm_client.generate_json, system_prompt, user_prompt, image_url, grayscale)
+            result.models.add(llm_client.last_model)
             if check_cancel and check_cancel():
                 raise asyncio.CancelledError("Job cancelled by user mid-flight")
-
-            parsed = GenerationOutputLLM.model_validate_json(raw)
-            _validate_correct_answers(parsed, part_code)
-            logger.info("[_generate_chunk] Thành công sau %d lần thử", attempt)
-            return parsed
+            return GenerationOutputLLM.model_validate_json(raw)
         except asyncio.CancelledError:
             raise
         except Exception as exc:
             last_error = exc
-            exc_str = str(exc).lower()
-            if "429" in exc_str or "quota" in exc_str or "rate limit" in exc_str or "resource_exhausted" in exc_str:
-                sleep_time = 15 * attempt  # Exponential/Linear backoff
-                logger.warning(
-                    "[_generate_chunk] Bị Rate Limit (429) ở lần thử %d/%d, chờ %ds rồi thử lại: %s",
-                    attempt, MAX_RETRIES + 1, sleep_time, exc,
-                )
-                if check_cancel and check_cancel():
-                    raise asyncio.CancelledError("Job cancelled by user during rate limit wait")
-                await asyncio.sleep(sleep_time)
+            msg = str(exc).lower()
+            if "429" in msg or "quota" in msg or "rate limit" in msg or "resource_exhausted" in msg:
+                wait = 15 * attempt
+                logger.warning("[_generate_chunk] Hết lượt / quá tải (lần %d), chờ %ds: %s", attempt, wait, exc)
+                await asyncio.sleep(wait)
                 continue
-
-            logger.warning(
-                "[_generate_chunk] Lần thử %d/%d thất bại: %s",
-                attempt, MAX_RETRIES + 1, exc,
-            )
-
-    raise ValueError(f"LLM không sinh đúng format sau {MAX_RETRIES + 1} lần thử: {last_error}")
+            logger.warning("[_generate_chunk] Output sai định dạng (lần %d/%d): %s", attempt, MAX_RETRIES + 1, exc)
+    raise ValueError(f"LLM không trả JSON đúng định dạng sau {MAX_RETRIES + 1} lần: {last_error}")
 
 
 # ---------------------------------------------------------------------------
-# Main generation function
+# Kiểm tra từng câu (trước khi gửi content-svc, nơi bộ kiểm tra chuẩn đề chạy lần nữa)
+# ---------------------------------------------------------------------------
+
+def _clean_choice(text: str) -> str:
+    return _LABEL_PREFIX_RE.sub("", text or "").strip()
+
+
+def question_issues(q: QuestionLLM, part_code: str, fmt: Optional[str], grammar_codes: set[str]) -> list[str]:
+    issues: list[str] = []
+    need = _CHOICES.get(part_code, 4)
+    if len(q.choices) != need:
+        issues.append(f"Part {part_code[1:]} cần {need} đáp án (có {len(q.choices)}).")
+    n_correct = sum(1 for c in q.choices if c.is_correct)
+    if n_correct != 1:
+        issues.append(f"Phải có đúng 1 đáp án đúng (có {n_correct}).")
+    seen: dict[str, str] = {}
+    for c in q.choices:
+        key = " ".join(_clean_choice(c.content).lower().split())
+        if not key:
+            issues.append(f"Đáp án ({c.label}) để trống.")
+        elif key in seen:
+            issues.append(f"Hai đáp án trùng nhau: ({seen[key]}) và ({c.label}).")
+        else:
+            seen[key] = c.label
+    if _NUMBERING_RE.search(q.content or ""):
+        issues.append("Nội dung chứa số câu.")
+    if part_code == "P5":
+        if (q.content or "").count("-------") != 1:
+            issues.append("Câu Part 5 cần đúng 1 chỗ trống (-------).")
+        is_grammar = "grammar" in q.question_format_codes or (fmt == "grammar")
+        if is_grammar and not any(c in grammar_codes for c in q.grammar_topic_codes):
+            issues.append("Câu ngữ pháp chưa gắn được chủ điểm ngữ pháp hợp lệ.")
+    if part_code == "P1":
+        colored = [c.label for c in q.choices if _COLOR_RE.search(c.content or "")]
+        if colored:
+            issues.append(f"Phương án ({', '.join(colored)}) tả màu sắc, ảnh Part 1 là ảnh đen trắng.")
+    return issues
+
+
+def _preview(q: QuestionLLM, passage: Optional[str] = None) -> str:
+    text = q.content or passage or ""
+    return text[:140] + ("…" if len(text) > 140 else "")
+
+
+def embedding_text(passage: Optional[str], content: Optional[str], choices: list[dict]) -> str:
+    """Ghép giống content-svc `withoutEmbedding`: 600 ký tự đoạn văn, nội dung câu, các đáp án theo nhãn."""
+    opts = " | ".join(f"{c['label']}) {c['content']}" for c in sorted(choices, key=lambda c: c["label"]))
+    return "\n".join(x for x in [(passage or "")[:600], content or "", opts] if x)
+
+
+def _cosine(a: list[float], b: list[float]) -> float:
+    dot = sum(x * y for x, y in zip(a, b))
+    na = math.sqrt(sum(x * x for x in a))
+    nb = math.sqrt(sum(y * y for y in b))
+    return dot / (na * nb) if na and nb else 0.0
+
+
+# ---------------------------------------------------------------------------
+# Hàm chính
 # ---------------------------------------------------------------------------
 
 async def generate_questions(
     request: GenerateQuestionRequest,
-    check_cancel: Optional[Callable[[], bool]] = None
-) -> list[dict]:
-    """
-    Sinh câu hỏi theo request (sử dụng Concurrent Chunking) 
-    và trả về list dict sẵn sàng batch insert vào content-svc.
-    Raise ValueError nếu LLM không trả về đúng format.
-    Raise asyncio.CancelledError nếu user hủy job.
-    """
+    check_cancel: Optional[Callable[[], bool]] = None,
+) -> GenerationResult:
+    """Sinh một lô. Raise ValueError khi LLM không trả JSON đúng; asyncio.CancelledError khi người dùng hủy."""
     part_code = request.part_code.upper()
-    part_hint = _PART_HINTS.get(part_code, "")
+    result = GenerationResult()
+    if part_code == "P1" and not (request.image_config.enabled and request.image_config.image_url):
+        raise ValueError("Part 1 cần ảnh: tải ảnh lên trước khi sinh.")
 
-    # 1. Lấy few-shot examples từ content-svc (chỉ approved, cùng part)
-    few_shot_examples = await content_client.get_few_shot_questions(
-        part_id=request.part_id,
-        difficulty=request.difficulty,
-        limit=3,
-    )
-
-    topic_hint = _build_topic_hint(request.grammar_topic_ids, request.vocab_topic_ids)
-    few_shot_text = _format_few_shot(few_shot_examples)
-
-    # 2. Tính toán các lô (chunk)
+    grammar = await content_client.get_taxonomy("grammar-topics")
+    vocab = await content_client.get_taxonomy("vocab-topics")
+    grammar_codes = {t["code"] for t in grammar}
+    db_examples = await content_client.get_few_shot_questions(part_id=request.part_id, difficulty=request.difficulty,
+                                                              limit=2)
     schema_json = json.dumps(GenerationOutputLLM.model_json_schema(), ensure_ascii=False)
+    fmt = request.question_format if part_code == "P5" else None
+    use_rag = request.rag_explanation and part_code in QUESTION_ONLY_PARTS
 
-    # Chunk strategy: passage parts sinh 1 passage/chunk, question parts sinh CHUNK_SIZE câu/chunk
+    # Chia lô: nhóm câu = 1 đoạn mỗi lần gọi; câu lẻ = tối đa 5 câu mỗi lần (P1: 1 ảnh = 1 câu)
     if part_code in PASSAGE_PARTS:
-        # Mỗi chunk = 1 passage (với N câu hỏi con)
-        # count = số passage cần sinh
-        qpp = request.questions_per_passage
-        chunks = [qpp] * request.count   # mỗi phần tử = số câu hỏi trong 1 passage
+        chunks = [request.questions_per_passage] * request.count
     else:
-        # Question-only parts: chunk theo số câu hỏi, tối đa 5/chunk
-        CHUNK_SIZE = 5
-        total = request.count
-        chunks = []
-        while total > 0:
-            c = min(total, CHUNK_SIZE)
-            chunks.append(c)
-            total -= c
+        size = 1 if part_code == "P1" else 5
+        chunks = [min(size, request.count - i) for i in range(0, request.count, size)]
+
+    part_hint = _PART_HINTS.get(part_code, "")
+    if part_code == "P5":
+        part_hint = part_hint.format(format_rule=_P5_FORMAT_RULE[fmt])
+    if part_code == "P7" and request.passage_format in ("double", "triple"):
+        n_docs = 2 if request.passage_format == "double" else 3
+        part_hint = part_hint.replace(
+            "- Mỗi item gồm 1 đoạn văn đọc hiểu",
+            f"- Mỗi item BẮT BUỘC là 1 bộ {n_docs} văn bản tiếng Anh liên quan với nhau, nối trong passage_content và "
+            f"translation bằng chuỗi `<hr class=\"passage-divider\" />`; có câu hỏi phải đối chiếu các văn bản. "
+            "Mỗi item gồm 1 đoạn văn đọc hiểu",
+        )
+
+    passage_types = await content_client.get_taxonomy("passage-types")
+    pt_code = next((t["code"] for t in passage_types if t["id"] == request.passage_type_id), None)
+    topic_hint = await _topic_hint(request, grammar, vocab)
 
     tasks = []
     for c in chunks:
-        # Build prompt for each chunk
         is_passage = part_code in PASSAGE_PARTS
-        
-        # Với passage part, mỗi chunk LLM chỉ sinh 1 passage, và 'c' là số câu hỏi trong passage đó.
-        # Với question part, 'c' là số lượng câu hỏi độc lập.
-        count_str = f"1 đoạn văn (passage) kèm theo đúng {c} câu hỏi con" if is_passage else f"{c} câu hỏi độc lập"
-        part_hint = _PART_HINTS.get(part_code, "")
-        if part_code == "P7" and hasattr(request, "passage_format"):
-            if request.passage_format == "double":
-                part_hint = part_hint.replace(
-                    "- Mỗi item gồm 1 đoạn văn đọc hiểu",
-                    "- Mỗi item BẮT BUỘC LÀ 1 BỘ ĐOẠN KÉP (Double Passage) gồm đúng 2 văn bản riêng biệt bằng Tiếng Anh nhưng có liên quan mật thiết với nhau (ví dụ: một email phàn nàn và một thư phản hồi). Bạn phải kết nối chúng thành 1 khối text duy nhất trong trường passage_content VÀ trường translation, sử dụng BẮT BUỘC chuỗi `<hr class=\"passage-divider\" />` để phân tách giữa 2 văn bản ở CẢ HAI TRƯỜNG. Bạn vẫn nên dùng tiêu đề Markdown ở đầu mỗi văn bản (ví dụ: ### Email\\nNội dung 1\\n<hr class=\"passage-divider\" />\\n### Article\\nNội dung 2). Tuyệt đối không dùng tiếng Việt trong passage_content. Phải có ít nhất 1 câu hỏi yêu cầu kỹ năng suy luận chéo."
-                )
-            elif request.passage_format == "triple":
-                part_hint = part_hint.replace(
-                    "- Mỗi item gồm 1 đoạn văn đọc hiểu",
-                    "- Mỗi item BẮT BUỘC LÀ 1 BỘ ĐOẠN BA (Triple Passage) gồm đúng 3 văn bản riêng biệt bằng Tiếng Anh nhưng có liên quan mật thiết với nhau. Bạn phải kết nối chúng thành 1 khối text duy nhất trong trường passage_content VÀ trường translation, sử dụng BẮT BUỘC chuỗi `<hr class=\"passage-divider\" />` để phân tách giữa các văn bản ở CẢ HAI TRƯỜNG (ví dụ: ### Email\\nNội dung 1\\n<hr class=\"passage-divider\" />\\n### Notice\\nNội dung 2\\n<hr class=\"passage-divider\" />\\n### Form\\nNội dung 3). Tuyệt đối không dùng tiếng Việt trong passage_content. Phải có ít nhất 2 câu hỏi yêu cầu kỹ năng suy luận chéo."
-                )
-
-        system_prompt = (
-            _BASE_SYSTEM.format(
-                part_code=part_code,
-                difficulty=request.difficulty,
-                count=count_str,
-                topic_hint=topic_hint,
-                schema=schema_json,
-            )
-            + f"\n{part_hint}"
-            + few_shot_text
-        )
-
-        user_prompt = (
-            f"Hãy sinh {count_str} cho TOEIC {part_code}, độ khó '{request.difficulty}'."
-        )
-        if is_passage and request.passage_type_id:
-            pt_code = next((code for code, tid in _PASSAGE_TYPE_ID.items() if tid == request.passage_type_id), None)
-            if pt_code:
-                user_prompt += f"\n- LOẠI ĐOẠN VĂN (PASSAGE TYPE) BẮT BUỘC: {pt_code.upper()}."
-
+        count_str = f"1 đoạn kèm đúng {c} câu hỏi" if is_passage else f"{c} câu độc lập"
+        system_prompt = _BASE_SYSTEM.format(
+            part_code=part_code, difficulty=request.difficulty, count=count_str,
+            grammar_codes=", ".join(sorted(grammar_codes)) or "(không có)",
+            vocab_codes=", ".join(sorted(t["code"] for t in vocab)) or "(không có)",
+            explanation_rule=("để chuỗi rỗng (giải thích viết ở bước sau)." if use_rag else
+                              "tiếng Việt, ngắn gọn, nêu vì sao đáp án đúng và từng phương án sai."),
+            schema=schema_json,
+        ) + f"\n{part_hint}\n{_DIFFICULTY_GUIDE.get(request.difficulty, '')}\n{topic_hint}" \
+            + _exemplar_text(part_code, fmt, db_examples)
+        user_prompt = f"Viết {count_str} TOEIC {part_code}, độ khó {request.difficulty}."
+        if is_passage and pt_code:
+            user_prompt += f"\n- Loại văn bản bắt buộc: {pt_code}."
         if request.style_notes:
-            user_prompt += f"\nGhi chú thêm: {request.style_notes}"
-
+            user_prompt += f"\nGhi chú của người soạn: {request.style_notes}"
         image_url = request.image_config.image_url if request.image_config.enabled else None
-        tasks.append(_generate_chunk(system_prompt, user_prompt, part_code, check_cancel, image_url=image_url))
+        tasks.append((system_prompt, user_prompt, image_url))
 
-    # 3. Gọi LLM song song (concurrent execution) nhưng giới hạn concurrency để tránh Rate Limit
-    sem = asyncio.Semaphore(1)  # Giảm xuống 1 để tránh lỗi Quota 15 RPM của bản Free
+    # Lần lượt từng chunk, nghỉ giữa các lần gọi cho hợp hạn mức bản miễn phí
+    items: list[PassageWithQuestionsLLM] = []
+    for i, (sp, up, img) in enumerate(tasks):
+        if i:
+            await asyncio.sleep(3)
+        out = await _generate_chunk(sp, up, check_cancel, result, image_url=img, grayscale=part_code == "P1")
+        items.extend(out.items[:1] if part_code in PASSAGE_PARTS else out.items)
 
-    async def _bounded_generate(t):
-        async with sem:
-            await asyncio.sleep(3) # Nghỉ 3s giữa các request để đảm bảo an toàn Rate Limit
-            return await t
-            
-    bounded_tasks = [_bounded_generate(t) for t in tasks]
-    
-    logger.info("[generate_questions] Bắt đầu sinh %d câu hỏi (chia làm %d chunks)", request.count, len(chunks))
-    chunk_results = await asyncio.gather(*bounded_tasks)
-
-    # 4. Gộp kết quả
-    merged_items = []
-    for r in chunk_results:
-        merged_items.extend(r.items)
-
-    merged_output = GenerationOutputLLM(items=merged_items)
-
-    # 5. Chuyển output LLM → payload cho content-svc batch insert
-    return await _build_content_svc_payload(merged_output, request)
+    logger.info("[generate_questions] %s: LLM trả %d item cho %d chunk", part_code, len(items), len(chunks))
+    await _build_payloads(items, request, part_code, fmt, grammar_codes, use_rag, result, check_cancel)
+    return result
 
 
-def _validate_correct_answers(output: GenerationOutputLLM, part_code: str) -> None:
-    """Đảm bảo các quy tắc khắt khe về format câu hỏi (đáp án, số lượng choice, chỗ trống)."""
-    for item in output.items:
-        for q in item.questions:
-            correct_count = sum(1 for c in q.choices if c.is_correct)
-            if correct_count != 1:
-                raise ValueError(
-                    f"Câu hỏi '{q.content[:60]}' có {correct_count} đáp án đúng — phải đúng 1."
-                )
-
-            expected_choices = 3 if part_code == "P2" else 4
-            if len(q.choices) != expected_choices:
-                raise ValueError(
-                    f"Câu hỏi '{q.content[:60]}' có {len(q.choices)} đáp án — Part {part_code} yêu cầu đúng {expected_choices} đáp án."
-                )
-
-            if part_code == "P5" and "-------" not in q.content:
-                raise ValueError(
-                    f"Câu hỏi P5 '{q.content[:60]}' KHÔNG CÓ chỗ trống '-------'."
-                )
-
-
-async def _build_content_svc_payload(
-    output: GenerationOutputLLM,
+async def _build_payloads(
+    items: list[PassageWithQuestionsLLM],
     request: GenerateQuestionRequest,
-) -> list[dict]:
-    """
-    Chuyển GenerationOutputLLM → list[dict] phù hợp với
-    BatchCreateQuestionDto của content-svc.
+    part_code: str,
+    fmt: Optional[str],
+    grammar_codes: set[str],
+    use_rag: bool,
+    result: GenerationResult,
+    check_cancel: Optional[Callable[[], bool]],
+) -> None:
+    question_type = _PART_QUESTION_TYPE_CODE.get(part_code, "group")
+    listening = part_code in LISTENING_PARTS
+    seen_vectors: list[list[float]] = []
 
-    Mỗi dict trong list tương ứng với 1 câu hỏi. Nếu câu hỏi có passage (P6/P7/P3/P4),
-    payload chứa thêm key "passage" để content-svc tạo passage trước rồi gán passage_id.
-    """
-    part_code = request.part_code.upper()
-    question_type_id = _PART_QUESTION_TYPE.get(part_code, 1)
-    result: list[dict] = []
+    for item_idx, item in enumerate(items):
+        if check_cancel and check_cancel():
+            raise asyncio.CancelledError("Job cancelled by user")
+        passage_text = item.passage_content or item.transcript
+        is_group = part_code in PASSAGE_PARTS
 
-    for item_idx, item in enumerate(output.items):
-        # Resolve grammar topic codes → IDs song song
-        grammar_ids: list[int] = []
-        for code in _collect_unique_codes(item, "grammar"):
-            tid = await content_client.get_grammar_topic_id_by_code(code)
-            if tid:
-                grammar_ids.append(tid)
-        # Fallback: dùng IDs từ request nếu không resolve được code
-        if not grammar_ids:
-            grammar_ids = request.grammar_topic_ids
+        # 1. Kiểm từng câu. Câu lẻ: loại riêng câu sai. Nhóm câu: một câu sai thì loại cả nhóm.
+        checked = [(q, question_issues(q, part_code, fmt, grammar_codes)) for q in item.questions]
+        if is_group and any(iss for _, iss in checked):
+            reasons = [f"Câu {k + 1}: {m}" for k, (_, iss) in enumerate(checked) for m in iss]
+            result.rejected.append({"stage": "check", "reasons": reasons, "preview": (passage_text or "")[:140]})
+            continue
+        for q, iss in checked:
+            if iss and not is_group:
+                result.rejected.append({"stage": "check", "reasons": iss, "preview": _preview(q)})
+        valid = [q for q, iss in checked if not iss]
 
-        vocab_ids: list[int] = []
-        for code in _collect_unique_codes(item, "vocab"):
-            tid = await content_client.get_vocab_topic_id_by_code(code)
-            if tid:
-                vocab_ids.append(tid)
-        if not vocab_ids:
-            vocab_ids = request.vocab_topic_ids
-
-        # Build passage payload (nếu có)
+        # 2. Nhóm câu: passage + audio cả bài
         passage_payload: Optional[dict] = None
-        # passageGroupKey để content-svc tạo 1 passage, share cho các câu cùng nhóm
-        passage_group_key: Optional[str] = None
-
-        if item.passage_content or item.transcript:
-            passage_type_id = _PASSAGE_TYPE_ID.get(item.passage_type_code or "", 9)  # default: "text"=9
-            if part_code == "P7" and getattr(request, "passage_format", "single") in ["double", "triple"]:
-                passage_type_id = None
-            
-            passage_group_key = f"item-{item_idx}"   # unique per LLM output item
-            
+        if is_group and passage_text:
             audio_url = None
-            if request.audio_config.enabled and item.transcript:
-                if request.part_code == "P3":
-                    # Part 3: Hội thoại nhiều người, dùng logic parse speaker
+            if listening and item.transcript:
+                if part_code == "P3":
                     audio_url = await generate_dialogue_audio(item.transcript, folder="passages")
                 else:
-                    # Part 4 (và các part khác): Đọc bình thường 1 giọng
-                    voice = request.audio_config.voice_male or "en-US-GuyNeural"
-                    audio_url = await generate_audio_from_text(item.transcript, voice=voice, folder="passages")
-
+                    audio_url = await generate_audio_from_text(
+                        item.transcript, voice=request.audio_config.voice_male or "en-US-GuyNeural", folder="passages")
             passage_payload = {
                 "content": item.passage_content,
-                "typeId": passage_type_id,
-                "format": getattr(request, "passage_format", None) if part_code == "P7" else None,
+                "typeCode": item.passage_type_code if not (part_code == "P7" and request.passage_format in ("double", "triple")) else None,
+                "format": request.passage_format if part_code == "P7" else None,
                 "transcript": item.transcript,
                 "translation": item.translation,
                 "audioUrl": audio_url,
                 "imageUrl": request.image_config.image_url if request.image_config.enabled else None,
-                "partId": request.part_id,
             }
             if part_code == "P3":
-                # Đề chuẩn yêu cầu khai báo 2 hoặc 3 người nói (kiểm tra trước khi duyệt / publish)
                 passage_payload["speakerCount"] = _count_speakers(item.transcript)
-        for q in item.questions:
-            # Gán nhãn A, B, C, D cho các lựa chọn (AI đã tự ngẫu nhiên hóa đáp án đúng)
-            if q.choices:
-                labels = ['A', 'B', 'C', 'D']
-                for idx, c in enumerate(q.choices):
-                    if idx < len(labels):
-                        c.label = labels[idx]
 
-            format_ids: list[int] = []
-            for code in q.question_format_codes:
-                fid = await content_client.get_question_format_id_by_code(code)
-                if fid:
-                    format_ids.append(fid)
-            if not format_ids:
-                format_ids = request.question_format_ids
-            if part_code == "P6" and _is_sentence_insertion(q.choices):
-                fid = await content_client.get_question_format_id_by_code("sentence-insertion")
-                if fid and fid not in format_ids:
-                    format_ids = [*format_ids, fid]
+        for q in valid:
+            if check_cancel and check_cancel():
+                raise asyncio.CancelledError("Job cancelled by user")
 
-            question_audio_url = None
-            if request.audio_config.enabled and request.part_code in ["P1", "P2", "P3", "P4"]:
-                spoken_parts = []
-                
-                # Part 2, 3, 4: đọc nội dung câu hỏi
-                if request.part_code in ["P2", "P3", "P4"] and q.content:
-                    spoken_parts.append(q.content)
-                    
-                # Part 1: thêm câu mào đầu
-                if request.part_code == "P1":
-                    spoken_parts.insert(0, "Look at the picture.")
-                    
-                # Part 1, 2: đọc các đáp án A, B, C, D
-                if request.part_code in ["P1", "P2"]:
-                    for choice in q.choices:
-                        # Clean label just in case LLM prepends it to content despite instructions
-                        clean_content = choice.content
-                        if clean_content.startswith(f"{choice.label}. ") or clean_content.startswith(f"{choice.label}) "):
-                            clean_content = clean_content[3:]
-                        spoken_parts.append(f"{choice.label}. . . . {clean_content}")
-                
-                if spoken_parts:
-                    voice = request.audio_config.voice_female or "en-US-JennyNeural"
-                    if len(spoken_parts) == 1:
-                        # Nếu chỉ đọc mỗi câu hỏi (Part 3, 4) thì không cần ghép pydub
-                        question_audio_url = await generate_audio_from_text(spoken_parts[0], voice=voice, folder="questions")
-                    else:
-                        question_audio_url = await generate_audio_with_pauses(spoken_parts, pause_ms=1500, voice=voice, folder="questions")
+            # 3. Xáo đáp án (LLM hay để đáp án đúng ở A) rồi gán lại nhãn
+            choices = [{"content": _clean_choice(c.content), "isCorrect": c.is_correct} for c in q.choices]
+            random.shuffle(choices)
+            for k, c in enumerate(choices):
+                c["label"] = "ABCD"[k]
+
+            # 4. Nhãn theo từng câu
+            grammar_ids = [i for i in [await content_client.get_grammar_topic_id_by_code(c) for c in q.grammar_topic_codes] if i]
+            vocab_ids = [i for i in [await content_client.get_vocab_topic_id_by_code(c) for c in q.vocab_topic_codes] if i]
+            format_codes = list(q.question_format_codes)
+            if part_code == "P5":
+                p5_format = fmt or ("vocabulary" if "vocabulary" in format_codes and not grammar_ids else "grammar")
+                format_codes = [p5_format]
+                if p5_format == "vocabulary":
+                    grammar_ids = []
+            if part_code == "P6" and _is_sentence_insertion(q.choices) and "sentence-insertion" not in format_codes:
+                format_codes.append("sentence-insertion")
+            format_ids = [i for i in [await content_client.get_question_format_id_by_code(c) for c in format_codes] if i]
+
+            # 5. Kiểm trùng (câu lẻ): với ngân hàng và với các câu trước trong lô
+            embedding: Optional[list[float]] = None
+            dup_flag: Optional[dict] = None
+            try:
+                embedding = await asyncio.to_thread(
+                    llm_client.embed, embedding_text(passage_text, q.content, choices))
+            except Exception as exc:
+                logger.warning("Không tạo được embedding: %s", exc)
+            if embedding and not is_group:
+                best_batch = max((_cosine(embedding, v) for v in seen_vectors), default=0.0)
+                if best_batch >= DUP_REJECT:
+                    result.rejected.append({"stage": "duplicate", "preview": _preview(q),
+                                            "reasons": [f"Giống {best_batch:.2f} với một câu khác trong cùng lô."]})
+                    continue
+                similar = await content_client.similar_questions(embedding, part_id=request.part_id, limit=1)
+                if similar:
+                    top = similar[0]
+                    if top["similarity"] >= DUP_REJECT:
+                        result.rejected.append({"stage": "duplicate", "preview": _preview(q),
+                                                "reasons": [f"Giống {top['similarity']:.2f} với {top.get('code') or 'câu đã có'}."]})
+                        continue
+                    if top["similarity"] >= DUP_FLAG:
+                        dup_flag = {"similar_id": top["id"], "similar_code": top.get("code"),
+                                    "similarity": top["similarity"]}
+                seen_vectors.append(embedding)
+
+            # 6. Giải thích qua RAG (câu lẻ); lỗi thì giữ giải thích LLM viết kèm (nếu có)
+            explanation = q.explanation
+            if use_rag:
+                try:
+                    result.llm_calls += 1
+                    text, sources, model = await asyncio.to_thread(
+                        explain_with_rag, q.content, choices, part_code, q.grammar_topic_codes)
+                    result.models.add(model.removesuffix("-rag"))
+                    explanation = with_sources(text, sources)
+                except Exception as exc:
+                    logger.warning("Không viết được giải thích RAG: %s", exc)
+
+            # 7. Audio câu nghe lẻ (Part 1/2 bắt buộc có audio theo chuẩn đề)
+            audio_url = None
+            if part_code in ("P1", "P2"):
+                spoken = ([] if part_code == "P1" else [q.content]) + [f"{c['label']}. . . . {c['content']}" for c in choices]
+                voice = request.audio_config.voice_female or "en-US-JennyNeural"
+                audio_url = await generate_audio_with_pauses(spoken, pause_ms=1500, voice=voice, folder="questions")
+            elif part_code in ("P3", "P4") and q.content:
+                audio_url = await generate_audio_from_text(
+                    q.content, voice=request.audio_config.voice_female or "en-US-JennyNeural", folder="questions")
 
             payload: dict = {
                 "partId": request.part_id,
-                "questionTypeId": question_type_id,
+                "questionTypeCode": question_type,
                 "content": q.content,
-                "difficulty": q.difficulty or request.difficulty,
-                "explanation": q.explanation,
+                "difficulty": q.difficulty if q.difficulty in ("easy", "medium", "hard") else request.difficulty,
+                "explanation": explanation or None,
                 "translation": q.translation,
-                "audioUrl": question_audio_url,
+                "audioUrl": audio_url,
                 "imageUrl": request.image_config.image_url if (request.image_config.enabled and not passage_payload) else None,
-                "isAiGenerated": True,
-                "choices": [
-                    {
-                        "label": c.label,
-                        "content": c.content,
-                        "isCorrect": c.is_correct,
-                    }
-                    for c in q.choices
-                ],
+                "choices": choices,
                 "grammarTopicIds": grammar_ids,
                 "vocabTopicIds": vocab_ids,
                 "questionFormatIds": format_ids,
             }
-            # Đính kèm passage info + groupKey để content-svc share đúng 1 passage
+            if request.image_config.enabled and request.image_config.credit and not passage_payload:
+                payload["imageCredit"] = request.image_config.credit
+            if embedding:
+                payload["embedding"] = embedding
             if passage_payload:
                 payload["passage"] = passage_payload
-                payload["passageGroupKey"] = passage_group_key
-
-            result.append(payload)
-
-    return result
+                payload["passageGroupKey"] = f"item-{item_idx}"
+            if dup_flag:
+                result.flagged[len(result.payloads)] = dup_flag
+            result.payloads.append(payload)
 
 
 # "Man: ...", "Woman 2: ..." ở đầu dòng transcript hội thoại
@@ -563,18 +562,3 @@ def _is_sentence_insertion(choices) -> bool:
     return len(choices) == 4 and all(
         len(c.content.split()) >= 4 and c.content.rstrip().endswith((".", "!", "?")) for c in choices
     )
-
-
-def _collect_unique_codes(
-    item: PassageWithQuestionsLLM, topic_type: str
-) -> list[str]:
-    """Thu thập tất cả topic codes từ tất cả questions trong 1 item (de-dup)."""
-    seen: set[str] = set()
-    for q in item.questions:
-        codes = (
-            q.grammar_topic_codes if topic_type == "grammar" else q.vocab_topic_codes
-        )
-        for code in codes:
-            if code not in seen:
-                seen.add(code)
-    return list(seen)

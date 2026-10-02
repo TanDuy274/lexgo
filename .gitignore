@@ -30,3 +30,5 @@ scripts/eval/*/output/
 
 # Antigravity Workspace Configs
 .agents/
+# Ảnh chụp / log của Playwright MCP khi kiểm thử giao diện
+.playwright-mcp/

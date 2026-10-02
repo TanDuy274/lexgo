@@ -34,6 +34,12 @@ ADDED_COLUMNS = [
     ("recommendation_logs", "source", "VARCHAR(20)"),
     ("recommendation_logs", "dimension_type", "VARCHAR(20)"),
     ("recommendation_logs", "dimension_id", "INTEGER"),
+    # Lô sinh (docs/api-contracts/ai-generation.md): ai yêu cầu, vào kho nào, bấm từ đâu, cho đề nào, thuộc đợt nào
+    ("ai_generation_jobs", "requested_by", "UUID"),
+    ("ai_generation_jobs", "pool", "VARCHAR(10)"),
+    ("ai_generation_jobs", "source_page", "VARCHAR(20)"),
+    ("ai_generation_jobs", "test_id", "UUID"),
+    ("ai_generation_jobs", "batch_id", "UUID"),
 ]
 
 

@@ -1,22 +1,30 @@
 """
-Router: POST /generate/question  — Trigger sinh câu hỏi async (trả job_id ngay)
-        GET  /generate/job/{id}  — Polling status của job
+Sinh nội dung bằng AI qua hàng đợi (docs/api-contracts/ai-generation.md).
+
+POST /generate/question            — đặt một lô sinh câu (trả job_id ngay)
+GET  /generate/jobs                — danh sách lô gần đây (dùng chung Kho luyện tập / Kho đề thi)
+GET  /generate/job/{id}            — trạng thái + kết quả một lô
+POST /generate/job/{id}/refill     — sinh bù phần lô bị hụt
+POST /generate/job/{id}/cancel     — hủy lô
+POST /generate/embeddings/backfill — tạo embedding cho câu cũ (kiểm trùng)
 """
 from __future__ import annotations
 
+import asyncio
 import json
-import uuid
 import logging
+import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import aio_pika
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.core.auth import get_current_user
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.llm_client import llm_client
 from app.models.ai import AiGenerationJob
 from app.schemas.generation import (
     GenerateQuestionRequest,
@@ -26,80 +34,84 @@ from app.schemas.generation import (
     GenerateVocabularyRequest,
     GenerateVocabularyAudioRequest,
 )
+from app.services import stock_photos
+from app.services.content_client import content_client
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
 QUEUE_NAME = "ai.generation_jobs"
+STUCK_AFTER = timedelta(minutes=30)
+GROUP_PARTS = ("P3", "P4", "P6", "P7")
 
 
 def require_staff(user: dict = Depends(get_current_user)) -> dict:
-    # Mọi route /generate/* đều tốn hạn mức LLM/TTS và ghi vào kho nội dung → chỉ admin / content manager
     if not {"admin", "content_manager"} & set(user.get("roles") or []):
-        raise HTTPException(status_code=403, detail="Chỉ quản trị viên / người soạn nội dung dùng được sinh nội dung AI")
+        raise HTTPException(status_code=403, detail="Chỉ quản trị viên / người soạn nội dung dùng được chức năng sinh bằng AI")
     return user
 
 
+def require_admin(user: dict = Depends(get_current_user)) -> dict:
+    if "admin" not in (user.get("roles") or []):
+        raise HTTPException(status_code=403, detail="Chỉ quản trị viên")
+    return user
+
+
+async def _enqueue(db: Session, job: AiGenerationJob) -> GenerateJobResponse:
+    """Lưu job `queued` rồi đẩy id vào RabbitMQ cho ai-consumer; không đẩy được thì đánh dấu failed, trả 503."""
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+    try:
+        connection = await aio_pika.connect_robust(settings.rabbitmq_url)
+        async with connection:
+            channel = await connection.channel()
+            await channel.declare_queue(QUEUE_NAME, durable=True)
+            await channel.default_exchange.publish(
+                aio_pika.Message(
+                    body=json.dumps({"job_id": str(job.id), "job_type": job.job_type}).encode(),
+                    delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
+                ),
+                routing_key=QUEUE_NAME,
+            )
+        logger.info("Published %s job %s to RabbitMQ", job.job_type, job.id)
+    except Exception as exc:
+        job.status = "failed"
+        job.output_payload = {"error": str(exc)}
+        db.commit()
+        logger.error("Không publish được job %s: %s", job.id, exc)
+        raise HTTPException(status_code=503, detail=f"Không kết nối được RabbitMQ: {exc}")
+    return GenerateJobResponse(job_id=job.id)
+
+
+def _question_job(payload: GenerateQuestionRequest, user_id: Optional[str]) -> AiGenerationJob:
+    data = payload.model_dump(mode="json")
+    if user_id:
+        data["requested_by"] = user_id
+    return AiGenerationJob(
+        job_type="generate_question",
+        input_payload=data,
+        status="queued",
+        requested_by=uuid.UUID(user_id) if user_id else None,
+        pool=payload.pool,
+        source_page=payload.source_page,
+        test_id=payload.test_id,
+    )
+
+
 # ---------------------------------------------------------------------------
-# POST /generate/question
+# Đặt lô
 # ---------------------------------------------------------------------------
 
 @router.post("/question", response_model=GenerateJobResponse, status_code=202)
 async def trigger_generate_question(
     payload: GenerateQuestionRequest,
     db: Session = Depends(get_db),
-    _: dict = Depends(require_staff),
+    user: dict = Depends(require_staff),
 ):
-    """
-    Nhận yêu cầu sinh câu hỏi từ admin, tạo job record ngay với status='queued',
-    publish job_id vào RabbitMQ để job_consumer xử lý bất đồng bộ,
-    trả về job_id để client polling.
-    """
-    # 1. Tạo job record trong DB
-    job = AiGenerationJob(
-        job_type="generate_question",
-        input_payload=payload.model_dump(mode="json"),
-        status="queued",
-    )
-    db.add(job)
-    db.commit()
-    db.refresh(job)
+    """Một lô sinh câu. Kho đích do nơi bấm quyết định (Kho luyện tập → practice, Kho đề thi → exam)."""
+    return await _enqueue(db, _question_job(payload, user.get("sub")))
 
-    # 2. Publish vào RabbitMQ
-    try:
-        connection = await aio_pika.connect_robust(settings.rabbitmq_url)
-        async with connection:
-            channel = await connection.channel()
-            await channel.declare_queue(QUEUE_NAME, durable=True)
-            message_body = json.dumps({
-                "job_id": str(job.id),
-                "job_type": "generate_question",
-            }).encode()
-            await channel.default_exchange.publish(
-                aio_pika.Message(
-                    body=message_body,
-                    delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
-                ),
-                routing_key=QUEUE_NAME,
-            )
-        logger.info("Published generate_question job %s to RabbitMQ", job.id)
-    except Exception as exc:
-        # Nếu không publish được → mark failed, trả lỗi
-        job.status = "failed"
-        job.output_payload = {"error": str(exc)}
-        db.commit()
-        logger.error("Không publish được job %s: %s", job.id, exc)
-        raise HTTPException(
-            status_code=503,
-            detail=f"Không kết nối được RabbitMQ: {exc}",
-        )
-
-    return GenerateJobResponse(job_id=job.id)
-
-
-# ---------------------------------------------------------------------------
-# POST /generate/test-audio
-# ---------------------------------------------------------------------------
 
 @router.post("/test-audio", response_model=GenerateJobResponse, status_code=202)
 async def trigger_generate_test_audio(
@@ -107,159 +119,86 @@ async def trigger_generate_test_audio(
     db: Session = Depends(get_db),
     _: dict = Depends(require_staff),
 ):
-    """
-    Nhận yêu cầu ghép audio cho bài test từ content-svc, tạo job record với status='queued',
-    publish vào RabbitMQ để xử lý bất đồng bộ.
-    """
-    job = AiGenerationJob(
-        job_type="generate_test_audio",
-        input_payload=payload.model_dump(mode="json"),
-        status="queued",
-    )
-    db.add(job)
-    db.commit()
-    db.refresh(job)
+    """Ghép audio cả đề (tốn TTS): chỉ admin / người soạn."""
+    return await _enqueue(db, AiGenerationJob(
+        job_type="generate_test_audio", input_payload=payload.model_dump(mode="json"), status="queued"))
 
-    try:
-        connection = await aio_pika.connect_robust(settings.rabbitmq_url)
-        async with connection:
-            channel = await connection.channel()
-            await channel.declare_queue(QUEUE_NAME, durable=True)
-            message_body = json.dumps({
-                "job_id": str(job.id),
-                "job_type": "generate_test_audio",
-            }).encode()
-            await channel.default_exchange.publish(
-                aio_pika.Message(
-                    body=message_body,
-                    delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
-                ),
-                routing_key=QUEUE_NAME,
-            )
-        logger.info("Published generate_test_audio job %s to RabbitMQ", job.id)
-    except Exception as exc:
-        job.status = "failed"
-        job.output_payload = {"error": str(exc)}
-        db.commit()
-        logger.error("Không publish được job %s: %s", job.id, exc)
-        raise HTTPException(
-            status_code=503,
-            detail=f"Không kết nối được RabbitMQ: {exc}",
-        )
-
-    return GenerateJobResponse(job_id=job.id)
-
-# ---------------------------------------------------------------------------
-# POST /generate/vocabulary
-# ---------------------------------------------------------------------------
 
 @router.post("/vocabulary", response_model=GenerateJobResponse, status_code=202)
 async def trigger_generate_vocabulary(
     payload: GenerateVocabularyRequest,
     db: Session = Depends(get_db),
-    _: dict = Depends(require_staff),
+    user: dict = Depends(require_staff),
 ):
-    """
-    Nhận yêu cầu sinh từ vựng bằng AI, tạo job record với status='queued',
-    publish vào RabbitMQ để xử lý bất đồng bộ.
-    """
-    job = AiGenerationJob(
-        job_type="generate_vocabulary",
-        input_payload=payload.model_dump(mode="json"),
-        status="queued",
-    )
-    db.add(job)
-    db.commit()
-    db.refresh(job)
+    return await _enqueue(db, AiGenerationJob(
+        job_type="generate_vocabulary", input_payload=payload.model_dump(mode="json"), status="queued",
+        requested_by=uuid.UUID(user["sub"]) if user.get("sub") else None))
 
-    try:
-        connection = await aio_pika.connect_robust(settings.rabbitmq_url)
-        async with connection:
-            channel = await connection.channel()
-            await channel.declare_queue(QUEUE_NAME, durable=True)
-            message_body = json.dumps({
-                "job_id": str(job.id),
-                "job_type": "generate_vocabulary",
-            }).encode()
-            await channel.default_exchange.publish(
-                aio_pika.Message(
-                    body=message_body,
-                    delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
-                ),
-                routing_key=QUEUE_NAME,
-            )
-        logger.info("Published generate_vocabulary job %s to RabbitMQ", job.id)
-    except Exception as exc:
-        job.status = "failed"
-        job.output_payload = {"error": str(exc)}
-        db.commit()
-        logger.error("Không publish được job %s: %s", job.id, exc)
-        raise HTTPException(
-            status_code=503,
-            detail=f"Không kết nối được RabbitMQ: {exc}",
-        )
-
-    return GenerateJobResponse(job_id=job.id)
-
-# ---------------------------------------------------------------------------
-# POST /generate/vocabulary-audio
-# ---------------------------------------------------------------------------
 
 @router.post("/vocabulary-audio", response_model=GenerateJobResponse, status_code=202)
 async def trigger_generate_vocabulary_audio(
     payload: GenerateVocabularyAudioRequest,
     db: Session = Depends(get_db),
+    user: dict = Depends(require_staff),
+):
+    return await _enqueue(db, AiGenerationJob(
+        job_type="generate_vocabulary_audio", input_payload=payload.model_dump(mode="json"), status="queued",
+        requested_by=uuid.UUID(user["sub"]) if user.get("sub") else None))
+
+
+# ---------------------------------------------------------------------------
+# Xem lô
+# ---------------------------------------------------------------------------
+
+def _request_summary(job: AiGenerationJob) -> Optional[dict]:
+    if job.job_type != "generate_question":
+        return None
+    p = job.input_payload or {}
+    keys = ("part_code", "part_id", "count", "difficulty", "grammar_topic_ids", "vocab_topic_ids", "question_format",
+            "questions_per_passage", "passage_format", "passage_type_id")
+    return {k: p.get(k) for k in keys}
+
+
+def _result_summary(job: AiGenerationJob) -> Optional[dict]:
+    out = job.output_payload or {}
+    if job.job_type != "generate_question" or "requested" not in out:
+        return None
+    return {k: out.get(k) for k in ("requested", "created", "requested_units", "created_units", "llm_calls", "models",
+                                    "refilled_by")} | {"rejected": len(out.get("rejected") or [])}
+
+
+def _iso(t: Optional[datetime]) -> Optional[str]:
+    return t.isoformat() if t else None
+
+
+@router.get("/jobs")
+def list_jobs(
+    pool: Optional[str] = Query(None, pattern="^(exam|practice)$"),
+    status: Optional[str] = Query(None, pattern="^(queued|processing|done|failed|cancelled)$"),
+    limit: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db),
     _: dict = Depends(require_staff),
 ):
-    job = AiGenerationJob(
-        job_type="generate_vocabulary_audio",
-        input_payload=payload.model_dump(mode="json"),
-        status="queued",
-    )
-    db.add(job)
-    db.commit()
-    db.refresh(job)
-
-    try:
-        connection = await aio_pika.connect_robust(settings.rabbitmq_url)
-        async with connection:
-            channel = await connection.channel()
-            await channel.declare_queue(QUEUE_NAME, durable=True)
-            message_body = json.dumps({
-                "job_id": str(job.id),
-                "job_type": "generate_vocabulary_audio",
-            }).encode()
-            await channel.default_exchange.publish(
-                aio_pika.Message(
-                    body=message_body,
-                    delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
-                ),
-                routing_key=QUEUE_NAME,
-            )
-        logger.info("Published generate_vocabulary_audio job %s to RabbitMQ", job.id)
-    except Exception as exc:
-        job.status = "failed"
-        job.output_payload = {"error": str(exc)}
-        db.commit()
-        logger.error("Không publish được job %s: %s", job.id, exc)
-        raise HTTPException(
-            status_code=503,
-            detail=f"Không kết nối được RabbitMQ: {exc}",
-        )
-
-    return GenerateJobResponse(job_id=job.id)
-
-
-# ---------------------------------------------------------------------------
-# GET /generate/jobs/summary — cho mục "Cần xử lý" ở Tổng quan admin
-# ---------------------------------------------------------------------------
-
-STUCK_AFTER = timedelta(minutes=30)
+    """Lô sinh câu gần đây, mới nhất trước."""
+    q = db.query(AiGenerationJob).filter(AiGenerationJob.job_type == "generate_question")
+    if pool:
+        q = q.filter(AiGenerationJob.pool == pool)
+    if status:
+        q = q.filter(AiGenerationJob.status == status)
+    return [{
+        "job_id": str(j.id), "job_type": j.job_type, "status": j.status,
+        "created_at": _iso(j.created_at), "finished_at": _iso(j.finished_at),
+        "requested_by": str(j.requested_by) if j.requested_by else None,
+        "pool": j.pool, "source_page": j.source_page, "test_id": str(j.test_id) if j.test_id else None,
+        "request": _request_summary(j), "result": _result_summary(j),
+        "error": (j.output_payload or {}).get("error"),
+        "refilled_by": (j.output_payload or {}).get("refilled_by"),
+    } for j in q.order_by(AiGenerationJob.created_at.desc()).limit(limit).all()]
 
 
 @router.get("/jobs/summary")
 def jobs_summary(db: Session = Depends(get_db), _: dict = Depends(require_staff)):
-    """Job lỗi trong 7 ngày và job treo (queued / processing quá 30 phút)."""
+    """Job lỗi trong 7 ngày và job treo (queued / processing quá 30 phút), cho mục "Cần xử lý" ở Tổng quan admin."""
     now = datetime.now(timezone.utc).replace(tzinfo=None)  # cột TIMESTAMP không có múi giờ
     failed = (
         db.query(AiGenerationJob)
@@ -281,74 +220,104 @@ def jobs_summary(db: Session = Depends(get_db), _: dict = Depends(require_staff)
     }
 
 
-# ---------------------------------------------------------------------------
-# GET /generate/job/{job_id}
-# ---------------------------------------------------------------------------
-
-@router.get("/job/{job_id}", response_model=GenerateJobStatusResponse)
-def get_job_status(
-    job_id: uuid.UUID,
-    db: Session = Depends(get_db),
-    _: dict = Depends(require_staff),
-):
-    """Polling endpoint — client hỏi status của job theo job_id."""
+def _get_job(db: Session, job_id: uuid.UUID) -> AiGenerationJob:
     job = db.query(AiGenerationJob).filter(AiGenerationJob.id == job_id).first()
     if not job:
         raise HTTPException(status_code=404, detail=f"Không tìm thấy job {job_id}")
+    return job
 
-    # Lấy danh sách question IDs nếu job đã done
-    created_ids: list[str] = []
-    error_msg: Optional[str] = None
-    vocabulary_data: Optional[dict] = None
-    vocabulary_list_data: Optional[list[dict]] = None
-    
-    if job.output_payload:
-        created_ids = job.output_payload.get("created_question_ids", [])
-        error_msg = job.output_payload.get("error")
-        vocabulary_data = job.output_payload.get("vocabulary_data")
-        vocabulary_list_data = job.output_payload.get("vocabulary_list_data")
 
+@router.get("/job/{job_id}", response_model=GenerateJobStatusResponse)
+def get_job_status(job_id: uuid.UUID, db: Session = Depends(get_db), _: dict = Depends(require_staff)):
+    job = _get_job(db, job_id)
+    out = job.output_payload or {}
     return GenerateJobStatusResponse(
         job_id=job.id,
         job_type=job.job_type,
         status=job.status,
-        created_at=job.created_at.isoformat() if job.created_at else None,
-        finished_at=job.finished_at.isoformat() if job.finished_at else None,
-        created_question_ids=created_ids,
-        error_message=error_msg,
-        vocabulary_data=vocabulary_data,
-        vocabulary_list_data=vocabulary_list_data,
+        created_at=_iso(job.created_at),
+        finished_at=_iso(job.finished_at),
+        created_question_ids=out.get("created_question_ids", []),
+        error_message=out.get("error"),
+        vocabulary_data=out.get("vocabulary_data"),
+        vocabulary_list_data=out.get("vocabulary_list_data"),
+        pool=job.pool,
+        source_page=job.source_page,
+        test_id=str(job.test_id) if job.test_id else None,
+        requested_by=str(job.requested_by) if job.requested_by else None,
+        request=_request_summary(job),
+        result=_result_summary(job),
+        rejected=out.get("rejected") or [],
+        duplicates=out.get("duplicates") or [],
     )
 
 
-# ---------------------------------------------------------------------------
-# POST /generate/job/{job_id}/cancel
-# ---------------------------------------------------------------------------
+@router.post("/job/{job_id}/refill", response_model=GenerateJobResponse, status_code=202)
+async def refill_job(job_id: uuid.UUID, db: Session = Depends(get_db), user: dict = Depends(require_staff)):
+    """Sinh bù: lô mới cùng yêu cầu, số lượng = số câu lẻ / nhóm còn hụt của lô gốc."""
+    job = _get_job(db, job_id)
+    out = job.output_payload or {}
+    if job.job_type != "generate_question" or job.status not in ("done", "failed", "cancelled"):
+        raise HTTPException(status_code=400, detail="Chỉ sinh bù được lô sinh câu đã kết thúc.")
+    if out.get("refilled_by"):
+        raise HTTPException(status_code=409, detail="Lô này đã được sinh bù rồi; xem lô sinh bù trong danh sách.")
+    missing = (out.get("requested_units") or (job.input_payload or {}).get("count", 0)) - (out.get("created_units") or 0)
+    if missing <= 0:
+        raise HTTPException(status_code=400, detail="Lô này không bị hụt.")
+    payload = GenerateQuestionRequest.model_validate({**(job.input_payload or {}), "count": missing})
+    res = await _enqueue(db, _question_job(payload, user.get("sub")))
+    # Ghi lại để không sinh bù cùng một lô hai lần
+    job.output_payload = {**out, "refilled_by": str(res.job_id)}
+    db.commit()
+    return res
+
 
 @router.post("/job/{job_id}/cancel", status_code=200)
-def cancel_job(
-    job_id: uuid.UUID,
-    db: Session = Depends(get_db),
-    _: dict = Depends(require_staff),
-):
-    """
-    Client yêu cầu hủy job.
-    Cập nhật status = 'cancelled' trong DB.
-    Worker nếu thấy status này sẽ dừng xử lý.
-    """
-    job = db.query(AiGenerationJob).filter(AiGenerationJob.id == job_id).first()
-    if not job:
-        raise HTTPException(status_code=404, detail=f"Không tìm thấy job {job_id}")
-
+def cancel_job(job_id: uuid.UUID, db: Session = Depends(get_db), _: dict = Depends(require_staff)):
+    """Hủy lô: worker thấy trạng thái cancelled thì dừng; câu đã lưu vẫn giữ và vẫn chờ duyệt."""
+    job = _get_job(db, job_id)
     if job.status in ["done", "failed", "cancelled"]:
         return {"status": "ok", "message": f"Job đã ở trạng thái {job.status}, không cần hủy."}
-
     job.status = "cancelled"
     job.finished_at = datetime.now(timezone.utc)
-    if not job.output_payload:
-        job.output_payload = {}
-    job.output_payload["error"] = "User cancelled the job."
+    job.output_payload = {**(job.output_payload or {}), "error": "Người dùng đã hủy lô."}
     db.commit()
     logger.info("Job %s đã bị hủy bởi user", job_id)
-
     return {"status": "ok", "message": "Đã yêu cầu hủy job thành công."}
+
+
+# ---------------------------------------------------------------------------
+# Kho ảnh Part 1 (Unsplash)
+# ---------------------------------------------------------------------------
+
+@router.get("/photos")
+def search_stock_photos(
+    query: str = Query(..., min_length=2, max_length=80),
+    page: int = Query(1, ge=1, le=20),
+    _: dict = Depends(require_staff),
+):
+    """Tìm ảnh Unsplash cho Part 1 (key giữ ở server). Kết quả có URL hotlink + ghi công + download_location."""
+    try:
+        return stock_photos.search_photos(query, page)
+    except stock_photos.StockPhotoError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+
+
+# ---------------------------------------------------------------------------
+# Kiểm trùng: tạo embedding cho câu cũ
+# ---------------------------------------------------------------------------
+
+@router.post("/embeddings/backfill")
+async def backfill_embeddings(limit: int = Query(50, ge=1, le=200), _: dict = Depends(require_admin)):
+    """Tạo embedding cho tối đa `limit` câu chưa có, để kiểm trùng câu AI sinh với ngân hàng. Gọi lại tới khi remaining = 0."""
+    data = await content_client.questions_without_embedding(limit)
+    items = []
+    for q in data.get("items") or []:
+        try:
+            items.append({"id": q["id"], "embedding": await asyncio.to_thread(llm_client.embed, q["text"])})
+        except Exception as exc:
+            logger.warning("Không tạo được embedding cho câu %s: %s", q["id"], exc)
+            break  # thường là hết lượt: dừng, lần gọi sau làm tiếp
+    for k in range(0, len(items), 50):
+        await content_client.set_embeddings(items[k:k + 50])
+    return {"embedded": len(items), "remaining": max(int(data.get("remaining") or 0) - len(items), 0)}

@@ -44,6 +44,9 @@ export type BankQuestion = {
   issues: string[];
   /** Số đề đang dùng câu này */
   usage: number;
+  /** Người duyệt đã chốt độ khó (bắt buộc với câu AI thuộc kho đề) */
+  difficultyConfirmedAt?: string | null;
+  createdBy?: string | null;
 };
 
 export type BankGroup = {
@@ -122,11 +125,14 @@ export function splitIssues(issues: string[]) {
   const labels: string[] = [];
   let explanation = false;
   const structure: string[] = [];
+  // Câu AI thuộc kho đề: có độ khó (AI gán) nhưng người duyệt chưa chốt, khác với thiếu độ khó
+  let confirmDifficulty = false;
   for (const i of issues) {
-    if (i.includes("độ khó")) labels.push("Độ khó");
+    if (i.startsWith("Chưa xác nhận độ khó")) confirmDifficulty = true;
+    else if (i.includes("độ khó")) labels.push("Độ khó");
     else if (i.includes("chủ đề")) labels.push("Chủ đề");
     else if (i.includes("giải thích")) explanation = true;
     else structure.push(i);
   }
-  return { labels, explanation, structure };
+  return { labels, explanation, structure, confirmDifficulty };
 }

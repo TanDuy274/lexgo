@@ -19,12 +19,20 @@ import { Vocabulary } from '../../vocabulary/entities/vocabulary.entity';
 import { Choice } from './choice.entity';
 import { OneToMany } from 'typeorm';
 
+/** Ghi công ảnh lấy từ kho ảnh, theo điều khoản Unsplash API (tác giả + link hồ sơ + link ảnh, có utm) */
+export type ImageCredit = {
+  provider: 'unsplash';
+  name: string;
+  profileUrl: string;
+  sourceUrl: string;
+};
+
 @Entity('questions', { schema: 'content_svc' })
 export class Question {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @OneToMany(() => Choice, choice => choice.question)
+  @OneToMany(() => Choice, (choice) => choice.question)
   choices!: Choice[];
 
   @ManyToOne(() => Passage, { nullable: true })
@@ -104,6 +112,28 @@ export class Question {
   // Cross-schema reference to User
   @Column({ name: 'reviewed_by', type: 'uuid', nullable: true })
   reviewedBy!: string;
+
+  /** Người tạo: người soạn tay, hoặc người yêu cầu lô khi AI sinh */
+  @Column({ name: 'created_by', type: 'uuid', nullable: true })
+  createdBy!: string | null;
+
+  /**
+   * Người duyệt đã xác nhận độ khó. Bắt buộc với câu AI thuộc kho đề: độ khó là giá trị khởi đầu của
+   * tham số độ khó khi tính điểm dự đoán (docs/phan_tich_sinh_bang_ai.md §2.4).
+   */
+  @Column({ name: 'difficulty_confirmed_by', type: 'uuid', nullable: true })
+  difficultyConfirmedBy!: string | null;
+
+  @Column({
+    name: 'difficulty_confirmed_at',
+    type: 'timestamp',
+    nullable: true,
+  })
+  difficultyConfirmedAt!: Date | null;
+
+  /** Ghi công ảnh từ kho ảnh (Unsplash): bắt buộc hiện khi hiển thị ảnh */
+  @Column({ name: 'image_credit', type: 'jsonb', nullable: true })
+  imageCredit!: ImageCredit | null;
 
   // @Column({ type: 'varchar', nullable: true }) // Using varchar temporarily for vector without full setup
   // embedding: any; // TypeORM pgvector integration needs specific setup, so treating as any/string here

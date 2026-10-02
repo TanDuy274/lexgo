@@ -36,6 +36,7 @@ import { ItemPreview } from "@/components/admin/bank/item-preview";
 import { ApiError, fetchApi } from "@/lib/api";
 import { useCurrentUser } from "@/lib/current-user";
 import {
+  DIFFICULTY_LABELS,
   GROUP_PARTS,
   PART_NAMES,
   SOURCE_LABELS,
@@ -105,6 +106,8 @@ export function ItemEditor({
   const [passageOpen, setPassageOpen] = useState(true);
   const [collapsed, setCollapsed] = useState<boolean[]>([]);
   const [ttsBusy, setTtsBusy] = useState(false);
+  // Câu AI thuộc kho đề: người duyệt đánh dấu đã kiểm tra độ khó trước khi duyệt
+  const [difficultyChecked, setDifficultyChecked] = useState(false);
 
   useEffect(() => {
     Promise.all([
@@ -184,6 +187,10 @@ export function ItemEditor({
   const pendingIds = draft.questions
     .filter((q) => q.id && q.reviewStatus === "pending")
     .map((q) => q.id!);
+  // Câu AI thuộc kho đề: người duyệt phải chốt độ khó (giá trị khởi đầu khi tính điểm dự đoán)
+  const confirmDifficulty =
+    draft.source === "ai" &&
+    draft.questions.some((q) => q.pool === "exam" && !q.difficultyConfirmedAt);
 
   const save = async (submit: boolean) => {
     setBusy(true);
@@ -232,10 +239,15 @@ export function ItemEditor({
     const ids = draft.questions.map((q) => q.id).filter(Boolean) as string[];
     const failed: string[] = [];
     for (const qid of ids) {
+      const dq = draft.questions.find((q) => q.id === qid);
+      const confirm =
+        status === "approved" && confirmDifficulty && difficultyChecked
+          ? { difficultyConfirmed: true, difficulty: dq?.difficulty || undefined }
+          : {};
       try {
         await fetchApi(`/content-svc/questions/${qid}/review`, {
           method: "PATCH",
-          body: JSON.stringify({ status, reason }),
+          body: JSON.stringify({ status, reason, ...confirm }),
           silent: true,
         });
       } catch (e) {
@@ -384,8 +396,30 @@ export function ItemEditor({
                 <Undo2 />
                 Trả lại
               </Button>
+              {confirmDifficulty && (
+                <label
+                  className="flex items-center gap-2 rounded-lg border border-warning/60 bg-warning/10 px-2.5 text-sm"
+                  title="Câu AI thuộc kho đề: độ khó là giá trị khởi đầu khi tính điểm dự đoán, cần người duyệt chốt."
+                >
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-[var(--primary)]"
+                    checked={difficultyChecked}
+                    onChange={(e) => setDifficultyChecked(e.target.checked)}
+                  />
+                  Đã kiểm tra độ khó
+                  {(() => {
+                    const d = draft.questions.find((q) => q.pool === "exam")?.difficulty;
+                    return d ? ` (${DIFFICULTY_LABELS[d] ?? d})` : "";
+                  })()}
+                </label>
+              )}
               <Button
-                disabled={busy || (check?.approval.length ?? 0) > 0}
+                disabled={
+                  busy ||
+                  (check?.approval.length ?? 0) > 0 ||
+                  (confirmDifficulty && !difficultyChecked)
+                }
                 onClick={() => review("approved")}
               >
                 <Check />

@@ -76,3 +76,9 @@ class AiGenerationJob(Base):
     status = Column(String(20), default="queued")  # queued, processing, done, failed
     created_at = Column(TIMESTAMP(timezone=False), server_default=func.now())
     finished_at = Column(TIMESTAMP(timezone=False), nullable=True)
+    # Lô sinh câu (thêm sau, xem ADDED_COLUMNS ở app/core/database.py)
+    requested_by = Column(UUID(as_uuid=True), nullable=True)
+    pool = Column(String(10), nullable=True)          # exam | practice
+    source_page = Column(String(20), nullable=True)   # practice_pool | exam_pool | test_builder | bank | overview
+    test_id = Column(UUID(as_uuid=True), nullable=True)
+    batch_id = Column(UUID(as_uuid=True), nullable=True)  # đợt nhiều lô (tạo đề bằng AI)

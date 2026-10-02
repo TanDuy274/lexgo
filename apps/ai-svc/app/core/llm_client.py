@@ -4,6 +4,7 @@ from datetime import date
 from openai import APIConnectionError, APIStatusError, AsyncOpenAI, OpenAI, RateLimitError
 import httpx
 import base64
+import subprocess
 import logging
 
 from app.core.config import settings
@@ -25,6 +26,20 @@ GEMINI_MODELS = [
 def _is_daily_quota(err: Exception) -> bool:
     msg = str(err)
     return "PerDay" in msg or "per day" in msg.lower()
+
+
+def _to_grayscale(image: bytes) -> bytes | None:
+    """Ảnh → JPEG đen trắng bằng ffmpeg (có sẵn trong image ai-svc cho TTS). Lỗi thì None (dùng ảnh gốc)."""
+    try:
+        out = subprocess.run(
+            ["ffmpeg", "-loglevel", "error", "-i", "pipe:0", "-vf", "format=gray",
+             "-frames:v", "1", "-f", "image2", "-c:v", "mjpeg", "pipe:1"],
+            input=image, capture_output=True, timeout=20, check=True,
+        )
+        return out.stdout or None
+    except Exception as exc:
+        logger.warning("Không chuyển được ảnh sang đen trắng: %s", exc)
+        return None
 
 
 class LLMClient:
@@ -149,9 +164,12 @@ class LLMClient:
         )
         return response.choices[0].message.content
 
-    def generate_json(self, system_prompt: str, user_prompt: str, image_url: str | None = None) -> str:
+    def generate_json(self, system_prompt: str, user_prompt: str, image_url: str | None = None,
+                      grayscale: bool = False) -> str:
         """Sinh output bắt buộc là JSON hợp lệ (dùng response_format json_object).
-        Dùng cho structured output như sinh câu hỏi — kết quả parse bằng Pydantic."""
+        Dùng cho structured output như sinh câu hỏi — kết quả parse bằng Pydantic.
+        `grayscale`: chuyển ảnh sang đen trắng trước khi gửi (Part 1 hiện ảnh đen trắng như đề thật,
+        model phải thấy đúng ảnh học viên thấy)."""
 
         if image_url:
             # Thay thế localhost bằng minio để tải file từ local network trong Docker
@@ -161,8 +179,13 @@ class LLMClient:
             try:
                 response_img = httpx.get(internal_url, timeout=10.0)
                 response_img.raise_for_status()
-                base64_img = base64.b64encode(response_img.content).decode('utf-8')
+                image_bytes = response_img.content
                 content_type = response_img.headers.get("content-type", "image/jpeg")
+                if grayscale:
+                    gray = _to_grayscale(image_bytes)
+                    if gray:
+                        image_bytes, content_type = gray, "image/jpeg"
+                base64_img = base64.b64encode(image_bytes).decode('utf-8')
                 data_uri = f"data:{content_type};base64,{base64_img}"
 
                 user_content = [

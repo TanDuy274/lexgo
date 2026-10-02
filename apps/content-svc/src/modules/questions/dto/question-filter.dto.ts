@@ -72,6 +72,11 @@ export class QuestionFilterDto extends PaginationDto {
   @IsIn(['exam', 'practice'])
   pool?: 'exam' | 'practice';
 
+  /** Lô sinh: id job AI (duyệt theo lô) */
+  @IsOptional()
+  @IsString()
+  sourceRef?: string;
+
   /** Nguồn: mock (dữ liệu mẫu) | ai | manual | import */
   @IsOptional()
   @IsIn(['mock', 'ai', 'manual', 'import'])

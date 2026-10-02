@@ -49,6 +49,7 @@ import {
   type BuilderData,
   type BuilderItem,
   type PartProgress,
+  requiredPool,
 } from "./types";
 
 const FORMAT_LABELS: Record<string, string> = {
@@ -383,7 +384,15 @@ export function TestBuilder({ id }: { id: string }) {
                   <Button
                     size="sm"
                     variant="outline"
-                    render={<Link href={`/dashboard/content/questions/generate-ai?part=${current.code}`} />}
+                    render={
+                      <Link
+                        href={
+                          requiredPool(test) === "exam"
+                            ? `/dashboard/content/exam-pool?part=${current.code}&count=${remaining}&testId=${test.id}`
+                            : "/dashboard/content/practice-pool"
+                        }
+                      />
+                    }
                     nativeButton={false}
                   >
                     <CraneIcon className="text-secondary" />

@@ -24,6 +24,8 @@ export type QuestionGroup = {
   /** Để ghép câu dẫn "Questions X–Y refer to the following …" (lib/group-heading.ts) */
   heading?: HeadingInfo;
   imageUrl?: string;
+  /** Ghi công ảnh kho ảnh (Unsplash, Part 1): bắt buộc hiện cùng ảnh theo điều khoản Unsplash API */
+  imageCredit?: { name: string; profileUrl: string; sourceUrl: string } | null;
   audioUrl?: string;
   topic: string;
   directionText?: string;

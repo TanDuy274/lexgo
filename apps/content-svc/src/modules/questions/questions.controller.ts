@@ -22,6 +22,10 @@ import { QuestionFilterDto } from './dto/question-filter.dto';
 import { ReviewQuestionDto } from './dto/review-question.dto';
 import { BatchCreateQuestionDto } from './dto/batch-create-question.dto';
 import { ApplyLabelsDto } from './dto/apply-labels.dto';
+import {
+  SetEmbeddingsDto,
+  SimilarQuestionsDto,
+} from './dto/question-embedding.dto';
 import { SaveGroupDto } from './dto/save-group.dto';
 import { CheckDraftDto } from './dto/check-draft.dto';
 import { ChangePoolDto } from './dto/change-pool.dto';
@@ -94,6 +98,36 @@ export class QuestionsController {
   ) {
     this.assertInternal(secret);
     return this.questionsService.applyLabels(id, dto);
+  }
+
+  /** POST /api/questions/internal/similar — câu giống nhất theo embedding (ai-svc kiểm trùng) */
+  @Post('internal/similar')
+  similar(
+    @Body() dto: SimilarQuestionsDto,
+    @Headers('x-internal-secret') secret: string,
+  ) {
+    this.assertInternal(secret);
+    return this.questionsService.similar(dto);
+  }
+
+  /** GET /api/questions/internal/without-embedding — câu chưa có embedding (ai-svc backfill) */
+  @Get('internal/without-embedding')
+  withoutEmbedding(
+    @Query('limit') limit: string | undefined,
+    @Headers('x-internal-secret') secret: string,
+  ) {
+    this.assertInternal(secret);
+    return this.questionsService.withoutEmbedding(Number(limit) || 100);
+  }
+
+  /** PATCH /api/questions/internal/embeddings — ghi embedding (ai-svc backfill) */
+  @Patch('internal/embeddings')
+  setEmbeddings(
+    @Body() dto: SetEmbeddingsDto,
+    @Headers('x-internal-secret') secret: string,
+  ) {
+    this.assertInternal(secret);
+    return this.questionsService.setEmbeddings(dto);
   }
 
   private assertInternal(secret: string) {

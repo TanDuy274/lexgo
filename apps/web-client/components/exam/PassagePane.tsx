@@ -28,6 +28,8 @@ export function PassagePane({
       )
     : null;
   const isGroupCompleted = isReview || (isPractice && g.questions.length > 0 && g.questions.every(q => answers[q.n] != null));
+  // Ảnh Part 1 in đen trắng như đề thật (ảnh màu từ kho ảnh vẫn giữ nguyên URL, chỉ đổi cách hiển thị)
+  const isPhotoPart = g.partCode === "part_1" || g.partCode === "P1";
 
   return (
     <div className="flex-1 overflow-y-auto flex flex-col">
@@ -38,13 +40,25 @@ export function PassagePane({
       )}
 
       {g.imageUrl && (
-        <div className="mb-4 flex justify-center">
+        <figure className="mb-4 flex flex-col items-center gap-1">
           <img
             src={g.imageUrl}
             alt="Question image"
-            className="max-h-[65vh] w-auto max-w-full object-contain"
+            className={cn("max-h-[65vh] w-auto max-w-full object-contain", isPhotoPart && "grayscale")}
           />
-        </div>
+          {g.imageCredit && (
+            <figcaption className="text-xs text-muted-foreground">
+              Ảnh:{" "}
+              <a href={g.imageCredit.profileUrl} target="_blank" rel="noreferrer" className="underline">
+                {g.imageCredit.name}
+              </a>{" "}
+              /{" "}
+              <a href={g.imageCredit.sourceUrl} target="_blank" rel="noreferrer" className="underline">
+                Unsplash
+              </a>
+            </figcaption>
+          )}
+        </figure>
       )}
 
       {g.passageContent && (

@@ -377,6 +377,8 @@ export default function ExamRoom({
                       }
                     : undefined,
                   imageUrl,
+                  // Ảnh Part 1 từ Unsplash: ghi công đi cùng câu (ảnh của nhóm câu không có)
+                  imageCredit: q.passage?.imageUrl ? null : q.imageCredit,
                   audioUrl: q.passage?.audioUrl || q.audioUrl,
                   topic: "Chủ đề",
                   directionText: q.part?.directionText,

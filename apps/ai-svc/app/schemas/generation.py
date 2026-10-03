@@ -225,6 +225,12 @@ class GenerationOutputLLM(BaseModel):
 # 3. Response của endpoint generation
 # ---------------------------------------------------------------------------
 
+class GenerateBatchRequest(BaseModel):
+    """Đợt nhiều lô cho một đề đang ráp: mỗi lô là một yêu cầu sinh như POST /generate/question."""
+    test_id: uuid.UUID
+    lots: list[GenerateQuestionRequest] = Field(min_length=1, max_length=40)
+
+
 class GenerateJobResponse(BaseModel):
     """Trả ngay sau POST /generate/question — client dùng job_id để polling."""
     job_id: uuid.UUID

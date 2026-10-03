@@ -163,7 +163,9 @@ Nhóm câu là **một đơn vị** (testlet): sinh, kiểm tra, duyệt và rá
 | **P3** | Hội thoại 2–3 người, transcript `W:` / `M:` / `W2:` / `M2:`, **3 câu**, `speaker_count` | 3 câu; số người nói khớp | TTS nhiều giọng; **graphic**: LLM trả dữ liệu bảng / lịch → ai-svc vẽ PNG theo mẫu (chữ trong ảnh luôn khớp dữ liệu câu hỏi dựa vào) |
 | **P4** | Độc thoại 1 người + **3 câu** | 3 câu; có audio, transcript | TTS; graphic như P3 |
 
-Giải thích RAG **1 lượt cho cả nhóm** (giữ hạn mức).
+Giải thích RAG **1 lượt cho cả nhóm** (giữ hạn mức); model ghi rõ mỗi câu dựa vào tài liệu nào, nên nguồn ghi theo từng câu, không gắn chung cho cả nhóm.
+
+**Tiến độ:** P6 xong (03/10). P7, P3, P4 chưa làm lại khuôn.
 
 **Xong giai đoạn khi:**
 - nhóm sinh ra qua được `groupStructureIssues` mà không cần sửa tay;

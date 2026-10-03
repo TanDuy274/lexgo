@@ -1,6 +1,6 @@
 # Sinh nội dung bằng AI: lô sinh, lưu câu, duyệt (B ↔ A)
 
-> **BẢN NHÁP**, 01/10/2026. Nghiệp vụ: [../phan_tich_sinh_bang_ai.md](../phan_tich_sinh_bang_ai.md). Thay đổi chạm vùng A: [../thong_bao_A_sinh_ai.md](../thong_bao_A_sinh_ai.md).
+> **BẢN NHÁP**, 01/10/2026. Nghiệp vụ: [../phan_tich_sinh_bang_ai.md](../phan_tich_sinh_bang_ai.md).
 > Giai đoạn 1 (câu lẻ P5 → P2 → P1, kèm phần nền). Các endpoint cũ giữ nguyên field cũ, **chỉ thêm**.
 
 ## 1. ai-svc `/generate/*`
@@ -22,6 +22,8 @@ Mọi endpoint dưới đây yêu cầu JWT có vai trò `admin` hoặc `content
 ```
 - `requested_by` lấy từ JWT (`sub`), không nhận từ body.
 - P1–P4: audio luôn được tạo (Part 1/2 bắt buộc có audio theo chuẩn đề), `audio_config.enabled` bị bỏ qua.
+- **Nhóm câu (giai đoạn 2, từ 03/10):** `count` = số nhóm. Cỡ nhóm theo chuẩn đề: P3 / P4 = 3, P6 = 4, P7 đôi / ba = 5 (bỏ qua `questions_per_passage`); chỉ P7 bài đơn lấy `questions_per_passage` (2–4). Mỗi nhóm là một đơn vị: kiểm cả nhóm, kiểm trùng theo nhóm, `rag_explanation` = **1 lượt cho cả nhóm**, nguồn ghi theo từng câu.
+- **P6:** đoạn văn chứa `{{1}}…{{4}}`, `content` của câu để rỗng, mỗi câu đúng 1 dạng `grammar | vocabulary | sentence-insertion` (đúng 1 câu chèn câu mỗi nhóm); câu thiếu chủ đề lấy chủ đề bối cảnh chung của nhóm.
 
 ### `GET /api/ai-svc/generate/jobs` (MỚI)
 Query: `pool`, `status` (`queued|processing|done|failed|cancelled`), `limit` (mặc định 20, tối đa 100).

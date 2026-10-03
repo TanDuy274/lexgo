@@ -1336,7 +1336,11 @@ export class QuestionsService {
   // ──────────────────────────────────────────────
   // STATS — số liệu cho ngân hàng câu hỏi (admin)
   // ──────────────────────────────────────────────
-  async stats() {
+  /**
+   * Số liệu ngân hàng. Dải số liệu (tổng, chờ duyệt…) luôn đếm toàn ngân hàng; số câu / nhóm từng Part đếm theo
+   * cùng bộ lọc với danh sách (trạng thái, còn thiếu, độ khó, nguồn, kho, lô, tìm kiếm), để số trên tab Part khớp bảng.
+   */
+  async stats(filter: QuestionFilterDto = {}) {
     const [row] = await this.dataSource.query(`
       SELECT count(*)::int                                            AS total,
              count(*) FILTER (WHERE ${MISSING_LABELS_SQL})::int       AS missing_labels,
@@ -1349,16 +1353,24 @@ export class QuestionsService {
       FROM content_svc.questions q
       LEFT JOIN content_svc.parts part ON part.id = q.part_id
       WHERE q.deleted_at IS NULL`);
+    const partQb = this.questionRepo
+      .createQueryBuilder('q')
+      .innerJoin('q.part', 'part')
+      .leftJoin('q.questionType', 'questionType')
+      .leftJoin('q.grammarTopics', 'grammarTopics')
+      .leftJoin('q.vocabTopics', 'vocabTopics')
+      .select('part.code', 'code')
+      .addSelect('count(DISTINCT q.id)::int', 'questions')
+      .addSelect('count(DISTINCT q.passage_id)::int', 'groups')
+      .groupBy('part.code')
+      .orderBy('part.code');
+    this._applyFilters(partQb, { ...filter, partId: undefined }, true);
+    if (filter.search)
+      partQb.andWhere('(q.content ILIKE :search OR q.code ILIKE :search)', {
+        search: `%${filter.search}%`,
+      });
     const byPart: { code: string; questions: number; groups: number }[] =
-      await this.dataSource.query(`
-        SELECT part.code,
-               count(*)::int                     AS questions,
-               count(DISTINCT q.passage_id)::int AS groups
-        FROM content_svc.questions q
-        JOIN content_svc.parts part ON part.id = q.part_id
-        WHERE q.deleted_at IS NULL
-        GROUP BY part.code
-        ORDER BY part.code`);
+      await partQb.getRawMany();
     return {
       byPart,
       total: row.total,

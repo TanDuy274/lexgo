@@ -81,6 +81,7 @@ export function GenerateForm({
   const [images, setImages] = useState<PickedImage[]>([]);
   const [imageSource, setImageSource] = useState<"upload" | "stock">("stock");
   const [rag, setRag] = useState(true);
+  const [withGraphic, setWithGraphic] = useState(false);
   const [notes, setNotes] = useState("");
   const [sending, setSending] = useState(false);
 
@@ -135,6 +136,7 @@ export function GenerateForm({
       style_notes: notes.trim() || null,
       audio_config: { enabled: LISTENING.includes(part) },
       rag_explanation: useRag,
+      with_graphic: (part === "P3" || part === "P4") && withGraphic,
       pool,
       source_page: sourcePage,
       test_id: defaults?.testId ?? null,
@@ -310,6 +312,23 @@ export function GenerateForm({
             onChange={(v) => setP7Format(v as P7Format)}
           />
         </Field>
+      )}
+
+      {(part === "P3" || part === "P4") && (
+        <label className="flex items-start gap-2.5 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4 accent-[var(--primary)]"
+            checked={withGraphic}
+            onChange={(e) => setWithGraphic(e.target.checked)}
+          />
+          <span className="flex flex-col">
+            <span className="font-medium">Kèm hình (bảng / biểu đồ)</span>
+            <span className="text-xs text-muted-foreground">
+              Mỗi nhóm có 1 câu &ldquo;Look at the graphic&rdquo;; hình vẽ từ dữ liệu AI trả, chữ trong hình khớp câu hỏi.
+            </span>
+          </span>
+        </label>
       )}
 
       {isGroup && part !== "P3" && part !== "P4" && !(part === "P7" && p7Format !== "single") && partTypes.length > 0 && (

@@ -487,7 +487,7 @@ def _listening_issues(item: PassageWithQuestionsLLM, part_code: str, type_codes:
     for q, c in zip(item.questions, kinds):
         if c == "implied-meaning":
             quote = _QUOTED_RE.search(q.content or "")
-            if not quote or quote.group(1).strip().lower() not in transcript.lower():
+            if not quote or not _quoted_in(quote.group(1), transcript):
                 issues.append("Câu hàm ý trích câu không có nguyên văn trong bài nghe.")
     if kinds.count("implied-meaning") > 1:
         issues.append("Mỗi nhóm tối đa 1 câu hàm ý.")
@@ -549,6 +549,19 @@ def _figure_text(item: PassageWithQuestionsLLM, layout: Optional[Layout]) -> str
     return layout.describe(item.graphic.labels) if layout else graphic_text(item.graphic)
 
 
+def _plain_words(text: str) -> str:
+    """Chữ thường, nháy cong → nháy thẳng, bỏ dấu câu, gộp khoảng trắng."""
+    text = text.lower().replace("’", "'").replace("‘", "'")
+    return " ".join(re.sub(r"[^\w\s']", " ", text).split())
+
+
+def _quoted_in(quote: str, text: str) -> bool:
+    """Câu / từ được trích có nguyên văn trong bài không (bỏ qua dấu câu và kiểu dấu nháy: câu trích kết thúc
+    bằng dấu chấm trong khi bài nói tiếp bằng dấu phẩy vẫn tính là có)."""
+    q = _plain_words(quote)
+    return bool(q) and f" {q} " in f" {_plain_words(text)} "
+
+
 def _norm(text: str) -> str:
     """So khớp phương án với chữ trong hình: bỏ dấu câu cuối, gộp khoảng trắng, không phân biệt hoa thường."""
     return " ".join(re.sub(r"[.,;:!?\"“”]+(\s|$)", r"\1", text.lower()).split())
@@ -567,7 +580,7 @@ def _p7_issues(item: PassageWithQuestionsLLM, n_docs: int, type_codes: set[str])
             issues.append(f"Câu {k}: chưa có câu hỏi.")
         if "vocabulary-in-context" in own:
             word = _QUOTED_RE.search(q.content or "")
-            if not word or word.group(1).lower() not in text.lower():
+            if not word or not _quoted_in(word.group(1), text):
                 issues.append(f"Câu {k}: từ được hỏi nghĩa không có trong văn bản.")
 
     if n_docs > 1:
@@ -605,7 +618,7 @@ def _p7_issues(item: PassageWithQuestionsLLM, n_docs: int, type_codes: set[str])
         issues.append("Câu hàm ý chỉ dùng cho chuỗi tin nhắn / trò chuyện trực tuyến.")
     for q in implied:
         quote = _QUOTED_RE.search(q.content or "")
-        if not quote or quote.group(1).strip().lower() not in text.lower():
+        if not quote or not _quoted_in(quote.group(1), text):
             issues.append("Câu hàm ý trích câu không có nguyên văn trong tin nhắn.")
 
     inserts = [q for q, c in zip(item.questions, kinds) if c == "sentence-insertion"]
@@ -831,6 +844,9 @@ async def _label_ids(q: QuestionLLM, part_code: str, fmt: Optional[str],
         format_codes = [p5_format]
         if p5_format == "vocabulary":
             grammar_ids = []
+    if part_code in ("P1", "P2"):  # Part nghe câu lẻ không kiểm tra ngữ pháp: chỉ giữ chủ đề bối cảnh
+        grammar_ids = []
+        format_codes = []
     if part_code == "P7":
         format_codes = [c for c in format_codes if c in _P7_FORMATS]
         grammar_ids = []

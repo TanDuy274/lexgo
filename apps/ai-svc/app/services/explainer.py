@@ -18,7 +18,8 @@ CONTENT_SVC_URL = os.getenv("CONTENT_SVC_URL", "http://content-svc:3002")
 EXPLAIN_PROMPT = (
     "Bạn là gia sư TOEIC. Giải thích bằng tiếng Việt, ngắn gọn (3-5 câu), vì sao đáp án đúng là đúng và "
     "các phương án còn lại sai (bẫy gì). Nếu có 'Kiến thức tham khảo' liên quan trực tiếp thì dựa vào đó và "
-    "nêu quy tắc; không liên quan thì bỏ qua, không bịa quy tắc. Không dùng LaTeX. Không nhắc số thứ tự câu. "
+    "nêu quy tắc; không liên quan thì bỏ qua, không bịa quy tắc. Viết như gia sư giảng trực tiếp: không nhắc tới "
+    "cụm 'kiến thức tham khảo' hay việc mình được cung cấp tài liệu. Không dùng LaTeX. Không nhắc số thứ tự câu. "
     "Dùng Markdown đơn giản, đi thẳng vào vấn đề."
 )
 

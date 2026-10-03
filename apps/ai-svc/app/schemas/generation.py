@@ -160,6 +160,14 @@ class QuestionLLM(BaseModel):
     )
 
 
+class DocumentLLM(BaseModel):
+    """Một văn bản trong bộ Part 7 đôi / ba."""
+    type: str = Field(description="Loại văn bản: email | letter | memo | notice | article | advertisement | form | "
+                                  "invoice | schedule | web-page | review | information | flyer | coupon | pamphlet…")
+    content: str = Field(description="Nội dung văn bản tiếng Anh (Markdown đơn giản)")
+    translation: Optional[str] = Field(None, description="Bản dịch tiếng Việt của văn bản này")
+
+
 class PassageWithQuestionsLLM(BaseModel):
     """
     Một passage kèm câu hỏi — dùng cho P6 (đoạn ngắn, 4 câu) và P7 (đoạn dài, 2-5 câu).
@@ -181,6 +189,8 @@ class PassageWithQuestionsLLM(BaseModel):
         None,
         description="Bản dịch tiếng Việt của toàn bộ nội dung đoạn văn (passage_content) hoặc đoạn hội thoại (transcript).",
     )
+    documents: Optional[list[DocumentLLM]] = Field(
+        None, description="CHỈ dùng cho Part 7 đôi / ba: 2 hoặc 3 văn bản; khi đó passage_content = null.")
     questions: list[QuestionLLM] = Field(description="Danh sách câu hỏi thuộc passage này")
 
 

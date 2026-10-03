@@ -58,6 +58,16 @@ _GROUP_SIZE = {"P3": 3, "P4": 3, "P6": 4}
 _P6_FORMATS = {"grammar", "vocabulary", "sentence-insertion"}
 _P6_TYPES = {"email", "letter", "memo", "notice", "announcement", "article", "advertisement", "instructions",
              "information"}
+_P7_DOCS = {"single": 1, "double": 2, "triple": 3}
+_P7_FORMATS = {"main-idea", "detail", "inference", "not-true", "vocabulary-in-context", "sentence-insertion",
+               "implied-meaning", "cross-reference"}
+_P7_MULTI_ONLY = {"cross-reference"}
+_P7_SINGLE_ONLY = {"sentence-insertion", "implied-meaning"}
+_CHAT_TYPES = {"text-message-chain", "online-chat"}
+_DOC_SEPARATOR = "\n\n---\n\n"  # cùng quy ước với seed (content-svc seed-content.ts)
+_INSERT_MARKS = ["[1]", "[2]", "[3]", "[4]"]
+_CHAT_TURN_RE = re.compile(r"^\*\*[^*\n]+\*\*\s*\[\d{1,2}:\d{2}\s*[AP]\.M\.\]", re.MULTILINE)
+_QUOTED_RE = re.compile(r"[\"“]([^\"”]{2,})[\"”]")
 _BLANK_RE = re.compile(r"-{4,}|_{4,}")
 _MARK_RE = re.compile(r"\{\{\d+\}\}|[*#>]")
 
@@ -145,13 +155,27 @@ KHUÔN PART 6 · Text Completion:
 - vocab_topic_codes của MỌI câu = cùng 1 mã chủ đề bối cảnh của văn bản.
 - transcript = null. translation (của item) = bản dịch tiếng Việt TOÀN BỘ văn bản, giữ nguyên {{1}}…{{4}}.""",
     "P7": """\
-PART 7 — Reading Comprehension (Đọc hiểu):
-- Mỗi item gồm 1 đoạn văn đọc hiểu (200-350 từ) và kèm theo ĐÚNG SỐ LƯỢNG CÂU HỎI ĐƯỢC YÊU CẦU.
-- Đoạn văn phải chứa đủ thông tin để trả lời các câu hỏi (không mơ hồ, không suy diễn quá).
-- passage_type_code phải là một trong: email | article | advertisement | notice | form | text.
-- Loại câu hỏi: main idea, detail, inference, vocabulary in context, purpose, not-stated.
-- Không cần transcript (audio = null với P7).
-- Trong trường `translation` của passage, phải dịch TOÀN BỘ đoạn văn sang tiếng Việt.""",
+KHUÔN PART 7 · Reading Comprehension, bài đơn:
+- Mỗi item là 1 văn bản công việc (passage_content) + ĐÚNG số câu được yêu cầu. documents = null, transcript = null.
+  passage_type_code: email | letter | memo | notice | announcement | article | advertisement | form | invoice |
+  schedule | web-page | review | information | coupon | flyer | pamphlet | meeting-minutes | instructions |
+  text-message-chain | online-chat.
+- Độ dài: 2 câu ≈ 100–160 từ; 3 câu ≈ 150–230 từ; 4 câu ≈ 220–320 từ. Văn bản đủ thông tin để trả lời, không mơ hồ.
+- Mỗi câu: content = câu hỏi in đầy đủ; translation = bản dịch câu hỏi; gắn ĐÚNG 1 mã question_format_codes:
+  main-idea (mục đích / chủ đề), detail, inference ("What is suggested / indicated about…"),
+  not-true ("What is NOT mentioned / stated…"), vocabulary-in-context, sentence-insertion, implied-meaning.
+- vocabulary-in-context: content = 'In the [loại văn bản], the word "X" in paragraph N, line M, is closest in meaning to';
+  X phải có nguyên văn trong văn bản; 4 phương án là 4 từ / cụm từ.
+- sentence-insertion (TỐI ĐA 1 câu, chỉ khi có 3–4 câu, văn bản dạng article / email / letter / notice):
+  văn bản đánh dấu đủ [1] [2] [3] [4] mỗi dấu 1 lần ở 4 vị trí khác nhau (đứng riêng, vd. "... office. [2] The ...");
+  content = 'In which of the positions marked [1], [2], [3], and [4] does the following sentence best belong?'
+  + xuống 2 dòng + câu cần chèn trong ngoặc kép; 4 phương án đúng thứ tự: "[1]", "[2]", "[3]", "[4]".
+- text-message-chain (2 người) / online-chat (3–4 người): mỗi lượt viết "**Tên đầy đủ** [10:02 A.M.]" rồi xuống dòng
+  nội dung, các lượt cách nhau 1 dòng trống. Có ĐÚNG 1 câu implied-meaning:
+  'At 10:07 A.M., what does Ms. X most likely mean when she writes, "…"?', câu trích có nguyên văn trong tin nhắn đó.
+  implied-meaning chỉ dùng cho hai loại này.
+- vocab_topic_codes của MỌI câu = cùng 1 mã chủ đề bối cảnh; grammar_topic_codes = [].
+- translation (của item) = bản dịch tiếng Việt TOÀN BỘ văn bản.""",
     "P3": """\
 PART 3 — Conversations (Hội thoại):
 - Mỗi item là 1 đoạn hội thoại (2-3 người, ~8-12 lượt thoại) và kèm theo ĐÚNG SỐ LƯỢNG CÂU HỎI ĐƯỢC YÊU CẦU.
@@ -169,6 +193,21 @@ PART 4 — Short Talks (Độc thoại ngắn):
 - Câu hỏi hỏi về mục đích, chi tiết, hoặc suy luận từ đoạn nói.
 - Trong trường `translation` của passage, phải dịch TOÀN BỘ nội dung đoạn độc thoại (transcript) sang tiếng Việt.""",
 }
+
+_P7_MULTI_HINT = """\
+KHUÔN PART 7 · Reading Comprehension, bài {n_docs} văn bản:
+- Mỗi item là 1 bộ ĐÚNG {n_docs} văn bản liên quan nhau, ghi vào documents (mỗi văn bản: type, content, translation);
+  passage_content = null, passage_type_code = null, transcript = null.
+- Các văn bản khác loại, cùng một tình huống (vd. quảng cáo + email đặt hàng{third}); mỗi văn bản 80–180 từ.
+- ĐÚNG 5 câu. Mỗi câu: content = câu hỏi in đầy đủ, thường nêu văn bản được hỏi ("According to the e-mail, …");
+  translation = bản dịch câu hỏi; gắn ĐÚNG 1 mã question_format_codes:
+  main-idea, detail, inference, not-true, vocabulary-in-context, cross-reference.
+- 1–2 câu cross-reference: chỉ trả lời được khi ghép thông tin từ HAI văn bản (vd. giá trong bảng + món trong email).
+- vocabulary-in-context: content = 'In the [loại văn bản], the word "X" in paragraph N, line M, is closest in meaning to';
+  X có nguyên văn trong văn bản đó.
+- Không dùng sentence-insertion, implied-meaning ở bài nhiều văn bản.
+- vocab_topic_codes của MỌI câu = cùng 1 mã chủ đề bối cảnh; grammar_topic_codes = [].
+- translation (của item) = null (bản dịch ghi theo từng văn bản)."""
 
 _P5_FORMAT_RULE = {
     "grammar": """\
@@ -335,11 +374,21 @@ def question_issues(q: QuestionLLM, part_code: str, fmt: Optional[str], grammar_
     return issues
 
 
-def group_issues(item: PassageWithQuestionsLLM, part_code: str, size: int) -> list[str]:
-    """Cấu trúc cả nhóm (cỡ nhóm, chỗ trống P6…). content-svc kiểm lại bằng groupStructureIssues khi lưu."""
+def item_text(item: PassageWithQuestionsLLM) -> str:
+    """Toàn văn của nhóm: đoạn văn, các văn bản (P7 đôi / ba, nối như seed) hoặc transcript."""
+    if item.documents:
+        return _DOC_SEPARATOR.join(d.content for d in item.documents)
+    return item.passage_content or item.transcript or ""
+
+
+def group_issues(item: PassageWithQuestionsLLM, part_code: str, size: int, n_docs: int = 1,
+                 type_codes: Optional[set[str]] = None) -> list[str]:
+    """Cấu trúc cả nhóm (cỡ nhóm, chỗ trống P6, văn bản P7…). content-svc kiểm lại bằng groupStructureIssues khi lưu."""
     issues: list[str] = []
     if len(item.questions) != size:
         issues.append(f"Part {part_code[1:]}: nhóm cần đúng {size} câu (có {len(item.questions)}).")
+    if part_code == "P7":
+        issues += _p7_issues(item, n_docs, type_codes or set())
     if part_code == "P6":
         text = item.passage_content or ""
         for n in range(1, size + 1):
@@ -354,6 +403,77 @@ def group_issues(item: PassageWithQuestionsLLM, part_code: str, size: int) -> li
         words = len(_MARK_RE.sub(" ", text).split())
         if not 80 <= words <= 260:
             issues.append(f"Văn bản Part 6 dài {words} từ (chuẩn khoảng 120–170).")
+    return issues
+
+
+def _p7_issues(item: PassageWithQuestionsLLM, n_docs: int, type_codes: set[str]) -> list[str]:
+    issues: list[str] = []
+    text = item_text(item)
+    kinds = []
+    for k, q in enumerate(item.questions, 1):
+        own = [c for c in q.question_format_codes if c in _P7_FORMATS]
+        if len(own) != 1:
+            issues.append(f"Câu {k}: cần đúng 1 dạng câu Part 7.")
+        kinds.append(own[0] if own else None)
+        if not (q.content or "").strip():
+            issues.append(f"Câu {k}: chưa có câu hỏi.")
+        if "vocabulary-in-context" in own:
+            word = _QUOTED_RE.search(q.content or "")
+            if not word or word.group(1).lower() not in text.lower():
+                issues.append(f"Câu {k}: từ được hỏi nghĩa không có trong văn bản.")
+
+    if n_docs > 1:
+        docs = [d for d in (item.documents or []) if d.content.strip()]
+        if len(docs) != n_docs:
+            issues.append(f"Bộ Part 7 cần đúng {n_docs} văn bản (có {len(docs)}).")
+        bad = [d.type for d in docs if d.type not in type_codes]
+        if bad:
+            issues.append(f"Loại văn bản không có trong danh mục: {', '.join(bad)}.")
+        if "cross-reference" not in kinds:
+            issues.append("Bài nhiều văn bản cần ít nhất 1 câu đối chiếu (cross-reference).")
+        if any(c in _P7_SINGLE_ONLY for c in kinds):
+            issues.append("Bài nhiều văn bản không dùng câu chèn câu / câu hàm ý.")
+        return issues
+
+    if item.documents and len(item.documents) > 1:
+        issues.append("Bài đơn Part 7 chỉ có 1 văn bản.")
+    if not text.strip():
+        issues.append("Chưa có nội dung văn bản.")
+    if item.passage_type_code not in type_codes:
+        issues.append(f"Loại văn bản không có trong danh mục: {item.passage_type_code}.")
+    if any(c in _P7_MULTI_ONLY for c in kinds):
+        issues.append("Câu đối chiếu (cross-reference) chỉ dùng cho bài nhiều văn bản.")
+    words = len(_MARK_RE.sub(" ", text).split())
+    if not 70 <= words <= 400:
+        issues.append(f"Văn bản dài {words} từ (chuẩn khoảng 100–320).")
+
+    is_chat = item.passage_type_code in _CHAT_TYPES
+    if is_chat and len(_CHAT_TURN_RE.findall(text)) < 4:
+        issues.append('Chuỗi tin nhắn cần ít nhất 4 lượt dạng "**Tên** [10:02 A.M.]".')
+    implied = [q for q, c in zip(item.questions, kinds) if c == "implied-meaning"]
+    if is_chat and len(implied) != 1:
+        issues.append(f"Chuỗi tin nhắn cần đúng 1 câu hàm ý (có {len(implied)}).")
+    if implied and not is_chat:
+        issues.append("Câu hàm ý chỉ dùng cho chuỗi tin nhắn / trò chuyện trực tuyến.")
+    for q in implied:
+        quote = _QUOTED_RE.search(q.content or "")
+        if not quote or quote.group(1).strip().lower() not in text.lower():
+            issues.append("Câu hàm ý trích câu không có nguyên văn trong tin nhắn.")
+
+    inserts = [q for q, c in zip(item.questions, kinds) if c == "sentence-insertion"]
+    if len(inserts) > 1:
+        issues.append(f"Mỗi bài tối đa 1 câu chèn câu (có {len(inserts)}).")
+    if inserts:
+        for m in _INSERT_MARKS:
+            if text.count(m) != 1:
+                issues.append(f"Văn bản cần đúng 1 vị trí {m} (có {text.count(m)}).")
+        q = inserts[0]
+        if sorted(_clean_choice(c.content) for c in q.choices) != _INSERT_MARKS:
+            issues.append('Câu chèn câu: 4 phương án phải là "[1]", "[2]", "[3]", "[4]".')
+        if not _QUOTED_RE.search(q.content or ""):
+            issues.append("Câu chèn câu chưa có câu cần chèn trong ngoặc kép.")
+    elif any(m in text for m in _INSERT_MARKS):
+        issues.append("Văn bản có dấu [1]–[4] nhưng không có câu chèn câu.")
     return issues
 
 
@@ -418,14 +538,10 @@ async def generate_questions(
     part_hint = _PART_HINTS.get(part_code, "")
     if part_code == "P5":
         part_hint = part_hint.format(format_rule=_P5_FORMAT_RULE[fmt])
-    if part_code == "P7" and request.passage_format in ("double", "triple"):
-        n_docs = 2 if request.passage_format == "double" else 3
-        part_hint = part_hint.replace(
-            "- Mỗi item gồm 1 đoạn văn đọc hiểu",
-            f"- Mỗi item BẮT BUỘC là 1 bộ {n_docs} văn bản tiếng Anh liên quan với nhau, nối trong passage_content và "
-            f"translation bằng chuỗi `<hr class=\"passage-divider\" />`; có câu hỏi phải đối chiếu các văn bản. "
-            "Mỗi item gồm 1 đoạn văn đọc hiểu",
-        )
+    n_docs = _P7_DOCS.get(request.passage_format, 1) if part_code == "P7" else 1
+    if n_docs > 1:
+        part_hint = _P7_MULTI_HINT.format(
+            n_docs=n_docs, third=" + phiếu xác nhận" if n_docs == 3 else "")
 
     passage_types = await content_client.get_taxonomy("passage-types")
     part_no = int(part_code[1:])
@@ -467,7 +583,7 @@ async def generate_questions(
 
     logger.info("[generate_questions] %s: LLM trả %d item cho %d chunk", part_code, len(items), len(chunks))
     await _build_payloads(items, request, part_code, fmt, grammar_codes, use_rag, result, check_cancel,
-                          group_size=group_size, type_codes=type_codes, fallback_type=pt_code)
+                          group_size=group_size, type_codes=type_codes, fallback_type=pt_code, n_docs=n_docs)
     return result
 
 
@@ -483,13 +599,14 @@ async def _build_payloads(
     group_size: int = 1,
     type_codes: Optional[set[str]] = None,
     fallback_type: Optional[str] = None,
+    n_docs: int = 1,
 ) -> None:
     seen_vectors: list[list[float]] = []
     for item_idx, item in enumerate(items):
         _raise_if_cancelled(check_cancel)
         if part_code in PASSAGE_PARTS:
             await _build_group(item_idx, item, request, part_code, grammar_codes, use_rag, result, check_cancel,
-                               seen_vectors, group_size, type_codes or set(), fallback_type)
+                               seen_vectors, group_size, type_codes or set(), fallback_type, n_docs)
         else:
             await _build_singles(item, request, part_code, fmt, grammar_codes, use_rag, result, check_cancel,
                                  seen_vectors)
@@ -500,10 +617,13 @@ def _raise_if_cancelled(check_cancel: Optional[Callable[[], bool]]) -> None:
         raise asyncio.CancelledError("Job cancelled by user")
 
 
-def _shuffled_choices(q: QuestionLLM) -> list[dict]:
-    """Xáo đáp án (LLM hay để đáp án đúng ở A) rồi gán lại nhãn."""
+def _shuffled_choices(q: QuestionLLM, keep_order: bool = False) -> list[dict]:
+    """Xáo đáp án (LLM hay để đáp án đúng ở A) rồi gán lại nhãn. Câu chèn câu P7 giữ [1]–[4] theo thứ tự như đề thật."""
     choices = [{"content": _clean_choice(c.content), "isCorrect": c.is_correct} for c in q.choices]
-    random.shuffle(choices)
+    if keep_order:
+        choices.sort(key=lambda c: c["content"])
+    else:
+        random.shuffle(choices)
     for k, c in enumerate(choices):
         c["label"] = "ABCD"[k]
     return choices
@@ -545,6 +665,9 @@ async def _label_ids(q: QuestionLLM, part_code: str, fmt: Optional[str],
         format_codes = [p5_format]
         if p5_format == "vocabulary":
             grammar_ids = []
+    if part_code == "P7":
+        format_codes = [c for c in format_codes if c in _P7_FORMATS]
+        grammar_ids = []
     if part_code == "P6":
         format_codes = [c for c in format_codes if c in _P6_FORMATS]
         if format_codes != ["grammar"]:  # câu từ vựng / chèn câu không gắn chủ điểm ngữ pháp
@@ -640,13 +763,14 @@ async def _build_group(
     group_size: int,
     type_codes: set[str],
     fallback_type: Optional[str],
+    n_docs: int = 1,
 ) -> None:
     """Nhóm câu (P3, P4, P6, P7) là một đơn vị (testlet): kiểm, kiểm trùng, giải thích và lưu theo cả nhóm."""
-    passage_text = item.passage_content or item.transcript or ""
+    passage_text = item_text(item)
     preview = passage_text[:140] + ("…" if len(passage_text) > 140 else "")
 
     # 1. Cấu trúc nhóm + từng câu; sai một chỗ là loại cả nhóm
-    reasons = group_issues(item, part_code, group_size) + [
+    reasons = group_issues(item, part_code, group_size, n_docs, type_codes) + [
         f"Câu {k + 1}: {m}" for k, q in enumerate(item.questions)
         for m in question_issues(q, part_code, None, grammar_codes)]
     if reasons:
@@ -654,7 +778,8 @@ async def _build_group(
         return
 
     questions = item.questions
-    choice_sets = [_shuffled_choices(q) for q in questions]
+    choice_sets = [_shuffled_choices(q, keep_order="sentence-insertion" in q.question_format_codes and part_code == "P7")
+                   for q in questions]
 
     # 2. Kiểm trùng theo câu đầu (embedding đã gồm 600 ký tự đầu đoạn văn): giống nhóm đã có thì loại cả nhóm
     embeddings = [await _embed(embedding_text(passage_text, q.content, c)) for q, c in zip(questions, choice_sets)]
@@ -689,17 +814,21 @@ async def _build_group(
         else:
             audio_url = await generate_audio_from_text(
                 item.transcript, voice=request.audio_config.voice_male or "en-US-GuyNeural", folder="passages")
-    multi_doc = part_code == "P7" and request.passage_format in ("double", "triple")
+    multi_doc = n_docs > 1
     type_code = item.passage_type_code if item.passage_type_code in type_codes else fallback_type
     passage_payload = {
-        "content": item.passage_content,
+        "content": passage_text if multi_doc else item.passage_content,
         "typeCode": None if multi_doc else type_code,
         "format": request.passage_format if part_code == "P7" else None,
         "transcript": item.transcript,
-        "translation": item.translation,
+        "translation": _DOC_SEPARATOR.join(d.translation or "" for d in item.documents)
+        if multi_doc and any(d.translation for d in item.documents) else item.translation,
         "audioUrl": audio_url,
         "imageUrl": request.image_config.image_url if request.image_config.enabled else None,
     }
+    if multi_doc:
+        passage_payload["documents"] = [{"type": d.type, "content": d.content, "translation": d.translation}
+                                        for d in item.documents]
     if part_code == "P3":
         passage_payload["speakerCount"] = _count_speakers(item.transcript)
 

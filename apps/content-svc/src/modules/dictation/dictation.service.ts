@@ -9,14 +9,19 @@ import { DictationTrack } from './entities/dictation-track.entity';
 import type { DictationResult } from './entities/dictation-progress.entity';
 import { UpsertDictationTrackDto } from './dto/upsert-dictation-track.dto';
 import { RecordDictationProgressDto } from './dto/record-dictation-progress.dto';
+import { measurementTestSql } from '../tests/question-pool';
 
-// Đề hiện cho học viên: đã xuất bản, không phải đề sinh riêng cho một người
-const VISIBLE_TEST = `t.status = 'published' AND t.deleted_at IS NULL AND t.is_ai_generated = false`;
+// Đề hiện cho học viên: đã xuất bản, không phải đề sinh riêng cho một người, và KHÔNG phải đề đo
+// (Full test / Mini mixed, question-pool.ts): nghe chép hiện nguyên transcript nên chỉ dùng đề luyện,
+// nếu không học viên đọc trước lời của đề đo.
+const VISIBLE_TEST = `t.status = 'published' AND t.deleted_at IS NULL AND t.is_ai_generated = false
+  AND NOT ${measurementTestSql('t')}`;
 // Bài nghe chép của từng đề × Part (một track có thể thuộc nhiều đề)
 const TRACK_LINKS = `
   SELECT DISTINCT tq.test_id, q.part_id, dt.id AS track_id, jsonb_array_length(dt.segments) AS n
   FROM content_svc.test_questions tq
   JOIN content_svc.questions q ON q.id = tq.question_id AND q.deleted_at IS NULL
+    AND q.pool = 'practice'
   JOIN content_svc.dictation_tracks dt ON dt.question_id = q.id OR dt.passage_id = q.passage_id
   WHERE q.part_id BETWEEN 1 AND 4`;
 // Thứ tự hàng trong danh sách: đề đầy đủ → đề rút gọn → bài luyện Part
@@ -151,6 +156,7 @@ export class DictationService {
                          WHERE dp.track_id = dt.id AND dp.user_id = $3), '{}'::jsonb) AS progress
        FROM content_svc.test_questions tq
        JOIN content_svc.questions q ON q.id = tq.question_id AND q.deleted_at IS NULL
+         AND q.pool = 'practice'
        LEFT JOIN content_svc.passages p ON p.id = q.passage_id
        JOIN content_svc.dictation_tracks dt
          ON dt.question_id = q.id OR dt.passage_id = q.passage_id
@@ -216,15 +222,16 @@ export class DictationService {
   // ──────────────────────────────────────────────
 
   /**
-   * Nguồn để dựng bài nghe chép: câu lẻ Part 1/2 và passage Part 3/4 có audio, nằm trong ít nhất
-   * một đề đã xuất bản. Kèm track hiện có (nếu có) để script bỏ qua bài đã dựng với đúng audio đó.
+   * Nguồn để dựng bài nghe chép: câu lẻ Part 1/2 và passage Part 3/4 kho luyện có audio, nằm trong
+   * ít nhất một đề luyện đã xuất bản (không lấy câu của đề đo). Kèm track hiện có (nếu có) để script bỏ qua bài đã dựng với đúng audio đó.
    */
   async sources() {
     const inPublished = (cond: string) => `EXISTS (
       SELECT 1 FROM content_svc.test_questions tq
       JOIN content_svc.tests t ON t.id = tq.test_id
       JOIN content_svc.questions q2 ON q2.id = tq.question_id
-      WHERE ${cond} AND t.status = 'published' AND t.deleted_at IS NULL)`;
+      WHERE ${cond} AND t.status = 'published' AND t.deleted_at IS NULL
+        AND NOT ${measurementTestSql('t')})`;
 
     // Dữ liệu thô chuyển thẳng cho script, không xử lý ở đây
     const questions: unknown[] = await this.trackRepo.manager.query(`
@@ -239,7 +246,7 @@ export class DictationService {
       FROM content_svc.questions q
       LEFT JOIN content_svc.dictation_tracks dt ON dt.question_id = q.id
       WHERE q.part_id IN (1, 2) AND q.passage_id IS NULL AND q.deleted_at IS NULL
-        AND q.audio_url IS NOT NULL
+        AND q.pool = 'practice' AND q.audio_url IS NOT NULL
         AND ${inPublished('q2.id = q.id')}
       ORDER BY q.part_id, q.code`);
 
@@ -255,7 +262,7 @@ export class DictationService {
       LEFT JOIN content_svc.dictation_tracks dt ON dt.passage_id = p.id
       WHERE p.part_id IN (3, 4) AND p.deleted_at IS NULL
         AND p.audio_url IS NOT NULL AND coalesce(p.transcript, '') <> ''
-        AND ${inPublished('q2.passage_id = p.id AND q2.deleted_at IS NULL')}
+        AND ${inPublished("q2.passage_id = p.id AND q2.deleted_at IS NULL AND q2.pool = 'practice'")}
       ORDER BY p.part_id, p.code`);
 
     return { questions, passages };

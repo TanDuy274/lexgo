@@ -12,12 +12,13 @@ import { UattemptsService } from './attempts.service';
 import { SubmitAttemptDto } from './dto/submit-attempt.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { InternalSecretGuard } from '../../common/guards/internal-secret.guard';
+import { LearnerOnlyGuard } from '../../common/guards/learner-only.guard';
 
 @Controller('attempts')
 export class UattemptsController {
   constructor(private readonly uattemptsService: UattemptsService) {}
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, LearnerOnlyGuard)
   @Post('submit')
   async submit(@Body() dto: SubmitAttemptDto, @Req() req: any) {
     console.log('Received submit payload:', JSON.stringify(dto, null, 2));

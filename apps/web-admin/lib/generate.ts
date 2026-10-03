@@ -77,9 +77,12 @@ export const STAGE_LABEL: Record<Rejection["stage"], string> = {
 
 export const isRunning = (s: JobStatus) => s === "queued" || s === "processing";
 
-/** Ước tính lượt AI cho một lô: câu lẻ 5 câu / lượt sinh (P1: 1 ảnh / lượt) + 1 lượt giải thích mỗi câu; nhóm câu 1 lượt / nhóm */
+/**
+ * Ước tính lượt AI cho một lô: câu lẻ 5 câu / lượt sinh (P1: 1 ảnh / lượt) + 1 lượt giải thích mỗi câu;
+ * nhóm câu 1 lượt sinh + 1 lượt giải thích mỗi nhóm
+ */
 export function estimateCalls(part: PartCode, count: number, rag: boolean): number {
-  if (GROUP_PARTS.includes(part)) return count;
+  if (GROUP_PARTS.includes(part)) return count * (rag ? 2 : 1);
   const gen = part === "P1" ? count : Math.ceil(count / 5);
   return gen + (rag ? count : 0);
 }

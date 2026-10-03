@@ -103,7 +103,7 @@ export function GenerateForm({
   const isGroup = GROUP_PARTS.includes(part);
   const perGroup = part === "P7" ? (p7Format === "single" ? p7Size : 5) : (GROUP_SIZE[part] ?? 1);
   const units = part === "P1" ? images.length : count;
-  const useRag = rag && !isGroup;
+  const useRag = rag;
   const calls = estimateCalls(part, Math.max(units, part === "P1" ? 1 : 0), useRag);
   const partId = parts.find((p) => p.code === part)?.id;
   const partTypes = passageTypes.filter(
@@ -370,20 +370,20 @@ export function GenerateForm({
         <LockedValue>{POOL_LABELS[pool]}</LockedValue>
       </Field>
 
-      {!isGroup && (
-        <label className="flex items-start gap-2.5 text-sm">
-          <input
-            type="checkbox"
-            className="mt-0.5 size-4 accent-[var(--primary)]"
-            checked={rag}
-            onChange={(e) => setRag(e.target.checked)}
-          />
-          <span className="flex flex-col">
-            <span className="font-medium">Viết giải thích có nguồn (RAG)</span>
-            <span className="text-xs text-muted-foreground">Tra kho tri thức; 1 lượt AI mỗi câu.</span>
+      <label className="flex items-start gap-2.5 text-sm">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-4 accent-[var(--primary)]"
+          checked={rag}
+          onChange={(e) => setRag(e.target.checked)}
+        />
+        <span className="flex flex-col">
+          <span className="font-medium">Viết giải thích có nguồn (RAG)</span>
+          <span className="text-xs text-muted-foreground">
+            Tra kho tri thức; 1 lượt AI mỗi {isGroup ? "nhóm câu" : "câu"}.
           </span>
-        </label>
-      )}
+        </span>
+      </label>
 
       <Field label="Ghi chú cho AI" hint="Không bắt buộc">
         <textarea

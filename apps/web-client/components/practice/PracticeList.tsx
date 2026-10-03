@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import {
   Search,
   Filter,
@@ -13,83 +13,21 @@ import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { apiFetch } from "@/lib/api";
-import { fetchMyTestStats, isRecentlyCreated } from "@/lib/attempt-stats";
+import { usePracticeTests } from "@/hooks/use-practice-tests";
 
-import type { Test } from "@/types/practice";
 import { TestCard } from "@/components/practice/full-test/TestCard";
-
-/** Đề thi như content-svc trả về (các trường trang này dùng) */
-type ApiTest = {
-  id: string;
-  title: string;
-  createdAt: string;
-  difficulty?: string;
-  totalQuestions: number;
-  durationMinutes: number;
-};
 
 export function PracticeList({ skill }: { skill: "listening" | "reading" }) {
   const router = useRouter();
-  const [tests, setTests] = useState<Test[]>([]);
-  // Đề luyện nhiều Part của cùng kỹ năng (mini_test, admin tạo "Đề luyện Nghe/Đọc")
-  const [miniTests, setMiniTests] = useState<Test[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { tests, miniTests, loading } = usePracticeTests(skill);
   const [query, setQuery] = useState("");
   const [part, setPart] = useState<"all" | number>("all");
 
-  useEffect(() => {
-    async function fetchTests() {
-      try {
-        const [res, miniRes, myStats] = await Promise.all([
-          apiFetch(`/api/content-svc/tests?type=part_practice&skill=${skill}&limit=50`),
-          apiFetch(`/api/content-svc/tests?type=mini_test&skill=${skill}&limit=50`),
-          fetchMyTestStats(),
-        ]);
-        const toTest = (t: ApiTest): Test => ({
-          id: t.id,
-          title: t.title,
-          year: new Date(t.createdAt).getFullYear(),
-          difficulty: t.difficulty || "medium",
-          totalQuestions: t.totalQuestions,
-          durationMinutes: t.durationMinutes,
-          myAttempts: myStats[t.id]?.count,
-          bestResult: myStats[t.id]?.best ?? undefined,
-          isNew: isRecentlyCreated(t.createdAt),
-        });
-        if (miniRes.ok) setMiniTests(((await miniRes.json()).data as ApiTest[] | undefined ?? []).map(toTest));
-        if (res.ok) {
-          const json = await res.json();
-          const mappedTests: Test[] = (json.data || []).map((t: any) => ({
-            id: t.id,
-            title: t.title,
-            year: new Date(t.createdAt).getFullYear(),
-            difficulty: t.difficulty || "medium",
-            totalQuestions: t.totalQuestions,
-            durationMinutes: t.durationMinutes,
-            myAttempts: myStats[t.id]?.count,
-            bestResult: myStats[t.id]?.best ?? undefined,
-            isNew: isRecentlyCreated(t.createdAt),
-          }));
-          // "Luyện Part 1 …" → "Luyện Part 7 …" thay vì theo ngày tạo
-          mappedTests.sort((a, b) => a.title.localeCompare(b.title, "vi", { numeric: true }));
-          setTests(mappedTests);
-        }
-      } catch (error) {
-        console.error("Failed to fetch practice sets:", error);
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchTests();
-  }, [skill]);
-
-  // Part theo kỹ năng: Listening 1–4, Reading 5–7. API chưa trả partId của đề
-  // nên lọc theo tên đề (vd "Part 5 - Incomplete Sentences").
+  // Part theo kỹ năng: Listening 1–4, Reading 5–7
   const partOptions = skill === "listening" ? [1, 2, 3, 4] : [5, 6, 7];
   const filtered = tests.filter(
     (t) =>
-      (part === "all" || new RegExp(`part\\s*${part}\\b`, "i").test(t.title)) &&
+      (part === "all" || t.parts?.includes(part)) &&
       (query === "" || t.title.toLowerCase().includes(query.toLowerCase())),
   );
 

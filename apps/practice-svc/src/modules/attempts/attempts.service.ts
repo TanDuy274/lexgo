@@ -675,11 +675,19 @@ export class UattemptsService {
       const dailyReading = dailyPartCounts.p5 + dailyPartCounts.p6 + dailyPartCounts.p7;
       const dailyListening = dailyPartCounts.p1 + dailyPartCounts.p2 + dailyPartCounts.p3 + dailyPartCounts.p4;
 
+      // Từ vựng: số từ đã ôn / học hôm nay (flashcard, trắc nghiệm, gõ từ đều ghi last_reviewed_at)
+      const dailyVocabRes = await this.attemptRepository.manager.query(
+        `SELECT COUNT(*)::int AS count
+         FROM content_svc.user_vocabulary_progress
+         WHERE user_id = $1 AND last_reviewed_at >= CURRENT_DATE`,
+        [userId],
+      );
+
       const dailyProgress = {
         reading: dailyReading,
         listening: dailyListening,
         practice: dailyReading + dailyListening,
-        vocab: 0 // Replace with actual daily vocab stats if available from vocab service
+        vocab: dailyVocabRes[0]?.count ?? 0,
       };
 
       const prevScoresResult = await this.attemptRepository.manager.query(

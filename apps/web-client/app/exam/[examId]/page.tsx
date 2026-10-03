@@ -532,7 +532,8 @@ export default function ExamRoom({
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-muted/20 selection:bg-primary/20">
-      <TextSelectionSave />
+      {/* Lưu từ khi bôi đen: tắt lúc đang thi tính giờ để không làm phân tâm / tra từ trong lúc thi */}
+      {(mode !== "exam" || isReview) && <TextSelectionSave />}
       {/* Top Header */}
       <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b bg-background px-3 shadow-sm sm:h-16 sm:px-6">
         <div className="flex items-center gap-3">

@@ -18,6 +18,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../../common/guards/optional-jwt-auth.guard';
 
 import { QuickSaveVocabDto } from './dto/quick-save-vocab.dto';
+import { SetWordsDto } from './dto/set-words.dto';
 
 @Controller('vocabulary-sets')
 export class VocabularySetsController {
@@ -36,19 +37,18 @@ export class VocabularySetsController {
     return this.vocabularyService.createSet(dto, req.user.sub, roles);
   }
 
+  /** creatorMode: me = bộ của tôi · system = chỉ bộ hệ thống (trang admin) · bỏ trống = hệ thống + của tôi */
   @Get()
   @UseGuards(OptionalJwtAuthGuard)
   findAll(
-    @Query('creatorMode') creatorMode?: 'me' | 'all',
-    @Req() req?: any,
+    @Req() req: any,
+    @Query('creatorMode') creatorMode?: 'me' | 'all' | 'system',
   ) {
-    const userId = req.user?.sub;
-    return this.vocabularyService.findAllSets(userId, creatorMode);
-  }
-
-  @Get('internal')
-  findAllInternal() {
-    return this.vocabularyService.findAllInternalSets();
+    return this.vocabularyService.findAllSets(
+      req.user?.sub,
+      creatorMode,
+      req.user?.roles ?? [],
+    );
   }
 
   @Get(':id')
@@ -83,12 +83,17 @@ export class VocabularySetsController {
   @UseGuards(JwtAuthGuard)
   addWords(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body('vocabularyIds') vocabIds: string[],
+    @Body() dto: SetWordsDto,
     @Req() req: any,
   ) {
     const userId = req.user.sub;
     const roles: string[] = req.user.roles ?? [];
-    return this.vocabularyService.addWordsToSet(id, vocabIds, userId, roles);
+    return this.vocabularyService.addWordsToSet(
+      id,
+      dto.vocabularyIds,
+      userId,
+      roles,
+    );
   }
 
   @Delete(':id/words/:vid')

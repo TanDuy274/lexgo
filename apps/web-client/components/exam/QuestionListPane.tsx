@@ -1,4 +1,6 @@
 import { CheckCircle2, Bookmark } from "lucide-react";
+import { toast } from "sonner";
+import { quickSaveWord } from "@/lib/vocab-api";
 import { CraneIcon } from "@/components/lexgo/crane-icon";
 import { cn } from "@/lib/utils";
 import { QuestionGroup, QuestionData } from "@/types/exam";
@@ -299,48 +301,7 @@ export function QuestionListPane({
                         Giải thích
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      title="Lưu câu này vào Thư viện từ vựng (Flashcard)"
-                      className="flex items-center gap-1.5 rounded-md bg-accent/10 px-2 py-1 text-xs font-medium text-accent hover:bg-accent/20 transition-colors"
-                      onClick={async () => {
-                        try {
-                          const { apiFetch } = await import("@/lib/api");
-                          const correctOption = qd.options.find(
-                            (o) => o.k === correctOf(qd),
-                          );
-                          const wordToSave =
-                            correctOption?.t || `Question ${qd.n}`;
-
-                          const res = await apiFetch(
-                            "/api/content-svc/vocabulary-sets/quick-save",
-                            {
-                              method: "POST",
-                              body: JSON.stringify({
-                                word: wordToSave,
-                                meaningVi:
-                                  qd.aiExplanation ||
-                                  aiExps[qd.id] ||
-                                  qd.explanation ||
-                                  "",
-                              }),
-                            },
-                          );
-
-                          if (res.ok) {
-                            alert(`Đã lưu "${wordToSave}" vào Sổ tay lưu trữ!`);
-                          } else {
-                            alert("Lưu thất bại!");
-                          }
-                        } catch (err) {
-                          console.error(err);
-                          alert("Lỗi hệ thống");
-                        }
-                      }}
-                    >
-                      <Bookmark className="h-3.5 w-3.5" />
-                      Lưu vào Thư viện
-                    </button>
+                    <SaveAnswerWordButton qd={qd} correctKey={correctOf(qd)} />
                   </div>
                   <div className="text-sm leading-relaxed text-foreground/90">
                     {correctOf(qd) && (
@@ -403,5 +364,64 @@ export function QuestionListPane({
         );
       })}
     </div>
+  );
+}
+
+/**
+ * Lưu đáp án đúng vào Sổ tay lưu trữ khi nó là một từ / cụm ngắn (Part 5, 6). Câu chứa chỗ trống được
+ * điền đáp án để làm câu ví dụ.
+ */
+function SaveAnswerWordButton({
+  qd,
+  correctKey,
+}: {
+  qd: QuestionData;
+  correctKey?: string;
+}) {
+  const [saving, setSaving] = useState(false);
+  const word = qd.options
+    .find((o) => o.k === correctKey)
+    ?.t?.trim()
+    .replace(/[.,;:!?]+$/, "");
+  if (!word || word.split(/\s+/).length > 3 || word.length > 40) return null;
+
+  const example = qd.content
+    ?.replace(/[-_]{3,}|\(\s*\)|\{\{\d+\}\}/, word)
+    .replace(/[*#>`]/g, "")
+    .trim();
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      // Từ có trong kho thì backend dùng lại từ đó (kèm nghĩa); chưa có thì tạo từ cá nhân
+      const res = await quickSaveWord({
+        word,
+        exampleSentence: example && example.length <= 300 ? example : undefined,
+      });
+      toast.success(
+        res.alreadySaved
+          ? `"${word}" đã có trong Sổ tay lưu trữ`
+          : `Đã lưu "${word}" vào Sổ tay lưu trữ${
+              res.source === "personal" ? ". Mở Từ vựng của tôi để thêm nghĩa." : ""
+            }`,
+      );
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      title="Lưu từ đáp án vào Sổ tay lưu trữ (Từ vựng của tôi)"
+      disabled={saving}
+      className="flex items-center gap-1.5 rounded-md bg-accent/10 px-2 py-1 text-xs font-medium text-accent transition-colors hover:bg-accent/20 disabled:opacity-60"
+      onClick={save}
+    >
+      <Bookmark className="h-3.5 w-3.5" />
+      Lưu “{word}”
+    </button>
   );
 }

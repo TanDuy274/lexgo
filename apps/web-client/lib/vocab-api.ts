@@ -1,5 +1,15 @@
 import { apiFetch } from "./api";
-import { VocabDeck, VocabWord } from "./vocab-data";
+import type {
+  SrsQuality,
+  StudyMode,
+  StudySession,
+  VocabDeck,
+  VocabDeckDetail,
+  VocabStats,
+  VocabWord,
+} from "./vocab-data";
+
+const BASE = "/api/content-svc";
 
 const GRADIENTS = [
   "from-blue-500 to-cyan-400",
@@ -17,79 +27,221 @@ function getGradientFromId(id: string): string {
   for (let i = 0; i < id.length; i++) {
     hash = id.charCodeAt(i) + ((hash << 5) - hash);
   }
-  const index = Math.abs(hash) % GRADIENTS.length;
-  return GRADIENTS[index];
+  return GRADIENTS[Math.abs(hash) % GRADIENTS.length];
 }
 
 // Interfaces từ API trả về
 interface ApiVocabulary {
   id: string;
   word: string;
-  partOfSpeech: string;
-  pronunciation: string;
-  audioUrl?: string;
-  meaningVi: string;
-  meaningEn?: string;
-  exampleSentence?: string;
-  topic?: { id: string; name: string };
-  difficulty?: string;
+  partOfSpeech: string | null;
+  pronunciation: string | null;
+  audioUrl?: string | null;
+  meaningVi: string | null;
+  meaningEn?: string | null;
+  exampleSentence?: string | null;
+  topic?: { id: number; name: string } | null;
+  difficulty?: string | null;
+  isPersonal?: boolean;
+  progress?: VocabWord["progress"];
+  previews?: VocabWord["previews"];
 }
 
 interface ApiVocabularySet {
   id: string;
   name: string;
-  description: string;
+  description: string | null;
   createdBy: string | null;
-  vocabularies?: ApiVocabulary[];
   wordCount?: number;
+  learnedCount?: number;
+  masteredCount?: number;
+  dueCount?: number;
+  canManage?: boolean;
+  vocabularies?: ApiVocabulary[];
 }
 
-export async function fetchVocabularySets(creatorMode: "me" | "all"): Promise<VocabDeck[]> {
-  const res = await apiFetch(`/api/content-svc/vocabulary-sets?creatorMode=${creatorMode}`);
+/** Lỗi có message tiếng Việt từ backend (vd. "Chỉ thêm được từ đã duyệt") */
+async function readJson<T>(res: Response, fallback: string): Promise<T> {
+  const data = await res.json().catch(() => null);
   if (!res.ok) {
-    throw new Error("Failed to fetch vocabulary sets");
+    const msg = Array.isArray(data?.message) ? data.message.join(", ") : data?.message;
+    throw new Error(msg || fallback);
   }
-  const data: ApiVocabularySet[] = await res.json();
-  
-  return data.map((set) => ({
-    id: set.id,
-    title: set.name,
-    description: set.description || "Chưa có mô tả",
-    topic: "Chủ đề chung", // API list hiện không trả về topic chung của set
-    color: getGradientFromId(set.id),
-    words: new Array(set.wordCount || 0).fill(null), // Dùng wordCount để hiển thị số lượng
-    createdBy: set.createdBy,
-  }));
+  return data as T;
 }
 
-export async function fetchVocabularySetById(id: string): Promise<VocabDeck> {
-  const res = await apiFetch(`/api/content-svc/vocabulary-sets/${id}`);
-  if (!res.ok) {
-    throw new Error("Failed to fetch vocabulary set details");
-  }
-  const set: ApiVocabularySet = await res.json();
-  
-  const words: VocabWord[] = (set.vocabularies || []).map((v) => ({
+function jsonInit(method: string, body?: unknown): RequestInit {
+  return { method, body: body === undefined ? undefined : JSON.stringify(body) };
+}
+
+export function toWord(v: ApiVocabulary): VocabWord {
+  return {
     id: v.id,
     word: v.word,
-    pos: v.partOfSpeech || "n/a",
+    pos: v.partOfSpeech || "",
     phonetic: v.pronunciation || "",
-    meaning: v.meaningVi,
+    meaning: v.meaningVi || "",
+    meaningEn: v.meaningEn || "",
     example: v.exampleSentence || "",
-  }));
-  
-  // Lấy topic từ từ vựng đầu tiên nếu có
-  let topic = "Chủ đề chung";
-  if (set.vocabularies && set.vocabularies.length > 0 && set.vocabularies[0].topic) {
-    topic = set.vocabularies[0].topic.name;
-  }
+    audioUrl: v.audioUrl || null,
+    difficulty: v.difficulty || null,
+    topic: v.topic?.name || null,
+    isPersonal: !!v.isPersonal,
+    progress: v.progress ?? null,
+    previews: v.previews,
+  };
+}
 
+function toDeck(set: ApiVocabularySet): VocabDeck {
   return {
     id: set.id,
     title: set.name,
-    description: set.description || "Chưa có mô tả",
-    topic,
+    description: set.description || "",
     color: getGradientFromId(set.id),
+    createdBy: set.createdBy,
+    wordCount: set.wordCount ?? set.vocabularies?.length ?? 0,
+    learnedCount: set.learnedCount ?? 0,
+    masteredCount: set.masteredCount ?? 0,
+    dueCount: set.dueCount ?? 0,
+  };
+}
+
+// ── Bộ từ ──
+
+/** Bộ hệ thống + bộ của tôi, kèm tiến độ của tôi trong từng bộ */
+export async function fetchVocabularySets(): Promise<VocabDeck[]> {
+  const res = await apiFetch(`${BASE}/vocabulary-sets`);
+  const data = await readJson<ApiVocabularySet[]>(res, "Không tải được danh sách bộ từ");
+  return data.map(toDeck);
+}
+
+export async function fetchVocabularySetById(id: string): Promise<VocabDeckDetail> {
+  const res = await apiFetch(`${BASE}/vocabulary-sets/${id}`);
+  const set = await readJson<ApiVocabularySet>(res, "Không tải được bộ từ");
+  const words = (set.vocabularies || []).map(toWord);
+  const now = Date.now();
+
+  // Chủ đề chung của bộ = chủ đề xuất hiện nhiều nhất trong các từ
+  const counts = new Map<string, number>();
+  words.forEach((w) => w.topic && counts.set(w.topic, (counts.get(w.topic) ?? 0) + 1));
+  const topic = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
+
+  return {
+    ...toDeck(set),
+    wordCount: words.length,
+    learnedCount: words.filter((w) => w.progress).length,
+    masteredCount: words.filter((w) => w.progress?.masteryLevel === "mastered").length,
+    dueCount: words.filter(
+      (w) => w.progress?.nextReviewAt && new Date(w.progress.nextReviewAt).getTime() <= now,
+    ).length,
+    topic,
+    canManage: !!set.canManage,
     words,
   };
+}
+
+export async function createVocabularySet(name: string, description?: string) {
+  const res = await apiFetch(`${BASE}/vocabulary-sets`, jsonInit("POST", { name, description }));
+  return toDeck(await readJson<ApiVocabularySet>(res, "Không tạo được bộ từ"));
+}
+
+export async function updateVocabularySet(id: string, name: string, description?: string) {
+  const res = await apiFetch(
+    `${BASE}/vocabulary-sets/${id}`,
+    jsonInit("PATCH", { name, description }),
+  );
+  await readJson(res, "Không lưu được bộ từ");
+}
+
+export async function deleteVocabularySet(id: string) {
+  const res = await apiFetch(`${BASE}/vocabulary-sets/${id}`, { method: "DELETE" });
+  await readJson(res, "Không xóa được bộ từ");
+}
+
+export async function addWordsToSet(setId: string, vocabularyIds: string[]) {
+  const res = await apiFetch(
+    `${BASE}/vocabulary-sets/${setId}/words`,
+    jsonInit("POST", { vocabularyIds }),
+  );
+  return readJson<{ added: number; message: string }>(res, "Không thêm được từ");
+}
+
+export async function removeWordFromSet(setId: string, vocabularyId: string) {
+  const res = await apiFetch(`${BASE}/vocabulary-sets/${setId}/words/${vocabularyId}`, {
+    method: "DELETE",
+  });
+  await readJson(res, "Không xóa được từ khỏi bộ");
+}
+
+// ── Kho từ (đã duyệt) ──
+
+export async function searchVocabulary(search: string, limit = 20): Promise<VocabWord[]> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (search.trim()) params.set("search", search.trim());
+  const res = await apiFetch(`${BASE}/vocabulary?${params}`);
+  const data = await readJson<{ data: ApiVocabulary[] }>(res, "Không tìm được từ vựng");
+  return data.data.map(toWord);
+}
+
+/** Từ trong kho chung khớp đúng `word` (để gợi ý nghĩa khi lưu nhanh) */
+export async function lookupWord(word: string): Promise<VocabWord | null> {
+  const lower = word.trim().toLowerCase();
+  if (!lower) return null;
+  const list = await searchVocabulary(lower, 10).catch(() => []);
+  return list.find((w) => w.word.toLowerCase() === lower) ?? null;
+}
+
+export async function quickSaveWord(input: {
+  word: string;
+  meaningVi?: string;
+  exampleSentence?: string;
+  partOfSpeech?: string;
+}) {
+  const res = await apiFetch(`${BASE}/vocabulary-sets/quick-save`, jsonInit("POST", input));
+  return readJson<{ alreadySaved: boolean; source: "bank" | "personal"; setId: string }>(
+    res,
+    "Không lưu được từ",
+  );
+}
+
+export async function updatePersonalWord(
+  id: string,
+  input: { meaningVi?: string; exampleSentence?: string; partOfSpeech?: string },
+) {
+  const res = await apiFetch(`${BASE}/vocabulary/personal/${id}`, jsonInit("PATCH", input));
+  await readJson(res, "Không lưu được từ");
+}
+
+// ── Học & ôn tập ──
+
+export async function fetchStudySession(setId: string, newLimit = 20): Promise<StudySession> {
+  const res = await apiFetch(`${BASE}/vocabulary/study?setId=${setId}&newLimit=${newLimit}`);
+  const data = await readJson<Omit<StudySession, "cards"> & { cards: ApiVocabulary[] }>(
+    res,
+    "Không tải được phiên học",
+  );
+  return { ...data, cards: data.cards.map(toWord) };
+}
+
+/** Ôn tập hôm nay: từ đến hạn trên mọi bộ */
+export async function fetchDueWords(): Promise<VocabWord[]> {
+  const res = await apiFetch(`${BASE}/vocabulary/due`);
+  return (await readJson<ApiVocabulary[]>(res, "Không tải được từ cần ôn")).map(toWord);
+}
+
+export async function fetchVocabStats(): Promise<VocabStats> {
+  const res = await apiFetch(`${BASE}/vocabulary/my-stats`);
+  return readJson<VocabStats>(res, "Không tải được thống kê từ vựng");
+}
+
+export async function evaluateWord(
+  vocabularyId: string,
+  quality: SrsQuality,
+  mode: StudyMode = "flashcard",
+) {
+  const res = await apiFetch(
+    `${BASE}/vocabulary/evaluate`,
+    jsonInit("POST", { vocabularyId, quality, mode }),
+  );
+  await readJson(res, "Không lưu được tiến độ");
 }

@@ -55,13 +55,13 @@ export function VocabularyTopicsTab() {
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm('Bạn có chắc muốn xóa chủ đề này không? Các từ vựng thuộc chủ đề này có thể bị mất liên kết.')) return;
+    if (!confirm('Bạn có chắc muốn xóa chủ đề này không? Chỉ xóa được chủ đề chưa có từ vựng nào.')) return;
     try {
       await fetchApi(`/content-svc/taxonomy/vocab-topics/${id}`, { method: 'DELETE' });
       loadData();
     } catch (error) {
+      // Lý do (vd. "Chủ đề đang có N từ vựng…") đã hiện toast từ fetchApi
       console.error(error);
-      alert('Không thể xóa chủ đề này.');
     }
   };
 

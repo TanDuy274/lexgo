@@ -6,6 +6,7 @@ import {
   DeleteDateColumn,
   ManyToOne,
   JoinColumn,
+  Index,
 } from 'typeorm';
 import { VocabTopic } from '../../taxonomy/entities/vocab-topic.entity';
 
@@ -38,16 +39,25 @@ export class Vocabulary {
   @Column({ name: 'example_sentence', type: 'text', nullable: true })
   exampleSentence!: string;
 
-  @ManyToOne(() => VocabTopic)
+  @ManyToOne(() => VocabTopic, { nullable: true })
   @JoinColumn({ name: 'topic_id' })
-  topic!: VocabTopic;
+  topic!: VocabTopic | null;
 
+  /** Cấp độ CEFR (A1–C2) */
   @Column({
     type: 'varchar',
     length: 20,
     default: 'B1',
   })
   difficulty!: string;
+
+  /**
+   * Từ cá nhân của học viên (lưu nhanh khi xem lại bài): chỉ chủ sở hữu thấy, không vào kho chung,
+   * không qua duyệt. NULL = từ của kho chung do admin / content manager quản lý.
+   */
+  @Index()
+  @Column({ name: 'owner_id', type: 'uuid', nullable: true })
+  ownerId!: string | null;
 
   @Column({ name: 'is_ai_generated', default: false })
   isAiGenerated!: boolean;
@@ -60,9 +70,13 @@ export class Vocabulary {
   })
   reviewStatus!: string;
 
-  // @Column({ type: 'varchar', nullable: true })
-  // embedding: any;
-  @Column({ type: 'vector' as any, length: 1536, nullable: true })
+  // Không đọc mặc định: chuỗi 1536 số, không màn nào dùng (giảm payload danh sách / bộ từ)
+  @Column({
+    type: 'vector' as any,
+    length: 1536,
+    nullable: true,
+    select: false,
+  })
   embedding!: string; // lưu dạng chuỗi "[0.1,0.2,...]", parse/serialize thủ công khi đọc/ghi
 
   @CreateDateColumn({ name: 'created_at' })

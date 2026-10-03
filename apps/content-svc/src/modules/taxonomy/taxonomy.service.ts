@@ -1,4 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Exam } from './entities/exam.entity';
@@ -63,7 +67,12 @@ export class TaxonomyService {
     return this.vocabTopicRepo.find({ order: { id: 'ASC' } });
   }
 
-  async createVocabTopic(data: { code: string; name: string; language?: string }) {
+  async createVocabTopic(data: {
+    code: string;
+    name: string;
+    language?: string;
+  }) {
+    await this.assertVocabTopicCodeFree(data.code);
     const topic = this.vocabTopicRepo.create({
       code: data.code,
       name: data.name,
@@ -72,19 +81,39 @@ export class TaxonomyService {
     return this.vocabTopicRepo.save(topic);
   }
 
-  async updateVocabTopic(id: number, data: { code?: string; name?: string; language?: string }) {
+  async updateVocabTopic(
+    id: number,
+    data: { code?: string; name?: string; language?: string },
+  ) {
     const topic = await this.vocabTopicRepo.findOne({ where: { id } });
-    if (!topic) throw new Error('Topic not found');
+    if (!topic) throw new NotFoundException('Không tìm thấy chủ đề');
+    if (data.code && data.code !== topic.code)
+      await this.assertVocabTopicCodeFree(data.code);
     if (data.code) topic.code = data.code;
     if (data.name) topic.name = data.name;
     if (data.language) topic.language = data.language;
     return this.vocabTopicRepo.save(topic);
   }
 
+  /** Không xóa chủ đề còn từ vựng (kể cả từ đã xóa mềm: khóa ngoại vẫn trỏ tới). */
   async deleteVocabTopic(id: number) {
     const topic = await this.vocabTopicRepo.findOne({ where: { id } });
-    if (!topic) throw new Error('Topic not found');
+    if (!topic) throw new NotFoundException('Không tìm thấy chủ đề');
+    const [{ n }] = await this.vocabTopicRepo.manager.query(
+      `SELECT COUNT(*)::int AS n FROM content_svc.vocabulary WHERE topic_id = $1`,
+      [id],
+    );
+    if (n > 0) {
+      throw new ConflictException(
+        `Chủ đề "${topic.name}" đang có ${n} từ vựng. Chuyển các từ sang chủ đề khác trước khi xóa.`,
+      );
+    }
     return this.vocabTopicRepo.remove(topic);
   }
-}
 
+  private async assertVocabTopicCodeFree(code: string) {
+    if (await this.vocabTopicRepo.exists({ where: { code } })) {
+      throw new ConflictException(`Mã chủ đề "${code}" đã tồn tại`);
+    }
+  }
+}

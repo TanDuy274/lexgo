@@ -1,7 +1,17 @@
-import { IsString, IsOptional, IsArray, IsUUID } from 'class-validator';
+import {
+  IsString,
+  IsOptional,
+  IsArray,
+  IsUUID,
+  IsBoolean,
+  IsNotEmpty,
+  MaxLength,
+} from 'class-validator';
 
 export class CreateVocabSetDto {
+  @IsNotEmpty()
   @IsString()
+  @MaxLength(255)
   name: string;
 
   @IsOptional()
@@ -13,6 +23,8 @@ export class CreateVocabSetDto {
   @IsUUID('4', { each: true })
   vocabularyIds?: string[];
 
+  /** Chỉ admin / content manager: tạo bộ của hệ thống (hiện cho mọi học viên) */
   @IsOptional()
+  @IsBoolean()
   isSystem?: boolean;
 }

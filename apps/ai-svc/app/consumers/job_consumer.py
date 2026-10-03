@@ -336,6 +336,10 @@ async def handle_message(message: aio_pika.IncomingMessage):
             if not job:
                 logger.warning("Không tìm thấy job %s trong DB", job_id)
                 return
+            # Lô bị huỷ khi còn chờ trong hàng đợi: bỏ qua, không ghi đè trạng thái "cancelled"
+            if job.status == "cancelled":
+                logger.info("Job %s đã bị huỷ, bỏ qua", job_id)
+                return
 
             job.status = "processing"
             db.commit()

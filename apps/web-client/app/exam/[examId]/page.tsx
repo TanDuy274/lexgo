@@ -16,6 +16,7 @@ import {
   Headphones,
   BookOpen,
   LayoutGrid,
+  Eye,
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -49,6 +50,12 @@ export default function ExamRoom({
   const attemptId = searchParams.get("attemptId");
   const sourceAttemptId = searchParams.get("sourceAttemptId");
   const filter = searchParams.get("filter");
+  // Admin bấm "Xem như học viên": làm thử y như học viên nhưng không ghi bài làm (không gọi practice-svc)
+  const preview = searchParams.get("preview") === "1";
+  const [previewScore, setPreviewScore] = useState<{
+    correct: number;
+    answered: number;
+  } | null>(null);
 
   const [groups, setGroups] = useState<QuestionGroup[]>(sampleGroups);
   const [examInfo, setExamInfo] = useState<any>(null);
@@ -84,6 +91,15 @@ export default function ExamRoom({
   const [questionTime, setQuestionTime] = useState<Record<string, number>>({});
 
   const isDev = process.env.NODE_ENV === "development";
+  // Người soạn xem trước được tự do chuyển câu cả ở phần Nghe
+  const freeNav = isDev || preview;
+  const leavePreview = () => {
+    window.close();
+    // Tab mở bằng liên kết có thể không cho script đóng → về trang đề trong admin
+    setTimeout(() => {
+      window.location.href = `/admin/dashboard/content/tests/${examId}`;
+    }, 300);
+  };
   const g = groups[current];
   const total = groups.reduce((acc, grp) => acc + grp.questions.length, 0);
   const totalGroups = groups.length;
@@ -409,6 +425,18 @@ export default function ExamRoom({
     }
   }, [loading, groups, phase]);
   const handleSubmitTest = async () => {
+    if (preview) {
+      // Chấm tại chỗ bằng đáp án admin đã có, chuyển sang xem lại; không tạo lượt làm bài
+      const all = groups.flatMap((grp) => grp.questions);
+      setPreviewScore({
+        correct: all.filter((q) => q.correct && answers[q.n] === q.correct)
+          .length,
+        answered: Object.keys(answers).length,
+      });
+      setConfirmSubmit(false);
+      setIsReview(true);
+      return;
+    }
     try {
       setIsSubmitting(true);
       const { apiFetch } = await import("@/lib/api");
@@ -533,7 +561,7 @@ export default function ExamRoom({
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-muted/20 selection:bg-primary/20">
       {/* Lưu từ khi bôi đen: tắt lúc đang thi tính giờ để không làm phân tâm / tra từ trong lúc thi */}
-      {(mode !== "exam" || isReview) && <TextSelectionSave />}
+      {!preview && (mode !== "exam" || isReview) && <TextSelectionSave />}
       {/* Top Header */}
       <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b bg-background px-3 shadow-sm sm:h-16 sm:px-6">
         <div className="flex items-center gap-3">
@@ -542,7 +570,9 @@ export default function ExamRoom({
             size="icon"
             className="shrink-0 text-muted-foreground hover:text-foreground"
             onClick={() => {
-              if (isReview) {
+              if (preview) {
+                leavePreview();
+              } else if (isReview) {
                 router.back();
               } else {
                 setConfirmExit(true);
@@ -586,7 +616,7 @@ export default function ExamRoom({
                   variant="outline"
                   size="sm"
                   className="gap-1.5"
-                  disabled={!isDev && g?.section === "L"}
+                  disabled={!freeNav && g?.section === "L"}
                 >
                   <LayoutGrid className="h-4 w-4" />
                   <span className="hidden sm:inline">Bảng câu hỏi</span>
@@ -612,6 +642,24 @@ export default function ExamRoom({
           )}
         </div>
       </header>
+
+      {preview && (
+        <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-warning/30 bg-warning/15 px-3 py-1.5 text-center text-xs sm:text-sm">
+          <Eye className="h-4 w-4 shrink-0" />
+          <span>
+            {previewScore
+              ? `Xem trước: đúng ${previewScore.correct}/${total} câu (đã làm ${previewScore.answered}). Bài làm không được lưu.`
+              : "Chế độ xem trước của quản trị: làm thử như học viên, bài làm không được lưu."}
+          </span>
+          <button
+            type="button"
+            onClick={leavePreview}
+            className="font-semibold underline underline-offset-2"
+          >
+            Về trang quản trị
+          </button>
+        </div>
+      )}
 
       {/* SINGLE AUDIO PLAYER FOR ALL PHASES */}
       <audio
@@ -730,7 +778,7 @@ export default function ExamRoom({
                 <Button
                   variant="ghost"
                   size="sm"
-                  disabled={current === 0 || (!isDev && g?.section === "L")}
+                  disabled={current === 0 || (!freeNav && g?.section === "L")}
                   onClick={() => setCurrent((c) => Math.max(0, c - 1))}
                 >
                   <ChevronLeft className="mr-1 h-4 w-4" /> Câu trước
@@ -739,7 +787,7 @@ export default function ExamRoom({
                   size="sm"
                   disabled={
                     current === totalGroups - 1 ||
-                    (!isDev && g?.section === "L")
+                    (!freeNav && g?.section === "L")
                   }
                   onClick={() =>
                     setCurrent((c) => Math.min(totalGroups - 1, c + 1))

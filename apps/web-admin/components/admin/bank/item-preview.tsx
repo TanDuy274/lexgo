@@ -23,6 +23,25 @@ export type PreviewGroup = {
   documents?: { type: string; content: string }[] | null;
 };
 
+/** Bảng markdown (lịch, biểu mẫu, đầu e-mail) → mỗi hàng một dòng, các ô cách nhau bằng "·" */
+function readableTables(text: string) {
+  return text
+    .split("\n")
+    .filter((l) => !/^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(l))
+    .map((l) =>
+      /^\s*\|.*\|\s*$/.test(l)
+        ? l
+            .trim()
+            .slice(1, -1)
+            .split("|")
+            .map((c) => c.trim())
+            .filter(Boolean)
+            .reduce((s, c, i) => (i === 0 ? c : s + (s.endsWith(":") ? " " : " · ") + c), "")
+        : l,
+    )
+    .join("\n");
+}
+
 /** Xem nội dung một câu lẻ hoặc một nhóm câu như người soạn cần kiểm tra: media, văn bản, đáp án đúng. */
 export function ItemPreview({
   group,
@@ -52,7 +71,8 @@ export function ItemPreview({
             // eslint-disable-next-line @next/next/no-img-element
             <img key={src} src={src} alt="" className="max-h-56 w-fit rounded-md border object-contain" />
           ))}
-          <div className="flex max-h-80 flex-col gap-3 overflow-y-auto">
+          {/* Màn hẹp: khung cuộn; màn rộng (2 cột): hiện đủ đoạn văn cạnh câu hỏi */}
+          <div className="flex max-h-80 flex-col gap-3 overflow-y-auto lg:max-h-none lg:overflow-visible">
             {docs.map((d, i) => (
               <div key={i} className="flex flex-col gap-1">
                 {docs.length > 1 && (
@@ -62,7 +82,7 @@ export function ItemPreview({
                   </span>
                 )}
                 <p className="m-0 whitespace-pre-line">
-                  {plainText(d.content) || (
+                  {readableTables(plainText(d.content)) || (
                     <span className="text-muted-foreground">Chưa có nội dung đoạn văn / transcript.</span>
                   )}
                 </p>

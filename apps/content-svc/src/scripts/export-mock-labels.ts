@@ -1,56 +1,48 @@
 /**
- * Xuất nhãn hiện tại của ngân hàng mẫu ra src/database/seeds/mock-labels.json (commit vào repo).
+ * Xuất nhãn, giải thích và bản dịch do Lexgo tạo của ngân hàng mẫu ra
+ * src/database/seeds/mock-labels.json (commit vào repo).
  *
- *   npm run seed:export-labels -- [<json nguồn>]
+ *   npm run seed:export-labels -- [<json nguồn> …]   (mặc định: mọi data/final_*.json)
  */
 import * as fs from 'fs';
 import * as path from 'path';
 import AppDataSource from '../../data-source';
-import { LABELS_PATH, explanationOf, readMockLabels } from './mock-labels';
-
-const SOURCE_ID = 'b7f26702-bd44-489f-987e-e6f093b69895';
-const JSON_PATH = path.resolve(
-  process.argv[2] ??
-    path.join(__dirname, `../../../../data/final_${SOURCE_ID}.json`),
-);
-
-type SrcQ = {
-  id: string;
-  explanation?: string;
-  aiExplanation?: string | null;
-  preferAiExplanation?: boolean;
-};
+import { LABELS_PATH, readMockLabels } from './mock-labels';
+import { listSources, loadSource, sourceTexts } from './mock-sources';
 
 async function run() {
-  const src = JSON.parse(fs.readFileSync(JSON_PATH, 'utf-8')) as {
-    parts: { questions?: SrcQ[]; passages?: { questions: SrcQ[] }[] }[];
-  };
-  const sourceExplanations = new Map<string, string | null>();
-  for (const p of src.parts)
-    for (const q of [
-      ...(p.questions ?? []),
-      ...(p.passages ?? []).flatMap((x) => x.questions),
-    ])
-      sourceExplanations.set(q.id, explanationOf(q));
+  const args = process.argv.slice(2);
+  const sources = args.length
+    ? args.map((p) => loadSource(path.resolve(p)))
+    : listSources();
+  if (!sources.length) throw new Error('Không có file nguồn data/final_*.json');
 
   await AppDataSource.initialize();
   try {
-    const items = await readMockLabels(AppDataSource.manager, sourceExplanations);
+    const { items, passages, transcripts } = await readMockLabels(
+      AppDataSource.manager,
+      sourceTexts(sources),
+    );
     fs.writeFileSync(
       LABELS_PATH,
       JSON.stringify(
         {
-          source: `dauenglish:${SOURCE_ID}`,
-          note: 'Nhãn (độ khó, chủ đề, dạng câu) do AI gợi ý cho ngân hàng mẫu, khóa theo id câu nguồn. Giải thích chỉ có ở câu nguồn không có giải thích. Sinh bằng npm run seed:export-labels.',
+          sources: sources.map((s) => `dauenglish:${s.id}`),
+          note: 'Nhãn (độ khó, chủ đề, dạng câu) do AI gợi ý cho ngân hàng mẫu, khóa theo id câu nguồn. Giải thích / bản dịch chỉ có ở chỗ file nguồn không có (do Lexgo tạo); bản dịch đoạn văn khóa theo id câu đầu nhóm. Sinh bằng npm run seed:export-labels.',
           items,
+          passages,
+          transcripts,
         },
         null,
         1,
       ) + '\n',
     );
-    const n = Object.keys(items).length;
-    const withExpl = Object.values(items).filter((i) => i.explanation).length;
-    console.log(`✅ Đã xuất nhãn ${n} câu (${withExpl} giải thích do Lexgo tạo) → ${LABELS_PATH}`);
+    const v = Object.values(items);
+    console.log(
+      `✅ Đã xuất nhãn ${v.length} câu (${v.filter((i) => i.explanation).length} giải thích, ` +
+        `${v.filter((i) => i.translation).length} bản dịch câu, ${v.filter((i) => i.choices).length} câu có dịch phương án, ` +
+        `${Object.keys(passages ?? {}).length} bản dịch đoạn, ${Object.keys(transcripts ?? {}).length} transcript chép từ audio do Lexgo tạo) → ${LABELS_PATH}`,
+    );
   } finally {
     await AppDataSource.destroy();
   }

@@ -155,7 +155,7 @@ def _request_summary(job: AiGenerationJob) -> Optional[dict]:
         return None
     p = job.input_payload or {}
     keys = ("part_code", "part_id", "count", "difficulty", "grammar_topic_ids", "vocab_topic_ids", "question_format",
-            "questions_per_passage", "passage_format", "passage_type_id")
+            "questions_per_passage", "passage_format", "passage_type_id", "with_graphic")
     return {k: p.get(k) for k in keys}
 
 

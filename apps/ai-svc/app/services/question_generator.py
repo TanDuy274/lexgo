@@ -33,6 +33,8 @@ from app.schemas.generation import (
 )
 from app.services.content_client import content_client
 from app.services.explainer import explain_group_with_rag, explain_with_rag, with_sources
+from app.services.graphics import graphic_cells, graphic_issues, graphic_text, render_svg, upload_svg
+from app.services.layouts import LAYOUT_KINDS, SLOT_CODE_RE, Layout, layout_issues, plan_layout
 from app.services.tts_service import generate_audio_from_text, generate_audio_with_pauses, generate_dialogue_audio
 
 logger = logging.getLogger(__name__)
@@ -68,6 +70,11 @@ _DOC_SEPARATOR = "\n\n---\n\n"  # cùng quy ước với seed (content-svc seed-
 _INSERT_MARKS = ["[1]", "[2]", "[3]", "[4]"]
 _CHAT_TURN_RE = re.compile(r"^\*\*[^*\n]+\*\*\s*\[\d{1,2}:\d{2}\s*[AP]\.M\.\]", re.MULTILINE)
 _QUOTED_RE = re.compile(r"[\"“]([^\"”]{2,})[\"”]")
+_SUPERLATIVE_RE = re.compile(r"\b(highest|lowest|largest|smallest|biggest|most|least|fewest|greatest)\b", re.I)
+_GRAPHIC_KINDS = {"table": 3, "bar_chart": 1, "line_chart": 1, "pie_chart": 1, "area_row": 1, "room_plan": 1,
+                  "street_map": 1}
+_LISTENING_FORMATS = {"main-idea", "detail", "inference", "implied-meaning", "graphic"}
+_TURN_LABEL_RE = re.compile(r"^\s*([MW]2?)\s*:", re.MULTILINE)
 _BLANK_RE = re.compile(r"-{4,}|_{4,}")
 _MARK_RE = re.compile(r"\{\{\d+\}\}|[*#>]")
 
@@ -177,22 +184,56 @@ KHUÔN PART 7 · Reading Comprehension, bài đơn:
 - vocab_topic_codes của MỌI câu = cùng 1 mã chủ đề bối cảnh; grammar_topic_codes = [].
 - translation (của item) = bản dịch tiếng Việt TOÀN BỘ văn bản.""",
     "P3": """\
-PART 3 — Conversations (Hội thoại):
-- Mỗi item là 1 đoạn hội thoại (2-3 người, ~8-12 lượt thoại) và kèm theo ĐÚNG SỐ LƯỢNG CÂU HỎI ĐƯỢC YÊU CẦU.
-- Toàn bộ script hội thoại ghi vào trường "transcript" (dùng để convert sang audio TTS sau).
-- Format transcript: "Man: [câu thoại]\\nWoman: [câu thoại]\\nMan: [câu thoại]..." (dùng Man/Woman).
-- passage_content=null, passage_type_code="conversation".
-- Câu hỏi hỏi về nội dung hội thoại: điều gì đang xảy ra, người nói đề xuất gì, họ sẽ làm gì...
-- Trong trường `translation` của passage, phải dịch TOÀN BỘ nội dung đoạn hội thoại (transcript) sang tiếng Việt.""",
+KHUÔN PART 3 · Conversations:
+- Mỗi item là 1 hội thoại công việc + ĐÚNG 3 câu. passage_content = null, documents = null, passage_type_code = "conversation".
+- transcript: mỗi lượt 1 dòng, bắt đầu bằng nhãn người nói "M:" (nam) hoặc "W:" (nữ); hội thoại 3 người thêm "M2:" / "W2:".
+  Không dùng tên làm nhãn. 2 người: 8–10 lượt, 3 người: 9–12 lượt; tổng 120–200 từ. Người nói gọi tên nhau tự nhiên.
+- Mỗi câu: content = câu hỏi in đầy đủ ("What are the speakers mainly discussing?", "What does the woman suggest?"…);
+  translation = bản dịch câu hỏi; gắn ĐÚNG 1 mã question_format_codes: main-idea | detail | inference | implied-meaning | graphic.
+- Thứ tự câu theo diễn biến hội thoại: câu 1 hỏi phần đầu (chủ đề / nơi chốn / nghề), câu 2 giữa, câu 3 cuối (việc sẽ làm tiếp).
+- implied-meaning (tối đa 1): 'What does the man mean when he says, "…"?' / 'Why does the woman say, "…"?';
+  câu trích có nguyên văn trong transcript.
+- 4 phương án ngắn, diễn đạt lại (paraphrase) chứ không lặp nguyên từ trong hội thoại; nhiễu dùng từ có trong bài nhưng sai ý.
+- vocab_topic_codes của MỌI câu = cùng 1 mã chủ đề bối cảnh; grammar_topic_codes = [].
+- translation (của item) = bản dịch tiếng Việt toàn bộ transcript, giữ nhãn người nói.""",
     "P4": """\
-PART 4 — Short Talks (Độc thoại ngắn):
-- Mỗi item là 1 đoạn độc thoại (~100-130 từ: announcement, recorded message, advertisement) và kèm theo ĐÚNG SỐ LƯỢNG CÂU HỎI ĐƯỢC YÊU CẦU.
-- Toàn bộ script ghi vào "transcript" (dùng TTS sau).
-- Format transcript: "[nội dung nói liên tục, 1 giọng]".
-- passage_content=null, passage_type_code phải là một trong: "talk" | "announcement" | "advertisement".
-- Câu hỏi hỏi về mục đích, chi tiết, hoặc suy luận từ đoạn nói.
-- Trong trường `translation` của passage, phải dịch TOÀN BỘ nội dung đoạn độc thoại (transcript) sang tiếng Việt.""",
+KHUÔN PART 4 · Talks:
+- Mỗi item là 1 bài nói của MỘT người + ĐÚNG 3 câu. passage_content = null, documents = null.
+  passage_type_code: talk | announcement | telephone-message | broadcast | excerpt-from-meeting | tour-information |
+  introduction | instructions | advertisement.
+- transcript: đoạn nói liền mạch 110–170 từ, KHÔNG có nhãn người nói. speaker_gender = giới tính người nói
+  (khớp tên nếu người nói tự giới thiệu).
+- Mỗi câu: content = câu hỏi in đầy đủ ("Who most likely is the speaker?", "What are listeners asked to do?"…);
+  translation = bản dịch câu hỏi; gắn ĐÚNG 1 mã question_format_codes: main-idea | detail | inference | implied-meaning | graphic.
+- Thứ tự câu theo diễn biến bài nói (đầu → giữa → cuối).
+- implied-meaning (tối đa 1): 'Why does the speaker say, "…"?' / 'What does the speaker imply when she says, "…"?';
+  câu trích có nguyên văn trong transcript.
+- 4 phương án ngắn, diễn đạt lại; nhiễu dùng từ có trong bài nhưng sai ý.
+- vocab_topic_codes của MỌI câu = cùng 1 mã chủ đề bối cảnh; grammar_topic_codes = [].
+- translation (của item) = bản dịch tiếng Việt toàn bộ transcript.""",
 }
+
+_GRAPHIC_HINT = """\
+KÈM HÌNH (bắt buộc với yêu cầu này):
+- graphic = 1 hình đúng kiểu được yêu cầu trong lời nhắn (graphic.kind):
+  - "table": lịch, bảng giá, danh mục phòng ban / tầng, đơn hàng; 2–4 cột, 3–6 dòng, chữ ngắn.
+  - "bar_chart": 3–6 cột, labels + values + unit (vd. doanh số theo chi nhánh).
+  - "line_chart": 3–8 mốc thời gian (labels: tháng / quý / ngày) + values + unit (vd. lượng khách theo tháng).
+  - "pie_chart": 3–6 phần, values là phần trăm, tổng = 100 (vd. kết quả khảo sát).
+  - "area_row" / "room_plan" / "street_map": sơ đồ vị trí đã bày sẵn trong lời nhắn; chỉ đặt tên các ô vào labels và
+    bài nghe chỉ đường bằng đúng các quan hệ vị trí được cho.
+  Mọi ô / nhãn có nội dung ngắn; không màu, không chú thích ngoài dữ liệu.
+- ĐÚNG 1 câu dạng graphic, content = "Look at the graphic." + câu hỏi cụ thể (vd. "Look at the graphic. Which room will
+  the meeting be held in?", "Look at the graphic. Which month does the speaker say was unusual?"). 4 phương án là 4 giá
+  trị LẤY NGUYÊN VĂN từ hình (cùng loại: 4 tên phòng, 4 tháng, 4 nhãn…).
+- Đáp án chỉ tìm được khi ghép bài nghe với hình: bài nghe KHÔNG nói thẳng giá trị đáp án mà nói thông tin ở cột / nhãn
+  khác (vd. nói "the cheapest option" hay "on Thursday", đáp án là tên dòng tương ứng trong hình).
+- KHÔNG hỏi điều chỉ nhìn hình là trả lời được (vd. "Which group is the largest?"): câu hỏi phải dựa vào một chi tiết
+  chỉ có trong bài nghe (vd. người nói nhắc "the group we are targeting next year is the one with 20 percent").
+- Bài nghe cũng KHÔNG nói đáp án theo cách khác (đáp án "Quarter 3" thì không được nói "the third quarter"); người nghe
+  phải tìm đáp án qua số liệu / vị trí trong hình (vd. "the quarter when sales were lowest", "the room next to the lobby")."""
+
+_NO_GRAPHIC_HINT = "- graphic = null; không dùng dạng câu graphic."
 
 _P7_MULTI_HINT = """\
 KHUÔN PART 7 · Reading Comprehension, bài {n_docs} văn bản:
@@ -382,13 +423,17 @@ def item_text(item: PassageWithQuestionsLLM) -> str:
 
 
 def group_issues(item: PassageWithQuestionsLLM, part_code: str, size: int, n_docs: int = 1,
-                 type_codes: Optional[set[str]] = None) -> list[str]:
-    """Cấu trúc cả nhóm (cỡ nhóm, chỗ trống P6, văn bản P7…). content-svc kiểm lại bằng groupStructureIssues khi lưu."""
+                 type_codes: Optional[set[str]] = None, with_graphic: bool = False,
+                 layout: Optional[Layout] = None) -> list[str]:
+    """Cấu trúc cả nhóm (cỡ nhóm, chỗ trống P6, văn bản P7, transcript P3/P4…).
+    content-svc kiểm lại bằng groupStructureIssues khi lưu."""
     issues: list[str] = []
     if len(item.questions) != size:
         issues.append(f"Part {part_code[1:]}: nhóm cần đúng {size} câu (có {len(item.questions)}).")
     if part_code == "P7":
         issues += _p7_issues(item, n_docs, type_codes or set())
+    if part_code in ("P3", "P4"):
+        issues += _listening_issues(item, part_code, type_codes or set(), with_graphic, layout)
     if part_code == "P6":
         text = item.passage_content or ""
         for n in range(1, size + 1):
@@ -404,6 +449,109 @@ def group_issues(item: PassageWithQuestionsLLM, part_code: str, size: int, n_doc
         if not 80 <= words <= 260:
             issues.append(f"Văn bản Part 6 dài {words} từ (chuẩn khoảng 120–170).")
     return issues
+
+
+def _listening_issues(item: PassageWithQuestionsLLM, part_code: str, type_codes: set[str],
+                      with_graphic: bool, layout: Optional[Layout] = None) -> list[str]:
+    issues: list[str] = []
+    transcript = (item.transcript or "").strip()
+    if not transcript:
+        return ["Chưa có transcript bài nghe."]
+    lines = [l.strip() for l in transcript.split("\n") if l.strip()]
+    if part_code == "P3":
+        labels = [_TURN_LABEL_RE.match(l) for l in lines]
+        if not all(labels):
+            issues.append('Mỗi lượt hội thoại phải bắt đầu bằng nhãn "M:", "W:", "M2:" hoặc "W2:".')
+        speakers = {m.group(1) for m in labels if m}
+        if not 2 <= len(speakers) <= 3:
+            issues.append(f"Hội thoại cần 2–3 người nói (có {len(speakers)}).")
+        if len(lines) < 6:
+            issues.append(f"Hội thoại quá ngắn ({len(lines)} lượt).")
+    else:
+        if any(_TURN_LABEL_RE.match(l) for l in lines):
+            issues.append("Bài nói Part 4 chỉ có một người nói, không ghi nhãn người nói.")
+        if item.passage_type_code not in type_codes:
+            issues.append(f"Loại bài nói không có trong danh mục: {item.passage_type_code}.")
+    words = len(_TURN_LABEL_RE.sub(" ", transcript).split())
+    if not 80 <= words <= 260:
+        issues.append(f"Bài nghe dài {words} từ (chuẩn khoảng 110–200).")
+
+    kinds = []
+    for k, q in enumerate(item.questions, 1):
+        own = [c for c in q.question_format_codes if c in _LISTENING_FORMATS]
+        if len(own) != 1:
+            issues.append(f"Câu {k}: cần đúng 1 dạng câu Part {part_code[1:]}.")
+        kinds.append(own[0] if own else None)
+        if not (q.content or "").strip():
+            issues.append(f"Câu {k}: chưa có câu hỏi.")
+    for q, c in zip(item.questions, kinds):
+        if c == "implied-meaning":
+            quote = _QUOTED_RE.search(q.content or "")
+            if not quote or quote.group(1).strip().lower() not in transcript.lower():
+                issues.append("Câu hàm ý trích câu không có nguyên văn trong bài nghe.")
+    if kinds.count("implied-meaning") > 1:
+        issues.append("Mỗi nhóm tối đa 1 câu hàm ý.")
+
+    graphic_qs = [q for q, c in zip(item.questions, kinds) if c == "graphic"]
+    if not with_graphic:
+        if graphic_qs or item.graphic:
+            issues.append("Nhóm không yêu cầu hình nhưng có hình / câu graphic.")
+        return issues
+    g = item.graphic
+    if not g:
+        return issues + ["Thiếu hình (graphic) cho nhóm có yêu cầu kèm hình."]
+    # Sơ đồ vị trí: phương án là tên các ô AI đặt; bảng / biểu đồ: mọi chữ / số trong hình
+    issues += layout_issues(layout, g.kind, g.labels) if layout else graphic_issues(g)
+    figure_cells = set(g.labels) if layout else graphic_cells(g)
+    if layout and (SLOT_CODE_RE.search(transcript) or any(
+            SLOT_CODE_RE.search(q.content or "") or any(SLOT_CODE_RE.search(c.content) for c in q.choices)
+            for q in item.questions)):
+        issues.append("Bài nghe / câu hỏi dùng mã nội bộ S1, S2… của sơ đồ thay cho tên thật.")
+    if len(graphic_qs) != 1:
+        issues.append(f"Nhóm kèm hình cần đúng 1 câu graphic (có {len(graphic_qs)}).")
+    for q in graphic_qs:
+        if not (q.content or "").startswith("Look at the graphic"):
+            issues.append('Câu graphic phải bắt đầu bằng "Look at the graphic."')
+        if g.kind in ("bar_chart", "line_chart", "pie_chart") and _SUPERLATIVE_RE.search(q.content or ""):
+            issues.append("Câu graphic hỏi giá trị lớn / nhỏ nhất: chỉ nhìn biểu đồ là trả lời được.")
+        cells = {_norm(c) for c in figure_cells}
+        missing = [f"({c.label}) \"{_clean_choice(c.content)}\"" for c in q.choices
+                   if _norm(_clean_choice(c.content)) not in cells]
+        if missing:
+            issues.append(f"Phương án {', '.join(missing)} của câu graphic không có trong hình.")
+        right = next((_clean_choice(c.content) for c in q.choices if c.is_correct), "")
+        # Theo ranh giới từ và giữ hoa thường của nhãn ngắn: tháng "May" không trùng động từ "may"
+        if right and (re.search(rf"(?<!\w){re.escape(right.rstrip('.'))}(?!\w)", transcript,
+                                0 if len(right) <= 4 else re.IGNORECASE) or _said_as_ordinal(right, transcript)):
+            issues.append(f"Bài nghe nói thẳng đáp án câu graphic (\"{right}\"): không cần nhìn hình.")
+    return issues
+
+
+_ORDINALS = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth",
+             "eleventh", "twelfth"]
+
+
+def _said_as_ordinal(answer: str, transcript: str) -> bool:
+    """Đáp án dạng "Quarter 3" / "Floor 2" / "3rd Floor" mà bài nghe nói "the third quarter": vẫn là nói thẳng đáp án."""
+    m = re.fullmatch(r"\s*([A-Za-z]+)\s+(\d{1,2})\s*|\s*(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]+)\s*", answer)
+    if not m:
+        return False
+    word, n = (m.group(1), m.group(2)) if m.group(1) else (m.group(4), m.group(3))
+    n = int(n)
+    if not 1 <= n <= len(_ORDINALS):
+        return False
+    ordinal = rf"(?:{_ORDINALS[n - 1]}|{n}(?:st|nd|rd|th))"
+    return bool(re.search(rf"\b{ordinal}\s+{re.escape(word)}\b", transcript, re.IGNORECASE))
+
+
+def _figure_text(item: PassageWithQuestionsLLM, layout: Optional[Layout]) -> str:
+    """Hình dạng chữ cho bước viết giải thích: sơ đồ thì kể các quan hệ vị trí, bảng / biểu đồ thì kể dữ liệu."""
+    return layout.describe(item.graphic.labels) if layout else graphic_text(item.graphic)
+
+
+def _norm(text: str) -> str:
+    """So khớp phương án với chữ trong hình: bỏ dấu câu cuối, gộp khoảng trắng, không phân biệt hoa thường."""
+    return " ".join(re.sub(r"[.,;:!?\"“”]+(\s|$)", r"\1", text.lower()).split())
 
 
 def _p7_issues(item: PassageWithQuestionsLLM, n_docs: int, type_codes: set[str]) -> list[str]:
@@ -542,6 +690,8 @@ async def generate_questions(
     if n_docs > 1:
         part_hint = _P7_MULTI_HINT.format(
             n_docs=n_docs, third=" + phiếu xác nhận" if n_docs == 3 else "")
+    if part_code in ("P3", "P4"):
+        part_hint += "\n" + (_GRAPHIC_HINT if request.with_graphic else _NO_GRAPHIC_HINT)
 
     passage_types = await content_client.get_taxonomy("passage-types")
     part_no = int(part_code[1:])
@@ -568,22 +718,36 @@ async def generate_questions(
         user_prompt = f"Viết {count_str} TOEIC {part_code}, độ khó {request.difficulty}."
         if is_passage and pt_code:
             user_prompt += f"\n- Loại văn bản bắt buộc: {pt_code}."
+        layout: Optional[Layout] = None
+        if request.with_graphic and part_code in ("P3", "P4"):
+            # Chọn kiểu hình thay cho LLM (để tự chọn thì gần như luôn ra bảng); bảng hay gặp nhất trong đề thật.
+            # Sơ đồ vị trí: ai-svc bày sẵn bố cục + quan hệ vị trí, LLM chỉ đặt tên ô và viết bài nghe theo đó
+            kind = random.choices(list(_GRAPHIC_KINDS), weights=list(_GRAPHIC_KINDS.values()))[0]
+            if kind in LAYOUT_KINDS:
+                layout = plan_layout(kind)
+                user_prompt += "\n" + layout.prompt()
+            else:
+                user_prompt += f"\n- Hình bắt buộc kiểu graphic.kind = \"{kind}\"."
         if request.style_notes:
             user_prompt += f"\nGhi chú của người soạn: {request.style_notes}"
         image_url = request.image_config.image_url if request.image_config.enabled else None
-        tasks.append((system_prompt, user_prompt, image_url))
+        tasks.append((system_prompt, user_prompt, image_url, layout))
 
     # Lần lượt từng chunk, nghỉ giữa các lần gọi cho hợp hạn mức bản miễn phí
     items: list[PassageWithQuestionsLLM] = []
-    for i, (sp, up, img) in enumerate(tasks):
+    layouts: list[Optional[Layout]] = []  # sơ đồ đã bày cho từng nhóm (cùng thứ tự với items)
+    for i, (sp, up, img, layout) in enumerate(tasks):
         if i:
             await asyncio.sleep(3)
         out = await _generate_chunk(sp, up, check_cancel, result, image_url=img, grayscale=part_code == "P1")
-        items.extend(out.items[:1] if part_code in PASSAGE_PARTS else out.items)
+        got = out.items[:1] if part_code in PASSAGE_PARTS else out.items
+        items.extend(got)
+        layouts.extend([layout] * len(got))
 
     logger.info("[generate_questions] %s: LLM trả %d item cho %d chunk", part_code, len(items), len(chunks))
     await _build_payloads(items, request, part_code, fmt, grammar_codes, use_rag, result, check_cancel,
-                          group_size=group_size, type_codes=type_codes, fallback_type=pt_code, n_docs=n_docs)
+                          group_size=group_size, type_codes=type_codes, fallback_type=pt_code, n_docs=n_docs,
+                          layouts=layouts)
     return result
 
 
@@ -600,13 +764,15 @@ async def _build_payloads(
     type_codes: Optional[set[str]] = None,
     fallback_type: Optional[str] = None,
     n_docs: int = 1,
+    layouts: Optional[list[Optional[Layout]]] = None,
 ) -> None:
     seen_vectors: list[list[float]] = []
     for item_idx, item in enumerate(items):
         _raise_if_cancelled(check_cancel)
         if part_code in PASSAGE_PARTS:
+            layout = layouts[item_idx] if layouts and item_idx < len(layouts) else None
             await _build_group(item_idx, item, request, part_code, grammar_codes, use_rag, result, check_cancel,
-                               seen_vectors, group_size, type_codes or set(), fallback_type, n_docs)
+                               seen_vectors, group_size, type_codes or set(), fallback_type, n_docs, layout)
         else:
             await _build_singles(item, request, part_code, fmt, grammar_codes, use_rag, result, check_cancel,
                                  seen_vectors)
@@ -667,6 +833,9 @@ async def _label_ids(q: QuestionLLM, part_code: str, fmt: Optional[str],
             grammar_ids = []
     if part_code == "P7":
         format_codes = [c for c in format_codes if c in _P7_FORMATS]
+        grammar_ids = []
+    if part_code in ("P3", "P4"):
+        format_codes = [c for c in format_codes if c in _LISTENING_FORMATS]
         grammar_ids = []
     if part_code == "P6":
         format_codes = [c for c in format_codes if c in _P6_FORMATS]
@@ -764,13 +933,15 @@ async def _build_group(
     type_codes: set[str],
     fallback_type: Optional[str],
     n_docs: int = 1,
+    layout: Optional[Layout] = None,
 ) -> None:
     """Nhóm câu (P3, P4, P6, P7) là một đơn vị (testlet): kiểm, kiểm trùng, giải thích và lưu theo cả nhóm."""
     passage_text = item_text(item)
     preview = passage_text[:140] + ("…" if len(passage_text) > 140 else "")
 
     # 1. Cấu trúc nhóm + từng câu; sai một chỗ là loại cả nhóm
-    reasons = group_issues(item, part_code, group_size, n_docs, type_codes) + [
+    with_graphic = request.with_graphic and part_code in ("P3", "P4")
+    reasons = group_issues(item, part_code, group_size, n_docs, type_codes, with_graphic, layout) + [
         f"Câu {k + 1}: {m}" for k, q in enumerate(item.questions)
         for m in question_issues(q, part_code, None, grammar_codes)]
     if reasons:
@@ -793,18 +964,21 @@ async def _build_group(
 
     # 3. Giải thích: 1 lượt RAG cho cả nhóm; lỗi thì giữ giải thích LLM viết kèm (nếu có)
     explanations = [q.explanation for q in questions]
-    if use_rag:
+    # Thử 2 lần: một lượt lỗi (model trả sai số câu, quá tải) thì cả nhóm mất giải thích
+    for attempt in range(2 if use_rag else 0):
         _raise_if_cancelled(check_cancel)
         try:
             result.llm_calls += 1
             texts, sources, model = await asyncio.to_thread(
-                explain_group_with_rag, passage_text,
+                explain_group_with_rag,
+                passage_text + (f"\n\n{_figure_text(item, layout)}" if with_graphic and item.graphic else ""),
                 [{"content": q.content, "choices": c} for q, c in zip(questions, choice_sets)],
                 part_code, sorted({code for q in questions for code in q.grammar_topic_codes}))
             result.models.add(model.removesuffix("-rag"))
             explanations = [with_sources(t, s) for t, s in zip(texts, sources)]
+            break
         except Exception as exc:
-            logger.warning("Không viết được giải thích RAG cho nhóm: %s", exc)
+            logger.warning("Không viết được giải thích RAG cho nhóm (lần %d): %s", attempt + 1, exc)
 
     # 4. Đoạn văn / bài nghe của nhóm
     audio_url = None
@@ -812,8 +986,24 @@ async def _build_group(
         if part_code == "P3":
             audio_url = await generate_dialogue_audio(item.transcript, folder="passages")
         else:
-            audio_url = await generate_audio_from_text(
-                item.transcript, voice=request.audio_config.voice_male or "en-US-GuyNeural", folder="passages")
+            female = item.speaker_gender == "female"
+            voice = (request.audio_config.voice_female or "en-US-JennyNeural") if female else (
+                request.audio_config.voice_male or "en-US-GuyNeural")
+            audio_url = await generate_audio_from_text(item.transcript, voice=voice, folder="passages")
+        if not audio_url:  # bài nghe không có audio thì content-svc cũng từ chối: báo rõ lý do ở đây
+            result.rejected.append({"stage": "check", "reasons": ["Không tạo được audio bài nghe (TTS lỗi)."],
+                                    "preview": preview})
+            return
+    image_url = request.image_config.image_url if request.image_config.enabled else None
+    if with_graphic and item.graphic:
+        try:
+            g = item.graphic
+            svg = layout.render(g.labels, g.title) if layout else render_svg(g)
+            image_url = await upload_svg(svg)
+        except Exception as exc:
+            logger.warning("Không tải được hình lên MinIO: %s", exc)
+            result.rejected.append({"stage": "check", "reasons": ["Không lưu được hình (graphic)."], "preview": preview})
+            return
     multi_doc = n_docs > 1
     type_code = item.passage_type_code if item.passage_type_code in type_codes else fallback_type
     passage_payload = {
@@ -824,7 +1014,7 @@ async def _build_group(
         "translation": _DOC_SEPARATOR.join(d.translation or "" for d in item.documents)
         if multi_doc and any(d.translation for d in item.documents) else item.translation,
         "audioUrl": audio_url,
-        "imageUrl": request.image_config.image_url if request.image_config.enabled else None,
+        "imageUrl": image_url,
     }
     if multi_doc:
         passage_payload["documents"] = [{"type": d.type, "content": d.content, "translation": d.translation}

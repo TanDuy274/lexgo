@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { QuestionsController } from './questions.controller';
 import { QuestionsService } from './questions.service';
+import { QuestionTranslationsController } from './question-translations.controller';
+import { QuestionTranslationsService } from './question-translations.service';
 import { Question } from './entities/question.entity';
 import { Choice } from './entities/choice.entity';
 import { Passage } from './entities/passage.entity';
@@ -28,8 +30,9 @@ import { PassageType } from '../taxonomy/entities/passage-type.entity';
       PassageType,
     ]),
   ],
-  controllers: [QuestionsController],
-  providers: [QuestionsService],
+  // Controller bản dịch đứng trước để route internal/translations không rơi vào :id của QuestionsController
+  controllers: [QuestionTranslationsController, QuestionsController],
+  providers: [QuestionsService, QuestionTranslationsService],
   exports: [QuestionsService],
 })
 export class QuestionsModule {}

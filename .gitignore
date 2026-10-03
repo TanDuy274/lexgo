@@ -32,3 +32,4 @@ scripts/eval/*/output/
 .agents/
 # Ảnh chụp / log của Playwright MCP khi kiểm thử giao diện
 .playwright-mcp/
+backups/

@@ -97,7 +97,14 @@ async function seed() {
         ('coupon',               'Phiếu giảm giá',           'coupon',                '{7}'),
         ('pamphlet',             'Tờ gấp giới thiệu',        'pamphlet',              '{7}'),
         ('flyer',                'Tờ rơi',                   'flyer',                 '{7}'),
-        ('meeting-minutes',      'Biên bản cuộc họp',        'meeting minutes',       '{7}')
+        ('meeting-minutes',      'Biên bản cuộc họp',        'meeting minutes',       '{7}'),
+        -- Có trong các đề mẫu Lexgo Test 2–4 (data/final_*.json)
+        ('chart',                'Biểu đồ',                  'chart',                 '{7}'),
+        ('press-release',        'Thông cáo báo chí',        'press release',         '{7}'),
+        ('agenda',               'Chương trình nghị sự',     'agenda',                '{7}'),
+        ('invitation',           'Thư mời',                  'invitation',            '{7}'),
+        ('employee-handbook',    'Sổ tay nhân viên',         'employee handbook',     '{7}'),
+        ('programme',            'Chương trình',             'programme',             '{7}')
       ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, label_en = EXCLUDED.label_en,
         applicable_parts = EXCLUDED.applicable_parts
     `);

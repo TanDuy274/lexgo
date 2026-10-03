@@ -1,7 +1,8 @@
 "use client";
 
-import { use } from "react";
+import { Suspense, use } from "react";
 import { PracticeList } from "../../../components/practice/PracticeList";
+import { ListeningPractice } from "../../../components/practice/ListeningPractice";
 
 export default function PracticePage({
   params,
@@ -18,5 +19,12 @@ export default function PracticePage({
     );
   }
 
-  return <PracticeList skill={skill} />;
+  // ListeningPractice đọc ?tab= (useSearchParams) nên cần Suspense
+  return skill === "listening" ? (
+    <Suspense>
+      <ListeningPractice />
+    </Suspense>
+  ) : (
+    <PracticeList skill={skill} />
+  );
 }

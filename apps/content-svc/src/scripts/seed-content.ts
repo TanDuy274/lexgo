@@ -1,17 +1,23 @@
 /**
- * Nạp ngân hàng câu hỏi mẫu + bộ đề chuẩn từ file JSON nguồn (dauenglish, gắn nguồn `mock`).
+ * Nạp các đề mẫu từ file JSON nguồn (dauenglish, gắn nguồn `mock`) làm Full test kho đề (`pool = exam`).
  *
- *   npm run seed:content -- [--reset] [<json> <mediaDir>]
+ *   npm run seed:content -- [--reset] [<json> [<mediaDir>] …]
  *
+ * - Mặc định nạp mọi `data/final_<id>.json` (media ở `data/media/<id>/`); truyền đường dẫn để chỉ
+ *   nạp một số file. Mỗi file = một Full test 200 câu, kho đề (đề đo).
+ * - Nạp thêm, không xóa: file đã nạp (câu đầu tiên đã có trong DB theo source_ref) thì bỏ qua, nên
+ *   chạy lại an toàn và giữ nguyên câu AI, dữ liệu người học. `--reset` mới xóa sạch ngân hàng + đề
+ *   (giữ taxonomy, từ vựng, kho tri thức); khi đó chạy scripts/dev/reset-learner-data.sql trước.
+ * - KHÔNG tạo đề luyện Part / Mini từ câu đề mẫu: câu đề đo không được lộ sang phần luyện
+ *   (tests/question-pool.ts). Đề luyện và Mini dùng câu AI (kho luyện / kho đề) do admin sinh.
  * - Chuẩn hóa về quy ước nội dung (docs/chuan_de_toeic_lr.md §4b) ngay khi nạp: HTML → Markdown
  *   giới hạn, chỗ trống Part 6 → {{1}}…{{4}}, vị trí chèn câu Part 7 → [1]…[4], transcript Part 3
  *   theo dòng W:/M:/W2:/M2:, Part 7 tách thành documents[] theo loại văn bản, không lưu số câu.
  * - Tự gắn các dạng câu nhận ra chắc chắn từ câu chữ chuẩn của đề (graphic, hàm ý, chèn câu, NOT).
- *   Độ khó, chủ đề, dạng câu còn lại và giải thích thiếu: áp từ src/database/seeds/mock-labels.json
- *   (xem mock-labels.ts) để mọi máy có cùng nhãn mà không gọi lại LLM.
- * - Tạo bộ đề chuẩn: 1 Full test, 7 đề luyện Part, 3 Mini test (mixed / listening / reading).
- * - `--reset` xóa sạch ngân hàng + đề (giữ taxonomy, từ vựng, kho tri thức) trước khi nạp.
- *   Dữ liệu người học trỏ tới id câu cũ → chạy scripts/dev/reset-learner-data.sql trước.
+ *   Độ khó, chủ đề, dạng câu còn lại, giải thích và bản dịch thiếu: áp từ
+ *   src/database/seeds/mock-labels.json (xem mock-labels.ts) để mọi máy có cùng dữ liệu mà không gọi
+ *   lại LLM. Câu chưa có trong file nhãn: chạy ai-svc scripts/fill_bank_labels.py và
+ *   scripts/fill_translations.py rồi npm run seed:export-labels.
  */
 import { Client } from 'minio';
 import * as fs from 'fs';
@@ -29,18 +35,38 @@ import { Question } from '../modules/questions/entities/question.entity';
 import { Choice } from '../modules/questions/entities/choice.entity';
 import { nextItemCode } from '../modules/questions/item-code';
 import { applyMockLabels, explanationOf } from './mock-labels';
+import {
+  detectFormats,
+  listSources,
+  loadSource,
+  sourceProblems,
+  type MockSource,
+  type SrcPassage,
+  type SrcQuestion,
+} from './mock-sources';
 
 // ─── Cấu hình ────────────────────────────────────────────────
 const args = process.argv.slice(2);
 const RESET = args.includes('--reset');
-const paths = args.filter((a) => !a.startsWith('--'));
-const SOURCE_ID = 'b7f26702-bd44-489f-987e-e6f093b69895';
-const JSON_PATH = path.resolve(
-  paths[0] ?? path.join(__dirname, `../../../../data/final_${SOURCE_ID}.json`),
-);
-const MEDIA_DIR = path.resolve(
-  paths[1] ?? path.join(__dirname, `../../../../data/media/${SOURCE_ID}`),
-);
+
+/** `<json> [<mediaDir>] …` → danh sách nguồn; không truyền gì thì lấy mọi data/final_*.json */
+function sourcesFromArgs(): MockSource[] {
+  const paths = args
+    .filter((a) => !a.startsWith('--'))
+    .map((a) => path.resolve(a));
+  if (!paths.length) return listSources();
+  const out: MockSource[] = [];
+  for (let i = 0; i < paths.length; i++) {
+    const next = paths[i + 1];
+    const media =
+      next && fs.existsSync(next) && fs.statSync(next).isDirectory()
+        ? next
+        : undefined;
+    out.push(loadSource(paths[i], media));
+    if (media) i++;
+  }
+  return out;
+}
 
 const minioRaw = process.env.MINIO_ENDPOINT || 'localhost';
 const minioUrl = minioRaw.startsWith('http') ? new URL(minioRaw) : null;
@@ -54,45 +80,22 @@ const minio = new Client({
   secretKey: process.env.MINIO_SECRET_KEY || 'toeic_pass',
 });
 
-async function upload(localPath?: string | null): Promise<string | null> {
+/** Media đề `sourceId`: lưu theo thư mục riêng từng đề (tên file nguồn có thể trùng giữa các đề, vd "1.mp3") */
+async function upload(
+  sourceId: string,
+  mediaDir: string,
+  localPath?: string | null,
+): Promise<string | null> {
   if (!localPath) return null;
-  const file = path.join(MEDIA_DIR, path.basename(localPath));
+  const file = path.join(mediaDir, path.basename(localPath));
   if (!fs.existsSync(file)) {
     console.warn(`  [cảnh báo] thiếu file media: ${file}`);
     return null;
   }
-  const object = `tests/toeic_lr/${path.basename(localPath)}`;
+  const object = `tests/toeic_lr/${sourceId}/${path.basename(localPath)}`;
   await minio.fPutObject(BUCKET, object, file, {});
   return `http://localhost:${MINIO_PORT}/${BUCKET}/${object}`;
 }
-
-// ─── Kiểu dữ liệu nguồn ──────────────────────────────────────
-type SrcChoice = { label: string; content: string; isCorrect: boolean };
-type SrcQuestion = {
-  id: string;
-  questionNo: number;
-  content: string;
-  translation?: string;
-  audioUrl?: string | null;
-  imageUrl?: string | null;
-  explanation?: string;
-  aiExplanation?: string | null;
-  preferAiExplanation?: boolean;
-  choices: SrcChoice[];
-};
-type SrcPassage = {
-  title: string;
-  content: string;
-  translation?: string;
-  audioUrl?: string | null;
-  imageUrl?: string | null;
-  questions: SrcQuestion[];
-};
-type SrcPart = {
-  partCode: string;
-  questions?: SrcQuestion[];
-  passages?: SrcPassage[];
-};
 
 // ─── HTML → Markdown giới hạn ────────────────────────────────
 const ENTITIES: Record<string, string> = {
@@ -225,28 +228,12 @@ function documentTypes(
   return out.slice(0, count);
 }
 
-/** Dạng câu nhận ra chắc chắn từ câu chữ chuẩn của đề TOEIC */
-function detectFormats(
-  part: string,
-  q: SrcQuestion,
-  isInsertion: boolean,
-): string[] {
-  const c = q.content;
-  const out: string[] = [];
-  if (/^Look at the graphic/i.test(c)) out.push('graphic');
-  // Câu hàm ý luôn trích nguyên lời nói: …mean / imply when she says, "…" · Why does he say, "…"
-  if (/\b(?:says?|writes?),\s*["“]/i.test(c)) out.push('implied-meaning');
-  if (/\bNOT\b/.test(c)) out.push('not-true');
-  // Part 6: câu chèn câu nhận theo phương án (cả câu); Part 7: theo câu hỏi "positions marked"
-  if (isInsertion || (part === 'P7' && /positions marked \[1\]/i.test(c)))
-    out.push('sentence-insertion');
-  return out;
-}
-
 // ─── Nạp ngân hàng ───────────────────────────────────────────
 type Item = { partCode: string; questionIds: string[] };
 
-async function importBank(em: EntityManager, parts: SrcPart[]) {
+async function importBank(em: EntityManager, source: MockSource) {
+  const parts = source.data.parts;
+  const up = (p?: string | null) => upload(source.id, source.mediaDir, p);
   const partMap = new Map(
     (await em.find(Part)).map((p) => [p.code, p] as const),
   );
@@ -257,7 +244,7 @@ async function importBank(em: EntityManager, parts: SrcPart[]) {
   );
   const single = await em.findOneByOrFail(QuestionType, { code: 'single' });
   const group = await em.findOneByOrFail(QuestionType, { code: 'group' });
-  const sourceRef = `dauenglish:${SOURCE_ID}`;
+  const sourceRef = `dauenglish:${source.id}`;
   // Theo số câu gốc để mã và thứ tự trong Full test đúng như đề nguồn
   const items: (Item & { no: number })[] = [];
 
@@ -281,11 +268,11 @@ async function importBank(em: EntityManager, parts: SrcPart[]) {
         part.code === 'P1' || part.code === 'P6' ? '' : htmlToMd(q.content),
       translation: q.translation?.trim() || (null as any),
       audioUrl: opts.keepAudio
-        ? ((await upload(q.audioUrl)) ?? (null as any))
+        ? ((await up(q.audioUrl)) ?? (null as any))
         : (null as any),
       imageUrl:
         part.code === 'P1'
-          ? ((await upload(q.imageUrl)) ?? (null as any))
+          ? ((await up(q.imageUrl)) ?? (null as any))
           : (null as any),
       explanation: explanationOf(q) as any,
       reviewStatus: 'approved',
@@ -334,10 +321,10 @@ async function importBank(em: EntityManager, parts: SrcPart[]) {
         source: 'mock',
         sourceRef,
         code: await nextItemCode(em, part.code),
-        audioUrl: (await upload(sp.audioUrl)) ?? (null as any),
+        audioUrl: (await up(sp.audioUrl)) ?? (null as any),
         // Graphic Part 3/4: nguồn có khi chỉ gắn ảnh ở câu hỏi
         imageUrl:
-          (await upload(
+          (await up(
             sp.imageUrl ?? qs.find((q) => q.imageUrl)?.imageUrl,
           )) ?? (null as any),
       });
@@ -406,67 +393,30 @@ async function importBank(em: EntityManager, parts: SrcPart[]) {
       items.push({ partCode: part.code, questionIds: ids, no: qs[0].questionNo });
       questionCount += ids.length;
     }
-    console.log(`  ${part.code}: ${questionCount} câu`);
+    console.log(`    ${part.code}: ${questionCount} câu`);
   }
   return items.sort((a, b) => a.no - b.no);
 }
 
-// ─── Bộ đề chuẩn ─────────────────────────────────────────────
-const PART_TITLES: Record<string, string> = {
-  P1: 'Luyện Part 1 · Mô tả tranh',
-  P2: 'Luyện Part 2 · Hỏi – đáp',
-  P3: 'Luyện Part 3 · Hội thoại',
-  P4: 'Luyện Part 4 · Bài nói ngắn',
-  P5: 'Luyện Part 5 · Hoàn thành câu',
-  P6: 'Luyện Part 6 · Hoàn thành đoạn văn',
-  P7: 'Luyện Part 7 · Đọc hiểu',
-};
-const LISTENING = ['P1', 'P2', 'P3', 'P4'];
-/** Cùng quy tắc test-rules.ts: 30 giây / câu nghe, 45 giây / câu đọc */
-const minutes = (items: Item[]) =>
-  Math.max(
-    1,
-    Math.ceil(
-      items.reduce(
-        (s, it) =>
-          s + it.questionIds.length * (LISTENING.includes(it.partCode) ? 30 : 45),
-        0,
-      ) / 60,
-    ),
-  );
-
-/** Chọn n mục rải đều trong Part (lệch `offset`) để các Mini test không trùng hệt nhau */
-function spread(items: Item[], partCode: string, n: number, offset = 0) {
-  const pool = items.filter((i) => i.partCode === partCode);
-  const step = pool.length / n;
-  return Array.from(
-    { length: Math.min(n, pool.length) },
-    (_, i) => pool[Math.floor(i * step + offset * step * 0.5) % pool.length],
-  );
-}
-
-async function createTest(
+// ─── Full test ───────────────────────────────────────────────
+/** Mỗi file nguồn = một Full test kho đề (đề đo), câu theo đúng thứ tự đề gốc */
+async function createFullTest(
   em: EntityManager,
-  examId: number,
-  t: {
-    title: string;
-    type: string;
-    skill: string;
-    items: Item[];
-    blueprint: Test['blueprint'];
-  },
+  title: string,
+  items: Item[],
 ) {
-  const questionIds = t.items.flatMap((i) => i.questionIds);
+  const exam = await em.findOneByOrFail(Exam, { code: 'TOEIC' });
+  const questionIds = items.flatMap((i) => i.questionIds);
   const test = await em.save(
     em.create(Test, {
-      examId,
-      title: t.title,
-      type: t.type,
-      skill: t.skill,
+      examId: exam.id,
+      title,
+      type: 'full_test',
+      skill: 'mixed',
       status: 'published',
       totalQuestions: questionIds.length,
-      durationMinutes: t.type === 'full_test' ? 120 : minutes(t.items),
-      blueprint: t.blueprint,
+      durationMinutes: 120,
+      blueprint: null,
     }),
   );
   await em.query(
@@ -474,83 +424,8 @@ async function createTest(
      SELECT $1, id, ord FROM unnest($2::uuid[]) WITH ORDINALITY AS x(id, ord)`,
     [test.id, questionIds],
   );
-  console.log(`  ${t.title}: ${questionIds.length} câu`);
-}
-
-async function createTests(em: EntityManager, items: Item[]) {
-  const exam = await em.findOneByOrFail(Exam, { code: 'TOEIC' });
-  await createTest(em, exam.id, {
-    title: 'Lexgo Test 1',
-    type: 'full_test',
-    skill: 'mixed',
-    items,
-    blueprint: null,
-  });
-  for (const code of Object.keys(PART_TITLES)) {
-    const own = items.filter((i) => i.partCode === code);
-    const grouped = !['P1', 'P2', 'P5'].includes(code);
-    await createTest(em, exam.id, {
-      title: PART_TITLES[code],
-      type: 'part_practice',
-      skill: LISTENING.includes(code) ? 'listening' : 'reading',
-      items: own,
-      blueprint: {
-        parts: {
-          [code]: grouped
-            ? {
-                groups: own.length,
-                questions: own.reduce((s, i) => s + i.questionIds.length, 0),
-              }
-            : { questions: own.length },
-        },
-      },
-    });
-  }
-
-  type Plan = Record<string, { questions?: number; groups?: number }>;
-  const mini = async (title: string, skill: string, plan: Plan, offset: number) => {
-    const chosen = Object.entries(plan).flatMap(([code, target]) =>
-      spread(items, code, (target.groups ?? target.questions)!, offset),
-    );
-    await createTest(em, exam.id, {
-      title,
-      type: 'mini_test',
-      skill,
-      items: chosen,
-      blueprint: { parts: plan },
-    });
-  };
-  await mini(
-    'Lexgo Mini 1',
-    'mixed',
-    {
-      P1: { questions: 3 },
-      P2: { questions: 10 },
-      P3: { groups: 3 },
-      P4: { groups: 3 },
-      P5: { questions: 10 },
-      P6: { groups: 2 },
-      P7: { groups: 3 },
-    },
-    0,
-  );
-  await mini(
-    'Mini Listening 1',
-    'listening',
-    {
-      P1: { questions: 3 },
-      P2: { questions: 10 },
-      P3: { groups: 4 },
-      P4: { groups: 3 },
-    },
-    1,
-  );
-  await mini(
-    'Mini Reading 1',
-    'reading',
-    { P5: { questions: 15 }, P6: { groups: 2 }, P7: { groups: 4 } },
-    1,
-  );
+  console.log(`  📝 ${title}: Full test ${questionIds.length} câu`);
+  return questionIds;
 }
 
 // ─── Chạy ────────────────────────────────────────────────────
@@ -570,11 +445,11 @@ const BANK_TABLES = [
 ];
 
 async function run() {
-  if (!fs.existsSync(JSON_PATH))
-    throw new Error(`Không tìm thấy file JSON: ${JSON_PATH}`);
-  const src = JSON.parse(fs.readFileSync(JSON_PATH, 'utf-8')) as {
-    parts: SrcPart[];
-  };
+  const sources = sourcesFromArgs();
+  if (!sources.length)
+    throw new Error(
+      'Không có file nguồn (data/final_*.json hoặc đường dẫn truyền vào)',
+    );
   if (!(await minio.bucketExists(BUCKET))) {
     await minio.makeBucket(BUCKET, 'us-east-1');
     await minio.setBucketPolicy(
@@ -601,25 +476,41 @@ async function run() {
         await em.query(
           `TRUNCATE ${BANK_TABLES.map((t) => `content_svc.${t}`).join(', ')} CASCADE`,
         );
-      } else {
-        const [{ n }] = await em.query(
-          `SELECT count(*)::int AS n FROM content_svc.questions`,
-        );
-        if (n > 0)
-          throw new Error(
-            `Ngân hàng đang có ${n} câu. Chạy lại với --reset để nạp từ đầu (xem ghi chú đầu file).`,
-          );
       }
-      console.log('📥 Nạp ngân hàng câu hỏi (nguồn mock)…');
-      const items = await importBank(em, src.parts);
-      const labeled = await applyMockLabels(em);
+      const added: string[] = [];
+      for (const source of sources) {
+        const firstId = source.data.parts.flatMap((p) => [
+          ...(p.questions ?? []),
+          ...(p.passages ?? []).flatMap((x) => x.questions),
+        ])[0]?.id;
+        const [{ n }]: { n: number }[] = await em.query(
+          `SELECT count(*)::int AS n FROM content_svc.questions
+           WHERE source = 'mock' AND source_ref = $1`,
+          [firstId],
+        );
+        if (n > 0) {
+          console.log(`⏭️  ${source.title} (${source.id}): đã nạp, bỏ qua`);
+          continue;
+        }
+        const problems = sourceProblems(source);
+        if (problems.length) {
+          console.warn(
+            `⚠️  ${source.title} (${source.id}): file nguồn chưa đủ để làm Full test, bỏ qua — ${problems.join('; ')}`,
+          );
+          continue;
+        }
+        console.log(`📥 ${source.title} (${source.id})`);
+        const items = await importBank(em, source);
+        added.push(...(await createFullTest(em, source.title, items)));
+      }
+      if (!added.length) return;
+      const labeled = await applyMockLabels(em, added);
       console.log(
-        labeled
-          ? `🏷️  Áp nhãn cho ${labeled} câu từ src/database/seeds/mock-labels.json`
-          : '🏷️  Chưa có file nhãn → chạy ai-svc scripts/fill_bank_labels.py rồi npm run seed:export-labels',
+        `🏷️  Áp nhãn / giải thích / bản dịch từ mock-labels.json cho ${labeled}/${added.length} câu mới` +
+          (labeled < added.length
+            ? ' → câu còn thiếu: chạy ai-svc scripts/fill_bank_labels.py, scripts/fill_translations.py rồi npm run seed:export-labels'
+            : ''),
       );
-      console.log('📝 Tạo bộ đề chuẩn…');
-      await createTests(em, items);
     });
     console.log('✅ Xong.');
   } finally {

@@ -163,7 +163,9 @@ Nhóm câu là **một đơn vị** (testlet): sinh, kiểm tra, duyệt và rá
 | **P3** | Hội thoại 2–3 người, transcript `W:` / `M:` / `W2:` / `M2:`, **3 câu**, `speaker_count` | 3 câu; số người nói khớp | TTS nhiều giọng; **graphic**: LLM trả dữ liệu bảng / lịch → ai-svc vẽ PNG theo mẫu (chữ trong ảnh luôn khớp dữ liệu câu hỏi dựa vào) |
 | **P4** | Độc thoại 1 người + **3 câu** | 3 câu; có audio, transcript | TTS; graphic như P3 |
 
-Giải thích RAG **1 lượt cho cả nhóm** (giữ hạn mức).
+Giải thích RAG **1 lượt cho cả nhóm** (giữ hạn mức); model ghi rõ mỗi câu dựa vào tài liệu nào, nên nguồn ghi theo từng câu, không gắn chung cho cả nhóm.
+
+**Tiến độ:** P6, P7, P3, P4 xong (03/10); graphic có 7 mẫu: bảng (lịch, bảng giá, danh mục), biểu đồ cột / đường / tròn, và 3 sơ đồ vị trí (dãy khu vực có mốc thang máy / cầu thang / lối vào, mặt bằng phòng có cửa và cửa sổ, bản đồ phố 2 × 3 dãy nhà). Sơ đồ vị trí: ai-svc bày bố cục và suy ra quan hệ vị trí trước, AI chỉ đặt tên ô và viết bài nghe theo các quan hệ đó, nên hình luôn khớp bài nghe. Câu graphic phải ghép bài nghe với hình: đáp án không được nói thẳng trong bài nghe (kể cả nói bằng số thứ tự, vd. "the third quarter" cho "Quarter 3").
 
 **Xong giai đoạn khi:**
 - nhóm sinh ra qua được `groupStructureIssues` mà không cần sửa tay;
@@ -183,6 +185,8 @@ Giải thích RAG **1 lượt cho cả nhóm** (giữ hạn mức).
 **Xong giai đoạn khi:**
 - ráp được 1 Mini test tổng hợp hoàn toàn từ câu AI đã duyệt, không trùng câu với đề đo khác;
 - công bố được 1 đề đã lưu trữ thành đề luyện.
+
+**Tiến độ (03/10):** đã làm đủ 4 việc: độ phủ kho đề (bảng trên Kho đề thi, nút sinh điền sẵn form), Tự lấp đề đo không trùng câu + cảnh báo (trùng đề đo khác, câu quá giống, lệch độ khó), tạo đề bằng AI (trình dựng đề đặt một đợt nhiều lô theo phần thiếu), công bố đề đã lưu trữ. Chưa chạy đợt sinh thật (hết hạn mức AI ngày 03/10); chưa công bố Lexgo Test 1 (chờ A chốt cách xử lý seed lộ đề).
 
 ## 8. Việc cần làm và phân công
 | GĐ | Việc | Nơi | Người |

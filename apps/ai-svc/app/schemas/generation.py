@@ -71,6 +71,7 @@ class GenerateQuestionRequest(BaseModel):
     question_format: Optional[Literal["grammar", "vocabulary"]] = Field(
         None, description="Part 5: câu ngữ pháp hay câu từ vựng")
     rag_explanation: bool = Field(True, description="Giải thích qua RAG có nguồn (1 lượt AI mỗi câu lẻ / nhóm)")
+    with_graphic: bool = Field(False, description="P3/P4: mỗi nhóm kèm 1 hình (bảng / biểu đồ) và 1 câu 'Look at the graphic'")
 
 
 class QuestionToMerge(BaseModel):
@@ -160,6 +161,30 @@ class QuestionLLM(BaseModel):
     )
 
 
+class DocumentLLM(BaseModel):
+    """Một văn bản trong bộ Part 7 đôi / ba."""
+    type: str = Field(description="Loại văn bản: email | letter | memo | notice | article | advertisement | form | "
+                                  "invoice | schedule | web-page | review | information | flyer | coupon | pamphlet…")
+    content: str = Field(description="Nội dung văn bản tiếng Anh (Markdown đơn giản)")
+    translation: Optional[str] = Field(None, description="Bản dịch tiếng Việt của văn bản này")
+
+
+class GraphicLLM(BaseModel):
+    """Dữ liệu hình Part 3/4; ai-svc tự vẽ (chữ trong hình luôn khớp dữ liệu câu hỏi dựa vào)."""
+    kind: Literal["table", "bar_chart", "pie_chart", "line_chart", "area_row", "room_plan", "street_map"] = Field(
+        description="table = bảng / lịch / danh mục; bar_chart = biểu đồ cột; pie_chart = biểu đồ tròn (%); "
+                    "line_chart = biểu đồ đường theo mốc thời gian; area_row / room_plan / street_map = sơ đồ vị trí "
+                    "do ai-svc bày sẵn, chỉ điền tên các ô vào labels")
+    title: str = Field(description="Tiêu đề ngắn của hình, vd. 'Weekly Schedule', 'Survey Results'")
+    columns: list[str] = Field(default=[], description="table: tên các cột (2–4 cột)")
+    rows: list[list[str]] = Field(
+        default=[], description="table: các dòng (3–6 dòng), mỗi dòng đủ số ô bằng số cột")
+    labels: list[str] = Field(default=[], description="bar_chart / pie_chart / line_chart: nhãn (3–8); sơ đồ vị trí: "
+                                                      "tên các ô S1, S2… theo thứ tự đã bày")
+    values: list[float] = Field(default=[], description="giá trị tương ứng từng nhãn; pie_chart: phần trăm, tổng = 100")
+    unit: Optional[str] = Field(None, description="bar_chart / line_chart: đơn vị trục giá trị, vd. 'Sign-ups'")
+
+
 class PassageWithQuestionsLLM(BaseModel):
     """
     Một passage kèm câu hỏi — dùng cho P6 (đoạn ngắn, 4 câu) và P7 (đoạn dài, 2-5 câu).
@@ -181,6 +206,11 @@ class PassageWithQuestionsLLM(BaseModel):
         None,
         description="Bản dịch tiếng Việt của toàn bộ nội dung đoạn văn (passage_content) hoặc đoạn hội thoại (transcript).",
     )
+    graphic: Optional[GraphicLLM] = Field(None, description="CHỈ Part 3/4 khi được yêu cầu kèm hình")
+    speaker_gender: Optional[Literal["male", "female"]] = Field(
+        None, description="CHỈ Part 4: giới tính người nói (để chọn giọng đọc khớp tên người nói tự giới thiệu)")
+    documents: Optional[list[DocumentLLM]] = Field(
+        None, description="CHỈ dùng cho Part 7 đôi / ba: 2 hoặc 3 văn bản; khi đó passage_content = null.")
     questions: list[QuestionLLM] = Field(description="Danh sách câu hỏi thuộc passage này")
 
 
@@ -194,6 +224,12 @@ class GenerationOutputLLM(BaseModel):
 # ---------------------------------------------------------------------------
 # 3. Response của endpoint generation
 # ---------------------------------------------------------------------------
+
+class GenerateBatchRequest(BaseModel):
+    """Đợt nhiều lô cho một đề đang ráp: mỗi lô là một yêu cầu sinh như POST /generate/question."""
+    test_id: uuid.UUID
+    lots: list[GenerateQuestionRequest] = Field(min_length=1, max_length=40)
+
 
 class GenerateJobResponse(BaseModel):
     """Trả ngay sau POST /generate/question — client dùng job_id để polling."""

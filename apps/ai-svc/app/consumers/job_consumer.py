@@ -15,7 +15,7 @@ from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models.ai import AiGenerationJob
 from app.schemas.generation import GenerateQuestionRequest, GenerateTestAudioRequest, GenerateVocabularyRequest, GenerateVocabularyAudioRequest
-from app.services.question_generator import generate_questions
+from app.services.question_generator import generate_questions, group_size_for
 from app.services.vocabulary_generator import (
     generate_vocabulary_data, 
     extract_vocabulary_from_test, 
@@ -197,7 +197,7 @@ async def handle_generate_question(job: AiGenerationJob, db) -> None:
 
     # 3. Kết quả lô
     if not job.status == "cancelled":
-        requested = request.count if request.part_code.upper() not in ("P3", "P4", "P6", "P7")             else request.count * request.questions_per_passage
+        requested = request.count * group_size_for(request)
         job.output_payload = {
             "created_question_ids": created_ids,
             "rejected": rejected,

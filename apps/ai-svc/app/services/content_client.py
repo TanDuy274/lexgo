@@ -66,8 +66,8 @@ class ContentServiceClient:
                 )
                 resp.raise_for_status()
                 data = resp.json()
-                # data có thể là {items: [...], total: n} hoặc list trực tiếp
-                items = data.get("items", data) if isinstance(data, dict) else data
+                # GET /questions trả {data: [...], meta}; list trực tiếp thì dùng luôn
+                items = (data.get("data") or data.get("items") or []) if isinstance(data, dict) else data
                 return items[:limit]
         except Exception as exc:
             logger.warning("Không lấy được few-shot từ content-svc: %s", exc)

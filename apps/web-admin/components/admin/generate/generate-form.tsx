@@ -39,6 +39,10 @@ export type GenerateDefaults = {
   count?: number;
   format?: "grammar" | "vocabulary";
   testId?: string;
+  /** P3/P4: kèm hình */
+  graphic?: boolean;
+  /** P7: số văn bản */
+  p7Format?: P7Format;
 };
 
 /** Cỡ nhóm theo chuẩn đề (chuan_de_toeic_lr.md §2) */
@@ -75,12 +79,13 @@ export function GenerateForm({
   const [vocabId, setVocabId] = useState<number | "">("");
   const [difficulty, setDifficulty] = useState<Difficulty>(defaults?.difficulty ?? "medium");
   const [count, setCount] = useState(Math.min(MAX_UNITS, Math.max(1, defaults?.count ?? 5)));
-  const [p7Format, setP7Format] = useState<P7Format>("single");
+  const [p7Format, setP7Format] = useState<P7Format>(defaults?.p7Format ?? "single");
   const [p7Size, setP7Size] = useState(3);
   const [passageTypeId, setPassageTypeId] = useState<number | "">("");
   const [images, setImages] = useState<PickedImage[]>([]);
   const [imageSource, setImageSource] = useState<"upload" | "stock">("stock");
   const [rag, setRag] = useState(true);
+  const [withGraphic, setWithGraphic] = useState(defaults?.graphic ?? false);
   const [notes, setNotes] = useState("");
   const [sending, setSending] = useState(false);
 
@@ -103,7 +108,7 @@ export function GenerateForm({
   const isGroup = GROUP_PARTS.includes(part);
   const perGroup = part === "P7" ? (p7Format === "single" ? p7Size : 5) : (GROUP_SIZE[part] ?? 1);
   const units = part === "P1" ? images.length : count;
-  const useRag = rag && !isGroup;
+  const useRag = rag;
   const calls = estimateCalls(part, Math.max(units, part === "P1" ? 1 : 0), useRag);
   const partId = parts.find((p) => p.code === part)?.id;
   const partTypes = passageTypes.filter(
@@ -135,6 +140,7 @@ export function GenerateForm({
       style_notes: notes.trim() || null,
       audio_config: { enabled: LISTENING.includes(part) },
       rag_explanation: useRag,
+      with_graphic: (part === "P3" || part === "P4") && withGraphic,
       pool,
       source_page: sourcePage,
       test_id: defaults?.testId ?? null,
@@ -312,6 +318,23 @@ export function GenerateForm({
         </Field>
       )}
 
+      {(part === "P3" || part === "P4") && (
+        <label className="flex items-start gap-2.5 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4 accent-[var(--primary)]"
+            checked={withGraphic}
+            onChange={(e) => setWithGraphic(e.target.checked)}
+          />
+          <span className="flex flex-col">
+            <span className="font-medium">Kèm hình (bảng / biểu đồ)</span>
+            <span className="text-xs text-muted-foreground">
+              Mỗi nhóm có 1 câu &ldquo;Look at the graphic&rdquo;; hình vẽ từ dữ liệu AI trả, chữ trong hình khớp câu hỏi.
+            </span>
+          </span>
+        </label>
+      )}
+
       {isGroup && part !== "P3" && part !== "P4" && !(part === "P7" && p7Format !== "single") && partTypes.length > 0 && (
         <Field label="Loại văn bản" hint="Không bắt buộc">
           <select
@@ -370,20 +393,20 @@ export function GenerateForm({
         <LockedValue>{POOL_LABELS[pool]}</LockedValue>
       </Field>
 
-      {!isGroup && (
-        <label className="flex items-start gap-2.5 text-sm">
-          <input
-            type="checkbox"
-            className="mt-0.5 size-4 accent-[var(--primary)]"
-            checked={rag}
-            onChange={(e) => setRag(e.target.checked)}
-          />
-          <span className="flex flex-col">
-            <span className="font-medium">Viết giải thích có nguồn (RAG)</span>
-            <span className="text-xs text-muted-foreground">Tra kho tri thức; 1 lượt AI mỗi câu.</span>
+      <label className="flex items-start gap-2.5 text-sm">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-4 accent-[var(--primary)]"
+          checked={rag}
+          onChange={(e) => setRag(e.target.checked)}
+        />
+        <span className="flex flex-col">
+          <span className="font-medium">Viết giải thích có nguồn (RAG)</span>
+          <span className="text-xs text-muted-foreground">
+            Tra kho tri thức; 1 lượt AI mỗi {isGroup ? "nhóm câu" : "câu"}.
           </span>
-        </label>
-      )}
+        </span>
+      </label>
 
       <Field label="Ghi chú cho AI" hint="Không bắt buộc">
         <textarea

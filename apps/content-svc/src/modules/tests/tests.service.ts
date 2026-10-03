@@ -18,14 +18,25 @@ import { ReorderQuestionsDto } from './dto/reorder-questions.dto';
 import { GenerateTargetedDto } from './dto/generate-targeted.dto';
 import { paginate } from '../../common/dto/pagination.dto';
 import { defaultDuration, inferSkill } from './test-rules';
-import { checkTest, targetsFor, type PartCode } from './test-blueprint';
+import {
+  checkTest,
+  PART_CODES,
+  targetsFor,
+  type Blueprint,
+  type PartCode,
+} from './test-blueprint';
 import { pickPart7, pickSimple, type Candidate } from './test-autofill';
 import {
+  inMeasurementSql,
+  measurementTestSql,
+  isMeasurementTest,
   poolConflictMessage,
   requiredPool,
   type QuestionPool,
 } from './question-pool';
 import { pickTargeted, type TargetedCandidate } from './targeted-pick';
+import { examCoverage, type CoverageUnit } from './exam-coverage';
+import { testShortage } from './test-shortage';
 
 @Injectable()
 export class TestsService {
@@ -392,6 +403,121 @@ export class TestsService {
     return this.testRepo.save(test);
   }
 
+  /**
+   * Công bố đề đo đã lưu trữ (docs/phan_tich_sinh_bang_ai.md §7, như ETS phát hành đề cũ): câu của đề không còn
+   * nằm trong đề đo nào chưa lưu trữ thì chuyển sang kho luyện (đúng quy tắc exam → practice của question-pool.ts);
+   * câu còn trong đề đo khác giữ ở kho đề. Tùy chọn tạo lại thành đề luyện theo Part hoặc Mini một kỹ năng
+   * (bản nháp, admin xem rồi publish). Không tạo lại Full test: Full test luôn là đề đo.
+   */
+  async release(id: string, userId: string, recreate?: 'parts' | 'skills') {
+    const test = await this.testRepo.findOne({ where: { id } });
+    if (!test) throw new NotFoundException(`Test ${id} not found`);
+    if (!isMeasurementTest(test))
+      throw new BadRequestException(
+        'Chỉ công bố được đề đo năng lực (Full test, Mini tổng hợp).',
+      );
+    if (test.status !== 'archived')
+      throw new BadRequestException(
+        'Lưu trữ đề trước khi công bố: học viên không còn làm đề này để đo năng lực.',
+      );
+
+    const m = this.testRepo.manager;
+    const rows: {
+      id: string;
+      part: PartCode;
+      passage: string | null;
+      pool: QuestionPool;
+      kept: boolean;
+    }[] = await m.query(
+      `SELECT q.id, pt.code AS part, q.passage_id AS passage, q.pool, ${inMeasurementSql('q.id')} AS kept
+       FROM content_svc.test_questions tq
+       JOIN content_svc.questions q ON q.id = tq.question_id AND q.deleted_at IS NULL
+       JOIN content_svc.parts pt ON pt.id = q.part_id
+       WHERE tq.test_id = $1 ORDER BY tq.order_no`,
+      [id],
+    );
+    // Nhóm câu đi cùng nhau: một câu của nhóm còn trong đề đo khác thì giữ cả nhóm
+    const keptPassages = new Set(
+      rows.filter((r) => r.kept && r.passage).map((r) => r.passage),
+    );
+    const released = rows.filter(
+      (r) => !r.kept && !(r.passage && keptPassages.has(r.passage)),
+    );
+    const toMove = released.filter((r) => r.pool === 'exam').map((r) => r.id);
+    if (toMove.length)
+      await m.query(
+        `UPDATE content_svc.questions SET pool = 'practice' WHERE id = ANY($1)`,
+        [toMove],
+      );
+    const kept = rows.length - released.length;
+    const keptIn: { title: string }[] = kept
+      ? await m.query(
+          `SELECT DISTINCT t.title FROM content_svc.test_questions tq
+           JOIN content_svc.tests t ON t.id = tq.test_id
+           WHERE tq.question_id = ANY($1) AND tq.test_id <> $2 AND ${measurementTestSql('t')}
+             AND t.status <> 'archived' AND t.deleted_at IS NULL`,
+          [rows.filter((r) => !released.includes(r)).map((r) => r.id), id],
+        )
+      : [];
+
+    const created: { id: string; title: string }[] = [];
+    if (recreate && released.length) {
+      const LISTENING = ['P1', 'P2', 'P3', 'P4'];
+      const sets: {
+        title: string;
+        type: CreateTestDto['type'];
+        rows: typeof released;
+      }[] =
+        recreate === 'parts'
+          ? PART_CODES.map((code) => ({
+              title: `${test.title} · Part ${code.slice(1)}`,
+              type: 'part_practice',
+              rows: released.filter((r) => r.part === code),
+            }))
+          : [
+              {
+                title: `${test.title} · Mini Nghe`,
+                type: 'mini_test',
+                rows: released.filter((r) => LISTENING.includes(r.part)),
+              },
+              {
+                title: `${test.title} · Mini Đọc`,
+                type: 'mini_test',
+                rows: released.filter((r) => !LISTENING.includes(r.part)),
+              },
+            ];
+      for (const set of sets.filter((s) => s.rows.length)) {
+        const parts: Blueprint['parts'] = {};
+        for (const code of new Set(set.rows.map((r) => r.part))) {
+          const own = set.rows.filter((r) => r.part === code);
+          const groups = new Set(own.map((r) => r.passage).filter(Boolean))
+            .size;
+          parts[code] = groups
+            ? { questions: own.length, groups }
+            : { questions: own.length };
+        }
+        const copy = await this.create(
+          {
+            title: set.title,
+            examId: test.examId,
+            type: set.type,
+            questionIds: set.rows.map((r) => r.id),
+            blueprint: { parts },
+          },
+          userId,
+        );
+        created.push({ id: copy.id, title: copy.title });
+      }
+    }
+    return {
+      released: released.length,
+      moved: toMove.length,
+      kept,
+      keptIn: keptIn.map((t) => t.title),
+      created,
+    };
+  }
+
   /** Nhân bản đề (giữ thứ tự câu) thành bản nháp mới — cách duy nhất để sửa đề đã publish. */
   async duplicate(id: string, userId: string, title?: string) {
     const src = await this.testRepo.findOne({ where: { id } });
@@ -447,6 +573,13 @@ export class TestsService {
       questions.map((q) => q.id),
     );
     if (overlap) check.warnings.push(overlap);
+    if (isMeasurementTest(test))
+      check.warnings.push(
+        ...(await this._measurementWarnings(
+          id,
+          questions.map((q) => q.id),
+        )),
+      );
     const conflict = await this._poolConflictMessage(
       test,
       questions.map((q) => q.id),
@@ -468,6 +601,8 @@ export class TestsService {
         totalQuestions: test.totalQuestions,
       },
       ...check,
+      // Phần còn thiếu so với khung, tách sẵn thành các lô sinh (tạo đề bằng AI)
+      missing: testShortage(test, check.parts),
     };
   }
 
@@ -487,6 +622,88 @@ export class TestsService {
     return pct >= 30
       ? `${pct}% câu của đề này đã có trong ${row.tests} đề đang publish khác; học viên làm nhiều đề sẽ gặp lại câu cũ.`
       : null;
+  }
+
+  /**
+   * Cảnh báo riêng cho đề đo (docs/phan_tich_sinh_bang_ai.md §7, ráp đề tự động ATA):
+   * - câu đang nằm trong đề đo khác chưa lưu trữ (đề đo song song phải không trùng câu);
+   * - cặp câu quá giống nhau trong cùng đề (embedding, cùng ngưỡng gắn cờ khi sinh AI);
+   * - phân bố độ khó lệch (một mức chiếm quá nửa đề, hoặc thiếu hẳn câu dễ / khó).
+   */
+  private async _measurementWarnings(id: string, questionIds: string[]) {
+    if (questionIds.length === 0) return [];
+    const m = this.testRepo.manager;
+    const warnings: string[] = [];
+
+    const shared: { title: string; n: number }[] = await m.query(
+      `SELECT t.title, count(DISTINCT tq.question_id)::int AS n
+       FROM content_svc.test_questions tq JOIN content_svc.tests t ON t.id = tq.test_id
+       WHERE tq.question_id = ANY($1) AND tq.test_id <> $2 AND ${measurementTestSql('t')}
+         AND t.status <> 'archived' AND t.deleted_at IS NULL
+       GROUP BY t.id, t.title ORDER BY n DESC`,
+      [questionIds, id],
+    );
+    if (shared.length)
+      warnings.push(
+        `Đề đo này dùng chung câu với đề đo khác: ${shared
+          .slice(0, 3)
+          .map((s) => `${s.title} (${s.n} câu)`)
+          .join(
+            ', ',
+          )}. Học viên làm cả hai đề sẽ gặp lại câu, điểm dự đoán bị thổi lên.`,
+      );
+
+    const similar: { a: string | null; b: string | null; sim: number }[] =
+      await m.query(
+        `SELECT coalesce(pa.code, qa.code) AS a, coalesce(pb.code, qb.code) AS b,
+                1 - (qa.embedding <=> qb.embedding) AS sim
+         FROM content_svc.questions qa
+         JOIN content_svc.questions qb ON qa.id < qb.id AND qb.id = ANY($1)
+           AND qa.part_id = qb.part_id AND qa.passage_id IS DISTINCT FROM qb.passage_id
+         LEFT JOIN content_svc.passages pa ON pa.id = qa.passage_id
+         LEFT JOIN content_svc.passages pb ON pb.id = qb.passage_id
+         WHERE qa.id = ANY($1) AND qa.embedding IS NOT NULL AND qb.embedding IS NOT NULL
+           AND 1 - (qa.embedding <=> qb.embedding) >= 0.9
+         ORDER BY sim DESC LIMIT 3`,
+        [questionIds],
+      );
+    if (similar.length)
+      warnings.push(
+        `Có câu quá giống nhau trong cùng đề: ${similar
+          .map(
+            (s) =>
+              `${s.a ?? '?'} ~ ${s.b ?? '?'} (${Number(s.sim).toFixed(2)})`,
+          )
+          .join(', ')}. Nên thay một câu của mỗi cặp.`,
+      );
+
+    const levels: { difficulty: string | null; n: number }[] = await m.query(
+      `SELECT difficulty, count(*)::int AS n FROM content_svc.questions
+       WHERE id = ANY($1) GROUP BY difficulty`,
+      [questionIds],
+    );
+    const known = levels.filter((l) => l.difficulty);
+    const total = known.reduce((s, l) => s + l.n, 0);
+    if (total >= 20) {
+      const share = (d: string) =>
+        (known.find((l) => l.difficulty === d)?.n ?? 0) / total;
+      const label: Record<string, string> = {
+        easy: 'Dễ',
+        medium: 'Vừa',
+        hard: 'Khó',
+      };
+      const top = known.find((l) => l.n / total > 0.6);
+      if (top)
+        warnings.push(
+          `Độ khó lệch: ${Math.round(share(top.difficulty!) * 100)}% câu ở mức ${label[top.difficulty!] ?? top.difficulty}; đề đo nên trải đủ Dễ / Vừa / Khó.`,
+        );
+      else if (share('easy') < 0.1 || share('hard') < 0.1)
+        warnings.push(
+          // Làm tròn xuống: 9,98% hiện "9%" cho khớp ngưỡng 10%
+          `Độ khó lệch: Dễ ${Math.floor(share('easy') * 100)}%, Khó ${Math.floor(share('hard') * 100)}%; đề đo nên có cả câu dễ lẫn câu khó để phân loại được người học.`,
+        );
+    }
+    return warnings;
   }
 
   /** "Đề A (bản sao 2)": bỏ hậu tố bản sao cũ rồi đánh số tiếp theo. */
@@ -571,6 +788,11 @@ export class TestsService {
   ): Promise<Candidate[]> {
     const testId = test.id;
     const inPool = `q.pool = '${requiredPool(test)}'`;
+    // Đề đo: không lấy câu đang nằm trong đề đo khác chưa lưu trữ, để các đề đo song song không trùng câu
+    // (học viên làm đề thứ hai không gặp lại câu, điểm dự đoán không bị thổi lên)
+    const notInOtherMeasurement = isMeasurementTest(test)
+      ? `NOT ${inMeasurementSql('q.id')}`
+      : 'TRUE';
     const usage = `(SELECT count(DISTINCT t.id) FROM content_svc.test_questions u
                      JOIN content_svc.tests t ON t.id = u.test_id
                      WHERE u.question_id = q.id AND t.deleted_at IS NULL AND NOT t.is_ai_generated)`;
@@ -582,7 +804,8 @@ export class TestsService {
           `SELECT q.id, ${usage}::int AS usage
            FROM content_svc.questions q JOIN content_svc.parts pt ON pt.id = q.part_id
            WHERE pt.code = $1 AND q.passage_id IS NULL AND q.deleted_at IS NULL
-             AND q.review_status = 'approved' AND ${notInTest} AND ${inPool}`,
+             AND q.review_status = 'approved' AND ${notInTest} AND ${inPool}
+             AND ${notInOtherMeasurement}`,
           [partCode, testId],
         );
       return rows.map((r) => ({
@@ -611,7 +834,8 @@ export class TestsService {
        JOIN content_svc.questions q ON q.passage_id = p.id AND q.deleted_at IS NULL
        WHERE pt.code = $1 AND p.deleted_at IS NULL AND ${notInTest}
        GROUP BY p.id
-       HAVING bool_and(q.review_status = 'approved') AND bool_and(${inPool})`,
+       HAVING bool_and(q.review_status = 'approved') AND bool_and(${inPool})
+          AND bool_and(${notInOtherMeasurement})`,
       [partCode, testId],
     );
     return rows.map((r) => ({
@@ -978,6 +1202,70 @@ export class TestsService {
   // ──────────────────────────────────────────────
   // PRACTICE POOL COVERAGE (trang "Kho luyện tập" của admin)
   // ──────────────────────────────────────────────
+
+  /**
+   * Độ phủ kho đề theo khung Full test (exam-coverage.ts). Đếm theo đúng ứng viên của Tự lấp đề đo:
+   * kho đề, đã duyệt, chưa nằm trong đề đo nào chưa lưu trữ; cộng câu / nhóm kho đề đang chờ duyệt.
+   * Nhóm câu: "đã duyệt" khi mọi câu đã duyệt, bỏ qua nhóm có câu bị trả lại.
+   */
+  async examCoverage() {
+    const m = this.testRepo.manager;
+    const singles: { part: PartCode; status: string; used: boolean }[] =
+      await m.query(
+        `SELECT pt.code AS part, q.review_status AS status, ${inMeasurementSql('q.id')} AS used
+         FROM content_svc.questions q JOIN content_svc.parts pt ON pt.id = q.part_id
+         WHERE q.passage_id IS NULL AND q.deleted_at IS NULL AND q.pool = 'exam'
+           AND pt.code IN ('P1', 'P2', 'P5') AND q.review_status IN ('approved', 'pending', 'draft')`,
+      );
+    const groups: {
+      part: PartCode;
+      size: number;
+      docs: number | null;
+      approved: boolean;
+      rejected: boolean;
+      graphic: boolean;
+      used: boolean;
+    }[] = await m.query(
+      `SELECT pt.code AS part, count(*)::int AS size,
+              CASE WHEN p.documents IS NULL THEN NULL ELSE jsonb_array_length(p.documents) END AS docs,
+              bool_and(q.review_status = 'approved') AS approved,
+              bool_or(q.review_status = 'rejected') AS rejected,
+              bool_or(EXISTS (SELECT 1 FROM content_svc.question_question_formats x
+                              JOIN content_svc.question_formats f ON f.id = x.format_id
+                              WHERE x.question_id = q.id AND f.code = 'graphic')) AS graphic,
+              bool_or(${inMeasurementSql('q.id')}) AS used
+       FROM content_svc.passages p
+       JOIN content_svc.parts pt ON pt.id = p.part_id
+       JOIN content_svc.questions q ON q.passage_id = p.id AND q.deleted_at IS NULL
+       WHERE p.deleted_at IS NULL AND pt.code IN ('P3', 'P4', 'P6', 'P7')
+       GROUP BY pt.code, p.id, p.documents
+       HAVING bool_and(q.pool = 'exam')`,
+    );
+    const units: CoverageUnit[] = [
+      ...singles
+        .filter((r) => !(r.status === 'approved' && r.used))
+        .map((r) => ({
+          part: r.part,
+          size: 1,
+          documents: null,
+          graphic: false,
+          status:
+            r.status === 'approved'
+              ? ('available' as const)
+              : ('pending' as const),
+        })),
+      ...groups
+        .filter((r) => !r.rejected && !r.used)
+        .map((r) => ({
+          part: r.part,
+          size: r.size,
+          documents: r.docs,
+          graphic: r.graphic,
+          status: r.approved ? ('available' as const) : ('pending' as const),
+        })),
+    ];
+    return examCoverage(units);
+  }
 
   /**
    * Số câu kho luyện theo chủ đề ngữ pháp và theo Part, tách độ khó × trạng thái duyệt (chỉ đếm

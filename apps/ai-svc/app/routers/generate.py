@@ -27,6 +27,7 @@ from app.core.database import get_db
 from app.core.llm_client import llm_client
 from app.models.ai import AiGenerationJob
 from app.schemas.generation import (
+    GenerateBatchRequest,
     GenerateQuestionRequest,
     GenerateJobResponse,
     GenerateJobStatusResponse,
@@ -113,6 +114,24 @@ async def trigger_generate_question(
     return await _enqueue(db, _question_job(payload, user.get("sub")))
 
 
+@router.post("/batch", status_code=202)
+async def trigger_generate_batch(
+    payload: GenerateBatchRequest,
+    db: Session = Depends(get_db),
+    user: dict = Depends(require_staff),
+):
+    """Đợt nhiều lô cho một đề đang ráp (tạo đề bằng AI, docs/phan_tich_sinh_bang_ai.md §7): các lô chung `batch_id`,
+    gắn `test_id`, nơi bấm = trình dựng đề. Lô nào không đẩy được vào hàng đợi thì dừng, các lô đã đặt vẫn chạy."""
+    batch_id = uuid.uuid4()
+    job_ids: list[str] = []
+    for lot in payload.lots:
+        lot = lot.model_copy(update={"test_id": payload.test_id, "source_page": "test_builder"})
+        job = _question_job(lot, user.get("sub"))
+        job.batch_id = batch_id
+        job_ids.append(str((await _enqueue(db, job)).job_id))
+    return {"batch_id": str(batch_id), "job_ids": job_ids}
+
+
 @router.post("/test-audio", response_model=GenerateJobResponse, status_code=202)
 async def trigger_generate_test_audio(
     payload: GenerateTestAudioRequest,
@@ -155,7 +174,7 @@ def _request_summary(job: AiGenerationJob) -> Optional[dict]:
         return None
     p = job.input_payload or {}
     keys = ("part_code", "part_id", "count", "difficulty", "grammar_topic_ids", "vocab_topic_ids", "question_format",
-            "questions_per_passage", "passage_format", "passage_type_id")
+            "questions_per_passage", "passage_format", "passage_type_id", "with_graphic")
     return {k: p.get(k) for k in keys}
 
 
@@ -175,6 +194,8 @@ def _iso(t: Optional[datetime]) -> Optional[str]:
 def list_jobs(
     pool: Optional[str] = Query(None, pattern="^(exam|practice)$"),
     status: Optional[str] = Query(None, pattern="^(queued|processing|done|failed|cancelled)$"),
+    test_id: Optional[uuid.UUID] = Query(None, description="Lô sinh cho một đề đang ráp"),
+    batch_id: Optional[uuid.UUID] = Query(None, description="Các lô của một đợt"),
     limit: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
     _: dict = Depends(require_staff),
@@ -185,11 +206,16 @@ def list_jobs(
         q = q.filter(AiGenerationJob.pool == pool)
     if status:
         q = q.filter(AiGenerationJob.status == status)
+    if test_id:
+        q = q.filter(AiGenerationJob.test_id == test_id)
+    if batch_id:
+        q = q.filter(AiGenerationJob.batch_id == batch_id)
     return [{
         "job_id": str(j.id), "job_type": j.job_type, "status": j.status,
         "created_at": _iso(j.created_at), "finished_at": _iso(j.finished_at),
         "requested_by": str(j.requested_by) if j.requested_by else None,
         "pool": j.pool, "source_page": j.source_page, "test_id": str(j.test_id) if j.test_id else None,
+        "batch_id": str(j.batch_id) if j.batch_id else None,
         "request": _request_summary(j), "result": _result_summary(j),
         "error": (j.output_payload or {}).get("error"),
         "refilled_by": (j.output_payload or {}).get("refilled_by"),

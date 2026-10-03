@@ -44,12 +44,15 @@ export function LotsPanel({
   pool,
   reloadKey = 0,
   onFinished,
+  testId,
 }: {
   /** Kho hiện mặc định (người dùng đổi được bằng chip); bỏ trống = mọi kho */
   pool?: QuestionPool;
   /** Tăng khi vừa đặt lô mới, để tải lại ngay */
   reloadKey?: number;
   onFinished?: () => void;
+  /** Chỉ các lô sinh cho một đề đang ráp (trình dựng đề); khi đó không có chip chọn kho */
+  testId?: string;
 }) {
   const [filter, setFilter] = useState<QuestionPool | "all">(pool ?? "all");
   const [lots, setLots] = useState<Lot[] | null | undefined>(undefined);
@@ -57,7 +60,7 @@ export function LotsPanel({
   const running = useRef<Set<string>>(new Set());
 
   const load = useCallback(() => {
-    listLots(filter === "all" ? undefined : filter)
+    listLots(filter === "all" ? undefined : filter, 20, testId)
       .then((data) => {
         const nowRunning = new Set(data.filter((l) => isRunning(l.status)).map((l) => l.job_id));
         const finished = data.filter((l) => running.current.has(l.job_id) && !nowRunning.has(l.job_id));
@@ -75,7 +78,7 @@ export function LotsPanel({
         if (finished.length) onFinished?.();
       })
       .catch(() => setLots((prev) => prev ?? null));
-  }, [filter, onFinished]);
+  }, [filter, onFinished, testId]);
 
   useEffect(() => {
     load();
@@ -98,14 +101,14 @@ export function LotsPanel({
     <section className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card">
       <div className="flex items-center justify-between gap-2 border-b px-4 py-3">
         <div className="flex flex-col">
-          <h2 className="font-display text-base font-bold">Lô gần đây</h2>
+          <h2 className="font-display text-base font-bold">{testId ? "Lô AI của đề này" : "Lô gần đây"}</h2>
           <span className="text-xs text-muted-foreground">Lưu ở server, rời trang vẫn chạy tiếp</span>
         </div>
         <Button variant="ghost" size="icon-sm" aria-label="Tải lại" onClick={load}>
           <RefreshCw />
         </Button>
       </div>
-      <div role="radiogroup" aria-label="Kho" className="flex gap-1.5 border-b px-4 py-2">
+      <div role="radiogroup" aria-label="Kho" className={cn("flex gap-1.5 border-b px-4 py-2", testId && "hidden")}>
         {(["all", "exam", "practice"] as const).map((k) => (
           <button
             key={k}

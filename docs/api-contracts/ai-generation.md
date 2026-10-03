@@ -1,6 +1,6 @@
 # Sinh nội dung bằng AI: lô sinh, lưu câu, duyệt (B ↔ A)
 
-> **BẢN NHÁP**, 01/10/2026. Nghiệp vụ: [../phan_tich_sinh_bang_ai.md](../phan_tich_sinh_bang_ai.md). Thay đổi chạm vùng A: [../thong_bao_A_sinh_ai.md](../thong_bao_A_sinh_ai.md).
+> **BẢN NHÁP**, 01/10/2026. Nghiệp vụ: [../phan_tich_sinh_bang_ai.md](../phan_tich_sinh_bang_ai.md).
 > Giai đoạn 1 (câu lẻ P5 → P2 → P1, kèm phần nền). Các endpoint cũ giữ nguyên field cũ, **chỉ thêm**.
 
 ## 1. ai-svc `/generate/*`
@@ -22,9 +22,24 @@ Mọi endpoint dưới đây yêu cầu JWT có vai trò `admin` hoặc `content
 ```
 - `requested_by` lấy từ JWT (`sub`), không nhận từ body.
 - P1–P4: audio luôn được tạo (Part 1/2 bắt buộc có audio theo chuẩn đề), `audio_config.enabled` bị bỏ qua.
+- **Nhóm câu (giai đoạn 2, từ 03/10):** `count` = số nhóm. Cỡ nhóm theo chuẩn đề: P3 / P4 = 3, P6 = 4, P7 đôi / ba = 5 (bỏ qua `questions_per_passage`); chỉ P7 bài đơn lấy `questions_per_passage` (2–4). Mỗi nhóm là một đơn vị: kiểm cả nhóm, kiểm trùng theo nhóm, `rag_explanation` = **1 lượt cho cả nhóm**, nguồn ghi theo từng câu.
+- **P6:** đoạn văn chứa `{{1}}…{{4}}`, `content` của câu để rỗng, mỗi câu đúng 1 dạng `grammar | vocabulary | sentence-insertion` (đúng 1 câu chèn câu mỗi nhóm); câu thiếu chủ đề lấy chủ đề bối cảnh chung của nhóm.
+- **P7:** bài đơn (`passage_format: single`, 2–4 câu) có tối đa 1 câu chèn câu, văn bản đánh dấu `[1]…[4]`, phương án giữ đúng thứ tự `[1]`→`[4]`; chuỗi tin nhắn / trò chuyện có đúng 1 câu hàm ý trích nguyên văn. Bài đôi / ba (5 câu) gửi `passage.documents[{type, content, translation}]`, `content` / `translation` nối bằng `
+
+---
+
+` như seed, có ít nhất 1 câu `cross-reference`.
+- **P3 / P4:** transcript P3 dùng nhãn `M:` / `W:` / `M2:` / `W2:` (2–3 người), P4 không nhãn, giọng đọc theo `speaker_gender` do AI trả. Request thêm `with_graphic` (mặc định `false`): mỗi nhóm kèm 1 hình (bảng, biểu đồ cột / đường / tròn, sơ đồ vị trí: dãy khu vực, mặt bằng phòng, bản đồ phố; ai-svc chọn ngẫu nhiên kiểu hình cho từng nhóm; sơ đồ vị trí do ai-svc bày sẵn bố cục, AI chỉ đặt tên ô) do ai-svc vẽ SVG đen trắng từ dữ liệu AI trả, lưu MinIO `graphics/`, gán `passage.imageUrl`; đúng 1 câu "Look at the graphic." có 4 phương án lấy nguyên văn từ hình.
 
 ### `GET /api/ai-svc/generate/jobs` (MỚI)
-Query: `pool`, `status` (`queued|processing|done|failed|cancelled`), `limit` (mặc định 20, tối đa 100).
+Query: `pool`, `status` (`queued|processing|done|failed|cancelled`), `test_id`, `batch_id`, `limit` (mặc định 20, tối đa 100). Mỗi lô trả thêm `batch_id`.
+
+### `POST /api/ai-svc/generate/batch` (MỚI, 202): đợt nhiều lô cho một đề đang ráp
+```jsonc
+{ "test_id": "uuid", "lots": [ /* 1–40 body như POST /generate/question */ ] }
+// → { "batch_id": "uuid", "job_ids": ["uuid", …] }
+```
+Các lô chung `batch_id`, gắn `test_id`, `source_page = test_builder`. Trình dựng đề dựng `lots` từ `missing` của `GET /tests/:id/builder` (chia Dễ / Vừa / Khó 30 / 50 / 20, mỗi lô ≤ 20; bỏ Part 1 vì cần ảnh).
 ```jsonc
 [{
   "job_id": "uuid", "job_type": "generate_question", "status": "done",
@@ -130,3 +145,27 @@ Lọc câu theo lô (duyệt theo lô).
 `image_credit jsonb null` (`{ provider, name, profileUrl, sourceUrl }`): ghi công ảnh kho ảnh, trả trong DTO câu cho học viên (`/tests/:id`) và admin; batch nhận `imageCredit`; đổi ảnh khác trong trình soạn thì xóa ghi công.
 
 `created_by uuid null`, `difficulty_confirmed_by uuid null`, `difficulty_confirmed_at timestamp null`. Trả trong `GET /questions/:id` và danh sách: `createdBy`, `difficultyConfirmedAt`.
+
+## 3. content-svc `tests` (giai đoạn 3: ráp đề)
+
+### `GET /tests/exam-coverage` (MỚI, admin / content_manager)
+Độ phủ kho đề theo khung Full test. "Sẵn sàng" = kho đề, đã duyệt, chưa nằm trong đề đo nào chưa lưu trữ (đúng ứng viên của Tự lấp); "chờ duyệt" = kho đề đang chờ duyệt.
+```jsonc
+{ "fullTests": 0,
+  "parts": [{ "code": "P3", "unit": "group", "perTest": 13, "available": 0, "pending": 2, "fullTests": 0,
+              "missingForNext": 13, "graphic": { "perTest": 3, "available": 0, "pending": 1, "missingForNext": 3 } },
+            { "code": "P7", …, "p7": { "single": {…}, "double": {…}, "triple": {…}, "unknownMulti": 0 } }] }
+```
+
+### `GET /tests/:id/builder` thêm `missing`
+Phần còn thiếu so với khung, tách thành lô sinh: `[{ part, units, graphic?, p7Format?, questionsPerGroup? }]` (Full test: P3 3 nhóm có hình, P4 2; P7 10 bài đơn tổng 29 câu + 2 đôi + 3 ba).
+
+### Tự lấp và cảnh báo đề đo
+- `POST /tests/:id/autofill` với đề đo: không lấy câu đang nằm trong đề đo khác chưa lưu trữ.
+- Trình dựng đề / publish-check của đề đo thêm cảnh báo (không chặn): dùng chung câu với đề đo khác; cặp câu quá giống nhau trong đề (embedding ≥ 0,9); độ khó lệch (một mức > 60%, hoặc Dễ / Khó < 10%).
+
+### `POST /tests/:id/release` (MỚI, admin / content_manager)
+Body: `{ "recreate"?: "parts" | "skills" }`. Chỉ đề đo đã lưu trữ (khác → 400). Câu không còn trong đề đo nào khác chuyển sang kho luyện (nhóm câu đi cùng nhau); `parts` tạo mỗi Part một đề luyện, `skills` tạo Mini Nghe + Mini Đọc, đều là bản nháp.
+```jsonc
+{ "released": 200, "moved": 141, "kept": 59, "keptIn": ["Lexgo Mini 1"], "created": [{ "id": "uuid", "title": "Lexgo Test 1 · Part 5" }] }
+```

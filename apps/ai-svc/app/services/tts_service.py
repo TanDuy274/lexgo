@@ -215,7 +215,14 @@ async def generate_dialogue_audio(transcript: str, folder: str = "passages") -> 
             if speaker not in speaker_voice_map:
                 speaker_lower = speaker.lower()
                 # Đoán giới tính dựa vào tên
-                if "woman" in speaker_lower or "female" in speaker_lower or "girl" in speaker_lower or "w" == speaker_lower or "f" == speaker_lower:
+                # Nhãn chuẩn đề: W / M / W2 / M2 (người thứ hai cùng giới nhận giọng khác)
+                if re.fullmatch(r"w\d?", speaker_lower):
+                    speaker_voice_map[speaker] = female_voices[female_idx % len(female_voices)]
+                    female_idx += 1
+                elif re.fullmatch(r"m\d?", speaker_lower):
+                    speaker_voice_map[speaker] = male_voices[male_idx % len(male_voices)]
+                    male_idx += 1
+                elif "woman" in speaker_lower or "female" in speaker_lower or "girl" in speaker_lower or "w" == speaker_lower or "f" == speaker_lower:
                     speaker_voice_map[speaker] = female_voices[female_idx % len(female_voices)]
                     female_idx += 1
                 elif "man" in speaker_lower or "male" in speaker_lower or "boy" in speaker_lower or "m" == speaker_lower:

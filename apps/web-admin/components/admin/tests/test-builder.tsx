@@ -42,6 +42,8 @@ import { fetchApi } from "@/lib/api";
 import { PART_NAMES, SOURCE_LABELS, type Part, type PartCode } from "@/lib/content";
 import { cn } from "@/lib/utils";
 import { ItemPicker } from "./item-picker";
+import { AiFill } from "./ai-fill";
+import { ReleaseDialog } from "./release-dialog";
 import {
   TEST_STATUS,
   TEST_TYPE_LABELS,
@@ -72,6 +74,7 @@ export function TestBuilder({ id }: { id: string }) {
   const [titleDraft, setTitleDraft] = useState<string | null>(null);
   const [copyName, setCopyName] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [releaseOpen, setReleaseOpen] = useState(false);
 
   const load = useCallback(
     () =>
@@ -243,6 +246,16 @@ export function TestBuilder({ id }: { id: string }) {
               Lưu trữ
             </Button>
           )}
+          {test.status === "archived" && requiredPool(test) === "exam" && (
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => setReleaseOpen(true)}
+              title="Câu của đề không còn trong đề đo nào khác chuyển sang kho luyện"
+            >
+              Công bố thành câu luyện
+            </Button>
+          )}
           {test.status !== "published" && (
             <Button disabled={busy || data.blocking.length > 0} onClick={() => setStatus("published")}>
               <Check />
@@ -321,6 +334,8 @@ export function TestBuilder({ id }: { id: string }) {
               </button>
             ))}
           </section>
+
+          {editable && <AiFill testId={test.id} pool={requiredPool(test)} missing={data.missing ?? []} />}
 
           <section className="flex flex-col gap-2 rounded-xl border bg-card p-4 text-[13px]">
             <h2 className="text-sm font-bold">Kiểm tra trước khi publish</h2>
@@ -462,6 +477,7 @@ export function TestBuilder({ id }: { id: string }) {
         </DialogContent>
       </Dialog>
 
+      <ReleaseDialog testId={test.id} open={releaseOpen} onOpenChange={setReleaseOpen} onDone={load} />
       <ConfirmModal
         open={confirmDelete}
         onOpenChange={setConfirmDelete}

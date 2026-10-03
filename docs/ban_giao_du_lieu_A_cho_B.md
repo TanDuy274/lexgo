@@ -72,3 +72,4 @@ Chỉ thêm, không đổi logic cũ (trừ mục cuối):
 
 - Hạn mức Gemini free (khoảng 20 lượt / ngày / model) gần hết ở máy A hôm 03/10. Các script bổ sung (`fill_*`, `build_dictation`) chạy lại được, chỉ làm phần còn thiếu.
 - `npm run seed:content` không còn tạo đề luyện / Mini từ câu đề mẫu (tránh lộ đề đo); máy mới dựng bằng seed thì chạy thêm `seed:partial` và `bank:import`.
+- Lexgo Test 3: nguồn đóng khung từng văn bản thay vì ngăn bằng `<hr>` và dùng `<h2>` làm tiêu đề, nên bản nạp cũ dồn bộ đôi/ba P7-0045…0049 thành 1 văn bản (lỗi chặn "Part 7 cần 2 bộ đôi + 3 bộ ba") và dính tiêu đề vào câu sau. Đã sửa seed. Máy đã nạp chỉ cần `git pull` rồi `cd apps/content-svc && npm run seed:content`: file đã nạp vẫn bỏ qua, nhưng bài đọc mẫu được dựng lại (log `🔧 Dựng lại văn bản cho 7 bài đọc`), giữ bản dịch; bài admin đã sửa chữ thì không đụng. Không cần `--reset`.

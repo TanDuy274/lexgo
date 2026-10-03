@@ -111,8 +111,7 @@ const ENTITIES: Record<string, string> = {
   '&pound;': '£',
   '&amp;': '&',
 };
-const decode = (s: string) =>
-  s.replace(/&[a-z]+;/g, (e) => ENTITIES[e] ?? e);
+const decode = (s: string) => s.replace(/&[a-z]+;/g, (e) => ENTITIES[e] ?? e);
 
 /** In đậm: dời khoảng trắng ra ngoài dấu ** để Markdown nhận đúng */
 const bold = (inner: string) => {
@@ -160,6 +159,11 @@ function htmlToMd(html: string): string {
         .map((li) => `- ${inline(li[1]).trim()}`)
         .join('\n') +
       '\n\n',
+  );
+  // Tiêu đề bài (một số đề dùng <h2>) → dòng in đậm riêng
+  s = s.replace(
+    /<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]>/gi,
+    (_, x: string) => `\n\n${bold(inline(x).replace(/\*\*/g, ''))}\n\n`,
   );
   s = s.replace(/<\/p>/gi, '\n\n').replace(/<p\b[^>]*>/gi, '');
   s = decode(inline(s));
@@ -227,6 +231,45 @@ function documentTypes(
   }
   return out.slice(0, count);
 }
+
+/**
+ * Các văn bản của bài đọc Part 6/7. Nguồn ngăn văn bản bằng `<hr>`, hoặc (một số đề) bọc mỗi văn
+ * bản trong một khung `<div style="border:…">` không có `<hr>`.
+ */
+function splitBlocks(html: string): string[] {
+  const hasText = (b: string) => b.replace(/<[^>]+>/g, '').trim();
+  const byRule = html.split(/<hr\s*\/?>/i).filter(hasText);
+  if (byRule.length > 1) return byRule;
+  const frames = html
+    .split(/(?=<div\s+style="border:\s*1px solid)/i)
+    .filter(hasText);
+  // Phần trước khung đầu tiên chỉ là thẻ mở bao ngoài → không phải văn bản riêng
+  return frames.length > 1 ? frames : byRule;
+}
+
+function readingDocuments(
+  sp: SrcPassage,
+  qs: SrcQuestion[],
+  types: PassageType[],
+) {
+  const blocks = splitBlocks(sp.content);
+  const docTypes = documentTypes(sp.title, blocks.length, types);
+  // Chỗ trống Part 6 "____131____" → {{1}} theo thứ tự câu trong nhóm
+  const blankIndex = new Map(qs.map((q, i) => [q.questionNo, i + 1]));
+  return blocks.map((b, i) => ({
+    type: docTypes[i] ?? docTypes[0],
+    content: htmlToMd(
+      b.replace(/_{2,}\s*(\d{3})\s*_{2,}/g, (m, no) =>
+        blankIndex.has(Number(no)) ? `{{${blankIndex.get(Number(no))}}}` : m,
+      ),
+    ),
+    // Nguồn chỉ có một bản dịch chung, không tách được theo văn bản → gán cho văn bản đầu
+    translation: i === 0 ? sp.translation?.trim() || undefined : undefined,
+  }));
+}
+
+const documentsFormat = (n: number) =>
+  n >= 3 ? 'triple' : n === 2 ? 'double' : 'single';
 
 // ─── Nạp ngân hàng ───────────────────────────────────────────
 type Item = { partCode: string; questionIds: string[] };
@@ -324,9 +367,8 @@ async function importBank(em: EntityManager, source: MockSource) {
         audioUrl: (await up(sp.audioUrl)) ?? (null as any),
         // Graphic Part 3/4: nguồn có khi chỉ gắn ảnh ở câu hỏi
         imageUrl:
-          (await up(
-            sp.imageUrl ?? qs.find((q) => q.imageUrl)?.imageUrl,
-          )) ?? (null as any),
+          (await up(sp.imageUrl ?? qs.find((q) => q.imageUrl)?.imageUrl)) ??
+          (null as any),
       });
 
       if (listening) {
@@ -343,33 +385,13 @@ async function importBank(em: EntityManager, source: MockSource) {
         passage.documents = null;
         passage.format = null;
       } else {
-        const blocks = sp.content
-          .split(/<hr\s*\/?>/i)
-          .filter((b) => b.replace(/<[^>]+>/g, '').trim());
-        const docTypes = documentTypes(sp.title, blocks.length, types);
-        // Chỗ trống Part 6 "____131____" → {{1}} theo thứ tự câu trong nhóm
-        const blankIndex = new Map(qs.map((q, i) => [q.questionNo, i + 1]));
-        const docs = blocks.map((b, i) => ({
-          type: docTypes[i] ?? docTypes[0],
-          content: htmlToMd(
-            b.replace(
-              /_{2,}\s*(\d{3})\s*_{2,}/g,
-              (m, no) =>
-                blankIndex.has(Number(no))
-                  ? `{{${blankIndex.get(Number(no))}}}`
-                  : m,
-            ),
-          ),
-          // Nguồn chỉ có một bản dịch chung, không tách được theo văn bản → gán cho văn bản đầu
-          translation: i === 0 ? sp.translation?.trim() || undefined : undefined,
-        }));
+        const docs = readingDocuments(sp, qs, types);
         passage.documents = docs;
         passage.type =
           docs.length === 1 ? (typeByCode.get(docs[0].type) ?? null) : null;
         passage.content = docs.map((d) => d.content).join('\n\n---\n\n');
         passage.translation = sp.translation?.trim() || (null as any);
-        passage.format =
-          docs.length >= 3 ? 'triple' : docs.length === 2 ? 'double' : 'single';
+        passage.format = documentsFormat(docs.length);
       }
       await em.save(passage);
 
@@ -390,7 +412,11 @@ async function importBank(em: EntityManager, source: MockSource) {
             keepAudio: false,
           }),
         );
-      items.push({ partCode: part.code, questionIds: ids, no: qs[0].questionNo });
+      items.push({
+        partCode: part.code,
+        questionIds: ids,
+        no: qs[0].questionNo,
+      });
       questionCount += ids.length;
     }
     console.log(`    ${part.code}: ${questionCount} câu`);
@@ -398,13 +424,56 @@ async function importBank(em: EntityManager, source: MockSource) {
   return items.sort((a, b) => a.no - b.no);
 }
 
+/**
+ * File đã nạp bằng bản seed cũ: bộ đôi/ba nguồn đóng khung bị dồn thành 1 văn bản, tiêu đề <h2> dính
+ * vào câu sau. Dựng lại văn bản từ nguồn và ghi đè khi chữ giống hệt bản đang lưu (chỉ khác định
+ * dạng / cách tách), nên bài admin đã sửa nội dung không bị đụng tới. Giữ bản dịch đã có.
+ */
+async function repairDocuments(em: EntityManager, source: MockSource) {
+  const types = await em.find(PassageType);
+  const typeByCode = new Map(types.map((t) => [t.code, t]));
+  const text = (s: string) => s.replace(/[\s*\-|]/g, '');
+  let fixed = 0;
+  for (const src of source.data.parts) {
+    if (src.partCode !== 'part_6' && src.partCode !== 'part_7') continue;
+    // Nguồn chưa đủ (seed:partial) có thể thiếu nội dung bài đọc
+    for (const sp of (src.passages ?? []).filter((p) => p.content)) {
+      const qs = [...sp.questions].sort((a, b) => a.questionNo - b.questionNo);
+      const [row]: { id: string; documents: Passage['documents'] }[] =
+        await em.query(
+          `SELECT p.id, p.documents
+           FROM content_svc.questions q JOIN content_svc.passages p ON p.id = q.passage_id
+           WHERE q.source = 'mock' AND q.source_ref = $1 AND p.source = 'mock'`,
+          [qs[0].id],
+        );
+      if (!row?.documents?.length) continue;
+      const old = row.documents;
+      const docs = readingDocuments(sp, qs, types).map((d, i) => ({
+        ...d,
+        translation: old[i]?.translation ?? d.translation,
+      }));
+      const joined = (ds: { content: string }[]) =>
+        ds.map((d) => d.content).join('\n\n---\n\n');
+      if (joined(docs) === joined(old) && docs.length === old.length) continue;
+      if (text(joined(docs)) !== text(joined(old))) continue;
+      await em.update(Passage, row.id, {
+        documents: docs,
+        type: docs.length === 1 ? (typeByCode.get(docs[0].type) ?? null) : null,
+        content: joined(docs),
+        format: documentsFormat(docs.length),
+      });
+      fixed++;
+    }
+  }
+  if (fixed)
+    console.log(
+      `  🔧 Dựng lại văn bản cho ${fixed} bài đọc (tách bộ đôi/ba, tiêu đề)`,
+    );
+}
+
 // ─── Full test ───────────────────────────────────────────────
 /** Mỗi file nguồn = một Full test kho đề (đề đo), câu theo đúng thứ tự đề gốc */
-async function createFullTest(
-  em: EntityManager,
-  title: string,
-  items: Item[],
-) {
+async function createFullTest(em: EntityManager, title: string, items: Item[]) {
   const exam = await em.findOneByOrFail(Exam, { code: 'TOEIC' });
   const questionIds = items.flatMap((i) => i.questionIds);
   const test = await em.save(
@@ -490,6 +559,7 @@ async function run() {
         );
         if (n > 0) {
           console.log(`⏭️  ${source.title} (${source.id}): đã nạp, bỏ qua`);
+          await repairDocuments(em, source);
           continue;
         }
         const problems = sourceProblems(source);

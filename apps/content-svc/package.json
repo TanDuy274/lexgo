@@ -25,7 +25,8 @@
     "seed:content": "ts-node src/scripts/seed-content.ts",
     "seed:media": "ts-node src/scripts/seed-media.ts",
     "seed:export-labels": "ts-node src/scripts/export-mock-labels.ts",
-    "seed:knowledge": "ts-node src/scripts/seed-knowledge.ts"
+    "seed:knowledge": "ts-node src/scripts/seed-knowledge.ts",
+    "seed:vocab": "ts-node src/scripts/seed-vocabulary.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",

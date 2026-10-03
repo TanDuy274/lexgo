@@ -68,7 +68,8 @@ export function VocabularySetWordsManager({ setId, open, onOpenChange }: Vocabul
   ) => {
     setSearching(true);
     try {
-      const params = new URLSearchParams({ limit: '20' });
+      // Bộ hệ thống chỉ nhận từ đã duyệt (học viên sẽ học các từ này)
+      const params = new URLSearchParams({ limit: '20', reviewStatus: 'approved' });
       if (query.trim()) params.append('search', query.trim());
       if (topic !== 'all') params.append('topicId', topic);
       if (diff !== 'all') params.append('difficulty', diff);
@@ -97,7 +98,7 @@ export function VocabularySetWordsManager({ setId, open, onOpenChange }: Vocabul
       await loadSetDetails(true);
     } catch (error) {
       console.error(error);
-      setErrorMessage('Không thể thêm từ này.');
+      setErrorMessage(error instanceof Error ? error.message : 'Không thể thêm từ này.');
     } finally {
       setActionLoadingId(null);
     }
@@ -118,7 +119,7 @@ export function VocabularySetWordsManager({ setId, open, onOpenChange }: Vocabul
       await loadSetDetails(true);
     } catch (error) {
       console.error(error);
-      setErrorMessage('Không thể xóa từ này.');
+      setErrorMessage(error instanceof Error ? error.message : 'Không thể xóa từ này.');
     } finally {
       setRemovingWordId(null);
       setActionLoadingId(null);
@@ -140,6 +141,7 @@ export function VocabularySetWordsManager({ setId, open, onOpenChange }: Vocabul
           {/* Add new words section */}
           <div className="space-y-3 bg-slate-50 p-4 rounded-lg border border-slate-100">
             <h3 className="text-sm font-semibold text-slate-700">Thêm từ vào bộ</h3>
+            <p className="text-xs text-slate-500">Chỉ hiện từ đã duyệt. Từ đang chờ duyệt cần duyệt ở tab Hàng đợi duyệt trước.</p>
             
             <div className="flex flex-col sm:flex-row gap-2">
               <div className="relative flex-1">
@@ -280,6 +282,14 @@ export function VocabularySetWordsManager({ setId, open, onOpenChange }: Vocabul
                         <tr key={word.id} className="border-b border-slate-100 hover:bg-slate-50/50">
                           <td className="px-4 py-2 font-medium text-slate-900">
                             {word.word} <span className="text-slate-400 font-normal text-xs ml-1">({word.partOfSpeech || 'noun'})</span>
+                            {word.reviewStatus !== 'approved' && (
+                              <span
+                                title="Học viên chưa thấy từ này cho tới khi được duyệt"
+                                className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded font-medium bg-amber-50 text-amber-700 border border-amber-200"
+                              >
+                                {word.reviewStatus === 'rejected' ? 'Bị từ chối' : 'Chờ duyệt'}
+                              </span>
+                            )}
                           </td>
                           <td className="px-4 py-2 text-slate-500 font-mono text-xs">{word.pronunciation || '-'}</td>
                           <td className="px-4 py-2 text-xs">

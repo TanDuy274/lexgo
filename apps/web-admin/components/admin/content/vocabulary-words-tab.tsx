@@ -22,7 +22,7 @@ import { VocabularyGenerateModal } from '@/components/admin/content/vocabulary-g
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
 import { toast } from 'sonner';
 
-export function VocabularyWordsTab() {
+export function VocabularyWordsTab({ onChanged }: { onChanged?: () => void }) {
   const [vocabulary, setVocabulary] = useState<Vocabulary[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -35,6 +35,7 @@ export function VocabularyWordsTab() {
   const [selectedLanguage, setSelectedLanguage] = useState<string>('all');
   const [selectedAudio, setSelectedAudio] = useState<string>('all');
   const [selectedPartOfSpeech, setSelectedPartOfSpeech] = useState<string>('all');
+  const [searchInput, setSearchInput] = useState<string>('');
   const [filterSearch, setFilterSearch] = useState<string>('');
 
   const [formOpen, setFormOpen] = useState(false);
@@ -55,7 +56,8 @@ export function VocabularyWordsTab() {
       setTopics(Array.isArray(res) ? res : res.data || []);
     }).catch(console.error);
 
-    fetchApi('/content-svc/vocabulary-sets').then(res => {
+    // Chỉ bộ hệ thống: bộ cá nhân của tài khoản admin không phải nội dung cho học viên
+    fetchApi('/content-svc/vocabulary-sets?creatorMode=system').then(res => {
       setAvailableSets(Array.isArray(res) ? res : res.data || []);
     }).catch(console.error);
   }, []);
@@ -87,6 +89,17 @@ export function VocabularyWordsTab() {
     }
   };
 
+  // Gõ xong 300ms mới tìm, và quay về trang 1
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (searchInput !== filterSearch) {
+        setFilterSearch(searchInput);
+        setPage(1);
+      }
+    }, 300);
+    return () => clearTimeout(t);
+  }, [searchInput, filterSearch]);
+
   useEffect(() => {
     loadData(page);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -112,9 +125,9 @@ export function VocabularyWordsTab() {
     try {
       await fetchApi(`/content-svc/vocabulary/${deletingId}`, { method: 'DELETE' });
       loadData(page);
+      onChanged?.();
     } catch (error) {
       console.error(error);
-      alert('Không thể xóa từ vựng này.');
     } finally {
       setDeletingId(null);
     }
@@ -128,9 +141,9 @@ export function VocabularyWordsTab() {
       });
       toast.success(`Đã ${action === 'approved' ? 'duyệt' : 'từ chối'} từ vựng thành công.`);
       loadData(page);
+      onChanged?.();
     } catch (error) {
       console.error(error);
-      toast.error('Có lỗi xảy ra khi cập nhật trạng thái.');
     }
   };
 
@@ -159,10 +172,10 @@ export function VocabularyWordsTab() {
       setAddToSetModalOpen(false);
       setSelectedIds([]);
       setSelectedSetId('');
-      alert(`Đã thêm thành công ${selectedIds.length} từ vựng vào bộ!`);
+      toast.success(`Đã thêm ${selectedIds.length} từ vựng vào bộ`);
     } catch (error) {
+      // Lỗi (vd. có từ chưa duyệt) đã hiện toast từ fetchApi
       console.error(error);
-      alert('Có lỗi xảy ra khi thêm vào bộ từ vựng.');
     } finally {
       setIsAddingToSet(false);
     }
@@ -307,8 +320,8 @@ export function VocabularyWordsTab() {
                 type="search"
                 placeholder="Tìm kiếm từ vựng..."
                 className="pl-8 h-9 text-sm bg-white shadow-sm w-full"
-                value={filterSearch}
-                onChange={(e) => setFilterSearch(e.target.value)}
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
               />
             </div>
 
@@ -323,6 +336,7 @@ export function VocabularyWordsTab() {
                   setSelectedDifficulty('all');
                   setSelectedPartOfSpeech('all');
                   setSelectedLanguage('all');
+                  setSearchInput('');
                   setFilterSearch('');
                   setPage(1);
                 }}
@@ -379,13 +393,19 @@ export function VocabularyWordsTab() {
         open={formOpen}
         onOpenChange={setFormOpen}
         initialData={editingItem}
-        onSuccess={() => loadData(page)}
+        onSuccess={() => {
+          loadData(page);
+          onChanged?.();
+        }}
       />
 
       <VocabularyGenerateModal
         open={generateModalOpen}
         onOpenChange={setGenerateModalOpen}
-        onSuccess={() => loadData(1)}
+        onSuccess={() => {
+          loadData(1);
+          onChanged?.();
+        }}
       />
 
       <VocabularySheet
@@ -409,7 +429,7 @@ export function VocabularyWordsTab() {
               Thêm vào Bộ từ vựng
             </DialogTitle>
             <DialogDescription className="text-slate-500 text-sm mt-1">
-              Thêm {selectedIds.length} từ vựng đã chọn vào một bộ từ vựng có sẵn.
+              Thêm {selectedIds.length} từ vựng đã chọn vào một bộ của hệ thống. Chỉ thêm được từ đã duyệt.
             </DialogDescription>
           </DialogHeader>
 

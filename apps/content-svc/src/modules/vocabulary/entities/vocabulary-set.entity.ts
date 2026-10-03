@@ -18,8 +18,9 @@ export class VocabularySet {
   @Column({ type: 'text', nullable: true })
   description!: string;
 
+  /** NULL = bộ của hệ thống (mọi học viên thấy); có giá trị = bộ cá nhân của học viên đó */
   @Column({ name: 'created_by', type: 'uuid', nullable: true })
-  createdBy!: string;
+  createdBy!: string | null;
 
   @ManyToMany(() => Vocabulary)
   @JoinTable({

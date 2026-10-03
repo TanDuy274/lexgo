@@ -10,7 +10,12 @@ import { UserVocabularyProgress } from './entities/user-vocabulary-progress.enti
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Vocabulary, VocabularySet, VocabTopic, UserVocabularyProgress]),
+    TypeOrmModule.forFeature([
+      Vocabulary,
+      VocabularySet,
+      VocabTopic,
+      UserVocabularyProgress,
+    ]),
   ],
   controllers: [VocabularyController, VocabularySetsController],
   providers: [VocabularyService],

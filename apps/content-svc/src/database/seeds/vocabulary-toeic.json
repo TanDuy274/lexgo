@@ -1,0 +1,178 @@
+{
+  "sets": [
+    {
+      "name": "TOEIC · Văn phòng",
+      "description": "Từ vựng công sở: họp hành, giấy tờ, lịch làm việc. Gặp nhiều ở Part 3, 4 và email Part 7.",
+      "topic": "office",
+      "words": [
+        { "word": "agenda", "pos": "noun", "ipa": "/əˈdʒendə/", "vi": "chương trình nghị sự, nội dung cuộc họp", "en": "a list of items to be discussed at a meeting", "example": "The budget review is the first item on today's agenda.", "level": "B1" },
+        { "word": "memo", "pos": "noun", "ipa": "/ˈmeməʊ/", "vi": "bản ghi nhớ, thông báo nội bộ", "en": "a short written message sent within an organization", "example": "Please read the memo about the new parking policy.", "level": "B1" },
+        { "word": "deadline", "pos": "noun", "ipa": "/ˈdedlaɪn/", "vi": "hạn chót", "en": "the latest time by which something must be done", "example": "The deadline for submitting expense reports is Friday.", "level": "B1" },
+        { "word": "supervisor", "pos": "noun", "ipa": "/ˈsuːpəvaɪzə(r)/", "vi": "người giám sát, quản lý trực tiếp", "en": "a person who oversees the work of others", "example": "Ask your supervisor to approve the request.", "level": "B1" },
+        { "word": "photocopier", "pos": "noun", "ipa": "/ˈfəʊtəʊkɒpiə(r)/", "vi": "máy photocopy", "en": "a machine that makes paper copies of documents", "example": "The photocopier on the third floor is out of order.", "level": "A2" },
+        { "word": "stationery", "pos": "noun", "ipa": "/ˈsteɪʃənri/", "vi": "văn phòng phẩm", "en": "paper, pens and other materials used for writing", "example": "Order more stationery before the supply runs out.", "level": "B1" },
+        { "word": "reschedule", "pos": "verb", "ipa": "/ˌriːˈʃedjuːl/", "vi": "dời lịch, sắp xếp lại lịch", "en": "to change the time at which something is planned to happen", "example": "We had to reschedule the meeting to Thursday.", "level": "B1" },
+        { "word": "delegate", "pos": "verb", "ipa": "/ˈdelɪɡeɪt/", "vi": "giao việc, ủy quyền", "en": "to give part of your work or authority to someone else", "example": "Good managers delegate routine tasks to their staff.", "level": "B2" },
+        { "word": "attendance", "pos": "noun", "ipa": "/əˈtendəns/", "vi": "sự có mặt; số người tham dự", "en": "the act of being present at an event; the number of people present", "example": "Attendance at the safety training is mandatory.", "level": "B1" },
+        { "word": "cubicle", "pos": "noun", "ipa": "/ˈkjuːbɪkl/", "vi": "ô làm việc có vách ngăn", "en": "a small work area separated by low walls in an office", "example": "Her cubicle is next to the window.", "level": "B2" },
+        { "word": "extension", "pos": "noun", "ipa": "/ɪkˈstenʃn/", "vi": "số máy lẻ; sự gia hạn", "en": "an internal telephone line; extra time allowed", "example": "You can reach me at extension 214.", "level": "B1" },
+        { "word": "reminder", "pos": "noun", "ipa": "/rɪˈmaɪndə(r)/", "vi": "lời nhắc", "en": "a message that helps someone remember something", "example": "I'll send everyone a reminder the day before the meeting.", "level": "B1" }
+      ]
+    },
+    {
+      "name": "TOEIC · Kinh doanh",
+      "description": "Hợp đồng, đối tác, mở rộng thị trường: nhóm từ nền của các bài đọc về doanh nghiệp.",
+      "topic": "business",
+      "words": [
+        { "word": "merger", "pos": "noun", "ipa": "/ˈmɜːdʒə(r)/", "vi": "sự sáp nhập", "en": "the joining of two companies into one", "example": "The merger of the two banks was announced yesterday.", "level": "B2" },
+        { "word": "acquisition", "pos": "noun", "ipa": "/ˌækwɪˈzɪʃn/", "vi": "sự mua lại, thâu tóm (công ty)", "en": "the act of buying another company", "example": "The company grew quickly through acquisitions.", "level": "B2" },
+        { "word": "revenue", "pos": "noun", "ipa": "/ˈrevənjuː/", "vi": "doanh thu", "en": "the money a business receives from its activities", "example": "Annual revenue rose by 12 percent.", "level": "B2" },
+        { "word": "competitor", "pos": "noun", "ipa": "/kəmˈpetɪtə(r)/", "vi": "đối thủ cạnh tranh", "en": "a company that sells similar products or services", "example": "Our main competitor has lowered its prices.", "level": "B1" },
+        { "word": "contract", "pos": "noun", "ipa": "/ˈkɒntrækt/", "vi": "hợp đồng", "en": "a formal written agreement", "example": "Both parties signed the contract on Monday.", "level": "B1" },
+        { "word": "negotiate", "pos": "verb", "ipa": "/nɪˈɡəʊʃieɪt/", "vi": "đàm phán, thương lượng", "en": "to discuss something in order to reach an agreement", "example": "We are negotiating a new contract with the supplier.", "level": "B2" },
+        { "word": "proposal", "pos": "noun", "ipa": "/prəˈpəʊzl/", "vi": "bản đề xuất", "en": "a formal plan or suggestion", "example": "The board approved the proposal for a new branch.", "level": "B1" },
+        { "word": "headquarters", "pos": "noun", "ipa": "/ˌhedˈkwɔːtəz/", "vi": "trụ sở chính", "en": "the main office of an organization", "example": "The company's headquarters are in Singapore.", "level": "B1" },
+        { "word": "expand", "pos": "verb", "ipa": "/ɪkˈspænd/", "vi": "mở rộng", "en": "to become or make something larger", "example": "The firm plans to expand into Asian markets.", "level": "B1" },
+        { "word": "client", "pos": "noun", "ipa": "/ˈklaɪənt/", "vi": "khách hàng", "en": "a person or company that pays for a professional service", "example": "She meets with clients every Tuesday.", "level": "B1" },
+        { "word": "launch", "pos": "verb", "ipa": "/lɔːntʃ/", "vi": "ra mắt, tung ra (sản phẩm)", "en": "to introduce a new product or service to the public", "example": "The company will launch its new product in May.", "level": "B1" },
+        { "word": "stakeholder", "pos": "noun", "ipa": "/ˈsteɪkhəʊldə(r)/", "vi": "bên liên quan", "en": "a person or group with an interest in a business or project", "example": "All stakeholders were invited to the planning session.", "level": "C1" }
+      ]
+    },
+    {
+      "name": "TOEIC · Tài chính",
+      "description": "Hóa đơn, ngân sách, thanh toán: hay gặp trong email, hóa đơn và biểu mẫu Part 7.",
+      "topic": "finance",
+      "words": [
+        { "word": "invoice", "pos": "noun", "ipa": "/ˈɪnvɔɪs/", "vi": "hóa đơn", "en": "a document listing goods or services and the amount owed", "example": "Please send the invoice to the accounting department.", "level": "B1" },
+        { "word": "budget", "pos": "noun", "ipa": "/ˈbʌdʒɪt/", "vi": "ngân sách", "en": "the amount of money available for a purpose", "example": "The project was completed under budget.", "level": "B1" },
+        { "word": "expense", "pos": "noun", "ipa": "/ɪkˈspens/", "vi": "chi phí, khoản chi", "en": "money spent on something", "example": "Travel expenses will be paid by the company.", "level": "B1" },
+        { "word": "reimburse", "pos": "verb", "ipa": "/ˌriːɪmˈbɜːs/", "vi": "hoàn trả (tiền đã chi)", "en": "to pay back money that someone has spent", "example": "Employees are reimbursed for business travel.", "level": "B2" },
+        { "word": "audit", "pos": "noun", "ipa": "/ˈɔːdɪt/", "vi": "cuộc kiểm toán", "en": "an official examination of financial records", "example": "The annual audit will take place in March.", "level": "B2" },
+        { "word": "deposit", "pos": "noun", "ipa": "/dɪˈpɒzɪt/", "vi": "tiền đặt cọc; khoản tiền gửi", "en": "money paid in advance or put into a bank account", "example": "A 20 percent deposit is required to reserve the room.", "level": "B1" },
+        { "word": "withdraw", "pos": "verb", "ipa": "/wɪðˈdrɔː/", "vi": "rút (tiền)", "en": "to take money out of a bank account", "example": "You can withdraw cash at any branch.", "level": "B1" },
+        { "word": "balance", "pos": "noun", "ipa": "/ˈbæləns/", "vi": "số dư; số tiền còn nợ", "en": "the amount of money in an account or still owed", "example": "Please pay the outstanding balance by the end of the month.", "level": "B1" },
+        { "word": "installment", "pos": "noun", "ipa": "/ɪnˈstɔːlmənt/", "vi": "khoản trả góp", "en": "one of several regular payments", "example": "You can pay for the laptop in six monthly installments.", "level": "B2" },
+        { "word": "profit", "pos": "noun", "ipa": "/ˈprɒfɪt/", "vi": "lợi nhuận", "en": "money earned after costs are paid", "example": "The store made a profit for the first time this year.", "level": "B1" },
+        { "word": "estimate", "pos": "noun", "ipa": "/ˈestɪmət/", "vi": "bản ước tính, báo giá", "en": "a statement of the likely cost of a job", "example": "The contractor gave us an estimate for the repairs.", "level": "B1" },
+        { "word": "fiscal", "pos": "adj", "ipa": "/ˈfɪskl/", "vi": "(thuộc) tài khóa, năm tài chính", "en": "relating to government or company finances", "example": "Sales increased in the last fiscal year.", "level": "C1" }
+      ]
+    },
+    {
+      "name": "TOEIC · Du lịch & Công tác",
+      "description": "Sân bay, khách sạn, lịch trình: chủ đề quen thuộc của Part 2, 3 và các thông báo Part 4.",
+      "topic": "travel",
+      "words": [
+        { "word": "itinerary", "pos": "noun", "ipa": "/aɪˈtɪnərəri/", "vi": "lịch trình chuyến đi", "en": "a detailed plan of a journey", "example": "Your travel itinerary has been sent by e-mail.", "level": "B2" },
+        { "word": "boarding pass", "pos": "noun", "ipa": "/ˈbɔːdɪŋ pɑːs/", "vi": "thẻ lên máy bay", "en": "a card that allows a passenger to get on a plane", "example": "Please have your boarding pass ready at the gate.", "level": "B1" },
+        { "word": "departure", "pos": "noun", "ipa": "/dɪˈpɑːtʃə(r)/", "vi": "sự khởi hành", "en": "the act of leaving a place", "example": "Departure has been delayed by 30 minutes.", "level": "B1" },
+        { "word": "reservation", "pos": "noun", "ipa": "/ˌrezəˈveɪʃn/", "vi": "sự đặt chỗ, đặt phòng", "en": "an arrangement to keep a room, seat or table for someone", "example": "I'd like to make a reservation for two nights.", "level": "B1" },
+        { "word": "accommodation", "pos": "noun", "ipa": "/əˌkɒməˈdeɪʃn/", "vi": "chỗ ở", "en": "a place to stay or live", "example": "The conference fee includes meals and accommodation.", "level": "B2" },
+        { "word": "luggage", "pos": "noun", "ipa": "/ˈlʌɡɪdʒ/", "vi": "hành lý", "en": "bags and cases carried when travelling", "example": "Passengers may bring one piece of carry-on luggage.", "level": "A2" },
+        { "word": "layover", "pos": "noun", "ipa": "/ˈleɪəʊvə(r)/", "vi": "chặng dừng, quá cảnh", "en": "a short stop between parts of a journey", "example": "We have a three-hour layover in Seoul.", "level": "B2" },
+        { "word": "destination", "pos": "noun", "ipa": "/ˌdestɪˈneɪʃn/", "vi": "điểm đến", "en": "the place someone is travelling to", "example": "Bangkok is a popular destination for tourists.", "level": "B1" },
+        { "word": "fare", "pos": "noun", "ipa": "/feə(r)/", "vi": "giá vé (tàu, xe, máy bay)", "en": "the money paid for a journey", "example": "The train fare to the airport is ten dollars.", "level": "B1" },
+        { "word": "check in", "pos": "phrasal verb", "ipa": "/tʃek ɪn/", "vi": "làm thủ tục nhận phòng / lên máy bay", "en": "to register on arrival at a hotel or airport", "example": "Guests can check in after 2 p.m.", "level": "A2" },
+        { "word": "round-trip", "pos": "adj", "ipa": "/ˌraʊnd ˈtrɪp/", "vi": "khứ hồi", "en": "going to a place and returning", "example": "A round-trip ticket costs less than two one-way tickets.", "level": "B1" },
+        { "word": "delay", "pos": "verb", "ipa": "/dɪˈleɪ/", "vi": "trì hoãn, làm chậm", "en": "to make something happen later than planned", "example": "The flight was delayed because of bad weather.", "level": "B1" }
+      ]
+    },
+    {
+      "name": "TOEIC · Nhân sự & Tuyển dụng",
+      "description": "Tuyển dụng, phúc lợi, thăng chức: dạng bài thông báo tuyển dụng và email nội bộ.",
+      "topic": "hr",
+      "words": [
+        { "word": "applicant", "pos": "noun", "ipa": "/ˈæplɪkənt/", "vi": "người nộp đơn, ứng viên", "en": "a person who applies for a job", "example": "We received over 200 applicants for the position.", "level": "B1" },
+        { "word": "resume", "pos": "noun", "ipa": "/ˈrezjumeɪ/", "vi": "sơ yếu lý lịch (CV)", "en": "a written summary of your education and work experience", "example": "Please attach your resume to the application.", "level": "B1" },
+        { "word": "candidate", "pos": "noun", "ipa": "/ˈkændɪdət/", "vi": "ứng viên", "en": "a person being considered for a job", "example": "The most qualified candidate will be offered the job.", "level": "B1" },
+        { "word": "qualification", "pos": "noun", "ipa": "/ˌkwɒlɪfɪˈkeɪʃn/", "vi": "bằng cấp, trình độ chuyên môn", "en": "a skill or certificate that makes you suitable for a job", "example": "A degree in accounting is a required qualification.", "level": "B2" },
+        { "word": "recruit", "pos": "verb", "ipa": "/rɪˈkruːt/", "vi": "tuyển dụng", "en": "to find new people to work for an organization", "example": "The company is recruiting software engineers.", "level": "B2" },
+        { "word": "promote", "pos": "verb", "ipa": "/prəˈməʊt/", "vi": "thăng chức; quảng bá", "en": "to move someone to a higher position; to advertise", "example": "She was promoted to sales manager last year.", "level": "B1" },
+        { "word": "retire", "pos": "verb", "ipa": "/rɪˈtaɪə(r)/", "vi": "nghỉ hưu", "en": "to stop working because of age", "example": "Mr. Lee will retire at the end of the year.", "level": "B1" },
+        { "word": "payroll", "pos": "noun", "ipa": "/ˈpeɪrəʊl/", "vi": "bảng lương; bộ phận tính lương", "en": "the list of employees and their pay", "example": "The payroll department handles salary questions.", "level": "B2" },
+        { "word": "benefits", "pos": "noun", "ipa": "/ˈbenɪfɪts/", "vi": "phúc lợi (bảo hiểm, nghỉ phép…)", "en": "extra advantages given to employees besides salary", "example": "The benefits package includes health insurance.", "level": "B1" },
+        { "word": "orientation", "pos": "noun", "ipa": "/ˌɔːriənˈteɪʃn/", "vi": "buổi định hướng cho nhân viên mới", "en": "training that introduces new staff to a job", "example": "New employees must attend an orientation session.", "level": "B2" },
+        { "word": "performance review", "pos": "noun", "ipa": "/pəˈfɔːməns rɪˈvjuː/", "vi": "buổi đánh giá hiệu quả công việc", "en": "a formal assessment of an employee's work", "example": "Performance reviews are held twice a year.", "level": "B2" },
+        { "word": "resign", "pos": "verb", "ipa": "/rɪˈzaɪn/", "vi": "từ chức, xin nghỉ việc", "en": "to officially leave a job", "example": "He resigned to start his own business.", "level": "B1" }
+      ]
+    },
+    {
+      "name": "TOEIC · Marketing & Bán hàng",
+      "description": "Quảng cáo, khuyến mãi, khảo sát khách hàng: nhiều trong quảng cáo và bài đọc Part 7.",
+      "topic": "marketing",
+      "words": [
+        { "word": "advertisement", "pos": "noun", "ipa": "/ədˈvɜːtɪsmənt/", "vi": "quảng cáo", "en": "a notice or announcement promoting a product", "example": "The advertisement appeared in several newspapers.", "level": "B1" },
+        { "word": "campaign", "pos": "noun", "ipa": "/kæmˈpeɪn/", "vi": "chiến dịch", "en": "a planned series of activities to reach a goal", "example": "The new advertising campaign starts next month.", "level": "B1" },
+        { "word": "survey", "pos": "noun", "ipa": "/ˈsɜːveɪ/", "vi": "cuộc khảo sát", "en": "a set of questions asked to many people", "example": "We conducted a survey of 500 customers.", "level": "B1" },
+        { "word": "discount", "pos": "noun", "ipa": "/ˈdɪskaʊnt/", "vi": "sự giảm giá", "en": "a reduction in the usual price", "example": "Members receive a 10 percent discount.", "level": "A2" },
+        { "word": "brochure", "pos": "noun", "ipa": "/ˈbrəʊʃə(r)/", "vi": "tờ rơi, sách giới thiệu", "en": "a small booklet with information or advertising", "example": "Pick up a brochure at the front desk.", "level": "B1" },
+        { "word": "consumer", "pos": "noun", "ipa": "/kənˈsjuːmə(r)/", "vi": "người tiêu dùng", "en": "a person who buys goods or services", "example": "Consumers are spending more online.", "level": "B1" },
+        { "word": "warranty", "pos": "noun", "ipa": "/ˈwɒrənti/", "vi": "giấy bảo hành, sự bảo hành", "en": "a written promise to repair or replace a product", "example": "The printer comes with a two-year warranty.", "level": "B2" },
+        { "word": "merchandise", "pos": "noun", "ipa": "/ˈmɜːtʃəndaɪs/", "vi": "hàng hóa", "en": "goods that are bought and sold", "example": "All merchandise is 20 percent off this weekend.", "level": "B2" },
+        { "word": "promotion", "pos": "noun", "ipa": "/prəˈməʊʃn/", "vi": "chương trình khuyến mãi; sự thăng chức", "en": "activities to increase sales; a move to a higher job", "example": "The store is running a holiday promotion.", "level": "B1" },
+        { "word": "target", "pos": "verb", "ipa": "/ˈtɑːɡɪt/", "vi": "nhắm tới (đối tượng khách hàng)", "en": "to aim a product or message at a particular group", "example": "The ad targets young professionals.", "level": "B2" },
+        { "word": "feedback", "pos": "noun", "ipa": "/ˈfiːdbæk/", "vi": "ý kiến phản hồi", "en": "comments about how good or useful something is", "example": "Customer feedback helps us improve our service.", "level": "B1" },
+        { "word": "sample", "pos": "noun", "ipa": "/ˈsɑːmpl/", "vi": "hàng mẫu", "en": "a small amount of a product given for free to try", "example": "Free samples were handed out at the entrance.", "level": "B1" }
+      ]
+    },
+    {
+      "name": "TOEIC · Vận chuyển & Kho hàng",
+      "description": "Đơn hàng, giao nhận, tồn kho: dạng email khiếu nại giao hàng và thông báo vận chuyển.",
+      "topic": "logistics",
+      "words": [
+        { "word": "shipment", "pos": "noun", "ipa": "/ˈʃɪpmənt/", "vi": "lô hàng", "en": "a load of goods sent together", "example": "The shipment is expected to arrive on Tuesday.", "level": "B1" },
+        { "word": "warehouse", "pos": "noun", "ipa": "/ˈweəhaʊs/", "vi": "nhà kho", "en": "a large building for storing goods", "example": "Extra stock is kept in the warehouse.", "level": "B1" },
+        { "word": "inventory", "pos": "noun", "ipa": "/ˈɪnvəntri/", "vi": "hàng tồn kho; việc kiểm kê", "en": "all the goods a business has in stock", "example": "We take inventory at the end of every quarter.", "level": "B2" },
+        { "word": "supplier", "pos": "noun", "ipa": "/səˈplaɪə(r)/", "vi": "nhà cung cấp", "en": "a company that provides goods to another business", "example": "We are looking for a new paper supplier.", "level": "B1" },
+        { "word": "dispatch", "pos": "verb", "ipa": "/dɪˈspætʃ/", "vi": "gửi đi (hàng, thư)", "en": "to send goods or a message somewhere", "example": "Orders are dispatched within 24 hours.", "level": "B2" },
+        { "word": "courier", "pos": "noun", "ipa": "/ˈkʊriə(r)/", "vi": "dịch vụ chuyển phát; người đưa hàng", "en": "a company or person that delivers packages", "example": "The documents were sent by courier.", "level": "B2" },
+        { "word": "tracking number", "pos": "noun", "ipa": "/ˈtrækɪŋ ˌnʌmbə(r)/", "vi": "mã vận đơn", "en": "a number used to follow the progress of a delivery", "example": "Use the tracking number to check your delivery status.", "level": "B1" },
+        { "word": "freight", "pos": "noun", "ipa": "/freɪt/", "vi": "hàng hóa vận chuyển; cước vận chuyển", "en": "goods transported by truck, ship or plane", "example": "Freight charges are included in the price.", "level": "B2" },
+        { "word": "out of stock", "pos": "phrase", "ipa": "/aʊt əv stɒk/", "vi": "hết hàng", "en": "not available in a shop at the moment", "example": "The blue model is currently out of stock.", "level": "B1" },
+        { "word": "backorder", "pos": "noun", "ipa": "/ˈbækɔːdə(r)/", "vi": "đơn hàng chờ (chưa có hàng để giao)", "en": "an order that cannot be filled yet because of no stock", "example": "Your item is on backorder and will ship next week.", "level": "C1" },
+        { "word": "fragile", "pos": "adj", "ipa": "/ˈfrædʒaɪl/", "vi": "dễ vỡ", "en": "easily broken or damaged", "example": "Please handle the fragile items with care.", "level": "B1" },
+        { "word": "deliver", "pos": "verb", "ipa": "/dɪˈlɪvə(r)/", "vi": "giao (hàng)", "en": "to take goods to the person who ordered them", "example": "The furniture will be delivered on Friday morning.", "level": "A2" }
+      ]
+    },
+    {
+      "name": "TOEIC · Nhà hàng & Sự kiện",
+      "description": "Đặt tiệc, hội nghị, ăn uống: hội thoại Part 3 và thông báo sự kiện Part 4.",
+      "topic": "dining",
+      "words": [
+        { "word": "catering", "pos": "noun", "ipa": "/ˈkeɪtərɪŋ/", "vi": "dịch vụ cung cấp đồ ăn (cho sự kiện)", "en": "the service of providing food for events", "example": "Lunch will be provided by a local catering company.", "level": "B2" },
+        { "word": "banquet", "pos": "noun", "ipa": "/ˈbæŋkwɪt/", "vi": "yến tiệc, tiệc lớn", "en": "a large formal dinner for many people", "example": "The awards banquet will be held at the Grand Hotel.", "level": "B2" },
+        { "word": "beverage", "pos": "noun", "ipa": "/ˈbevərɪdʒ/", "vi": "đồ uống", "en": "any type of drink", "example": "Beverages are available at the back of the room.", "level": "B1" },
+        { "word": "appetizer", "pos": "noun", "ipa": "/ˈæpɪtaɪzə(r)/", "vi": "món khai vị", "en": "a small dish served before the main course", "example": "We ordered two appetizers to share.", "level": "B1" },
+        { "word": "venue", "pos": "noun", "ipa": "/ˈvenjuː/", "vi": "địa điểm tổ chức", "en": "the place where an event happens", "example": "The venue can hold up to 300 guests.", "level": "B2" },
+        { "word": "cuisine", "pos": "noun", "ipa": "/kwɪˈziːn/", "vi": "ẩm thực, phong cách nấu ăn", "en": "a style of cooking", "example": "The restaurant is famous for its Italian cuisine.", "level": "B1" },
+        { "word": "vegetarian", "pos": "adj", "ipa": "/ˌvedʒəˈteəriən/", "vi": "(món) chay", "en": "containing no meat or fish", "example": "Vegetarian options are marked on the menu.", "level": "B1" },
+        { "word": "refreshments", "pos": "noun", "ipa": "/rɪˈfreʃmənts/", "vi": "đồ ăn nhẹ và đồ uống", "en": "light food and drinks served at an event", "example": "Light refreshments will be served after the talk.", "level": "B2" },
+        { "word": "host", "pos": "verb", "ipa": "/həʊst/", "vi": "tổ chức, đăng cai", "en": "to organize and provide a place for an event", "example": "Our company will host the annual conference.", "level": "B1" },
+        { "word": "attendee", "pos": "noun", "ipa": "/əˌtenˈdiː/", "vi": "người tham dự", "en": "a person who goes to an event", "example": "Each attendee will receive a name badge.", "level": "B2" },
+        { "word": "complimentary", "pos": "adj", "ipa": "/ˌkɒmplɪˈmentri/", "vi": "miễn phí, tặng kèm", "en": "given free of charge", "example": "Guests receive a complimentary breakfast.", "level": "B2" },
+        { "word": "RSVP", "pos": "verb", "ipa": "/ˌɑːr es viː ˈpiː/", "vi": "phản hồi lời mời (có tham dự hay không)", "en": "to reply to an invitation", "example": "Please RSVP by June 5.", "level": "B2" }
+      ]
+    }
+  ],
+  "demoLearner": {
+    "personalWords": [
+      { "word": "tentative", "pos": "adj", "vi": "tạm thời, chưa chính thức", "example": "The schedule is tentative and may change next week." },
+      { "word": "on behalf of", "pos": "phrase", "vi": "thay mặt cho", "example": "I am writing on behalf of the sales team." },
+      { "word": "in compliance with", "pos": "phrase", "vi": "tuân thủ theo", "example": "All equipment must be in compliance with safety standards." },
+      { "word": "commute", "pos": "verb", "vi": "đi làm (quãng đường từ nhà tới chỗ làm)", "example": "Most employees commute to the office by train." },
+      { "word": "outstanding", "pos": "adj", "vi": "chưa thanh toán; nổi bật", "example": "There is still an outstanding invoice from May." },
+      { "word": "adjacent to", "pos": "phrase", "vi": "liền kề, ngay cạnh", "example": "The parking lot is adjacent to the main building." },
+      { "word": "prior to", "pos": "phrase", "vi": "trước khi", "example": "Please arrive 15 minutes prior to your interview." },
+      { "word": "be eligible for", "pos": "phrase", "vi": "đủ điều kiện (hưởng)", "example": "Full-time staff are eligible for paid leave." },
+      { "word": "sufficient", "pos": "", "vi": "", "example": "We do not have sufficient funds for a second office." }
+    ],
+    "notebookBankWords": ["deadline", "reimburse", "itinerary", "warranty"],
+    "decks": [
+      {
+        "name": "Ôn thi tháng 11",
+        "description": "Từ hay sai ở Part 5–6, ôn trước kỳ thi.",
+        "bankWords": ["negotiate", "qualification", "inventory", "complimentary", "fiscal", "merchandise"],
+        "personalWords": ["prior to", "on behalf of"]
+      }
+    ]
+  }
+}

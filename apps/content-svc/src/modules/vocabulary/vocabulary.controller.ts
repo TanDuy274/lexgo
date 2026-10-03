@@ -8,30 +8,38 @@ import {
   Body,
   Query,
   Req,
+  Headers,
   ParseUUIDPipe,
+  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
 import { VocabularyService } from './vocabulary.service';
 import { CreateVocabularyDto } from './dto/create-vocabulary.dto';
 import { UpdateVocabularyDto } from './dto/update-vocabulary.dto';
 import { VocabularyFilterDto } from './dto/vocabulary-filter.dto';
-import { ReviewVocabularyDto } from './dto/review-vocabulary.dto';
+import {
+  BulkReviewVocabularyDto,
+  ReviewVocabularyDto,
+} from './dto/review-vocabulary.dto';
+import { EvaluateVocabularyDto } from './dto/evaluate-vocabulary.dto';
+import { StudyQueryDto } from './dto/study-query.dto';
+import { UpdatePersonalVocabDto } from './dto/update-personal-vocab.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../../common/guards/optional-jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
-import { EvaluateVocabularyDto } from './dto/evaluate-vocabulary.dto';
-import { Headers, UnauthorizedException } from '@nestjs/common';
 
 @Controller('vocabulary')
 export class VocabularyController {
   constructor(private readonly vocabularyService: VocabularyService) {}
 
+  // ── Kho chung (staff) ──
+
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'content_manager')
-  create(@Body() dto: CreateVocabularyDto) {
-    return this.vocabularyService.createVocab(dto);
+  create(@Body() dto: CreateVocabularyDto, @Req() req: any) {
+    return this.vocabularyService.createVocab(dto, req.user.roles ?? []);
   }
 
   @Post('batch')
@@ -53,9 +61,7 @@ export class VocabularyController {
     @Headers('x-internal-secret') secret: string,
     @Query('topicId') topicId?: number,
   ) {
-    if (secret !== (process.env.INTERNAL_SECRET || 'lexgo-internal-secret-2026')) {
-      throw new UnauthorizedException('Invalid internal secret');
-    }
+    this.assertInternal(secret);
     return this.vocabularyService.getExistingWords(topicId);
   }
 
@@ -65,36 +71,80 @@ export class VocabularyController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body('audioUrl') audioUrl: string,
   ) {
-    if (secret !== (process.env.INTERNAL_SECRET || 'lexgo-internal-secret-2026')) {
-      throw new UnauthorizedException('Invalid internal secret');
-    }
+    this.assertInternal(secret);
     return this.vocabularyService.updateVocab(id, { audioUrl });
   }
 
   @Get()
   @UseGuards(OptionalJwtAuthGuard)
   findAll(@Query() filter: VocabularyFilterDto, @Req() req: any) {
-    const roles: string[] = req.user?.roles ?? [];
-    return this.vocabularyService.findAllVocab(filter, roles);
+    return this.vocabularyService.findAllVocab(filter, req.user?.roles ?? []);
   }
 
-  // Route tĩnh phải khai báo trước ':id', nếu không bị ParseUUIDPipe chặn (400)
+  // ── Học & ôn tập (route tĩnh khai báo trước ':id', nếu không bị ParseUUIDPipe chặn 400) ──
+
   @Get('my-stats')
   @UseGuards(JwtAuthGuard)
   getMyStats(@Req() req: any) {
     return this.vocabularyService.getMyStats(req.user.sub);
   }
 
+  /** Ôn tập hôm nay: từ đến hạn trên mọi bộ */
   @Get('due')
   @UseGuards(JwtAuthGuard)
   getDue(@Req() req: any) {
     return this.vocabularyService.getDueVocabulary(req.user.sub);
   }
 
+  /** Phiên học của một bộ: từ đến hạn + từ mới */
+  @Get('study')
+  @UseGuards(JwtAuthGuard)
+  getStudySession(@Query() query: StudyQueryDto, @Req() req: any) {
+    return this.vocabularyService.getStudySession(
+      query.setId,
+      req.user.sub,
+      req.user.roles ?? [],
+      query.newLimit,
+    );
+  }
+
+  @Post('evaluate')
+  @UseGuards(JwtAuthGuard)
+  evaluate(@Body() dto: EvaluateVocabularyDto, @Req() req: any) {
+    return this.vocabularyService.evaluateVocabulary(
+      req.user.sub,
+      dto.vocabularyId,
+      dto.quality,
+      dto.mode,
+    );
+  }
+
+  @Patch('review/bulk')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  bulkReview(@Body() dto: BulkReviewVocabularyDto) {
+    return this.vocabularyService.bulkReview(dto.ids, dto.status);
+  }
+
+  /** Học viên sửa nghĩa / ví dụ của từ cá nhân (từ lưu nhanh) */
+  @Patch('personal/:id')
+  @UseGuards(JwtAuthGuard)
+  updatePersonal(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdatePersonalVocabDto,
+    @Req() req: any,
+  ) {
+    return this.vocabularyService.updatePersonalVocab(id, dto, req.user.sub);
+  }
+
   @Get(':id')
+  @UseGuards(OptionalJwtAuthGuard)
   findOne(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
-    const roles: string[] = req.user?.roles ?? [];
-    return this.vocabularyService.findOneVocab(id, roles);
+    return this.vocabularyService.findOneVocab(
+      id,
+      req.user?.sub,
+      req.user?.roles ?? [],
+    );
   }
 
   @Patch(':id')
@@ -117,23 +167,16 @@ export class VocabularyController {
     return this.vocabularyService.reviewVocab(id, dto.status);
   }
 
-  @Post('evaluate')
-  @UseGuards(JwtAuthGuard)
-  evaluate(
-    @Body() dto: EvaluateVocabularyDto,
-    @Req() req: any,
-  ) {
-    return this.vocabularyService.evaluateVocabulary(
-      req.user.sub,
-      dto.vocabularyId,
-      dto.quality,
-    );
-  }
-
   @Delete(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'content_manager')
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.vocabularyService.removeVocab(id);
+  }
+
+  private assertInternal(secret: string) {
+    if (secret !== (process.env.INTERNAL_SECRET ?? 'change-me-in-env')) {
+      throw new UnauthorizedException('Invalid internal secret');
+    }
   }
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { fetchApi } from "@/lib/api";
 import {
   Dialog,
@@ -47,6 +47,12 @@ export function VocabularyForm({
   const [suggestion, setSuggestion] = useState<string | null>(null);
   const [showIPA, setShowIPA] = useState(false);
   const [topics, setTopics] = useState<any[]>([]);
+  // Magic Fill hỏi trạng thái job định kỳ; đóng form thì dừng hỏi
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const stopPolling = () => {
+    if (pollRef.current) clearInterval(pollRef.current);
+    pollRef.current = null;
+  };
   const [formData, setFormData] = useState({
     word: "",
     language: "en",
@@ -56,10 +62,18 @@ export function VocabularyForm({
     meaningEn: "",
     exampleSentence: "",
     topicId: "",
-    difficulty: "medium",
+    difficulty: "B1",
     audioUrl: "",
     reviewStatus: "approved",
   });
+
+  useEffect(() => {
+    if (!open) {
+      stopPolling();
+      setIsLookingUp(false);
+    }
+    return stopPolling;
+  }, [open]);
 
   useEffect(() => {
     if (open) {
@@ -79,7 +93,7 @@ export function VocabularyForm({
             : initialData.topicId
               ? String(initialData.topicId)
               : "",
-          difficulty: initialData.difficulty || "medium",
+          difficulty: initialData.difficulty || "B1",
           audioUrl: initialData.audioUrl || "",
           reviewStatus: initialData.reviewStatus || "approved",
         });
@@ -93,7 +107,7 @@ export function VocabularyForm({
           meaningEn: "",
           exampleSentence: "",
           topicId: "",
-          difficulty: "medium",
+          difficulty: "B1",
           audioUrl: "",
           reviewStatus: "approved",
         });
@@ -137,12 +151,13 @@ export function VocabularyForm({
       if (!jobId) throw new Error("Không nhận được Job ID từ AI Service");
 
       // 2. Poll job status
-      const pollInterval = setInterval(async () => {
+      stopPolling();
+      pollRef.current = setInterval(async () => {
         try {
           const statusRes = await fetchApi(`/ai-svc/generate/job/${jobId}`);
           
           if (statusRes.status === "done") {
-            clearInterval(pollInterval);
+            stopPolling();
             setIsLookingUp(false);
             
             const data = statusRes.vocabulary_data;
@@ -161,7 +176,7 @@ export function VocabularyForm({
               toast.success(`Magic Fill thành công cho từ "${currentWord}"`);
             }
           } else if (statusRes.status === "failed") {
-            clearInterval(pollInterval);
+            stopPolling();
             setIsLookingUp(false);
             const errMsg = statusRes.error_message || "Magic Fill thất bại";
             const match = errMsg.match(/Có phải ý bạn là '(.*?)'/);
@@ -188,7 +203,8 @@ export function VocabularyForm({
     e.preventDefault();
     setLoading(true);
     try {
-      const payload = { ...formData };
+      // Trạng thái duyệt đi qua endpoint /review riêng (admin tạo mới thì backend duyệt luôn)
+      const { reviewStatus: _reviewStatus, ...payload } = formData;
 
       if (!payload.topicId) {
         setDictionaryError("Vui lòng chọn chủ đề (Topic).");
@@ -206,6 +222,7 @@ export function VocabularyForm({
         res = await fetchApi(`/content-svc/vocabulary/${initialData.id}`, {
           method: "PATCH",
           body: JSON.stringify(payload),
+          silent: true,
         });
 
         if (res && res.id && formData.reviewStatus !== (initialData.reviewStatus || 'pending')) {
@@ -218,6 +235,7 @@ export function VocabularyForm({
         res = await fetchApi("/content-svc/vocabulary", {
           method: "POST",
           body: JSON.stringify(payload),
+          silent: true,
         });
       }
 
@@ -229,7 +247,8 @@ export function VocabularyForm({
       }
     } catch (error) {
       console.error(error);
-      setDictionaryError("Có lỗi xảy ra khi lưu từ vựng.");
+      // vd. 409 "Từ ... đã có trong kho"
+      setDictionaryError(error instanceof Error && error.message ? error.message : "Có lỗi xảy ra khi lưu từ vựng.");
     } finally {
       setLoading(false);
     }
@@ -512,9 +531,6 @@ export function VocabularyForm({
                               B2: "B2 (Upper Intermediate)",
                               C1: "C1 (Advanced)",
                               C2: "C2 (Proficient)",
-                              easy: "Dễ (Easy)",
-                              medium: "Trung bình (Medium)",
-                              hard: "Khó (Hard)",
                             };
                             return val
                               ? labels[val as string] || val
@@ -529,9 +545,6 @@ export function VocabularyForm({
                         <SelectItem value="B2">B2 (Upper Intermediate)</SelectItem>
                         <SelectItem value="C1">C1 (Advanced)</SelectItem>
                         <SelectItem value="C2">C2 (Proficient)</SelectItem>
-                        <SelectItem value="easy">Dễ (Easy)</SelectItem>
-                        <SelectItem value="medium">Trung bình (Medium)</SelectItem>
-                        <SelectItem value="hard">Khó (Hard)</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>

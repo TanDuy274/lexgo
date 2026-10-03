@@ -32,7 +32,7 @@ export function VocabularySetsTab() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const res = await fetchApi('/content-svc/vocabulary-sets?creatorMode=all');
+      const res = await fetchApi('/content-svc/vocabulary-sets?creatorMode=system');
       setSets(Array.isArray(res) ? res : res.data || []);
     } catch (error) {
       console.error('Failed to load vocabulary sets', error);
@@ -72,7 +72,7 @@ export function VocabularySetsTab() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h2 className="text-2xl font-bold tracking-tight text-slate-900">Vocabulary Sets</h2>
-          <p className="mt-1 text-sm text-slate-500">Quản lý các bộ từ vựng (Decks)</p>
+          <p className="mt-1 text-sm text-slate-500">Bộ từ của hệ thống, hiện cho mọi học viên ở mục Từ vựng. Bộ trống sẽ không hiện cho học viên.</p>
         </div>
         <Button onClick={handleAddSet} className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm cursor-pointer h-9 px-4 text-sm rounded-lg">
           <Plus className="mr-1.5 h-4 w-4" /> Thêm bộ từ
@@ -85,7 +85,7 @@ export function VocabularySetsTab() {
             <TableRow className="hover:bg-transparent">
               <TableHead className="w-[30%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto px-4">Tên bộ từ</TableHead>
               <TableHead className="w-[35%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">Mô tả</TableHead>
-              <TableHead className="w-[15%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">Tác giả</TableHead>
+              <TableHead className="w-[15%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">Số từ</TableHead>
               <TableHead className="w-[20%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto px-4 text-right">Hành động</TableHead>
             </TableRow>
           </TableHeader>
@@ -115,7 +115,7 @@ export function VocabularySetsTab() {
                     {set.description || '-'}
                   </TableCell>
                   <TableCell className="py-3 text-slate-500 align-middle">
-                    {set.createdBy ? 'Người dùng' : 'Hệ thống'}
+                    {set.wordCount ?? 0} từ
                   </TableCell>
                   <TableCell className="py-3 px-4 text-right align-middle opacity-0 group-hover:opacity-100 transition-opacity">
                     <div className="flex justify-end items-center gap-1">

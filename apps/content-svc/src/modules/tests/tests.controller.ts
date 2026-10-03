@@ -15,6 +15,7 @@ import { TestsService } from './tests.service';
 import { CreateTestDto } from './dto/create-test.dto';
 import { UpdateTestDto } from './dto/update-test.dto';
 import { UpdateTestStatusDto } from './dto/update-status.dto';
+import { ReleaseTestDto } from './dto/release-test.dto';
 import { AddQuestionsDto } from './dto/add-questions.dto';
 import { ReorderQuestionsDto } from './dto/reorder-questions.dto';
 import { TestFilterDto } from './dto/test-filter.dto';
@@ -67,6 +68,19 @@ export class TestsController {
   }
 
   /**
+   * GET /tests/exam-coverage
+   * Độ phủ kho đề theo khung Full test: còn ráp được bao nhiêu đề đo không trùng câu với đề đo đã có,
+   * thiếu gì theo từng Part (trang "Kho đề thi"). Khai báo trước `:id`.
+   * Quyền: admin, content_manager
+   */
+  @Get('exam-coverage')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'content_manager')
+  examCoverage() {
+    return this.testsService.examCoverage();
+  }
+
+  /**
    * GET /tests/:id
    * Xem chi tiết đề thi kèm câu hỏi (theo order_no).
    * - Student: không thấy isCorrect, không thấy draft/archived
@@ -108,6 +122,23 @@ export class TestsController {
   ) {
     const roles: string[] = req.user?.roles ?? [];
     return this.testsService.changeStatus(id, dto.status, roles);
+  }
+
+  /**
+   * POST /tests/:id/release
+   * Công bố đề đo đã lưu trữ: câu không còn trong đề đo nào khác chuyển sang kho luyện; tùy chọn tạo lại thành
+   * đề luyện theo Part (`recreate: parts`) hoặc Mini Nghe / Đọc (`recreate: skills`), ở trạng thái nháp.
+   * Quyền: admin, content_manager
+   */
+  @Post(':id/release')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'content_manager')
+  release(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ReleaseTestDto,
+    @Req() req: any,
+  ) {
+    return this.testsService.release(id, req.user.sub, dto.recreate);
   }
 
   /**

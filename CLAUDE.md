@@ -54,6 +54,7 @@ Python services have no test/lint setup; run with `uvicorn app.main:app --reload
 - `user-svc`: `npm run seed:users`
 - `content-svc`: `npm run seed:taxonomy`, `npm run seed:content -- --reset [<json> <mediaDir>]` (defaults to `../../data/final_b7f26702-….json` + matching media dir; normalizes to the content conventions, uploads media to MinIO, builds the standard test set; `--reset` wipes bank + tests but keeps taxonomy/vocabulary/KB). Run `scripts/dev/reset-learner-data.sql` first (see README.md), since learner data references question ids. `npm run seed:clean` wipes the whole MinIO bucket and taxonomy. `data/` is gitignored.
 - `ai-svc`: `scripts/seed_rag.py` loads the RAG knowledge base.
+- Dictation (Luyện Listening → Nghe chép): `docker compose exec ai-consumer python scripts/build_dictation.py` splits Part 1–4 audio of published tests into sentences (silence detection, needs ffmpeg → run in `ai-consumer`), translates missing sentences with the LLM, and writes `content_svc.dictation_tracks`. Re-runnable; `--dry-run` prints the alignment.
 
 ## Architecture
 

@@ -30,6 +30,7 @@
 | `questions` | `questions`, `passages`, `question_revisions`, `choices`, `question_grammar_topics`, `question_vocab_topics`, `question_question_formats`, `question_vocabulary` | Quy tắc 1 (passages luôn đi kèm questions) + Quy tắc 2 (4 bảng nối đều gắn nhãn cùng lúc lúc soạn câu hỏi) |
 | `tests` | `tests`, `test_questions` | Test aggregate root sở hữu danh sách câu hỏi của chính nó |
 | `vocabulary` | `vocabulary`, `user_vocabulary_progress`, `vocabulary_sets`, `vocabulary_set_items` | Chỉ còn thuần "từ vựng + tiến trình học của user", tách khỏi logic soạn câu hỏi |
+| `dictation` | `dictation_tracks`, `dictation_progress` | Bài nghe chép dựng từ audio của câu hỏi / passage (mốc từng câu, dịch, dạng sóng) và tiến độ từng câu của học viên; vòng đời riêng (script ai-svc dựng lại khi audio đổi), không gắn lúc soạn câu hỏi |
 
 **Trigger `check_test_question_exam_match`** — đặt trong `database/migrations/` của `content-svc`, không thuộc module nào (đụng cả `tests` lẫn `questions`).
 

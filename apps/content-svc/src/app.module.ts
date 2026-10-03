@@ -12,6 +12,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { UploadModule } from './modules/upload/upload.module';
 import { PassagesModule } from './modules/passages/passages.module';
 import { KnowledgeBaseModule } from './modules/knowledge-base/knowledge-base.module';
+import { DictationModule } from './modules/dictation/dictation.module';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { KnowledgeBaseModule } from './modules/knowledge-base/knowledge-base.mod
     TestsModule,
     VocabularyModule,
     KnowledgeBaseModule,
+    DictationModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -4,10 +4,10 @@ import { useState } from "react";
 import { ChevronRight, Headphones, Loader2, PenLine, Search } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
-import { EmptyState } from "@/components/lexgo/empty-state";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TestCard } from "@/components/practice/full-test/TestCard";
+import { DictationCatalog } from "@/components/dictation/DictationCatalog";
 import { usePracticeTests } from "@/hooks/use-practice-tests";
 import { partLabel } from "@/lib/toeic";
 import type { Test } from "@/types/practice";
@@ -24,8 +24,8 @@ const PART_HINTS: Record<number, string> = {
 
 type Tab = "dictation" | `part-${(typeof PARTS)[number]}`;
 const TABS: Tab[] = ["dictation", ...PARTS.map((p) => `part-${p}` as const)];
-// Tab mở mặc định khi chưa có ?tab= (Nghe chép chưa có nội dung)
-const DEFAULT_TAB: Tab = "part-1";
+// Tab mở mặc định khi chưa có ?tab=
+const DEFAULT_TAB: Tab = "dictation";
 
 export function ListeningPractice() {
   const router = useRouter();
@@ -78,12 +78,7 @@ export function ListeningPractice() {
           </div>
 
           <TabsContent value="dictation" className="mt-0">
-            <div className="rounded-2xl border bg-card p-6">
-              <EmptyState
-                icon={PenLine}
-                message="Chế độ nghe chép chính tả đang được xây dựng. Trong lúc chờ, bạn có thể luyện từng Part ở các tab bên cạnh."
-              />
-            </div>
+            <DictationCatalog />
           </TabsContent>
 
           {PARTS.map((p) => (

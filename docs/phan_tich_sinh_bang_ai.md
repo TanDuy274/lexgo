@@ -186,6 +186,8 @@ Giải thích RAG **1 lượt cho cả nhóm** (giữ hạn mức); model ghi r�
 - ráp được 1 Mini test tổng hợp hoàn toàn từ câu AI đã duyệt, không trùng câu với đề đo khác;
 - công bố được 1 đề đã lưu trữ thành đề luyện.
 
+**Tiến độ (03/10):** đã làm đủ 4 việc: độ phủ kho đề (bảng trên Kho đề thi, nút sinh điền sẵn form), Tự lấp đề đo không trùng câu + cảnh báo (trùng đề đo khác, câu quá giống, lệch độ khó), tạo đề bằng AI (trình dựng đề đặt một đợt nhiều lô theo phần thiếu), công bố đề đã lưu trữ. Chưa chạy đợt sinh thật (hết hạn mức AI ngày 03/10); chưa công bố Lexgo Test 1 (chờ A chốt cách xử lý seed lộ đề).
+
 ## 8. Việc cần làm và phân công
 | GĐ | Việc | Nơi | Người |
 |---|---|---|---|

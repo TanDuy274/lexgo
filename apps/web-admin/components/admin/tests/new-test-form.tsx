@@ -20,9 +20,9 @@ const READING: PartCode[] = ["P5", "P6", "P7"];
 
 const KINDS: Record<Kind, { title: string; where: string; type: TestType; parts: PartCode[] }> = {
   full: { title: "Đề thi thử đầy đủ", where: "Trang Full Test · 200 câu, 120 phút, khung chuẩn", type: "full_test", parts: [] },
-  mini: { title: "Đề rút gọn Nghe + Đọc", where: "Trang Full Test · chọn số câu mỗi Part", type: "mini_test", parts: [...PART_CODES] },
-  listening: { title: "Đề luyện Nghe", where: "Trang Luyện Listening · nhiều Part 1–4", type: "mini_test", parts: LISTENING },
-  reading: { title: "Đề luyện Đọc", where: "Trang Luyện Reading · nhiều Part 5–7", type: "mini_test", parts: READING },
+  mini: { title: "Mini Nghe + Đọc (đề rút gọn)", where: "Trang Full Test · chọn số câu mỗi Part", type: "mini_test", parts: [...PART_CODES] },
+  listening: { title: "Mini Nghe (đề luyện kỹ năng)", where: "Trang Luyện Listening · nhiều Part 1–4", type: "mini_test", parts: LISTENING },
+  reading: { title: "Mini Đọc (đề luyện kỹ năng)", where: "Trang Luyện Reading · nhiều Part 5–7", type: "mini_test", parts: READING },
   part: { title: "Luyện một Part", where: "Trang Luyện Listening / Reading · mục Theo Part", type: "part_practice", parts: [] },
 };
 

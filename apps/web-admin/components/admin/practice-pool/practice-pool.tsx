@@ -15,7 +15,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { GenerateForm } from "@/components/admin/generate/generate-form";
 import { LotsPanel } from "@/components/admin/generate/lots-panel";
 import { estimateCalls } from "@/lib/generate";
-import type { PartCode } from "@/lib/content";
+import { PART_NAMES, type PartCode } from "@/lib/content";
 import { ApiError, fetchApi } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -213,8 +213,7 @@ export function PracticePool() {
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-8">
       <PageHeader
-        title="Kho luyện tập"
-        breadcrumb={[{ label: "Kho câu" }, { label: "Kho luyện tập" }]}
+        title="Câu luyện tập"
         description="Câu dùng cho đề luyện và bài luyện điểm yếu. Học viên không gặp các câu này trong đề thi thử."
         action={
           <Button
@@ -297,7 +296,7 @@ export function PracticePool() {
             {partRows.map(({ p, plan, mastery }) => (
               <CoverageRow
                 key={p.id}
-                name={`${p.code} · ${p.name}`}
+                name={`Part ${p.code.slice(1)} · ${PART_NAMES[p.code as PartCode] ?? p.name}`}
                 sub={
                   p.groups.approved + p.groups.pending > 0
                     ? `${p.groups.approved} nhóm đã duyệt${p.groups.pending ? ` · ${p.groups.pending} chờ` : ""}`

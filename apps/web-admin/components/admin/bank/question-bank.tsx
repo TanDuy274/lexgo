@@ -131,9 +131,27 @@ export function QuestionBank() {
   const [search, setSearch] = useState(q);
   const [reloadKey, setReloadKey] = useState(0);
 
+  // Số câu từng Part đếm theo cùng bộ lọc với danh sách (bấm "chờ duyệt" thì số trên tab Part đổi theo)
+  const statsQuery = [
+    status && `reviewStatus=${status}`,
+    missing && `missing=${missing}`,
+    difficulty && `difficulty=${difficulty}`,
+    source && `source=${source}`,
+    pool && `pool=${pool}`,
+    sourceRef && `sourceRef=${sourceRef}`,
+    q && `search=${encodeURIComponent(q)}`,
+  ]
+    .filter(Boolean)
+    .join("&");
   const loadStats = useCallback(() => {
-    fetchApi("/content-svc/questions/stats").then(setStats).catch(() => setStats(null));
-  }, []);
+    fetchApi(`/content-svc/questions/stats${statsQuery ? `?${statsQuery}` : ""}`)
+      .then(setStats)
+      .catch(() => setStats(null));
+  }, [statsQuery]);
+
+  useEffect(() => {
+    loadStats();
+  }, [loadStats]);
 
   useEffect(() => {
     Promise.all([
@@ -147,8 +165,7 @@ export function QuestionBank() {
         setVocabTopics(v);
       })
       .catch(() => {});
-    loadStats();
-  }, [loadStats]);
+  }, []);
 
   // Gõ tìm kiếm: chờ 300ms rồi mới đổi URL
   useEffect(() => {
@@ -346,10 +363,10 @@ export function QuestionBank() {
               <DropdownMenuGroup>
                 <DropdownMenuLabel>Sinh câu cho</DropdownMenuLabel>
                 <DropdownMenuItem onClick={() => router.push("/dashboard/content/practice-pool")}>
-                  Kho luyện tập · bài luyện, lộ trình
+                  Câu luyện tập · bài luyện, lộ trình
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => router.push(`/dashboard/content/exam-pool?part=${part}&from=bank`)}>
-                  Kho đề thi · đề đo năng lực
+                  Câu cho đề thi · đề đo năng lực
                 </DropdownMenuItem>
               </DropdownMenuGroup>
             </DropdownMenuContent>

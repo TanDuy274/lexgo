@@ -11,7 +11,7 @@ import { EmptyState, RowsSkeleton } from "@/components/lexgo/empty-state";
 import { fetchApi } from "@/lib/api";
 import type { Paginated } from "@/lib/content";
 import { cn } from "@/lib/utils";
-import { TEST_STATUS, TEST_TYPE_LABELS, type TestStatus, type TestType } from "./types";
+import { TEST_STATUS, TEST_TYPE_LABELS, testKindLabel, type TestStatus, type TestType } from "./types";
 
 type TestRow = {
   id: string;
@@ -26,12 +26,6 @@ type TestRow = {
   pendingCount?: number;
 };
 
-/** Tên loại theo nơi học viên thấy đề (khớp form tạo đề) */
-function kindLabel(t: TestRow) {
-  if (t.type === "mini_test")
-    return t.skill === "listening" ? "Đề luyện Nghe" : t.skill === "reading" ? "Đề luyện Đọc" : "Đề rút gọn";
-  return TEST_TYPE_LABELS[t.type] ?? t.type;
-}
 
 const SKILL: Record<string, string> = { listening: "Nghe", reading: "Đọc", mixed: "Nghe + Đọc" };
 
@@ -140,7 +134,7 @@ export function TestsList() {
                     onClick={() => router.push(`/dashboard/content/tests/${t.id}`)}
                   >
                     <td className="px-4 font-medium">{t.title}</td>
-                    <td className="px-2 text-muted-foreground">{kindLabel(t)}</td>
+                    <td className="px-2 text-muted-foreground">{testKindLabel(t)}</td>
                     <td className="px-2 text-muted-foreground">{t.skill ? SKILL[t.skill] : "—"}</td>
                     <td className="px-2 text-right tabular-nums">{t.totalQuestions ?? 0}</td>
                     <td className="px-2 text-right tabular-nums">

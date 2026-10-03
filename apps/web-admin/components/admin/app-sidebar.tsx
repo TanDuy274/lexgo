@@ -57,8 +57,8 @@ const groups: { label?: string; items: Item[] }[] = [
     // Sinh bằng AI nằm trong từng kho, nơi thấy chỗ thiếu (docs/phan_tich_sinh_bang_ai.md §4)
     label: "Kho câu",
     items: [
-      { title: "Kho đề thi", url: "/dashboard/content/exam-pool", icon: Lock },
-      { title: "Kho luyện tập", url: "/dashboard/content/practice-pool", icon: Dumbbell },
+      { title: "Câu cho đề thi", url: "/dashboard/content/exam-pool", icon: Lock },
+      { title: "Câu luyện tập", url: "/dashboard/content/practice-pool", icon: Dumbbell },
     ],
   },
   {

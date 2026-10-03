@@ -46,7 +46,7 @@ import { AiFill } from "./ai-fill";
 import { ReleaseDialog } from "./release-dialog";
 import {
   TEST_STATUS,
-  TEST_TYPE_LABELS,
+  testKindLabel,
   partFilled,
   type BuilderData,
   type BuilderItem,
@@ -217,7 +217,7 @@ export function TestBuilder({ id }: { id: string }) {
             <Pencil className="size-4 text-muted-foreground opacity-50 transition-opacity group-hover:opacity-100" />
           </button>
         )}
-        <Badge variant="outline">{TEST_TYPE_LABELS[test.type]}</Badge>
+        <Badge variant="outline">{testKindLabel(test)}</Badge>
         <span className="inline-flex items-center gap-1.5 text-[13px] font-medium">
           <span className={cn("size-2 rounded-full", TEST_STATUS[test.status].dot)} />
           {TEST_STATUS[test.status].label}
@@ -434,7 +434,7 @@ export function TestBuilder({ id }: { id: string }) {
             </>
           ) : (
             <p className="p-6 text-center text-sm text-muted-foreground">
-              Đề chưa có khung. Đề rút gọn cần đặt số câu / nhóm cho từng Part khi tạo đề.
+              Đề chưa có khung. Mini test cần đặt số câu / nhóm cho từng Part khi tạo đề.
             </p>
           )}
         </section>

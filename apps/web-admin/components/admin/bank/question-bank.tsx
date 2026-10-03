@@ -1123,25 +1123,28 @@ function GroupRow({
         <tr className="border-b bg-muted/40">
           <td colSpan={8} className="px-12 pt-1 pb-4">
             <div className="grid gap-4 lg:grid-cols-[1.1fr_1fr]">
-              <div className="flex flex-col gap-2 rounded-lg border bg-card p-3 text-[13px] leading-5">
-                <span className="text-xs font-bold text-muted-foreground">
-                  {group.passage.audioUrl ? "Bài nghe" : "Đoạn văn"}
-                  {group.passage.type?.name && group.passage.type.name !== "text"
-                    ? ` · ${group.passage.type.name}`
-                    : ""}
-                </span>
-                {group.passage.audioUrl && (
-                  <audio controls preload="none" src={group.passage.audioUrl} className="h-9 w-full" />
-                )}
-                {passageImages.map((src) => (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img key={src} src={src} alt="" className="max-h-56 w-fit rounded-md border object-contain" />
-                ))}
-                <p className="m-0 max-h-72 overflow-y-auto whitespace-pre-line">
-                  {plainText(group.passage.content || group.passage.transcript) || (
-                    <span className="text-muted-foreground">Chưa có nội dung đoạn văn / transcript.</span>
+              {/* Màn rộng: đoạn văn cao bằng cột câu hỏi (tối thiểu h-72) rồi cuộn bên trong */}
+              <div className="relative lg:min-h-72">
+                <div className="flex flex-col gap-2 rounded-lg border bg-card p-3 text-[13px] leading-5 lg:absolute lg:inset-0">
+                  <span className="text-xs font-bold text-muted-foreground">
+                    {group.passage.audioUrl ? "Bài nghe" : "Đoạn văn"}
+                    {group.passage.type?.name && group.passage.type.name !== "text"
+                      ? ` · ${group.passage.type.name}`
+                      : ""}
+                  </span>
+                  {group.passage.audioUrl && (
+                    <audio controls preload="none" src={group.passage.audioUrl} className="h-9 w-full" />
                   )}
-                </p>
+                  {passageImages.map((src) => (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img key={src} src={src} alt="" className="max-h-56 w-fit rounded-md border object-contain" />
+                  ))}
+                  <p className="m-0 max-h-72 min-h-0 overflow-y-auto whitespace-pre-line lg:max-h-none lg:flex-1">
+                    {plainText(group.passage.content || group.passage.transcript) || (
+                      <span className="text-muted-foreground">Chưa có nội dung đoạn văn / transcript.</span>
+                    )}
+                  </p>
+                </div>
               </div>
               <div className="flex flex-col gap-2">
                 {group.questions.map((q, i) => {

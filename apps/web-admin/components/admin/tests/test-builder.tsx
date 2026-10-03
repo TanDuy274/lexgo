@@ -225,7 +225,7 @@ export function TestBuilder({ id }: { id: string }) {
         <div className="ml-auto flex flex-wrap gap-2">
           <Button
             variant="ghost"
-            render={<a href={`/exam/${id}?mode=practice`} target="_blank" rel="noreferrer" />}
+            render={<a href={`/exam/${id}?mode=practice&preview=1`} target="_blank" rel="noreferrer" />}
             nativeButton={false}
           >
             <ExternalLink />

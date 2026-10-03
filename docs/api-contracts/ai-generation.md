@@ -29,6 +29,7 @@ Mọi endpoint dưới đây yêu cầu JWT có vai trò `admin` hoặc `content
 ---
 
 ` như seed, có ít nhất 1 câu `cross-reference`.
+- **P3 / P4:** transcript P3 dùng nhãn `M:` / `W:` / `M2:` / `W2:` (2–3 người), P4 không nhãn, giọng đọc theo `speaker_gender` do AI trả. Request thêm `with_graphic` (mặc định `false`): mỗi nhóm kèm 1 hình (bảng, biểu đồ cột / đường / tròn, sơ đồ vị trí: dãy khu vực, mặt bằng phòng, bản đồ phố; ai-svc chọn ngẫu nhiên kiểu hình cho từng nhóm; sơ đồ vị trí do ai-svc bày sẵn bố cục, AI chỉ đặt tên ô) do ai-svc vẽ SVG đen trắng từ dữ liệu AI trả, lưu MinIO `graphics/`, gán `passage.imageUrl`; đúng 1 câu "Look at the graphic." có 4 phương án lấy nguyên văn từ hình.
 
 ### `GET /api/ai-svc/generate/jobs` (MỚI)
 Query: `pool`, `status` (`queued|processing|done|failed|cancelled`), `limit` (mặc định 20, tối đa 100).

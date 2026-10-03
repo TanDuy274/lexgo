@@ -126,7 +126,8 @@ def suggest_labels(req: LabelRequest, _user: dict = Depends(require_staff)):
         confidence *= 100
     return LabelSuggestion(
         difficulty=diff if diff in ("easy", "medium", "hard") else None,
-        grammarTopicIds=keep(raw.get("grammarTopicIds"), req.grammar),
+        # Chủ điểm ngữ pháp chỉ có nghĩa với Part 5/6 (câu kiểm tra ngữ pháp); Part khác gắn sẽ làm lệch thành thạo
+        grammarTopicIds=keep(raw.get("grammarTopicIds"), req.grammar) if req.part in ("P5", "P6") else [],
         vocabTopicIds=keep(raw.get("vocabTopicIds"), req.vocab),
         questionFormatIds=keep(raw.get("questionFormatIds"), req.formats),
         confidence=max(0, min(100, round(confidence))),
@@ -273,3 +274,123 @@ def label_feedback_stats(_user: dict = Depends(require_staff), db: Session = Dep
         "keptTopics": rate(AiLabelFeedback.kept_topics),
         "keptFormats": rate(AiLabelFeedback.kept_formats),
     }
+
+
+# ---------------------------------------------------------------------------
+# Part 1: viết 4 câu mô tả từ ảnh (soạn tay) — cùng khuôn và bộ kiểm tra với bộ sinh lô
+# ---------------------------------------------------------------------------
+
+class PhotoStatementsRequest(BaseModel):
+    image_url: str = Field(max_length=1000)
+    difficulty: str = Field("medium", pattern="^(easy|medium|hard)$")
+
+
+class PhotoStatements(BaseModel):
+    choices: list[Choice]
+    translation: str | None = None
+    difficulty: str
+
+
+class _StatementLLM(BaseModel):
+    content: str
+    is_correct: bool
+
+
+class _PhotoLLM(BaseModel):
+    statements: list[_StatementLLM]
+    translation: str | None = None
+    difficulty: str = "medium"
+
+
+PHOTO_PROMPT = """\
+Bạn là người ra đề TOEIC Part 1 (Photographs). Nhìn ảnh đính kèm và viết ĐÚNG 4 câu mô tả ngắn bằng tiếng Anh:
+ĐÚNG 1 câu mô tả đúng những gì thấy trong ảnh, 3 câu nhiễu kiểu TOEIC (sai hành động, sai vật, sai vị trí, dùng từ có
+trong ảnh nhưng mô tả sai). Mô tả người dùng hiện tại tiếp diễn; mô tả vật dùng bị động / there is.
+Ảnh in ĐEN TRẮNG như đề thật: KHÔNG mô tả màu sắc. Không ghi nhãn "(A)" ở đầu câu. Các câu không trùng nhau.
+Độ khó yêu cầu: {difficulty}. translation = bản dịch tiếng Việt của câu đúng.
+Chỉ trả JSON: {{"statements": [{{"content": "…", "is_correct": true}}, …], "translation": "…", "difficulty": "{difficulty}"}}"""
+
+
+def _allowed_image(url: str) -> bool:
+    """Chỉ ảnh của hệ thống (MinIO) hoặc Unsplash: server tải ảnh này về, không nhận URL tùy ý."""
+    from urllib.parse import urlparse
+    host = urlparse(url).hostname or ""
+    return url.startswith(settings.minio_public_base_url) or host == "images.unsplash.com"
+
+
+@router.post("/photo-statements", response_model=PhotoStatements)
+def photo_statements(req: PhotoStatementsRequest, _user: dict = Depends(require_staff)):
+    """Gợi ý 4 câu mô tả cho câu Part 1 từ ảnh (người soạn xem lại rồi lưu). LLM nhìn bản đen trắng của ảnh."""
+    import random
+
+    from app.schemas.generation import QuestionLLM
+    from app.services.question_generator import question_issues
+
+    if not _allowed_image(req.image_url):
+        raise HTTPException(status_code=400, detail="Ảnh phải là ảnh đã tải lên hệ thống hoặc ảnh Unsplash.")
+    last: list[str] = []
+    for _ in range(2):  # sai quy tắc (tả màu, trùng phương án, không đúng 1 câu đúng) thì viết lại một lần
+        try:
+            raw = llm_client.generate_json(PHOTO_PROMPT.format(difficulty=req.difficulty),
+                                           "Viết 4 câu mô tả cho ảnh này.", req.image_url, True)
+            out = _PhotoLLM.model_validate_json(raw)
+        except Exception as exc:
+            logger.warning("AI không viết được câu mô tả ảnh: %s", exc)
+            last = ["AI không trả kết quả đúng định dạng."]
+            continue
+        q = QuestionLLM.model_validate({
+            "content": "Look at the picture.", "difficulty": req.difficulty,
+            "choices": [{"label": "ABCD"[i], "content": s.content, "is_correct": s.is_correct}
+                        for i, s in enumerate(out.statements[:4])]})
+        last = question_issues(q, "P1", None, set())
+        if not last:
+            statements = list(out.statements[:4])
+            random.shuffle(statements)
+            return PhotoStatements(
+                choices=[Choice(label="ABCD"[i], content=s.content.strip(), isCorrect=s.is_correct)
+                         for i, s in enumerate(statements)],
+                translation=out.translation,
+                difficulty=out.difficulty if out.difficulty in ("easy", "medium", "hard") else req.difficulty,
+            )
+    raise HTTPException(status_code=422, detail="AI chưa viết được 4 câu đạt chuẩn: " + "; ".join(last[:2]))
+
+
+# ---------------------------------------------------------------------------
+# Nhóm câu: giải thích cả nhóm trong 1 lượt (như bộ sinh lô), nguồn ghi theo từng câu
+# ---------------------------------------------------------------------------
+
+class GroupQuestion(BaseModel):
+    content: str = ""
+    choices: list[Choice] = []
+
+
+class GroupExplainRequest(BaseModel):
+    part: str = Field(pattern=r"^P[3467]$")
+    passage: str | None = None
+    transcript: str | None = None
+    questions: list[GroupQuestion] = Field(min_length=1, max_length=5)
+
+
+class GroupExplanation(BaseModel):
+    explanations: list[ExplanationDraft]
+
+
+@router.post("/group-explanation", response_model=GroupExplanation)
+def draft_group_explanation(req: GroupExplainRequest, _user: dict = Depends(require_staff)):
+    """Giải thích mọi câu của một nhóm (đoạn văn / bài nghe) trong 1 lượt AI có RAG."""
+    from app.services.explainer import explain_group_with_rag
+
+    if not all(any(c.isCorrect for c in q.choices) for q in req.questions):
+        raise HTTPException(status_code=400, detail="Chọn đáp án đúng cho mọi câu trước khi nhờ AI viết giải thích.")
+    text = (req.transcript or req.passage or "").strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Nhóm chưa có đoạn văn / transcript.")
+    try:
+        texts, sources, _model = explain_group_with_rag(
+            text, [{"content": q.content, "choices": [c.model_dump() for c in q.choices]} for q in req.questions],
+            req.part, [])
+    except Exception as e:
+        logger.warning("draft_group_explanation lỗi: %s", e)
+        raise HTTPException(status_code=502, detail="AI chưa viết được giải thích cho nhóm, thử lại sau.")
+    return GroupExplanation(explanations=[
+        ExplanationDraft(explanation=t, sources=[s["title"] for s in src]) for t, src in zip(texts, sources)])

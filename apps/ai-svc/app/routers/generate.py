@@ -18,6 +18,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import aio_pika
+from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
@@ -327,6 +328,17 @@ def search_stock_photos(
         return stock_photos.search_photos(query, page)
     except stock_photos.StockPhotoError as exc:
         raise HTTPException(status_code=503, detail=str(exc))
+
+
+class PhotoDownloadRequest(BaseModel):
+    download_location: str = Field(..., max_length=500)
+
+
+@router.post("/photos/download", status_code=204)
+def report_photo_download(payload: PhotoDownloadRequest, _: dict = Depends(require_staff)):
+    """Báo Unsplash ảnh đã được dùng khi người soạn chọn ảnh cho câu soạn tay (điều khoản Unsplash API).
+    Lô AI tự báo trong ai-consumer. Chỉ gọi tới api.unsplash.com."""
+    stock_photos.trigger_download(payload.download_location)
 
 
 # ---------------------------------------------------------------------------

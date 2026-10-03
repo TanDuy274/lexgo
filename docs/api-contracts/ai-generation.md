@@ -24,6 +24,11 @@ Mọi endpoint dưới đây yêu cầu JWT có vai trò `admin` hoặc `content
 - P1–P4: audio luôn được tạo (Part 1/2 bắt buộc có audio theo chuẩn đề), `audio_config.enabled` bị bỏ qua.
 - **Nhóm câu (giai đoạn 2, từ 03/10):** `count` = số nhóm. Cỡ nhóm theo chuẩn đề: P3 / P4 = 3, P6 = 4, P7 đôi / ba = 5 (bỏ qua `questions_per_passage`); chỉ P7 bài đơn lấy `questions_per_passage` (2–4). Mỗi nhóm là một đơn vị: kiểm cả nhóm, kiểm trùng theo nhóm, `rag_explanation` = **1 lượt cho cả nhóm**, nguồn ghi theo từng câu.
 - **P6:** đoạn văn chứa `{{1}}…{{4}}`, `content` của câu để rỗng, mỗi câu đúng 1 dạng `grammar | vocabulary | sentence-insertion` (đúng 1 câu chèn câu mỗi nhóm); câu thiếu chủ đề lấy chủ đề bối cảnh chung của nhóm.
+- **P7:** bài đơn (`passage_format: single`, 2–4 câu) có tối đa 1 câu chèn câu, văn bản đánh dấu `[1]…[4]`, phương án giữ đúng thứ tự `[1]`→`[4]`; chuỗi tin nhắn / trò chuyện có đúng 1 câu hàm ý trích nguyên văn. Bài đôi / ba (5 câu) gửi `passage.documents[{type, content, translation}]`, `content` / `translation` nối bằng `
+
+---
+
+` như seed, có ít nhất 1 câu `cross-reference`.
 
 ### `GET /api/ai-svc/generate/jobs` (MỚI)
 Query: `pool`, `status` (`queued|processing|done|failed|cancelled`), `limit` (mặc định 20, tối đa 100).

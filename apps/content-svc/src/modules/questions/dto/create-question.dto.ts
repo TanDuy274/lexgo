@@ -13,6 +13,7 @@ import {
   Length,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { BatchImageCreditDto } from './batch-create-question.dto';
 
 export class CreateChoiceDto {
   /** Nhãn đáp án: A, B, C hoặc D */
@@ -58,10 +59,16 @@ export class CreateQuestionDto {
   @IsUrl({ require_tld: false })
   audioUrl?: string;
 
-  /** URL image — đã upload lên MinIO */
+  /** URL image — đã upload lên MinIO, hoặc URL ảnh Unsplash (Part 1) */
   @IsOptional()
   @IsUrl({ require_tld: false })
   imageUrl?: string;
+
+  /** Ghi công ảnh khi chọn từ kho ảnh Unsplash (bắt buộc hiện cùng ảnh) */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => BatchImageCreditDto)
+  imageCredit?: BatchImageCreditDto;
 
   /** Mức độ khó */
   @IsOptional()

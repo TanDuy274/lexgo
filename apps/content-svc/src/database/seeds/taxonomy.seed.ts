@@ -72,7 +72,7 @@ async function seed() {
     await q.query(`
       INSERT INTO ${DB_SCHEMA}.passage_types (code, name, label_en, applicable_parts) VALUES
         ('conversation',         'Hội thoại',                'conversation',          '{3}'),
-        ('announcement',         'Thông báo (announcement)', 'announcement',          '{4,6,7}'),
+        ('announcement',         'Thông báo',                'announcement',          '{4,6,7}'),
         ('telephone-message',    'Tin nhắn thoại',           'telephone message',     '{4}'),
         ('broadcast',            'Bản tin',                  'broadcast',             '{4}'),
         ('talk',                 'Bài nói',                  'talk',                  '{4}'),
@@ -84,7 +84,7 @@ async function seed() {
         ('email',                'Email',                    'e-mail',                '{6,7}'),
         ('letter',               'Thư',                      'letter',                '{6,7}'),
         ('memo',                 'Bản ghi nhớ',              'memo',                  '{6,7}'),
-        ('notice',               'Thông báo',                'notice',                '{6,7}'),
+        ('notice',               'Thông báo niêm yết',       'notice',                '{6,7}'),
         ('article',              'Bài báo',                  'article',               '{6,7}'),
         ('form',                 'Biểu mẫu',                 'form',                  '{7}'),
         ('invoice',              'Hóa đơn',                  'invoice',               '{7}'),

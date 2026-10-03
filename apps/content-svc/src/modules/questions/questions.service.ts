@@ -124,6 +124,7 @@ export class QuestionsService {
         content: dto.content,
         audioUrl: dto.audioUrl,
         imageUrl: dto.imageUrl,
+        imageCredit: dto.imageUrl ? (dto.imageCredit ?? null) : null,
         difficulty: dto.difficulty,
         translation: dto.translation,
         explanation: dto.explanation,
@@ -1064,6 +1065,8 @@ export class QuestionsService {
         if (dto.imageUrl !== question.imageUrl) question.imageCredit = null;
         question.imageUrl = dto.imageUrl;
       }
+      // Ảnh chọn từ Unsplash gửi kèm ghi công (ghi đè sau khi đổi ảnh)
+      if (dto.imageCredit !== undefined) question.imageCredit = dto.imageCredit;
       if (dto.difficulty !== undefined) question.difficulty = dto.difficulty;
       if (dto.translation !== undefined) question.translation = dto.translation;
       if (dto.explanation !== undefined) question.explanation = dto.explanation;

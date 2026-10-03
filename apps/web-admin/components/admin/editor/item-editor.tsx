@@ -58,6 +58,7 @@ import {
   type Draft,
 } from "./editor-types";
 import { sendLabelFeedback, textToSpeech } from "./ai-assist";
+import { completionPlan } from "./ai-complete";
 
 type PassageType = {
   id: number;
@@ -106,6 +107,8 @@ export function ItemEditor({
   const [passageOpen, setPassageOpen] = useState(true);
   const [collapsed, setCollapsed] = useState<boolean[]>([]);
   const [ttsBusy, setTtsBusy] = useState(false);
+  // "AI làm phần còn thiếu": bước đang chạy
+  const [aiStep, setAiStep] = useState<string | null>(null);
   // Câu AI thuộc kho đề: người duyệt đánh dấu đã kiểm tra độ khó trước khi duyệt
   const [difficultyChecked, setDifficultyChecked] = useState(false);
 
@@ -150,10 +153,19 @@ export function ItemEditor({
   const part = draft?.part;
   const partId = parts.find((p) => p.code === part)?.id;
   const isGroup = !!part && GROUP_PARTS.includes(part);
+  // Part 3 chỉ có một loại bài nghe (hội thoại): tự gán khi lưu, không bắt chọn
+  const conversationId =
+    types.find((t) => t.code === "conversation")?.id ?? null;
+  const withDefaults = (d: Draft): Draft =>
+    d.part === "P3" && d.typeId == null && conversationId
+      ? { ...d, typeId: conversationId }
+      : d;
 
   // Kiểm tra trực tiếp (cùng quy tắc với backend), chờ 600ms sau lần gõ cuối
   const checkBody =
-    draft && partId ? JSON.stringify(checkPayload(draft, partId)) : null;
+    draft && partId
+      ? JSON.stringify(checkPayload(withDefaults(draft), partId))
+      : null;
   useEffect(() => {
     if (!checkBody) return;
     const t = setTimeout(() => {
@@ -196,7 +208,9 @@ export function ItemEditor({
     setBusy(true);
     try {
       if (isGroup) {
-        const body = JSON.stringify(groupPayload(draft, partId, submit));
+        const body = JSON.stringify(
+          groupPayload(withDefaults(draft), partId, submit),
+        );
         const res = draft.groupId
           ? await fetchApi(`/content-svc/questions/groups/${draft.groupId}`, {
               method: "PUT",
@@ -324,6 +338,30 @@ export function ItemEditor({
     } finally {
       setTtsBusy(false);
     }
+  };
+
+  const aiPlan = completionPlan(draft, taxonomy, aiContext);
+  const aiCalls = aiPlan.reduce((s, t) => s + t.calls, 0);
+  const completeWithAi = async () => {
+    let cur = draft;
+    const done: string[] = [];
+    for (const task of aiPlan) {
+      setAiStep(task.label);
+      try {
+        cur = await task.run(cur);
+        setDraft(cur);
+        setDirty(true);
+        done.push(task.label.toLowerCase());
+      } catch {
+        // fetchApi đã báo lỗi; dừng ở bước lỗi, giữ các bước đã xong
+        break;
+      }
+    }
+    setAiStep(null);
+    if (done.length)
+      toast.success(`AI đã ${done.join(", ")}`, {
+        description: "Soát các ô có dấu AI rồi lưu / gửi duyệt.",
+      });
   };
 
   const docInserts =
@@ -470,7 +508,7 @@ export function ItemEditor({
                           Chọn riêng cho từng văn bản bên dưới.
                         </span>
                       </Field>
-                    ) : (
+                    ) : part === "P3" ? null : (
                       <Field
                         label={listening ? "Loại bài nghe" : "Loại văn bản"}
                         hint="Dùng để ghép “refer to the following …”."
@@ -556,6 +594,39 @@ export function ItemEditor({
                   {listening ? (
                     <>
                       <Field
+                        label="Transcript"
+                        required
+                        hint={
+                          part === "P3"
+                            ? "Mỗi lượt nói một dòng, bắt đầu bằng W: / M: / W2: / M2:"
+                            : "Nội dung bài nói."
+                        }
+                      >
+                        <MarkedTextarea
+                          value={draft.transcript}
+                          onChange={(v) => update({ transcript: v })}
+                          rows={8}
+                          inserts={
+                            part === "P3"
+                              ? (draft.speakerCount === 3
+                                  ? ["W:", "M:", "W2:", "M2:"]
+                                  : ["W:", "M:"]
+                                ).map((s) => ({
+                                  label: s,
+                                  text: `\n${s} `,
+                                }))
+                              : []
+                          }
+                        />
+                        {part === "P3" && (
+                          <SpeakerMismatch
+                            transcript={draft.transcript}
+                            speakerCount={draft.speakerCount}
+                            onFix={(n) => update({ speakerCount: n })}
+                          />
+                        )}
+                      </Field>
+                      <Field
                         label="Audio"
                         required
                         hint={
@@ -576,7 +647,7 @@ export function ItemEditor({
                             ) : (
                               <Sparkles />
                             )}
-                            Tạo từ transcript
+                            AI tạo audio
                           </Button>
                         }
                       >
@@ -585,29 +656,6 @@ export function ItemEditor({
                           folder="passages"
                           value={draft.audioUrl}
                           onChange={(v) => update({ audioUrl: v })}
-                        />
-                      </Field>
-                      <Field
-                        label="Transcript"
-                        required
-                        hint={
-                          part === "P3"
-                            ? "Mỗi lượt nói một dòng, bắt đầu bằng W: / M: / W2: / M2:"
-                            : "Nội dung bài nói."
-                        }
-                      >
-                        <MarkedTextarea
-                          value={draft.transcript}
-                          onChange={(v) => update({ transcript: v })}
-                          rows={8}
-                          inserts={
-                            part === "P3"
-                              ? ["W:", "M:", "W2:", "M2:"].map((s) => ({
-                                  label: s,
-                                  text: `\n${s} `,
-                                }))
-                              : []
-                          }
                         />
                       </Field>
                       <Field
@@ -826,6 +874,24 @@ export function ItemEditor({
               ok="Đủ nhãn và giải thích"
               kind="warn"
             />
+            {aiPlan.length > 0 && (
+              <div className="mt-2 flex flex-col gap-1.5 border-t pt-3">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={aiStep !== null || busy}
+                  onClick={completeWithAi}
+                >
+                  {aiStep ? <Loader2 className="animate-spin" /> : <Sparkles />}
+                  {aiStep ? `${aiStep}…` : "AI làm phần còn thiếu"}
+                </Button>
+                <span className="text-xs leading-4 text-muted-foreground">
+                  {aiPlan.map((t) => t.label).join(" · ")}
+                  {aiCalls ? ` (≈ ${aiCalls} lượt AI)` : ""}. Ô đã nhập giữ nguyên.
+                </span>
+              </div>
+            )}
           </section>
           <p className="px-1 text-xs leading-5 text-muted-foreground">
             Lưu nháp lúc nào cũng được. Gửi duyệt cần đủ cấu trúc; admin duyệt
@@ -899,6 +965,48 @@ export function ItemEditor({
 }
 
 /** Tóm tắt đoạn văn / bài nghe khi thu gọn */
+/** Nhãn người nói ở đầu dòng transcript Part 3 (W, M, W2, M2) */
+function transcriptSpeakers(transcript: string) {
+  return [
+    ...new Set(
+      [...transcript.matchAll(/^\s*([WM]2?)\s*:/gm)].map((m) => m[1]),
+    ),
+  ];
+}
+
+/** Báo ngay khi transcript có số người nói khác lựa chọn (server cũng chặn khi gửi duyệt) */
+function SpeakerMismatch({
+  transcript,
+  speakerCount,
+  onFix,
+}: {
+  transcript: string;
+  speakerCount: 2 | 3 | null;
+  onFix: (n: 2 | 3) => void;
+}) {
+  const speakers = transcriptSpeakers(transcript);
+  if (speakers.length < 2 || speakers.length === speakerCount) return null;
+  return (
+    <p className="flex flex-wrap items-center gap-2 text-xs text-warning-foreground">
+      <AlertTriangle className="size-3.5" />
+      Transcript có {speakers.length} người nói ({speakers.join(", ")}) nhưng
+      đang chọn {speakerCount ?? "?"} người.
+      {speakers.length <= 3 ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          onClick={() => onFix(speakers.length as 2 | 3)}
+        >
+          Đổi thành {speakers.length} người
+        </Button>
+      ) : (
+        <span>Hội thoại Part 3 tối đa 3 người.</span>
+      )}
+    </p>
+  );
+}
+
 function passageSummary(d: Draft, listening: boolean) {
   if (listening) {
     const first = d.transcript.split("\n").find((l) => l.trim()) ?? "";

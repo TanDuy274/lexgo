@@ -138,7 +138,7 @@ export function AiFill({
                 className="underline"
                 href={`/dashboard/content/exam-pool?part=P1&count=${needsPhotos.units}&testId=${testId}`}
               >
-                chọn ảnh ở Kho đề thi
+                chọn ảnh ở trang Câu cho đề thi
               </Link>
               .
             </p>

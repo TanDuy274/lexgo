@@ -62,12 +62,15 @@ export class QuestionsController {
     return this.questionsService.batchCreate(dto);
   }
 
-  /** GET /api/questions/stats — Độ phủ nhãn, số chờ duyệt, thiếu giải thích (admin, content_manager) */
+  /**
+   * GET /api/questions/stats — Độ phủ nhãn, số chờ duyệt, thiếu giải thích (admin, content_manager).
+   * Nhận cùng bộ lọc với GET /questions: số câu / nhóm từng Part đếm theo bộ lọc (tab Part của Ngân hàng).
+   */
   @Get('stats')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'content_manager')
-  stats() {
-    return this.questionsService.stats();
+  stats(@Query() filter: QuestionFilterDto) {
+    return this.questionsService.stats(filter);
   }
 
   /**

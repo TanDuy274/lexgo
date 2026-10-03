@@ -72,6 +72,16 @@ export const textToSpeech = (payload: {
     body: JSON.stringify(payload),
   });
 
+/** Part 1: AI nhìn ảnh (bản đen trắng) viết 4 câu mô tả, 1 câu đúng; người soạn xem lại rồi lưu */
+export const photoStatements = (
+  imageUrl: string,
+  difficulty?: string,
+): Promise<{ choices: DraftChoice[]; translation: string | null; difficulty: string }> =>
+  fetchApi("/ai-svc/assist/photo-statements", {
+    method: "POST",
+    body: JSON.stringify({ image_url: imageUrl, difficulty: difficulty || "medium" }),
+  });
+
 export const labelsOf = (q: DraftQuestion): LabelSet => ({
   difficulty: q.difficulty || null,
   grammarTopicIds: q.grammarTopicIds,

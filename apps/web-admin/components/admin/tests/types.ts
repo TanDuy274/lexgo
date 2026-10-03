@@ -9,6 +9,13 @@ export const TEST_TYPE_LABELS: Record<TestType, string> = {
   part_practice: "Luyện theo Part",
 };
 
+/** Tên loại đề hiển thị (danh sách đề, trình dựng đề): Mini tách theo kỹ năng, khớp form tạo đề */
+export function testKindLabel(t: { type: TestType; skill?: string | null }) {
+  if (t.type === "mini_test")
+    return t.skill === "listening" ? "Mini Nghe" : t.skill === "reading" ? "Mini Đọc" : "Mini Nghe + Đọc";
+  return TEST_TYPE_LABELS[t.type] ?? t.type;
+}
+
 export const TEST_STATUS: Record<TestStatus, { label: string; dot: string }> = {
   draft: { label: "Nháp", dot: "bg-muted-foreground" },
   published: { label: "Đã publish", dot: "bg-success" },

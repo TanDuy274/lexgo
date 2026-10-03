@@ -1,5 +1,6 @@
 import { IsOptional, IsString, IsUrl, IsIn, IsArray, IsNumber, ValidateNested, ArrayMinSize, ArrayMaxSize, Length, IsBoolean } from 'class-validator';
 import { Type } from 'class-transformer';
+import { BatchImageCreditDto } from './batch-create-question.dto';
 
 class UpdateChoiceDto {
   @IsString() @Length(1, 1) label: string;
@@ -14,6 +15,8 @@ export class UpdateQuestionDto {
   @IsOptional() @IsString() content?: string;
   @IsOptional() @IsUrl({ require_tld: false }) audioUrl?: string;
   @IsOptional() @IsUrl({ require_tld: false }) imageUrl?: string;
+  /** Ghi công ảnh Unsplash; null = ảnh tự tải lên (xóa ghi công) */
+  @IsOptional() @ValidateNested() @Type(() => BatchImageCreditDto) imageCredit?: BatchImageCreditDto | null;
   @IsOptional() @IsIn(['easy', 'medium', 'hard']) difficulty?: string;
   @IsOptional() @IsString() translation?: string;
   @IsOptional() @IsString() explanation?: string;

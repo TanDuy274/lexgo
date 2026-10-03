@@ -71,6 +71,14 @@ _INSERT_MARKS = ["[1]", "[2]", "[3]", "[4]"]
 _CHAT_TURN_RE = re.compile(r"^\*\*[^*\n]+\*\*\s*\[\d{1,2}:\d{2}\s*[AP]\.M\.\]", re.MULTILINE)
 _QUOTED_RE = re.compile(r"[\"“]([^\"”]{2,})[\"”]")
 _SUPERLATIVE_RE = re.compile(r"\b(highest|lowest|largest|smallest|biggest|most|least|fewest|greatest)\b", re.I)
+_SCENARIOS = [
+    "cửa hàng bán lẻ / khách hàng", "nhà hàng, đặt bàn, phục vụ", "khách sạn, đặt phòng", "sân bay, chuyến bay",
+    "tàu / xe buýt, lịch trình", "bảo tàng, tham quan có hướng dẫn", "hội nghị, hội thảo chuyên ngành",
+    "tuyển dụng, phỏng vấn", "đào tạo nhân viên mới", "giao hàng, kho vận", "sửa chữa, bảo trì thiết bị",
+    "ngân hàng, thanh toán", "phòng khám, đặt lịch hẹn", "quảng cáo sản phẩm mới", "sự kiện cộng đồng, gây quỹ",
+    "dịch vụ khách hàng qua điện thoại", "dự án xây dựng", "nghiên cứu thị trường, khảo sát", "thư viện, sách",
+    "chương trình phát thanh: thời tiết / giao thông / tin địa phương", "triển lãm thương mại", "chuyển văn phòng",
+]
 _GRAPHIC_KINDS = {"table": 3, "bar_chart": 1, "line_chart": 1, "pie_chart": 1, "area_row": 1, "room_plan": 1,
                   "street_map": 1}
 _LISTENING_FORMATS = {"main-idea", "detail", "inference", "implied-meaning", "graphic"}
@@ -202,7 +210,9 @@ KHUÔN PART 4 · Talks:
   passage_type_code: talk | announcement | telephone-message | broadcast | excerpt-from-meeting | tour-information |
   introduction | instructions | advertisement.
 - transcript: đoạn nói liền mạch 110–170 từ, KHÔNG có nhãn người nói. speaker_gender = giới tính người nói
-  (khớp tên nếu người nói tự giới thiệu).
+  (khớp tên nếu người nói tự giới thiệu). Mở đầu tự nhiên theo loại bài nói ("Thank you for calling…", "Good morning,
+  and welcome to…", "Hi Tom, this is…", "In local news…"); KHÔNG mở đầu bằng "Attention all staff".
+- Câu hàm ý: chép NGUYÊN VĂN một câu ngắn có trong transcript (đủ từ, không lược), đặt trong ngoặc kép.
 - Mỗi câu: content = câu hỏi in đầy đủ ("Who most likely is the speaker?", "What are listeners asked to do?"…);
   translation = bản dịch câu hỏi; gắn ĐÚNG 1 mã question_format_codes: main-idea | detail | inference | implied-meaning | graphic.
 - Thứ tự câu theo diễn biến bài nói (đầu → giữa → cuối).
@@ -487,8 +497,9 @@ def _listening_issues(item: PassageWithQuestionsLLM, part_code: str, type_codes:
     for q, c in zip(item.questions, kinds):
         if c == "implied-meaning":
             quote = _QUOTED_RE.search(q.content or "")
-            if not quote or quote.group(1).strip().lower() not in transcript.lower():
-                issues.append("Câu hàm ý trích câu không có nguyên văn trong bài nghe.")
+            if not quote or not _quoted_in(quote.group(1), transcript):
+                issues.append(f"Câu hàm ý trích câu không có nguyên văn trong bài nghe"
+                              f"{f' (trích: “{quote.group(1)[:80]}”)' if quote else ''}.")
     if kinds.count("implied-meaning") > 1:
         issues.append("Mỗi nhóm tối đa 1 câu hàm ý.")
 
@@ -549,6 +560,21 @@ def _figure_text(item: PassageWithQuestionsLLM, layout: Optional[Layout]) -> str
     return layout.describe(item.graphic.labels) if layout else graphic_text(item.graphic)
 
 
+def _plain_words(text: str) -> str:
+    """Chữ thường, nháy cong → nháy thẳng, bỏ dấu câu, gộp khoảng trắng."""
+    text = text.lower().replace("’", "'").replace("‘", "'")
+    return " ".join(re.sub(r"[^\w\s']", " ", text).split())
+
+
+def _quoted_in(quote: str, text: str) -> bool:
+    """Câu / từ được trích có nguyên văn trong bài không (bỏ qua dấu câu và kiểu dấu nháy: câu trích kết thúc
+    bằng dấu chấm trong khi bài nói tiếp bằng dấu phẩy vẫn tính là có)."""
+    plain = f" {_plain_words(text)} "
+    # Trích có lược bớt ("We can… tomorrow"): từng đoạn đều phải có trong bài
+    parts = [p for p in (_plain_words(x) for x in re.split(r"…|\.\.\.", quote)) if p]
+    return bool(parts) and all(f" {p} " in plain for p in parts)
+
+
 def _norm(text: str) -> str:
     """So khớp phương án với chữ trong hình: bỏ dấu câu cuối, gộp khoảng trắng, không phân biệt hoa thường."""
     return " ".join(re.sub(r"[.,;:!?\"“”]+(\s|$)", r"\1", text.lower()).split())
@@ -567,7 +593,7 @@ def _p7_issues(item: PassageWithQuestionsLLM, n_docs: int, type_codes: set[str])
             issues.append(f"Câu {k}: chưa có câu hỏi.")
         if "vocabulary-in-context" in own:
             word = _QUOTED_RE.search(q.content or "")
-            if not word or word.group(1).lower() not in text.lower():
+            if not word or not _quoted_in(word.group(1), text):
                 issues.append(f"Câu {k}: từ được hỏi nghĩa không có trong văn bản.")
 
     if n_docs > 1:
@@ -605,8 +631,9 @@ def _p7_issues(item: PassageWithQuestionsLLM, n_docs: int, type_codes: set[str])
         issues.append("Câu hàm ý chỉ dùng cho chuỗi tin nhắn / trò chuyện trực tuyến.")
     for q in implied:
         quote = _QUOTED_RE.search(q.content or "")
-        if not quote or quote.group(1).strip().lower() not in text.lower():
-            issues.append("Câu hàm ý trích câu không có nguyên văn trong tin nhắn.")
+        if not quote or not _quoted_in(quote.group(1), text):
+            issues.append(f"Câu hàm ý trích câu không có nguyên văn trong tin nhắn"
+                          f"{f' (trích: “{quote.group(1)[:80]}”)' if quote else ''}.")
 
     inserts = [q for q, c in zip(item.questions, kinds) if c == "sentence-insertion"]
     if len(inserts) > 1:
@@ -718,6 +745,9 @@ async def generate_questions(
         user_prompt = f"Viết {count_str} TOEIC {part_code}, độ khó {request.difficulty}."
         if is_passage and pt_code:
             user_prompt += f"\n- Loại văn bản bắt buộc: {pt_code}."
+        if is_passage and not request.style_notes:
+            # Không giao bối cảnh thì LLM lặp mãi một kiểu (thông báo nội bộ về sửa văn phòng) → dễ trùng nhau
+            user_prompt += f"\n- Bối cảnh của nhóm này: {random.choice(_SCENARIOS)}."
         layout: Optional[Layout] = None
         if request.with_graphic and part_code in ("P3", "P4"):
             # Chọn kiểu hình thay cho LLM (để tự chọn thì gần như luôn ra bảng); bảng hay gặp nhất trong đề thật.
@@ -831,6 +861,9 @@ async def _label_ids(q: QuestionLLM, part_code: str, fmt: Optional[str],
         format_codes = [p5_format]
         if p5_format == "vocabulary":
             grammar_ids = []
+    if part_code in ("P1", "P2"):  # Part nghe câu lẻ không kiểm tra ngữ pháp: chỉ giữ chủ đề bối cảnh
+        grammar_ids = []
+        format_codes = []
     if part_code == "P7":
         format_codes = [c for c in format_codes if c in _P7_FORMATS]
         grammar_ids = []

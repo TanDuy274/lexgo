@@ -57,9 +57,8 @@ export function ExamPool() {
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <PageHeader
-        title="Kho đề thi"
-        breadcrumb={[{ label: "Kho câu" }, { label: "Kho đề thi" }]}
-        description="Câu dành cho đề đo năng lực (Full test, Mini tổng hợp). Học viên không luyện được các câu này."
+        title="Câu cho đề thi"
+        description="Kho câu dành cho đề đo năng lực (Full test, Mini tổng hợp). Học viên không luyện được các câu này."
       />
       <ExamCoverage data={coverage} onReload={loadCoverage} linkFor={linkFor} />
       <div id="generate" className="grid scroll-mt-20 items-start gap-6 lg:grid-cols-[380px_minmax(0,1fr)]">

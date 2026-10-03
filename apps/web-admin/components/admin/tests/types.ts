@@ -56,6 +56,17 @@ export type BuilderData = {
   parts: PartProgress[];
   blocking: string[];
   warnings: string[];
+  /** Phần còn thiếu so với khung, tách sẵn thành lô sinh (content-svc test-shortage.ts) */
+  missing?: MissingLot[];
+};
+
+export type MissingLot = {
+  part: PartCode;
+  /** Số câu (Part câu lẻ) hoặc số nhóm */
+  units: number;
+  graphic?: boolean;
+  p7Format?: "single" | "double" | "triple";
+  questionsPerGroup?: number;
 };
 
 /** Khung Full test (docs/chuan_de_toeic_lr.md §2), dùng hiện gợi ý trên form tạo đề */

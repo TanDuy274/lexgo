@@ -39,6 +39,10 @@ export type GenerateDefaults = {
   count?: number;
   format?: "grammar" | "vocabulary";
   testId?: string;
+  /** P3/P4: kèm hình */
+  graphic?: boolean;
+  /** P7: số văn bản */
+  p7Format?: P7Format;
 };
 
 /** Cỡ nhóm theo chuẩn đề (chuan_de_toeic_lr.md §2) */
@@ -75,13 +79,13 @@ export function GenerateForm({
   const [vocabId, setVocabId] = useState<number | "">("");
   const [difficulty, setDifficulty] = useState<Difficulty>(defaults?.difficulty ?? "medium");
   const [count, setCount] = useState(Math.min(MAX_UNITS, Math.max(1, defaults?.count ?? 5)));
-  const [p7Format, setP7Format] = useState<P7Format>("single");
+  const [p7Format, setP7Format] = useState<P7Format>(defaults?.p7Format ?? "single");
   const [p7Size, setP7Size] = useState(3);
   const [passageTypeId, setPassageTypeId] = useState<number | "">("");
   const [images, setImages] = useState<PickedImage[]>([]);
   const [imageSource, setImageSource] = useState<"upload" | "stock">("stock");
   const [rag, setRag] = useState(true);
-  const [withGraphic, setWithGraphic] = useState(false);
+  const [withGraphic, setWithGraphic] = useState(defaults?.graphic ?? false);
   const [notes, setNotes] = useState("");
   const [sending, setSending] = useState(false);
 

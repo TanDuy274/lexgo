@@ -87,8 +87,41 @@ export function estimateCalls(part: PartCode, count: number, rag: boolean): numb
   return gen + (rag ? count : 0);
 }
 
-export const listLots = (pool?: QuestionPool, limit = 20) =>
-  fetchApi(`/ai-svc/generate/jobs?limit=${limit}${pool ? `&pool=${pool}` : ""}`, { silent: true }) as Promise<Lot[]>;
+export const listLots = (pool?: QuestionPool, limit = 20, testId?: string) =>
+  fetchApi(
+    `/ai-svc/generate/jobs?limit=${limit}${pool ? `&pool=${pool}` : ""}${testId ? `&test_id=${testId}` : ""}`,
+    { silent: true },
+  ) as Promise<Lot[]>;
+
+/** Một đợt nhiều lô cho đề đang ráp (ai-svc POST /generate/batch) */
+export const createBatch = (testId: string, lots: Record<string, unknown>[]) =>
+  fetchApi("/ai-svc/generate/batch", {
+    method: "POST",
+    body: JSON.stringify({ test_id: testId, lots }),
+  }) as Promise<{ batch_id: string; job_ids: string[] }>;
+
+type Difficulty = keyof typeof DIFFICULTY_LABEL;
+
+/** Tỉ lệ độ khó khi sinh cho đề đo: đề trải đủ Dễ / Vừa / Khó (khớp cảnh báo lệch độ khó của trình dựng đề) */
+const DIFFICULTY_MIX: [Difficulty, number][] = [
+  ["easy", 0.3],
+  ["medium", 0.5],
+  ["hard", 0.2],
+];
+
+/** Chia n đơn vị theo tỉ lệ độ khó; ít hơn 3 thì để Vừa */
+export function splitByDifficulty(n: number): [Difficulty, number][] {
+  if (n < 3) return [["medium", n]];
+  const easy = Math.round(n * DIFFICULTY_MIX[0][1]);
+  const hard = Math.max(1, Math.round(n * DIFFICULTY_MIX[2][1]));
+  return (
+    [
+      ["easy", easy],
+      ["medium", n - easy - hard],
+      ["hard", hard],
+    ] as [Difficulty, number][]
+  ).filter(([, k]) => k > 0);
+}
 
 export const getLot = (id: string) => fetchApi(`/ai-svc/generate/job/${id}`, { silent: true }) as Promise<LotDetail>;
 

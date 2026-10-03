@@ -147,24 +147,45 @@ cd apps/content-svc
 npm run seed:taxonomy
 npm run seed:media
 
-# 3. Nạp lại ngân hàng + bộ đề. Mặc định đọc data/final_b7f26702-….json + data/media/b7f26702-…
-#    --reset: xóa ngân hàng câu hỏi và đề cũ (giữ taxonomy, từ vựng, kho tri thức)
-npm run seed:content -- --reset
-# Bộ đề khác: npm run seed:content -- --reset <json> <mediaDir>
+# 3. Nạp các đề mẫu làm Full test kho đề (đề đo): mọi data/final_<id>.json + data/media/<id>/.
+#    Nạp thêm, không xóa: đề đã nạp thì bỏ qua, giữ câu AI và dữ liệu người học. File nguồn thiếu
+#    (không có id câu, đoạn không có văn bản / transcript tiếng Anh) thì bỏ qua kèm lý do.
+#    KHÔNG tạo đề luyện / Mini từ câu đề mẫu (tránh lộ đề đo); đề luyện, Mini do admin sinh bằng AI.
+npm run seed:content
+# Chỉ một số file: npm run seed:content -- <json> [<mediaDir>] …
+# Đề thiếu (data/final_test_1.json: không có văn bản Part 6/7, transcript Part 3/4): chỉ lấy Part 1–5,
+# chia Mini đề đo nháp "Lexgo Mini 2" (kho đề) + đề luyện (kho luyện); transcript lấy từ mock-labels.json
+npm run seed:partial
+# Làm lại từ đầu (xóa ngân hàng + đề, giữ taxonomy, từ vựng, kho tri thức): thêm --reset (chạy bước 1 trước)
 
-#    Nhãn (độ khó, chủ đề, dạng câu) + giải thích còn thiếu được áp từ src/database/seeds/mock-labels.json,
-#    nên máy nào nạp cũng ra cùng dữ liệu, không cần gọi LLM.
+#    Nhãn (độ khó, chủ đề, dạng câu), giải thích và bản dịch còn thiếu được áp từ
+#    src/database/seeds/mock-labels.json, nên máy nào nạp cũng ra cùng dữ liệu, không cần gọi LLM.
 ```
 
-Chỉ khi cần gắn lại nhãn (ví dụ đổi bộ đề nguồn): điền nhãn thiếu bằng LLM (gom nhiều câu mỗi lần gọi, khoảng 13 lần cho 200 câu; key free giới hạn lượt/ngày theo model), rồi xuất lại file nhãn để commit:
+Chỉ khi thêm đề nguồn mới (câu chưa có trong file nhãn): điền nhãn, giải thích và bản dịch thiếu bằng LLM (gom nhiều câu mỗi lần gọi; key free giới hạn lượt/ngày theo model, hết lượt thì chạy lại hôm sau, script chỉ làm phần còn thiếu), rồi xuất lại file nhãn để commit:
 
 ```bash
-docker compose exec ai-svc python scripts/fill_bank_labels.py --dry-run --limit 10   # xem thử
-docker compose exec ai-svc python scripts/fill_bank_labels.py [--model gemini-3.1-flash-lite]
+docker compose exec ai-svc python scripts/fill_bank_labels.py [--model gemini-3.1-flash-lite]   # nhãn + giải thích
+docker compose exec ai-svc python scripts/fill_translations.py --dry-run                        # đếm phần thiếu
+docker compose exec ai-svc python scripts/fill_transcripts.py                                   # transcript bài nghe chỉ có audio (seed:partial)
+docker compose exec ai-svc python scripts/fill_translations.py                                  # bản dịch
 cd apps/content-svc && npm run seed:export-labels
 ```
 
 `npm run seed:clean` xóa **toàn bộ** bucket MinIO và cả taxonomy. Chỉ dùng khi muốn làm lại từ con số 0.
+
+### Đồng bộ nội dung giữa các máy
+Câu AI, đề do admin ráp và bài nghe chép chỉ nằm trong DB của máy tạo ra chúng. Không chép đè DB của nhau; xuất / nhập phần đó (giữ nguyên UUID, khớp câu mẫu theo `source_ref`):
+
+```bash
+cd apps/content-svc
+npm run bank:export                 # → data/bank/ (bank.json + media/), máy vừa sinh / sửa nội dung
+npm run bank:import                 # máy kia: chưa có thì thêm, có rồi thì bỏ qua (chạy lại được)
+npm run bank:import -- --dry-run    # xem trước
+```
+- Máy mới dựng bằng seed: `seed:taxonomy` → `seed:content` → `seed:partial` → `bank:import`.
+- Bàn giao bằng `pg_dump` (dump không có file MinIO): máy gửi chạy `npm run bank:export -- --all-media`, máy nhận khôi phục dump rồi chạy `bank:import` để upload media còn thiếu.
+- `data/` (gồm `data/bank/`) gitignore, chia sẻ ngoài git. Không sửa cùng một câu trên hai máy.
 
 ### Persona mô phỏng (dữ liệu demo analytics)
 5 người học **mô phỏng**, email `*@sim.lexgo.local`, mật khẩu `Sim@123456`:

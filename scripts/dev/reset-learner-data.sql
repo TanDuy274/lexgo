@@ -34,8 +34,9 @@ DECLARE
     'ai_svc.ai_label_feedback',
     'ai_svc.learning_roadmaps',
     'ai_svc.recommendation_logs',
-    -- content-svc: tiến độ học từ vựng của người học
-    'content_svc.user_vocabulary_progress'
+    -- content-svc: tiến độ học từ vựng và nghe chép của người học
+    'content_svc.user_vocabulary_progress',
+    'content_svc.dictation_progress'
   ];
 BEGIN
   FOREACH t IN ARRAY tables LOOP
@@ -46,6 +47,12 @@ BEGIN
       RAISE NOTICE 'Bỏ qua % (không có trên máy này)', t;
     END IF;
   END LOOP;
+
+  -- Đề sinh riêng cho từng học viên (luyện điểm yếu, task lộ trình): lượt làm và lộ trình đã xóa ở trên
+  -- nên các đề này không còn ai dùng. Xóa mềm để không lẫn vào lần chạy persona / demo sau.
+  IF to_regclass('content_svc.tests') IS NOT NULL THEN
+    UPDATE content_svc.tests SET deleted_at = now() WHERE is_ai_generated AND deleted_at IS NULL;
+  END IF;
 
   -- Refresh token đã hết hạn
   IF to_regclass('user_svc.refresh_tokens') IS NOT NULL THEN

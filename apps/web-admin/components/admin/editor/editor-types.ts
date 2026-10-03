@@ -1,5 +1,6 @@
 // Trạng thái của trình soạn câu hỏi / nhóm câu và chuyển đổi từ / sang API.
 import type { BankGroup, ContentSource, PartCode } from "@/lib/content";
+import type { ImageCredit } from "@/lib/generate";
 
 export type DraftChoice = {
   label: string;
@@ -14,6 +15,8 @@ export type DraftQuestion = {
   audioUrl: string;
   /** Ảnh câu hỏi (Part 1) */
   imageUrl: string;
+  /** Ghi công khi ảnh chọn từ Unsplash; null = ảnh tự tải lên */
+  imageCredit?: ImageCredit | null;
   explanation: string;
   difficulty: string;
   grammarTopicIds: number[];
@@ -27,6 +30,8 @@ export type DraftQuestion = {
   /** Kho và việc chốt độ khó: câu AI thuộc kho đề phải xác nhận độ khó trước khi duyệt */
   pool?: "exam" | "practice";
   difficultyConfirmedAt?: string | null;
+  /** Ô AI vừa điền, chưa được người soạn sửa (chỉ ở trình soạn): hiện dấu "AI" để soát kỹ */
+  aiFilled?: ("choices" | "audioUrl" | "explanation" | "labels")[];
   /** Nhãn AI gợi ý lần gần nhất (chỉ ở trình soạn) → so với nhãn lúc lưu để ghi giữ / sửa */
   aiLabels?: {
     difficulty: string | null;
@@ -155,6 +160,7 @@ type ApiQuestion = {
   translation?: string | null;
   audioUrl?: string | null;
   imageUrl?: string | null;
+  imageCredit?: ImageCredit | null;
   explanation?: string | null;
   difficulty?: string | null;
   grammarTopics?: { id: number }[];
@@ -177,6 +183,7 @@ export function questionFromApi(q: ApiQuestion): DraftQuestion {
     translation: q.translation ?? "",
     audioUrl: q.audioUrl ?? "",
     imageUrl: q.imageUrl ?? "",
+    imageCredit: q.imageCredit ?? null,
     explanation: q.explanation ?? "",
     difficulty: q.difficulty ?? "",
     grammarTopicIds: (q.grammarTopics ?? []).map((t) => t.id),
@@ -295,6 +302,8 @@ export function singlePayload(d: Draft, partId: number, submit = false) {
     translation: q.translation || undefined,
     audioUrl: q.audioUrl || undefined,
     imageUrl: q.imageUrl || undefined,
+    // Có ảnh thì gửi kèm ghi công (null = ảnh tự tải lên, xóa ghi công cũ)
+    ...(q.imageUrl ? { imageCredit: q.imageCredit ?? null } : {}),
     explanation: q.explanation || undefined,
     difficulty: q.difficulty || undefined,
     grammarTopicIds: q.grammarTopicIds,

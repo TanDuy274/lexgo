@@ -95,7 +95,8 @@ export function StockPhotoPicker({
           <ul className="grid max-h-72 grid-cols-3 gap-1.5 overflow-y-auto">
             {results.map((p) => {
               const on = pickedUrls.has(p.url);
-              const full = !on && picked.length >= max;
+              // Chỉ chọn 1 ảnh (trình soạn): bấm ảnh khác là thay, không khóa lưới
+              const full = max > 1 && !on && picked.length >= max;
               return (
                 <li key={p.id}>
                   <button

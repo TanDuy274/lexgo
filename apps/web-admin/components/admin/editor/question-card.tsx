@@ -25,11 +25,14 @@ import {
   ChoicesEditor,
   Field,
   MarkedTextarea,
+  AiMark,
   MediaField,
 } from "./fields";
 import { FORMATS_BY_PART, type DraftQuestion } from "./editor-types";
+import { PhotoField } from "./photo-field";
 import {
   draftExplanation,
+  photoStatements,
   suggestLabels,
   textToSpeech,
   type AiContext,
@@ -43,6 +46,40 @@ export type Taxonomy = {
 };
 
 /** Soạn một câu: đề bài, media theo Part, đáp án, giải thích và nhãn. */
+/** Ô có thể do AI điền (dấu "AI" tới khi người soạn sửa) */
+export type AiField = "choices" | "audioUrl" | "explanation" | "labels";
+const LABEL_KEYS: (keyof DraftQuestion)[] = [
+  "difficulty",
+  "grammarTopicIds",
+  "vocabTopicIds",
+  "questionFormatIds",
+];
+
+export const markAi = (q: DraftQuestion, fields: AiField[]) => [
+  ...new Set([...(q.aiFilled ?? []), ...fields]),
+];
+
+/** Dòng tóm tắt nhãn: độ khó · dạng câu · chủ đề */
+function labelSummary(
+  q: DraftQuestion,
+  taxonomy: Taxonomy,
+  formats: { id: number; name: string }[],
+) {
+  const names = (ids: number[], opts: { id: number; name: string }[]) =>
+    opts.filter((o) => ids.includes(o.id)).map((o) => o.name);
+  const parts = [
+    q.difficulty
+      ? DIFFICULTY_LABELS[q.difficulty as keyof typeof DIFFICULTY_LABELS]
+      : "",
+    ...names(q.questionFormatIds, formats),
+    ...names(q.grammarTopicIds, taxonomy.grammar),
+    ...names(q.vocabTopicIds, taxonomy.vocab),
+  ].filter(Boolean);
+  return parts.length
+    ? parts.join(" · ")
+    : "Chưa gắn nhãn: bấm Sửa hoặc AI gắn nhãn";
+}
+
 export function QuestionCard({
   part,
   index,
@@ -71,15 +108,23 @@ export function QuestionCard({
   aiContext?: AiContext;
 }) {
   const set = <K extends keyof DraftQuestion>(k: K, v: DraftQuestion[K]) =>
-    onChange({ ...q, [k]: v });
+    onChange({
+      ...q,
+      [k]: v,
+      aiFilled: q.aiFilled?.filter(
+        (f) => f !== k && !(f === "labels" && LABEL_KEYS.includes(k)),
+      ),
+    });
+  const ai = (k: AiField) => !!q.aiFilled?.includes(k);
+  const [labelsOpen, setLabelsOpen] = useState(false);
   const formats = taxonomy.formats.filter((f) =>
     FORMATS_BY_PART[part].includes(f.code),
   );
 
   // AI chỉ gợi ý: nhãn điền thẳng vào ô (người soạn sửa được), giải thích hiện bản nháp để chọn dùng
-  const [aiBusy, setAiBusy] = useState<"labels" | "explain" | "tts" | null>(
-    null,
-  );
+  const [aiBusy, setAiBusy] = useState<
+    "labels" | "explain" | "tts" | "photo" | null
+  >(null);
   const [labelNote, setLabelNote] = useState<string | null>(null);
   const [explainDraft, setExplainDraft] = useState<ExplanationDraft | null>(
     null,
@@ -120,6 +165,7 @@ export function QuestionCard({
         ...labels,
         difficulty: s.difficulty ?? "",
         aiLabels: labels,
+        aiFilled: markAi(q, ["labels"]),
       });
       setLabelNote(
         `AI gợi ý · độ tin cậy ${s.confidence}%${s.reason ? ` · ${s.reason}` : ""}`,
@@ -136,6 +182,18 @@ export function QuestionCard({
         }),
       ),
     );
+  // Part 1: điền 4 câu mô tả từ ảnh (đáp án đúng đã đánh dấu), giữ độ khó người soạn đã chọn
+  const aiPhoto = () =>
+    runAi("photo", async () => {
+      const s = await photoStatements(q.imageUrl, q.difficulty);
+      onChange({
+        ...q,
+        choices: s.choices,
+        translation: q.translation || s.translation || "",
+        difficulty: q.difficulty || s.difficulty,
+        aiFilled: markAi(q, ["choices"]),
+      });
+    });
   const aiAudio = () =>
     runAi("tts", async () => {
       const { audioUrl } = await textToSpeech({
@@ -143,7 +201,7 @@ export function QuestionCard({
         content: q.content,
         choices: q.choices,
       });
-      set("audioUrl", audioUrl);
+      onChange({ ...q, audioUrl, aiFilled: markAi(q, ["audioUrl"]) });
     });
   const aiButton = (
     kind: NonNullable<typeof aiBusy>,
@@ -168,13 +226,14 @@ export function QuestionCard({
         <Field
           label="Ảnh"
           required
-          hint="Ảnh do admin tải lên (ảnh tự chụp hoặc ảnh có giấy phép mở)."
+          hint="Tự tải lên (ảnh tự chụp / có giấy phép mở) hoặc chọn từ Unsplash. Học viên thấy ảnh đen trắng như đề in."
         >
-          <MediaField
-            kind="image"
-            folder="questions"
+          <PhotoField
             value={q.imageUrl}
-            onChange={(v) => set("imageUrl", v)}
+            credit={q.imageCredit ?? null}
+            onChange={(imageUrl, imageCredit) =>
+              onChange({ ...q, imageUrl, imageCredit })
+            }
           />
         </Field>
       );
@@ -320,16 +379,42 @@ export function QuestionCard({
 
           {stem}
 
+          <Field
+            label={
+              part === "P1"
+                ? "4 câu mô tả (transcript)"
+                : part === "P2"
+                  ? "3 câu trả lời (transcript)"
+                  : "Đáp án"
+            }
+            required
+            ai={ai("choices")}
+            action={
+              part === "P1" && q.imageUrl
+                ? aiButton("photo", "AI viết 4 câu", aiPhoto)
+                : undefined
+            }
+          >
+            <ChoicesEditor
+              choices={q.choices}
+              onChange={(c) => set("choices", c)}
+              placeholder={
+                part === "P1" ? "They're sitting at a table." : undefined
+              }
+            />
+          </Field>
+
           {(part === "P1" || part === "P2") && (
             <Field
               label="Audio"
               required
+              ai={ai("audioUrl")}
               hint={
                 part === "P1"
-                  ? "Đọc 4 câu mô tả (A)–(D). Có thể tải file lên hoặc tạo giọng đọc từ transcript bên dưới."
-                  : "Đọc câu hỏi và 3 câu trả lời. Có thể tải file lên hoặc tạo giọng đọc từ transcript bên dưới."
+                  ? "Đọc 4 câu mô tả (A)–(D) ở trên. Tải file lên, hoặc để AI tạo giọng đọc."
+                  : "Đọc câu hỏi và 3 câu trả lời ở trên. Tải file lên, hoặc để AI tạo giọng đọc."
               }
-              action={aiButton("tts", "Tạo từ transcript", aiAudio)}
+              action={aiButton("tts", "AI tạo audio", aiAudio)}
             >
               <MediaField
                 kind="audio"
@@ -341,26 +426,8 @@ export function QuestionCard({
           )}
 
           <Field
-            label={
-              part === "P1"
-                ? "4 câu mô tả (transcript)"
-                : part === "P2"
-                  ? "3 câu trả lời (transcript)"
-                  : "Đáp án"
-            }
-            required
-          >
-            <ChoicesEditor
-              choices={q.choices}
-              onChange={(c) => set("choices", c)}
-              placeholder={
-                part === "P1" ? "They're sitting at a table." : undefined
-              }
-            />
-          </Field>
-
-          <Field
             label="Giải thích"
+            ai={ai("explanation")}
             hint="Học viên xem khi xem lại câu sai. Bắt buộc khi duyệt."
             action={aiButton("explain", "AI viết giải thích", aiExplain)}
           >
@@ -388,7 +455,11 @@ export function QuestionCard({
                     type="button"
                     size="xs"
                     onClick={() => {
-                      set("explanation", explainDraft.explanation);
+                      onChange({
+                        ...q,
+                        explanation: explainDraft.explanation,
+                        aiFilled: markAi(q, ["explanation"]),
+                      });
                       setExplainDraft(null);
                     }}
                   >
@@ -411,62 +482,88 @@ export function QuestionCard({
 
           <div className="flex flex-wrap items-center gap-2 border-t pt-3">
             <span className="text-sm font-semibold">Nhãn</span>
-            {labelNote && (
-              <span className="min-w-0 flex-1 text-xs leading-4 text-muted-foreground">
-                {labelNote}. Kiểm tra lại trước khi gửi duyệt.
-              </span>
-            )}
-            <div className="ml-auto">
-              {aiButton("labels", "AI gợi ý nhãn", aiLabels)}
+            {ai("labels") && <AiMark />}
+            <button
+              type="button"
+              onClick={() => setLabelsOpen(!labelsOpen)}
+              className="min-w-0 flex-1 cursor-pointer truncate text-left text-xs text-muted-foreground hover:text-foreground"
+              title="Bấm để sửa nhãn"
+            >
+              {labelSummary(q, taxonomy, formats)}
+            </button>
+            <div className="ml-auto flex gap-1">
+              {aiButton("labels", "AI gắn nhãn", aiLabels)}
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                onClick={() => setLabelsOpen(!labelsOpen)}
+              >
+                {labelsOpen ? "Thu gọn" : "Sửa"}
+              </Button>
             </div>
           </div>
+          {labelNote && (
+            <span className="text-xs leading-4 text-muted-foreground">
+              {labelNote}. Kiểm tra lại trước khi gửi duyệt.
+            </span>
+          )}
 
-          <div className="grid gap-4 md:grid-cols-[160px_1fr]">
-            <Field label="Độ khó" hint="Bắt buộc khi duyệt.">
-              <select
-                value={q.difficulty}
-                onChange={(e) => set("difficulty", e.target.value)}
-                className="h-9 rounded-lg border bg-card px-2 text-sm"
-              >
-                <option value="">Chưa chọn</option>
-                {Object.entries(DIFFICULTY_LABELS).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            {formats.length > 0 && (
-              <Field label="Dạng câu">
+          {labelsOpen && (
+            <>
+              <div className="grid gap-4 md:grid-cols-[160px_1fr]">
+                <Field label="Độ khó" hint="Bắt buộc khi duyệt.">
+                  <select
+                    value={q.difficulty}
+                    onChange={(e) => set("difficulty", e.target.value)}
+                    className="h-9 rounded-lg border bg-card px-2 text-sm"
+                  >
+                    <option value="">Chưa chọn</option>
+                    {Object.entries(DIFFICULTY_LABELS).map(([k, v]) => (
+                      <option key={k} value={k}>
+                        {v}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                {formats.length > 0 && (
+                  <Field label="Dạng câu">
+                    <ChipSelect
+                      options={formats}
+                      value={q.questionFormatIds}
+                      onChange={(v) => set("questionFormatIds", v)}
+                    />
+                  </Field>
+                )}
+              </div>
+              {/* Chủ điểm ngữ pháp chỉ dành cho câu kiểm tra ngữ pháp (Part 5/6); câu cũ đã gắn thì vẫn hiện để gỡ */}
+              {(part === "P5" ||
+                part === "P6" ||
+                q.grammarTopicIds.length > 0) && (
+                <Field
+                  label="Chủ đề ngữ pháp"
+                  hint={
+                    part === "P5" || part === "P6"
+                      ? "Part 5/6 cần ít nhất 1 chủ đề ngữ pháp hoặc từ vựng."
+                      : "Part này không kiểm tra ngữ pháp: nên bỏ chủ đề ngữ pháp."
+                  }
+                >
+                  <ChipSelect
+                    options={taxonomy.grammar}
+                    value={q.grammarTopicIds}
+                    onChange={(v) => set("grammarTopicIds", v)}
+                  />
+                </Field>
+              )}
+              <Field label="Chủ đề từ vựng">
                 <ChipSelect
-                  options={formats}
-                  value={q.questionFormatIds}
-                  onChange={(v) => set("questionFormatIds", v)}
+                  options={taxonomy.vocab}
+                  value={q.vocabTopicIds}
+                  onChange={(v) => set("vocabTopicIds", v)}
                 />
               </Field>
-            )}
-          </div>
-          <Field
-            label="Chủ đề ngữ pháp"
-            hint={
-              part === "P5" || part === "P6"
-                ? "Part 5/6 cần ít nhất 1 chủ đề ngữ pháp hoặc từ vựng."
-                : undefined
-            }
-          >
-            <ChipSelect
-              options={taxonomy.grammar}
-              value={q.grammarTopicIds}
-              onChange={(v) => set("grammarTopicIds", v)}
-            />
-          </Field>
-          <Field label="Chủ đề từ vựng">
-            <ChipSelect
-              options={taxonomy.vocab}
-              value={q.vocabTopicIds}
-              onChange={(v) => set("vocabTopicIds", v)}
-            />
-          </Field>
+            </>
+          )}
           <Field label="Bản dịch câu hỏi (tùy chọn)">
             <Input
               value={q.translation}

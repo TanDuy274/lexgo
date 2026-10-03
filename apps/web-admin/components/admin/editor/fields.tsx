@@ -9,6 +9,18 @@ import { cn } from "@/lib/utils";
 import type { DraftChoice } from "./editor-types";
 
 /** Nhãn + ô nhập, kèm dấu * và gợi ý nhỏ. */
+/** Dấu ô do AI điền: người duyệt soát kỹ; mất khi người soạn sửa ô đó */
+export function AiMark() {
+  return (
+    <span
+      title="AI điền, chưa được người soạn sửa. Soát kỹ trước khi gửi duyệt."
+      className="rounded-full bg-secondary/15 px-1.5 py-px text-[10px] font-bold tracking-wide text-secondary"
+    >
+      AI
+    </span>
+  );
+}
+
 export function Field({
   label,
   required,
@@ -16,9 +28,12 @@ export function Field({
   children,
   className,
   action,
+  ai,
 }: {
   label: string;
   required?: boolean;
+  /** Ô do AI điền, người soạn chưa sửa */
+  ai?: boolean;
   hint?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
@@ -32,6 +47,7 @@ export function Field({
           {label}
           {required && <span className="text-destructive"> *</span>}
         </span>
+        {ai && <AiMark />}
         {action && <div className="ml-auto flex gap-1">{action}</div>}
       </div>
       {children}
@@ -102,11 +118,14 @@ export function MediaField({
   value,
   onChange,
   folder,
+  grayscale = false,
 }: {
   kind: "audio" | "image";
   value: string;
   onChange: (url: string) => void;
   folder: "questions" | "passages";
+  /** Ảnh Part 1: hiện đen trắng như học viên thấy */
+  grayscale?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [state, setState] = useState<"idle" | "uploading" | "error">("idle");
@@ -135,7 +154,7 @@ export function MediaField({
           <audio controls preload="metadata" src={value} className="h-9 w-full" />
         ) : (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={value} alt="" className="max-h-48 w-fit rounded-md border object-contain" />
+          <img src={value} alt="" className={cn("max-h-48 w-fit rounded-md border object-contain", grayscale && "grayscale")} />
         ))}
       <div className="flex items-center gap-2">
         <input

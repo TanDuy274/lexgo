@@ -34,6 +34,7 @@ npm run bank:export -- --out ../../data/bank-B   # 108 câu AI + đề của B +
 ```bash
 docker compose exec -T postgres pg_restore -U toeic -d toeic_db --clean --if-exists --no-owner < toeic_db_..._ban_giao.dump
 cd apps/content-svc && npm run migration:run
+npm run seed:taxonomy                       # dump tạo trước PR #74 → cập nhật tên loại announcement / notice
 docker compose restart content-svc practice-svc user-svc analytics-svc ai-svc ai-consumer
 npm run bank:import                         # data/bank của A: DB có sẵn → chỉ upload media còn thiếu
 ```

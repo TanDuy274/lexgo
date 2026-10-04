@@ -65,6 +65,27 @@ export class VocabularyController {
     return this.vocabularyService.getExistingWords(topicId);
   }
 
+  /** Từ kho chung còn thiếu bản dịch ví dụ / từ liên quan (script ai-svc fill_vocab_details.py) */
+  @Get('internal/missing-details')
+  missingDetailsInternal(
+    @Headers('x-internal-secret') secret: string,
+    @Query('limit') limit?: string,
+  ) {
+    this.assertInternal(secret);
+    return this.vocabularyService.findMissingDetails(Number(limit) || 200);
+  }
+
+  /** Ghi bản dịch ví dụ / từ liên quan, chỉ vào ô đang trống (không đè chỗ admin đã soạn) */
+  @Patch('internal/:id/details')
+  fillDetailsInternal(
+    @Headers('x-internal-secret') secret: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateVocabularyDto,
+  ) {
+    this.assertInternal(secret);
+    return this.vocabularyService.fillDetails(id, dto);
+  }
+
   @Patch('internal/:id/audio')
   updateAudioInternal(
     @Headers('x-internal-secret') secret: string,

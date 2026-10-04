@@ -23,6 +23,27 @@ import { UserVocabularyProgress } from './entities/user-vocabulary-progress.enti
 import { previewLabels, scheduleNext } from './srs';
 
 const STAFF_ROLES = ['admin', 'content_manager'];
+/** Bản dịch ví dụ + từ liên quan có trong dto (bỏ dòng trống, bỏ trùng); trường không gửi thì không đụng */
+function richDetails(dto: Partial<CreateVocabularyDto>) {
+  const words = (list?: { word: string; partOfSpeech?: string | null; meaningVi?: string }[]) => {
+    if (!list) return undefined;
+    const seen = new Set<string>();
+    return list
+      .map((w) => ({ word: w.word.trim(), partOfSpeech: w.partOfSpeech || null, meaningVi: w.meaningVi?.trim() ?? '' }))
+      .filter((w) => w.word && !seen.has(w.word.toLowerCase()) && seen.add(w.word.toLowerCase()));
+  };
+  const out: Record<string, unknown> = {};
+  if (dto.exampleTranslation !== undefined) out.exampleTranslation = dto.exampleTranslation?.trim() || null;
+  if (dto.wordFamily) out.wordFamily = words(dto.wordFamily);
+  if (dto.synonyms) out.synonyms = words(dto.synonyms);
+  if (dto.antonyms) out.antonyms = words(dto.antonyms);
+  if (dto.collocations)
+    out.collocations = dto.collocations
+      .map((c) => ({ phrase: c.phrase.trim(), meaningVi: c.meaningVi?.trim() ?? '' }))
+      .filter((c) => c.phrase);
+  return out;
+}
+
 const isStaff = (roles: string[] = []) =>
   roles.some((r) => STAFF_ROLES.includes(r));
 
@@ -93,6 +114,7 @@ export class VocabularyService {
       meaningVi: dto.meaningVi,
       meaningEn: dto.meaningEn,
       exampleSentence: dto.exampleSentence,
+      ...richDetails(dto),
       topic,
       difficulty: dto.difficulty ?? 'B1',
       isAiGenerated: false,
@@ -166,6 +188,7 @@ export class VocabularyService {
         meaningVi: dto.meaningVi,
         meaningEn: dto.meaningEn,
         exampleSentence: dto.exampleSentence,
+        ...richDetails(dto),
         topic,
         difficulty:
           dto.difficulty && CEFR_LEVELS.includes(dto.difficulty)
@@ -314,9 +337,47 @@ export class VocabularyService {
       meaningEn: dto.meaningEn ?? vocab.meaningEn,
       exampleSentence: dto.exampleSentence ?? vocab.exampleSentence,
       difficulty: dto.difficulty ?? vocab.difficulty,
+      ...richDetails(dto),
     });
 
     return this.vocabRepo.save(vocab);
+  }
+
+  /** Từ kho chung thiếu bản dịch ví dụ hoặc chưa có từ liên quan nào */
+  async findMissingDetails(limit = 200) {
+    return this.vocabRepo.manager.query(
+      `SELECT id, word, part_of_speech AS "partOfSpeech", meaning_vi AS "meaningVi",
+         example_sentence AS "exampleSentence", example_translation AS "exampleTranslation",
+         (word_family = '[]' AND synonyms = '[]' AND antonyms = '[]' AND collocations = '[]') AS "noRelated"
+       FROM content_svc.vocabulary
+       WHERE owner_id IS NULL AND deleted_at IS NULL
+         AND ((example_sentence <> '' AND example_translation IS NULL)
+              OR (word_family = '[]' AND synonyms = '[]' AND antonyms = '[]' AND collocations = '[]'))
+       ORDER BY created_at
+       LIMIT $1`,
+      [Math.min(Math.max(limit, 1), 500)],
+    );
+  }
+
+  /** Chỉ điền ô đang trống (bản dịch null, danh sách rỗng) */
+  async fillDetails(id: string, dto: UpdateVocabularyDto) {
+    const vocab = await this.vocabRepo.findOne({ where: { id, ownerId: IsNull() } });
+    if (!vocab) throw new NotFoundException(`Không tìm thấy từ vựng ${id}`);
+    const rich = richDetails(dto) as Partial<Vocabulary>;
+    const filled: string[] = [];
+    if (!vocab.exampleTranslation && rich.exampleTranslation) {
+      vocab.exampleTranslation = rich.exampleTranslation;
+      filled.push('exampleTranslation');
+    }
+    for (const k of ['wordFamily', 'synonyms', 'antonyms', 'collocations'] as const) {
+      const next = rich[k] as unknown[] | undefined;
+      if (!(vocab[k] as unknown[])?.length && next?.length) {
+        (vocab as unknown as Record<string, unknown>)[k] = next;
+        filled.push(k);
+      }
+    }
+    if (filled.length) await this.vocabRepo.save(vocab);
+    return { id, filled };
   }
 
   async reviewVocab(id: string, status: ReviewStatus) {

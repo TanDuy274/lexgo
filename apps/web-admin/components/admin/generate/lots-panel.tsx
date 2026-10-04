@@ -171,6 +171,14 @@ function time(iso: string | null): string {
   return d.toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
 }
 
+/** Số phút từ lúc đặt lô (để báo lô chờ lâu bất thường) */
+function minutesSince(iso: string | null): number {
+  if (!iso) return 0;
+  return Math.floor((Date.now() - new Date(iso.endsWith("Z") ? iso : `${iso}Z`).getTime()) / 60000);
+}
+/** Lô vẫn "Chờ" sau ngần này phút: thường là ai-consumer (bộ xử lý hàng đợi) đang dừng */
+const QUEUED_WARN_MIN = 5;
+
 function LotRow({
   lot: l,
   topics,
@@ -226,6 +234,11 @@ function LotRow({
         {r ? ` · ${r.llm_calls} lượt AI` : ""}
         {r?.rejected ? ` · ${r.rejected} bị loại` : ""}
       </span>
+      {l.status === "queued" && minutesSince(l.created_at) >= QUEUED_WARN_MIN && (
+        <span className="text-xs text-warning-foreground">
+          Chờ đã {minutesSince(l.created_at)} phút: bộ xử lý AI có thể đang dừng. Có thể huỷ lô rồi đặt lại sau.
+        </span>
+      )}
       {l.error && l.status !== "done" && (
         <span className="line-clamp-2 text-xs text-destructive" title={l.error}>
           {l.error}

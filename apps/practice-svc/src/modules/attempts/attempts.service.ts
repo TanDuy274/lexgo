@@ -17,6 +17,8 @@ import { LearningPathsService } from '../learning-paths/learning-paths.service';
 import {
   ContentSvcError,
   fetchGrading,
+  fetchVocabularySummary,
+  grammarTopicNames,
   type GradingData,
 } from '../../common/clients/content-svc.client';
 
@@ -180,49 +182,44 @@ export class UattemptsService {
       where: { attempt: { id: attemptId } },
     });
 
-    // Detailed Attempt Review
+    // Detailed Attempt Review — chỉ đọc bảng của practice-svc: Part / chủ đề của câu được lưu kèm
+    // lúc chấm (attempt_answers.part_number, grammar_topic_ids — lấy từ content-svc), tên chủ đề
+    // lấy qua taxonomy của content-svc.
     // 1. Slow Questions
-    // LƯU Ý: content_svc.questions.part_id là FK tới content_svc.parts.id (SERIAL, tăng
-    // dần qua NHIỀU exam — KHÔNG phải số Part 1-7). Số Part thật nằm ở parts.code
-    // ('P1'..'P7'), phải join qua bảng parts và tách số ra, không dùng q.part_id trực tiếp
-    // (bug đã gặp: hiển thị "Part 29" thay vì "Part 1").
     const slowQuestionsRes = await this.attemptRepository.manager.query(
-      `SELECT * FROM (
-         SELECT ans.question_id, ans.time_spent_seconds,
-                (regexp_match(p.code, '\\d+'))[1]::int AS part_id
-         FROM practice_svc.attempt_answers ans
-         JOIN content_svc.questions q ON q.id = ans.question_id
-         JOIN content_svc.parts p ON p.id = q.part_id
-         WHERE ans.attempt_id = $1
-       ) sub
-       WHERE (part_id IN (1,2,3,4) AND time_spent_seconds > 45) OR
-             (part_id IN (5,6) AND time_spent_seconds > 30) OR
-             (part_id = 7 AND time_spent_seconds > 60)
-       ORDER BY time_spent_seconds DESC`,
+      `SELECT ans.question_id, ans.time_spent_seconds, ans.part_number AS part_id
+       FROM practice_svc.attempt_answers ans
+       WHERE ans.attempt_id = $1
+         AND ((ans.part_number IN (1,2,3,4) AND ans.time_spent_seconds > 45) OR
+              (ans.part_number IN (5,6) AND ans.time_spent_seconds > 30) OR
+              (ans.part_number = 7 AND ans.time_spent_seconds > 60))
+       ORDER BY ans.time_spent_seconds DESC`,
       [attemptId],
     );
 
     // 2. Grammar missed
-    const grammarMissedRes = await this.attemptRepository.manager.query(
-      `SELECT gt.name, COUNT(ans.id) as missed_count
-       FROM practice_svc.attempt_answers ans
-       JOIN content_svc.question_grammar_topics qgt ON ans.question_id = qgt.question_id
-       JOIN content_svc.grammar_topics gt ON gt.id = qgt.topic_id
-       WHERE ans.attempt_id = $1 AND ans.is_correct = false
-       GROUP BY gt.name
-       ORDER BY missed_count DESC`,
-      [attemptId],
-    );
+    const grammarMissedRows: { topic_id: number; missed_count: string }[] =
+      await this.attemptRepository.manager.query(
+        `SELECT t.topic_id, COUNT(*) AS missed_count
+         FROM practice_svc.attempt_answers ans,
+              unnest(ans.grammar_topic_ids) AS t(topic_id)
+         WHERE ans.attempt_id = $1 AND ans.is_correct = false
+         GROUP BY t.topic_id
+         ORDER BY missed_count DESC, t.topic_id`,
+        [attemptId],
+      );
+    const topicNames = grammarMissedRows.length
+      ? await grammarTopicNames()
+      : new Map<number, string>();
 
     const weakestPartRes = await this.attemptRepository.manager.query(
-      `SELECT (regexp_match(p.code, '\\d+'))[1]::int AS part_id,
+      `SELECT ans.part_number AS part_id,
               COUNT(ans.id) as total_count,
               SUM(CASE WHEN ans.is_correct THEN 1 ELSE 0 END) as correct_count
        FROM practice_svc.attempt_answers ans
-       JOIN content_svc.questions q ON ans.question_id = q.id
-       JOIN content_svc.parts p ON p.id = q.part_id
-       WHERE ans.attempt_id = $1
-       GROUP BY p.code`,
+       WHERE ans.attempt_id = $1 AND ans.part_number IS NOT NULL
+       GROUP BY ans.part_number
+       ORDER BY ans.part_number`,
       [attemptId]
     );
 
@@ -250,8 +247,8 @@ export class UattemptsService {
       scores,
       answers,
       slowQuestions: slowQuestionsRes,
-      grammarMissed: grammarMissedRes.map((row: any) => ({
-        topic: row.name,
+      grammarMissed: grammarMissedRows.map((row) => ({
+        topic: topicNames.get(row.topic_id) ?? `Chủ đề ${row.topic_id}`,
         count: parseInt(row.missed_count, 10),
       })),
       weakestPart,
@@ -632,37 +629,28 @@ export class UattemptsService {
 
       // 4. New Vocab (Distinct Vocab Topics encountered)
       const vocabRes = await this.attemptRepository.manager.query(
-        `SELECT COUNT(DISTINCT qvt.topic_id) as count
+        `SELECT COUNT(DISTINCT t.topic_id) as count
          FROM practice_svc.attempt_answers ans
          JOIN practice_svc.attempts a ON ans.attempt_id = a.id
-         JOIN content_svc.question_vocab_topics qvt ON ans.question_id = qvt.question_id
+         CROSS JOIN unnest(ans.vocab_topic_ids) AS t(topic_id)
          WHERE a.user_id = $1 ${tfCondition}`,
         [userId],
       );
-      // 4. Vocab Review Count (Spaced Repetition)
-      const vocabReviewRes = await this.attemptRepository.manager.query(
-        `SELECT COUNT(*) as count
-         FROM content_svc.user_vocabulary_progress
-         WHERE user_id = $1 AND (next_review_at IS NULL OR next_review_at <= NOW())`,
-        [userId],
-      );
-      const vocabReviewCount = parseInt(vocabReviewRes[0]?.count || '0', 10);
+      // 4. Vocab Review Count (Spaced Repetition) — tiến độ học từ thuộc content-svc, lấy qua API nội bộ
+      // (cùng số với trang Từ vựng)
+      const vocabSummary = await fetchVocabularySummary(userId);
+      const vocabReviewCount = vocabSummary?.dueCount ?? 0;
 
       // Keep original newVocabCount as a fallback for the UI if needed
       const newVocabCount = parseInt(vocabRes[0]?.count || '0', 10);
 
-      // 5. Detailed Stats by Part
-      // Join qua parts.code để lấy đúng số Part 1-7 (q.part_id là FK tới parts.id, SERIAL
-      // tăng dần qua nhiều exam) — group theo code cũng gộp đúng nhiều exam về cùng 1 Part
-      // thay vì tách rời như group theo part_id/id thô.
+      // 5. Detailed Stats by Part (part_number = số Part 1–7 lưu kèm lúc chấm)
       const partsRes = await this.attemptRepository.manager.query(
-        `SELECT (regexp_match(p.code, '\\d+'))[1]::int AS part_id, COUNT(ans.id) as count
+        `SELECT ans.part_number AS part_id, COUNT(ans.id) as count
          FROM practice_svc.attempt_answers ans
          JOIN practice_svc.attempts a ON ans.attempt_id = a.id
-         JOIN content_svc.questions q ON ans.question_id = q.id
-         JOIN content_svc.parts p ON p.id = q.part_id
-         WHERE a.user_id = $1 ${tfCondition}
-         GROUP BY p.code`,
+         WHERE a.user_id = $1 AND ans.part_number IS NOT NULL ${tfCondition}
+         GROUP BY ans.part_number`,
         [userId],
       );
 
@@ -711,13 +699,12 @@ export class UattemptsService {
 
       // 6. Daily Progress (always for today, regardless of tfCondition)
       const dailyPartsRes = await this.attemptRepository.manager.query(
-        `SELECT (regexp_match(p.code, '\\d+'))[1]::int AS part_id, COUNT(ans.id) as count
+        `SELECT ans.part_number AS part_id, COUNT(ans.id) as count
          FROM practice_svc.attempt_answers ans
          JOIN practice_svc.attempts a ON ans.attempt_id = a.id
-         JOIN content_svc.questions q ON ans.question_id = q.id
-         JOIN content_svc.parts p ON p.id = q.part_id
          WHERE a.user_id = $1 AND a.submitted_at >= CURRENT_DATE
-         GROUP BY p.code`,
+           AND ans.part_number IS NOT NULL
+         GROUP BY ans.part_number`,
         [userId],
       );
 
@@ -732,18 +719,12 @@ export class UattemptsService {
       const dailyListening = dailyPartCounts.p1 + dailyPartCounts.p2 + dailyPartCounts.p3 + dailyPartCounts.p4;
 
       // Từ vựng: số từ đã ôn / học hôm nay (flashcard, trắc nghiệm, gõ từ đều ghi last_reviewed_at)
-      const dailyVocabRes = await this.attemptRepository.manager.query(
-        `SELECT COUNT(*)::int AS count
-         FROM content_svc.user_vocabulary_progress
-         WHERE user_id = $1 AND last_reviewed_at >= CURRENT_DATE`,
-        [userId],
-      );
 
       const dailyProgress = {
         reading: dailyReading,
         listening: dailyListening,
         practice: dailyReading + dailyListening,
-        vocab: dailyVocabRes[0]?.count ?? 0,
+        vocab: vocabSummary?.reviewedToday ?? 0,
       };
 
       const prevScoresResult = await this.attemptRepository.manager.query(
@@ -816,19 +797,6 @@ export class UattemptsService {
         timeManagementData: [],
       };
     }
-  }
-
-  async saveVocab(userId: string, vocabId: string) {
-    // Upsert logic for SRS
-    // If not exists, insert with mastery_level = 'new', next_review_at = tomorrow
-    await this.attemptRepository.manager.query(
-      `INSERT INTO content_svc.user_vocabulary_progress 
-       (user_id, vocabulary_id, mastery_level, correct_count, wrong_count, next_review_at)
-       VALUES ($1, $2, 'new', 0, 0, NOW() + INTERVAL '1 day')
-       ON CONFLICT (user_id, vocabulary_id) DO NOTHING`,
-      [userId, vocabId],
-    );
-    return { success: true };
   }
 
   async getLearningJourneyTimeline(userId: string) {

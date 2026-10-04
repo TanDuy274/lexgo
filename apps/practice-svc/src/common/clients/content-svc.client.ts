@@ -17,6 +17,7 @@ export type GradingQuestion = {
   difficulty: string | null;
   grammarTopicIds: number[];
   vocabTopicId: number | null;
+  vocabTopicIds: number[];
   revisionId: string | null;
   /** null: câu chưa có đáp án → không chấm */
   correctLabel: string | null;

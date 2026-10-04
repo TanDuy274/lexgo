@@ -61,13 +61,6 @@ export class UattemptsController {
     return this.uattemptsService.getAttemptDetails(attemptId, userId);
   }
 
-  @UseGuards(JwtAuthGuard)
-  @Post('vocab/save')
-  async saveVocab(@Body() dto: { vocabId: string }, @Req() req: any) {
-    const userId = req.user.sub;
-    return this.uattemptsService.saveVocab(userId, dto.vocabId);
-  }
-
   // Internal API cho service khác — route lọt qua gateway nên bắt buộc x-internal-secret
   @UseGuards(InternalSecretGuard)
   @Get('internal/user/:userId/analytics')

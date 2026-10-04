@@ -85,7 +85,7 @@ export class UscoringService {
       ans.partNumber = q.part;
       ans.skill = q.skill;
       ans.grammarTopicIds = q.grammarTopicIds;
-      ans.vocabTopicId = q.vocabTopicId;
+      ans.vocabTopicIds = q.vocabTopicIds;
       ans.pool = q.pool;
       answersToUpdate.push(ans);
 

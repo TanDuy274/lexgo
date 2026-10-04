@@ -55,8 +55,13 @@ export class AttemptAnswer {
   })
   grammarTopicIds!: number[];
 
-  @Column({ name: 'vocab_topic_id', type: 'integer', nullable: true })
-  vocabTopicId!: number | null;
+  @Column({
+    name: 'vocab_topic_ids',
+    type: 'integer',
+    array: true,
+    default: () => "'{}'",
+  })
+  vocabTopicIds!: number[];
 
   @Column({ type: 'varchar', length: 10, nullable: true })
   pool!: 'exam' | 'practice' | null;

@@ -27,7 +27,8 @@
   "questions": {
     "<questionId>": {
       "part": 5, "skill": "reading", "pool": "exam", "difficulty": "medium",
-      "grammarTopicIds": [3, 7], "vocabTopicId": 2,
+      "grammarTopicIds": [3, 7], "vocabTopicIds": [2, 5],
+      "vocabTopicId": 2,               // = vocabTopicIds[0], giữ cho event attempt.submitted
       "revisionId": "uuid | null",     // phiên bản dùng để chấm (null: câu nạp từ đề mẫu, chưa có revision)
       "correctLabel": "B",             // null: câu chưa có đáp án → không chấm
       "choiceLabels": { "<choiceId>": "A", … }

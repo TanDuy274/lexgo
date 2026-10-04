@@ -10,7 +10,9 @@ import { VocabTopic } from '@/components/admin/content/vocabulary-topics-tab';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
 
-const LANGUAGES: Record<string, string> = { en: 'Tiếng Anh', vi: 'Tiếng Việt', ja: 'Tiếng Nhật' };
+import { VOCAB_LANGUAGES } from './vocab-languages';
+
+const LANGUAGES: Record<string, string> = Object.fromEntries(VOCAB_LANGUAGES.map((l) => [l.code, l.label]));
 
 interface VocabularyTopicFormProps {
   open: boolean;

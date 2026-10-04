@@ -33,8 +33,6 @@ export const POS_OPTIONS: { value: string; label: string }[] = [
   { value: 'phrasal verb', label: 'Cụm động từ' },
 ];
 
-export const CEFR_OPTIONS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
-
 export type Vocabulary = {
   id: string;
   word: string;
@@ -55,6 +53,7 @@ export type Vocabulary = {
   topicId?: number;
   difficulty?: string;
   audioUrl?: string;
+  audioVariants?: Record<string, string>;
   reviewStatus?: string;
   isAiGenerated?: boolean;
   createdAt?: string;
@@ -175,7 +174,7 @@ export function VocabularyTable({
             <th className="w-52 px-2">Từ</th>
             <th className="px-2">Nghĩa · ví dụ</th>
             <th className="w-32 px-2">Chủ đề</th>
-            <th className="w-16 px-2">CEFR</th>
+            <th className="w-16 px-2">Cấp độ</th>
             <th className="w-12 px-2">Audio</th>
             <th className="w-28 px-2">Trạng thái</th>
             <th className="w-28" />

@@ -5,7 +5,8 @@ import { fetchApi } from '@/lib/api';
 import { Plus, Search, Sparkles, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { VocabularyTable, Vocabulary, POS_OPTIONS, CEFR_OPTIONS } from '@/components/admin/content/vocabulary-table';
+import { VocabularyTable, Vocabulary, POS_OPTIONS } from '@/components/admin/content/vocabulary-table';
+import { ALL_LEVELS, VOCAB_LANGUAGES, languageOf } from '@/components/admin/content/vocab-languages';
 import { AdminPagination } from '@/components/admin/content/shared/admin-pagination';
 import {
   Select,
@@ -40,6 +41,7 @@ export function VocabularyWordsTab({ onChanged }: { onChanged?: () => void }) {
   // '' = không lọc
   const [selectedTopic, setSelectedTopic] = useState('');
   const [selectedDifficulty, setSelectedDifficulty] = useState('');
+  const [selectedLanguage, setSelectedLanguage] = useState('');
   const [selectedReviewStatus, setSelectedReviewStatus] = useState('');
   const [selectedAudio, setSelectedAudio] = useState('');
   const [selectedPartOfSpeech, setSelectedPartOfSpeech] = useState('');
@@ -77,6 +79,7 @@ export function VocabularyWordsTab({ onChanged }: { onChanged?: () => void }) {
     try {
       const params = new URLSearchParams({ page: String(pageNum), limit: '20' });
       if (selectedTopic) params.append('topicId', selectedTopic);
+      if (selectedLanguage) params.append('language', selectedLanguage);
       if (selectedDifficulty) params.append('difficulty', selectedDifficulty);
       if (selectedReviewStatus) params.append('reviewStatus', selectedReviewStatus);
       if (selectedAudio === 'missing') params.append('missingAudio', 'true');
@@ -112,7 +115,7 @@ export function VocabularyWordsTab({ onChanged }: { onChanged?: () => void }) {
   useEffect(() => {
     loadData(page);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, selectedTopic, selectedDifficulty, selectedReviewStatus, selectedAudio, selectedPartOfSpeech, filterSearch]);
+  }, [page, selectedTopic, selectedLanguage, selectedDifficulty, selectedReviewStatus, selectedAudio, selectedPartOfSpeech, filterSearch]);
 
   const handleAddContent = () => {
     setEditingItem(undefined);
@@ -181,8 +184,9 @@ export function VocabularyWordsTab({ onChanged }: { onChanged?: () => void }) {
     }
   };
 
-  const filterOn = !!(selectedTopic || selectedReviewStatus || selectedAudio || selectedDifficulty || selectedPartOfSpeech || filterSearch);
+  const filterOn = !!(selectedLanguage || selectedTopic || selectedReviewStatus || selectedAudio || selectedDifficulty || selectedPartOfSpeech || filterSearch);
   const clearFilters = () => {
+    setSelectedLanguage('');
     setSelectedTopic('');
     setSelectedReviewStatus('');
     setSelectedAudio('');
@@ -223,6 +227,17 @@ export function VocabularyWordsTab({ onChanged }: { onChanged?: () => void }) {
             />
           </div>
           <FilterMenu
+            label="Ngôn ngữ"
+            value={selectedLanguage}
+            options={VOCAB_LANGUAGES.map((l) => [l.code, l.label])}
+            onChange={(v) => {
+              setSelectedLanguage(v ?? '');
+              // cấp độ đang lọc không thuộc thang của ngôn ngữ mới thì bỏ
+              if (v && selectedDifficulty && !languageOf(v).levels.includes(selectedDifficulty)) setSelectedDifficulty('');
+              setPage(1);
+            }}
+          />
+          <FilterMenu
             label="Chủ đề"
             value={selectedTopic}
             options={topics.map((t) => [String(t.id), t.name])}
@@ -230,9 +245,9 @@ export function VocabularyWordsTab({ onChanged }: { onChanged?: () => void }) {
           />
           <FilterMenu label="Trạng thái" value={selectedReviewStatus} options={REVIEW_OPTIONS} onChange={pick(setSelectedReviewStatus)} />
           <FilterMenu
-            label="CEFR"
+            label="Cấp độ"
             value={selectedDifficulty}
-            options={CEFR_OPTIONS.map((c) => [c, c])}
+            options={(selectedLanguage ? languageOf(selectedLanguage).levels : ALL_LEVELS).map((c) => [c, c])}
             onChange={pick(setSelectedDifficulty)}
           />
           <FilterMenu

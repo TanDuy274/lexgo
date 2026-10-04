@@ -27,6 +27,12 @@ import { Loader2, Trash2, Wand2, Volume2 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { fromAiCollocations, fromAiWords } from "./related-words-field";
 
+type TestOption = { id: string; title: string; type: string; skill?: string | null; isAiGenerated?: boolean };
+/** Đề đo (Full / Mini Nghe + Đọc): khớp isMeasurementTest của content-svc theo loại + kỹ năng */
+const isMeasurement = (t: TestOption) => t.type === "full_test" || (t.type === "mini_test" && t.skill === "mixed");
+/** Đề có cả Nghe và Đọc → tách bộ Nghe / bộ Đọc */
+const multiSkill = (t: TestOption) => t.type === "full_test" || t.skill === "mixed";
+
 interface VocabularyGenerateModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -45,7 +51,6 @@ export function VocabularyGenerateModal({
   // Extract inputs
   const [tests, setTests] = useState<any[]>([]);
   const [selectedTestId, setSelectedTestId] = useState<string>("");
-  const [parts, setParts] = useState<any[]>([]);
   const [selectedPartId, setSelectedPartId] = useState<string>("all");
   const [extractCount, setExtractCount] = useState<number | string>(10);
   // Trống = không giới hạn độ khó (ô "Tùy chọn"); tách khỏi độ khó của tab Theo chủ đề
@@ -61,7 +66,11 @@ export function VocabularyGenerateModal({
   const [results, setResults] = useState<any[]>([]);
 
   // Lưu thẳng vào bộ từ: '' = không, '__new' = tạo bộ nháp mới, còn lại = id bộ hệ thống
-  const [sets, setSets] = useState<{ id: string; name: string; status?: string }[]>([]);
+  const [sets, setSets] = useState<{ id: string; name: string; status?: string; sourceTestId?: string | null }[]>([]);
+  // Bộ từ của đề: giữ cả từ đã có trong kho để bộ đủ từ của đề (từ đã có không lưu lại, chỉ gắn vào bộ)
+  const [includeExisting, setIncludeExisting] = useState(true);
+  // Đề nhiều kỹ năng (Full / Mini): bộ Nghe (Part 1–4) và bộ Đọc (Part 5–7) riêng, như LC / RC
+  const [extractSkill, setExtractSkill] = useState<"listening" | "reading">("listening");
   const [targetSet, setTargetSet] = useState("");
   const [newSetName, setNewSetName] = useState("");
 
@@ -102,17 +111,32 @@ export function VocabularyGenerateModal({
       const resTopics = await fetchApi("/content-svc/taxonomy/vocab-topics");
       setTopics(Array.isArray(resTopics) ? resTopics : resTopics.data || []);
       
-      const resTests = await fetchApi("/content-svc/tests?limit=100");
-      setTests(resTests.data || resTests.items || []);
+      const resTests = await fetchApi("/content-svc/tests?status=published&limit=200");
+      setTests((resTests.data || resTests.items || []).filter((t: { isAiGenerated?: boolean }) => !t.isAiGenerated));
       
-      const resParts = await fetchApi("/content-svc/taxonomy/parts");
-      setParts(Array.isArray(resParts) ? resParts : resParts.data || []);
 
       const resSets = await fetchApi("/content-svc/vocabulary-sets?creatorMode=system");
       setSets(Array.isArray(resSets) ? resSets : resSets.data || []);
     } catch (e) {
       console.error(e);
     }
+  };
+
+  /** Gợi ý bộ đích theo đề (+ kỹ năng nếu đề nhiều kỹ năng): đã có bộ thì chọn, chưa có thì bộ mới đặt tên theo đề */
+  const suggestSet = (id: string, skill: "listening" | "reading") => {
+    const test = tests.find((t) => t.id === id);
+    const suffix = test && multiSkill(test) ? ` · ${skill === "listening" ? "Nghe" : "Đọc"}` : "";
+    const name = test ? `Từ vựng · ${test.title}${suffix}` : "";
+    const own = sets.find((x) => x.sourceTestId === id && x.name === name) ?? (suffix ? undefined : sets.find((x) => x.sourceTestId === id));
+    if (own) setTargetSet(own.id);
+    else {
+      setTargetSet("__new");
+      setNewSetName(name);
+    }
+  };
+  const pickTest = (id: string) => {
+    setSelectedTestId(id);
+    suggestSet(id, extractSkill);
   };
 
   const handleGenerate = async () => {
@@ -146,6 +170,9 @@ export function VocabularyGenerateModal({
            body.part_id = parseInt(selectedPartId, 10);
         }
         body.count = finalExtractCount;
+        body.include_existing = includeExisting;
+        const picked = tests.find((t) => t.id === selectedTestId);
+        if (picked && multiSkill(picked)) body.skill = extractSkill;
         if (extractDifficulty) {
            body.difficulty = extractDifficulty;
         }
@@ -213,6 +240,8 @@ export function VocabularyGenerateModal({
     }
   };
 
+  const selectedTest = tests.find((t) => t.id === selectedTestId);
+
   const handleSave = async () => {
     const selectedItems = results.filter(r => r.selected);
     if (selectedItems.length === 0) {
@@ -249,7 +278,11 @@ export function VocabularyGenerateModal({
         toast.success(`Đã lưu ${res.inserted} từ vựng mới (Bỏ qua ${res.skipped} từ bị trùng)`);
 
         // Gắn từ mới vào bộ đã chọn (từ còn chờ duyệt; duyệt cả bộ trong "Quản lý từ")
-        const ids: string[] = res.createdIds ?? [];
+        // Bộ của đề nhận cả từ đã có trong kho (không lưu lại, chỉ gắn vào bộ)
+        const ids: string[] = [
+          ...(res.createdIds ?? []),
+          ...(activeTab === "extract" && includeExisting ? (res.existingItems ?? []).map((x: { id: string }) => x.id) : []),
+        ];
         if (targetSet && ids.length > 0) {
           try {
             let setId = targetSet;
@@ -257,7 +290,18 @@ export function VocabularyGenerateModal({
             if (targetSet === "__new") {
               const created = await fetchApi("/content-svc/vocabulary-sets", {
                 method: "POST",
-                body: JSON.stringify({ name: newSetName.trim(), isSystem: true }),
+                body: JSON.stringify({
+                  name: newSetName.trim(),
+                  isSystem: true,
+                  ...(activeTab === "extract" && selectedTest
+                    ? {
+                        sourceTestId: selectedTest.id,
+                        groupName: `${isMeasurement(selectedTest) ? "Theo đề thi thử" : "Theo đề luyện"} · ${
+                          (multiSkill(selectedTest) ? extractSkill : selectedTest.skill) === "listening" ? "Nghe" : "Đọc"
+                        }`,
+                      }
+                    : {}),
+                }),
               });
               setId = created.id;
               setName = created.name;
@@ -340,43 +384,58 @@ export function VocabularyGenerateModal({
               
               <TabsContent value="extract" className="space-y-4">
                 <div className="space-y-2">
-                  <Label>Đề thi</Label>
-                  <Select value={selectedTestId} onValueChange={(val) => val && setSelectedTestId(val)}>
+                  <Label>Đề luyện</Label>
+                  <Select value={selectedTestId} onValueChange={(val) => val && pickTest(val)}>
                     <SelectTrigger>
-                      <SelectValue placeholder="Chọn 1 đề thi...">
+                      <SelectValue placeholder="Chọn đề luyện đã xuất bản…">
                         {selectedTestId ? tests.find(t => t.id === selectedTestId)?.title : null}
                       </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       {tests.map(t => (
-                        <SelectItem key={t.id} value={t.id}>{t.title}</SelectItem>
+                        <SelectItem key={t.id} value={t.id}>
+                          {t.title}
+                          {isMeasurement(t) ? " · đề đo" : ""}
+                        </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
+                  {selectedTest && isMeasurement(selectedTest) && (
+                    <p className="text-xs text-muted-foreground">
+                      Bộ từ của đề đo chỉ mở cho học viên đã làm đề này (tránh lộ đề). Câu ví dụ do AI tự viết, không chép từ đề.
+                    </p>
+                  )}
                 </div>
-                <div className="space-y-2">
-                  <Label>Part (tùy chọn)</Label>
-                  <Select value={selectedPartId} onValueChange={(val) => val && setSelectedPartId(val)}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Tất cả các part">
-                        {selectedPartId === "all" ? "Tất cả các part" : (() => {
-                          const p = parts.find(p => String(p.id) === selectedPartId);
-                          if (!p) return null;
-                          const isNumberOnly = /^\d+$/.test(String(p.name || ''));
-                          return isNumberOnly ? `Part ${p.name}` : (p.name || `Part ${p.id}`);
-                        })()}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Tất cả các part</SelectItem>
-                      {parts.map(p => {
-                        const isNumberOnly = /^\d+$/.test(String(p.name || ''));
-                        const displayName = isNumberOnly ? `Part ${p.name}` : (p.name || `Part ${p.id}`);
-                        return <SelectItem key={p.id} value={String(p.id)}>{displayName}</SelectItem>;
-                      })}
-                    </SelectContent>
-                  </Select>
-                </div>
+                {selectedTest && multiSkill(selectedTest) && (
+                  <div className="space-y-2">
+                    <Label>Phần của đề</Label>
+                    <Select
+                      value={extractSkill}
+                      onValueChange={(v) => {
+                        const k = v === "reading" ? "reading" : "listening";
+                        setExtractSkill(k);
+                        suggestSet(selectedTest.id, k);
+                      }}
+                    >
+                      <SelectTrigger>
+                        <SelectValue>{(v) => (v === "reading" ? "Đọc (Part 5–7)" : "Nghe (Part 1–4)")}</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="listening">Nghe (Part 1–4)</SelectItem>
+                        <SelectItem value="reading">Đọc (Part 5–7)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+                <label className="flex items-start gap-2 text-sm">
+                  <Checkbox checked={includeExisting} onCheckedChange={(c) => setIncludeExisting(!!c)} className="mt-0.5" />
+                  <span>
+                    Lấy cả từ đã có trong kho
+                    <span className="block text-xs text-muted-foreground">
+                      Bộ từ của đề đủ các từ quan trọng; từ đã có không lưu lại, chỉ gắn vào bộ.
+                    </span>
+                  </span>
+                </label>
                 <div className="grid grid-cols-2 gap-4 mt-4">
                   <div className="space-y-2">
                     <Label>Số từ tối đa</Label>
@@ -532,6 +591,9 @@ export function VocabularyGenerateModal({
                         <div className="flex justify-between items-start gap-2">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-bold text-lg">{item.word}</span>
+                            {item.in_bank && (
+                              <span className="rounded bg-muted px-1.5 text-[11px] text-muted-foreground">Đã có trong kho</span>
+                            )}
                             <span className="text-xs px-2 py-0.5 bg-muted text-muted-foreground rounded-md font-medium capitalize">{item.part_of_speech}</span>
                             <span className="text-xs px-2 py-0.5 border rounded-md font-semibold">{item.difficulty}</span>
                             <span className="text-sm font-mono text-muted-foreground w-full sm:w-auto">{item.pronunciation}</span>

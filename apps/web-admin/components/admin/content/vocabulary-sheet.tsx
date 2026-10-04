@@ -46,7 +46,7 @@ export function VocabularySheet({ open, onOpenChange, item }: VocabularySheetPro
         <div className="flex flex-col gap-4 p-5">
           <div className="grid grid-cols-3 gap-2">
             <Info label="Loại từ">{posLabel || '—'}</Info>
-            <Info label="CEFR">{item.difficulty || '—'}</Info>
+            <Info label="Cấp độ">{item.difficulty || '—'}</Info>
             <Info label="Chủ đề">{topicName(item) || '—'}</Info>
           </div>
 

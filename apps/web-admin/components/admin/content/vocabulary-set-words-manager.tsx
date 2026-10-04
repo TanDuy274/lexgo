@@ -13,7 +13,8 @@ import { CheckCheck, Loader2, Plus, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useCurrentUser } from '@/lib/current-user';
 import { SetStatus } from './vocabulary-set-form';
-import { CEFR_OPTIONS, Vocabulary, WordCell, topicName } from './vocabulary-table';
+import { Vocabulary, WordCell, topicName } from './vocabulary-table';
+import { languageLabel, languageOf } from './vocab-languages';
 
 interface VocabularySetWordsManagerProps {
   setId: string | null;
@@ -21,7 +22,7 @@ interface VocabularySetWordsManagerProps {
   onOpenChange: (open: boolean) => void;
 }
 
-type SetDetails = { id: string; name: string; status?: 'draft' | 'published'; vocabularies?: Vocabulary[] };
+type SetDetails = { id: string; name: string; language?: string; status?: 'draft' | 'published'; vocabularies?: Vocabulary[] };
 type Named = { id: number | string; name: string };
 
 /** Huy hiệu CEFR + chủ đề của một từ */
@@ -64,7 +65,7 @@ export function VocabularySetWordsManager({ setId, open, onOpenChange }: Vocabul
   useEffect(() => {
     if (open && setId) {
       setSetDetails(null);
-      loadSetDetails();
+      loadSetDetails().then((d) => fetchWords('', '', '', d?.language));
       setSearchQuery('');
       setSelectedTopic('');
       setSelectedDifficulty('');
@@ -72,19 +73,18 @@ export function VocabularySetWordsManager({ setId, open, onOpenChange }: Vocabul
       fetchApi('/content-svc/taxonomy/vocab-topics')
         .then(res => setTopics(Array.isArray(res) ? res : res.data || []))
         .catch(console.error);
-
-      fetchWords('', '', '');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, setId]);
 
-  const loadSetDetails = async (silent: boolean = false) => {
+  const loadSetDetails = async (silent: boolean = false): Promise<SetDetails | undefined> => {
     if (!setId) return;
     if (!silent && !setDetails) setLoading(true);
     try {
       const res = await fetchApi(`/content-svc/vocabulary-sets/${setId}`);
       if (res && res.id) {
         setSetDetails(res);
+        return res;
       }
     } catch (error) {
       console.error(error);
@@ -96,7 +96,8 @@ export function VocabularySetWordsManager({ setId, open, onOpenChange }: Vocabul
   const fetchWords = async (
     query: string = searchQuery,
     topic: string = selectedTopic,
-    diff: string = selectedDifficulty
+    diff: string = selectedDifficulty,
+    language: string | undefined = setDetails?.language,
   ) => {
     setSearching(true);
     try {
@@ -105,6 +106,8 @@ export function VocabularySetWordsManager({ setId, open, onOpenChange }: Vocabul
       if (query.trim()) params.append('search', query.trim());
       if (topic) params.append('topicId', topic);
       if (diff) params.append('difficulty', diff);
+      // Bộ hệ thống chỉ nhận từ cùng ngôn ngữ với bộ
+      if (language) params.append('language', language);
 
       const res = await fetchApi(`/content-svc/vocabulary?${params.toString()}`);
       setSearchResults(Array.isArray(res) ? res : res.data || []);
@@ -179,7 +182,7 @@ export function VocabularySetWordsManager({ setId, open, onOpenChange }: Vocabul
             {setDetails && <SetStatus status={setDetails.status} />}
           </DialogTitle>
           <DialogDescription>
-            Tìm thêm từ đã duyệt trong kho. Từ sinh bằng AI vào bộ còn chờ duyệt: soát rồi duyệt cả bộ. Học viên
+            Tìm thêm từ đã duyệt trong kho ({languageLabel(setDetails?.language ?? 'en').toLowerCase()}). Từ sinh bằng AI vào bộ còn chờ duyệt: soát rồi duyệt cả bộ. Học viên
             chỉ thấy từ đã duyệt.
           </DialogDescription>
         </DialogHeader>
@@ -208,9 +211,9 @@ export function VocabularySetWordsManager({ setId, open, onOpenChange }: Vocabul
                 }}
               />
               <FilterMenu
-                label="CEFR"
+                label="Cấp độ"
                 value={selectedDifficulty}
-                options={CEFR_OPTIONS.map((c) => [c, c])}
+                options={languageOf(setDetails?.language).levels.map((c) => [c, c])}
                 onChange={(v) => {
                   setSelectedDifficulty(v ?? '');
                   fetchWords(searchQuery, selectedTopic, v ?? '');

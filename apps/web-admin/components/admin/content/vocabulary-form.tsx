@@ -22,10 +22,20 @@ import {
 } from "@/components/ui/select";
 import { ConfirmModal } from "@/components/admin/content/shared/confirm-modal";
 import { DirectUploadZone } from "@/components/admin/content/shared/direct-upload-zone";
-import { Wand2, Keyboard as KeyboardIcon, Sparkles } from "lucide-react";
+import { Wand2, Keyboard as KeyboardIcon, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 import { IPAKeyboard } from "@/components/admin/content/shared/ipa-keyboard";
 import { POS_OPTIONS } from "@/components/admin/content/vocabulary-table";
+import { VOCAB_LANGUAGES, defaultLevel, languageOf } from "@/components/admin/content/vocab-languages";
+
+/** Giọng chính theo ngôn ngữ (khớp content-svc PRIMARY_ACCENT) và tên giọng */
+const PRIMARY_ACCENT: Record<string, string> = { en: "us", zh: "cn", ja: "jp" };
+const ACCENT_LABELS: Record<string, string> = { us: "Mỹ", uk: "Anh", cn: "Phổ thông", jp: "Nhật" };
+
+/** Tên mức CEFR (thang khác chỉ hiện mã mức) */
+const CEFR_NAMES: Record<string, string> = {
+  A1: "Sơ cấp", A2: "Sơ trung cấp", B1: "Trung cấp", B2: "Trung cao cấp", C1: "Cao cấp", C2: "Thành thạo",
+};
 import {
   CollocationsField,
   RelatedWordsField,
@@ -74,6 +84,9 @@ export function VocabularyForm({
     pollRef.current = null;
   };
   const [rich, setRich] = useState<RichDetails>(EMPTY_RICH);
+  // Giọng đọc theo accent ({ us, uk }); null = gỡ giọng đó khi lưu
+  const [variants, setVariants] = useState<Record<string, string | null>>({});
+  const [regenerating, setRegenerating] = useState(false);
   const setRichField = <K extends keyof RichDetails>(k: K, v: RichDetails[K]) =>
     setRich((prev) => ({ ...prev, [k]: v }));
   const [formData, setFormData] = useState({
@@ -102,6 +115,7 @@ export function VocabularyForm({
     if (open) {
       loadTopics();
       setShowIPA(false);
+      setVariants(initialData?.audioVariants ?? {});
       setRich(
         initialData
           ? {
@@ -159,6 +173,18 @@ export function VocabularyForm({
     }
   };
 
+  const setLanguage = (code: string) =>
+    setFormData((prev) => {
+      const lang = languageOf(code);
+      const topic = topics.find((t) => String(t.id) === prev.topicId);
+      return {
+        ...prev,
+        language: code,
+        difficulty: lang.levels.includes(prev.difficulty) ? prev.difficulty : defaultLevel(code),
+        topicId: topic && topic.language && topic.language !== code ? "" : prev.topicId,
+      };
+    });
+
   const handleChange = (field: string, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
@@ -207,6 +233,7 @@ export function VocabularyForm({
                 audioUrl: data.audio_url || prev.audioUrl,
                 topicId: data.topic_id ? String(data.topic_id) : prev.topicId,
               }));
+              if (data.audio_variants) setVariants((prev) => ({ ...prev, ...data.audio_variants }));
               setRich((prev) => ({
                 exampleTranslation: data.example_translation || prev.exampleTranslation,
                 wordFamily: data.word_family?.length ? fromAiWords(data.word_family) : prev.wordFamily,
@@ -248,6 +275,7 @@ export function VocabularyForm({
       const { reviewStatus: _reviewStatus, topicId, partOfSpeech, audioUrl, ...rest } = formData;
       const payload: Record<string, unknown> = {
         ...rest,
+        audioVariants: variants,
         exampleTranslation: rich.exampleTranslation,
         wordFamily: cleanWords(rich.wordFamily),
         synonyms: cleanWords(rich.synonyms),
@@ -305,6 +333,28 @@ export function VocabularyForm({
     }
   };
 
+  const primaryAccent = PRIMARY_ACCENT[formData.language] ?? "us";
+  const regenerateAudio = async () => {
+    if (!initialData?.id) return;
+    setRegenerating(true);
+    try {
+      await fetchApi("/ai-svc/generate/vocabulary-audio", {
+        method: "POST",
+        body: JSON.stringify({
+          items: [{ id: initialData.id, word: formData.word.trim(), language: formData.language }],
+        }),
+      });
+      toast.success("Đang tạo lại audio", { description: "Vài giây sau mở lại từ để nghe bản mới." });
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setRegenerating(false);
+    }
+  };
+
+  const lang = languageOf(formData.language);
+  const langTopics = topics.filter((t) => !t.language || t.language === formData.language);
+
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
@@ -332,7 +382,8 @@ export function VocabularyForm({
                         variant="outline"
                         size="xs"
                         onClick={handleMagicFill}
-                        disabled={isLookingUp || !formData.word.trim()}
+                        disabled={isLookingUp || !formData.word.trim() || formData.language !== "en"}
+                        title={formData.language !== "en" ? "AI điền hiện chỉ hỗ trợ từ tiếng Anh" : undefined}
                       >
                         <Wand2 className={isLookingUp ? "animate-spin text-secondary" : "text-secondary"} />
                         {isLookingUp ? "Đang điền…" : "AI điền"}
@@ -342,7 +393,7 @@ export function VocabularyForm({
                       <Input
                         value={formData.word}
                         onChange={(e) => handleChange("word", e.target.value)}
-                        placeholder="VD: accomplish"
+                        placeholder={lang.wordPlaceholder}
                         className="pr-10 text-base"
                       />
                       {isLookingUp && (
@@ -402,10 +453,9 @@ export function VocabularyForm({
 
                   <div className="space-y-2 relative">
                     <div className="flex items-center justify-between">
-                      <Label className="font-medium">
-                        Phiên âm
-                      </Label>
+                      <Label className="font-medium">Phiên âm ({lang.pronName})</Label>
                       <div className="flex gap-1">
+                        {formData.language === "en" && (
                         <Button
                           type="button"
                           variant="ghost"
@@ -415,6 +465,7 @@ export function VocabularyForm({
                         >
                           <KeyboardIcon className="w-3.5 h-3.5" /> Bàn phím IPA
                         </Button>
+                        )}
                       </div>
                     </div>
                     <Input
@@ -422,10 +473,10 @@ export function VocabularyForm({
                       onChange={(e) =>
                         handleChange("pronunciation", e.target.value)
                       }
-                      placeholder="VD: /əˈkʌm.plɪʃ/"
+                      placeholder={lang.pronPlaceholder}
                      
                     />
-                    {showIPA && (
+                    {showIPA && formData.language === "en" && (
                       <div className="absolute top-full left-0 w-full z-50 mt-1 shadow-lg border rounded-lg bg-card">
                         <div className="flex justify-between items-center px-3 py-2 border-b bg-muted/40 rounded-t-lg">
                           <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
@@ -458,28 +509,14 @@ export function VocabularyForm({
                     <Label className="font-medium">
                       Ngôn ngữ
                     </Label>
-                    <Select
-                      value={formData.language}
-                      onValueChange={(v) => handleChange("language", v || '')}
-                    >
+                    <Select value={formData.language} onValueChange={(v) => setLanguage(v || "en")}>
                       <SelectTrigger>
-                        <SelectValue placeholder="Chọn ngôn ngữ">
-                          {(val) => {
-                            const labels: Record<string, string> = {
-                              en: "Tiếng Anh",
-                              vi: "Tiếng Việt",
-                              ja: "Tiếng Nhật",
-                            };
-                            return val
-                              ? labels[val as string] || val
-                              : "Chọn ngôn ngữ";
-                          }}
-                        </SelectValue>
+                        <SelectValue placeholder="Chọn ngôn ngữ">{(val) => languageOf(val as string).label}</SelectValue>
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="en">Tiếng Anh</SelectItem>
-                        <SelectItem value="vi">Tiếng Việt</SelectItem>
-                        <SelectItem value="ja">Tiếng Nhật</SelectItem>
+                        {VOCAB_LANGUAGES.map((l) => (
+                          <SelectItem key={l.code} value={l.code}>{l.label}</SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </div>
@@ -501,12 +538,36 @@ export function VocabularyForm({
                     />
                     {formData.audioUrl && (
                       <div className="flex items-center gap-2 mt-2">
+                        <span className="w-14 shrink-0 text-xs text-muted-foreground">{ACCENT_LABELS[primaryAccent] ?? "Chính"}</span>
                         <audio
                           controls
                           src={formData.audioUrl}
                           className="h-8 w-full max-w-full"
                         />
                       </div>
+                    )}
+                    {/* Giọng phụ (vd. Anh–Anh): sinh bằng AI, gỡ được từng giọng */}
+                    {Object.entries(variants)
+                      .filter(([a, url]) => a !== primaryAccent && url)
+                      .map(([a, url]) => (
+                        <div key={a} className="flex items-center gap-2">
+                          <span className="w-14 shrink-0 text-xs text-muted-foreground">{ACCENT_LABELS[a] ?? a}</span>
+                          <audio controls src={url!} className="h-8 w-full max-w-full" />
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Gỡ giọng ${ACCENT_LABELS[a] ?? a}`}
+                            onClick={() => setVariants((v) => ({ ...v, [a]: null }))}
+                          >
+                            <X />
+                          </Button>
+                        </div>
+                      ))}
+                    {initialData?.id && (
+                      <Button type="button" variant="outline" size="xs" disabled={regenerating} onClick={regenerateAudio}>
+                        <Wand2 className="text-secondary" /> {regenerating ? "Đang gửi…" : "AI tạo lại audio (mọi giọng)"}
+                      </Button>
                     )}
                   </div>
                 </div>
@@ -536,7 +597,7 @@ export function VocabularyForm({
                         </SelectValue>
                       </SelectTrigger>
                       <SelectContent>
-                        {topics.map((t) => (
+                        {langTopics.map((t) => (
                           <SelectItem key={t.id} value={String(t.id)}>
                             {t.name}
                           </SelectItem>
@@ -546,37 +607,20 @@ export function VocabularyForm({
                   </div>
 
                   <div className="space-y-2">
-                    <Label className="font-medium">
-                      Độ khó (CEFR)
-                    </Label>
-                    <Select
-                      value={formData.difficulty}
-                      onValueChange={(v) => handleChange("difficulty", v || '')}
-                    >
+                    <Label className="font-medium">Cấp độ ({lang.levelName})</Label>
+                    <Select value={formData.difficulty} onValueChange={(v) => handleChange("difficulty", v || "")}>
                       <SelectTrigger>
-                        <SelectValue placeholder="Chọn độ khó">
-                          {(val) => {
-                            const labels: Record<string, string> = {
-                              A1: "A1 · Sơ cấp",
-                              A2: "A2 · Sơ trung cấp",
-                              B1: "B1 · Trung cấp",
-                              B2: "B2 · Trung cao cấp",
-                              C1: "C1 · Cao cấp",
-                              C2: "C2 · Thành thạo",
-                            };
-                            return val
-                              ? labels[val as string] || val
-                              : "Chọn độ khó";
-                          }}
+                        <SelectValue placeholder="Chọn cấp độ">
+                          {(val) => (val ? `${val}${CEFR_NAMES[val as string] && formData.language === "en" ? ` · ${CEFR_NAMES[val as string]}` : ""}` : "Chọn cấp độ")}
                         </SelectValue>
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="A1">A1 · Sơ cấp</SelectItem>
-                        <SelectItem value="A2">A2 · Sơ trung cấp</SelectItem>
-                        <SelectItem value="B1">B1 · Trung cấp</SelectItem>
-                        <SelectItem value="B2">B2 · Trung cao cấp</SelectItem>
-                        <SelectItem value="C1">C1 · Cao cấp</SelectItem>
-                        <SelectItem value="C2">C2 · Thành thạo</SelectItem>
+                        {lang.levels.map((l) => (
+                          <SelectItem key={l} value={l}>
+                            {l}
+                            {formData.language === "en" && CEFR_NAMES[l] ? ` · ${CEFR_NAMES[l]}` : ""}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </div>

@@ -14,6 +14,8 @@
  * - đề không phải đề sinh riêng cho học viên mà có câu không phải mock hoặc do người tạo (admin ráp);
  *   câu mẫu trong đề ghi bằng source_ref (máy nào seed cũng khớp);
  * - bài nghe chép (dictation_tracks), khớp nguồn theo id hoặc source_ref;
+ * - từ vựng kho chung (chủ đề ghi bằng MÃ, bỏ embedding) + bộ từ hệ thống (trạng thái, nhóm, đề nguồn
+ *   kèm tên đề để máy khác khớp) + từ trong bộ;
  * - media trong MinIO mà các phần trên trỏ tới (audio TTS, ảnh) → <out>/media/<bucket>/<đường dẫn>.
  *
  * Không xuất: câu mẫu (seed:content / seed:partial + mock-labels.json dựng lại), dữ liệu người học.
@@ -179,6 +181,39 @@ async function run() {
        LEFT JOIN content_svc.passages p ON p.id = dt.passage_id`,
     );
 
+    // Từ vựng kho chung + bộ từ hệ thống (bộ cá nhân / sổ từ của học viên là dữ liệu người học, không xuất)
+    const vocabTopics = await codes('vocab_topics');
+    const vocabulary = (
+      await q(
+        `SELECT row_to_json(v) AS r FROM content_svc.vocabulary v
+         WHERE v.owner_id IS NULL AND v.deleted_at IS NULL ORDER BY v.word`,
+      )
+    ).map(({ r }): Row => {
+      const row = r as Row;
+      return {
+        ...row,
+        embedding: null,
+        topic_id: null,
+        _topic: vocabTopics.get(row.topic_id as number) ?? null,
+      };
+    });
+    const vocabSets = (
+      await q(
+        `SELECT row_to_json(s) AS r, t.title AS source_test_title
+         FROM content_svc.vocabulary_sets s
+         LEFT JOIN content_svc.tests t ON t.id = s.source_test_id
+         WHERE s.created_by IS NULL ORDER BY s.group_name NULLS LAST, s.sort_order, s.name`,
+      )
+    ).map(({ r, source_test_title }) => ({
+      ...(r as Row),
+      _source_test_title: source_test_title,
+    }));
+    const vocabSetItems = await q(
+      `SELECT i.set_id, i.vocabulary_id FROM content_svc.vocabulary_set_items i
+       JOIN content_svc.vocabulary_sets s ON s.id = i.set_id AND s.created_by IS NULL
+       JOIN content_svc.vocabulary v ON v.id = i.vocabulary_id AND v.owner_id IS NULL AND v.deleted_at IS NULL`,
+    );
+
     // Media trong MinIO mà các phần trên trỏ tới
     fs.mkdirSync(path.join(OUT_DIR, 'media'), { recursive: true });
     const urls = new Set<string>();
@@ -190,6 +225,13 @@ async function run() {
     ])
       for (const k of ['audio_url', 'image_url'])
         if (minioObject(r[k])) urls.add(r[k] as string);
+    // Audio từ vựng: giọng chính + các giọng (Mỹ / Anh…)
+    for (const v of vocabulary)
+      for (const url of [
+        v.audio_url,
+        ...Object.values((v.audio_variants as Record<string, string>) ?? {}),
+      ])
+        if (minioObject(url)) urls.add(url as string);
     const extra: Row[] = ALL_MEDIA
       ? await q(`
           SELECT audio_url AS url FROM content_svc.questions WHERE audio_url IS NOT NULL
@@ -228,6 +270,9 @@ async function run() {
       testQuestions,
       testPassages,
       dictationTracks,
+      vocabulary,
+      vocabSets,
+      vocabSetItems,
     };
     fs.writeFileSync(
       path.join(OUT_DIR, 'bank.json'),
@@ -235,7 +280,8 @@ async function run() {
     );
     console.log(
       `✅ Xuất ${questions.length} câu, ${passages.length} đoạn, ${tests.length} đề, ` +
-        `${dictationTracks.length} bài nghe chép, ${urls.size} file media (${copied} mới) → ${OUT_DIR}`,
+        `${dictationTracks.length} bài nghe chép, ${vocabulary.length} từ vựng, ${vocabSets.length} bộ từ, ` +
+        `${urls.size} file media (${copied} mới) → ${OUT_DIR}`,
     );
   } finally {
     await AppDataSource.destroy();

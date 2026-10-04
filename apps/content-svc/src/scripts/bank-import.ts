@@ -54,6 +54,10 @@ type Bank = {
   testQuestions: Row[];
   testPassages: Row[];
   dictationTracks: Row[];
+  /** Từ vựng kho chung + bộ từ hệ thống (bản xuất cũ không có) */
+  vocabulary?: Row[];
+  vocabSets?: Row[];
+  vocabSetItems?: { set_id: string; vocabulary_id: string }[];
   /** Mọi URL media đi kèm bản xuất (gồm cả đề mẫu khi xuất --all-media) */
   media?: string[];
 };
@@ -80,6 +84,12 @@ async function uploadMedia(bank: Bank) {
   ])
     for (const k of ['audio_url', 'image_url'])
       if (minioObject(r[k])) urls.add(r[k] as string);
+  for (const v of bank.vocabulary ?? [])
+    for (const url of [
+      v.audio_url,
+      ...Object.values((v.audio_variants as Record<string, string>) ?? {}),
+    ])
+      if (minioObject(url)) urls.add(url as string);
   // Bản xuất --all-media: cả media đề mẫu (bàn giao bằng pg_dump)
   for (const url of bank.media ?? []) if (minioObject(url)) urls.add(url);
   let up = 0;
@@ -138,6 +148,10 @@ async function run() {
     testQuestionsAdded: 0,
     tracks: 0,
     missingRefs: 0,
+    vocabWords: 0,
+    vocabReused: 0,
+    vocabSets: 0,
+    vocabSetItemsAdded: 0,
   };
   try {
     const media = await uploadMedia(bank);
@@ -337,6 +351,77 @@ async function run() {
         stats.tracks++;
       }
 
+      // Từ vựng: id đã có → giữ; trùng word|loại từ với từ kho chung khác id → dùng lại từ đó
+      const vocabId = new Map<string, string>();
+      const key = (w: unknown, pos: unknown) =>
+        `${(typeof w === 'string' ? w : '').trim().toLowerCase()}|${(typeof pos === 'string' ? pos : '').trim().toLowerCase()}`;
+      const bankWords = new Map(
+        (
+          await q(
+            `SELECT id, word, part_of_speech FROM content_svc.vocabulary WHERE owner_id IS NULL AND deleted_at IS NULL`,
+          )
+        ).map((r) => [key(r.word, r.part_of_speech), r.id as string]),
+      );
+      for (const v of bank.vocabulary ?? []) {
+        if (await exists('vocabulary', v.id)) {
+          vocabId.set(v.id as string, v.id as string);
+          continue;
+        }
+        const same = bankWords.get(key(v.word, v.part_of_speech));
+        if (same) {
+          vocabId.set(v.id as string, same);
+          stats.vocabReused++;
+          continue;
+        }
+        await insertRow(em, 'vocabulary', {
+          ...v,
+          topic_id: v._topic ? (vocab.get(v._topic as string) ?? null) : null,
+        });
+        vocabId.set(v.id as string, v.id as string);
+        bankWords.set(key(v.word, v.part_of_speech), v.id as string);
+        stats.vocabWords++;
+      }
+      // Bộ từ: bộ mới thì tạo (giữ trạng thái của máy xuất); bộ đã có chỉ bổ sung từ còn thiếu
+      for (const s of bank.vocabSets ?? []) {
+        if (!(await exists('vocabulary_sets', s.id))) {
+          let testId = (s.source_test_id as string | null) ?? null;
+          if (testId && !(await exists('tests', testId))) {
+            const byTitle = s._source_test_title
+              ? await q(
+                  `SELECT id FROM content_svc.tests WHERE title = $1 AND deleted_at IS NULL ORDER BY created_at LIMIT 1`,
+                  [s._source_test_title],
+                )
+              : [];
+            testId = (byTitle[0]?.id as string) ?? null;
+          }
+          await insertRow(em, 'vocabulary_sets', {
+            ...s,
+            source_test_id: testId,
+          });
+          stats.vocabSets++;
+        }
+        const have = new Set(
+          (
+            await q(
+              `SELECT vocabulary_id FROM content_svc.vocabulary_set_items WHERE set_id = $1`,
+              [s.id],
+            )
+          ).map((r) => r.vocabulary_id as string),
+        );
+        for (const it of (bank.vocabSetItems ?? []).filter(
+          (r) => r.set_id === s.id,
+        )) {
+          const vid = vocabId.get(it.vocabulary_id);
+          if (!vid || have.has(vid)) continue;
+          await q(
+            `INSERT INTO content_svc.vocabulary_set_items (set_id, vocabulary_id) VALUES ($1, $2)`,
+            [s.id, vid],
+          );
+          have.add(vid);
+          stats.vocabSetItemsAdded++;
+        }
+      }
+
       // Bộ đếm mã: không thấp hơn mã lớn nhất đang có, tránh cấp trùng về sau
       await q(`
         INSERT INTO content_svc.code_counters (prefix, last)
@@ -364,7 +449,9 @@ class DryRun extends Error {}
 
 const summary = (s: Record<string, number>, m: { total: number; up: number }) =>
   `thêm ${s.passages} đoạn, ${s.questions} câu (${s.recoded} cấp lại mã), ${s.tests} đề mới, ` +
-  `${s.testQuestionsAdded} câu bổ sung vào đề đã có, ${s.tracks} bài nghe chép, ${m.up}/${m.total} file media` +
+  `${s.testQuestionsAdded} câu bổ sung vào đề đã có, ${s.tracks} bài nghe chép, ` +
+  `${s.vocabWords} từ vựng (${s.vocabReused} trùng từ đã có), ${s.vocabSets} bộ từ mới, ` +
+  `${s.vocabSetItemsAdded} từ gắn vào bộ, ${m.up}/${m.total} file media` +
   (s.missingRefs
     ? ` — ⚠ ${s.missingRefs} câu mẫu trong đề không tìm thấy (chạy seed:content / seed:partial trước)`
     : '');

@@ -135,6 +135,7 @@ async def extract_vocabulary_from_test(request: GenerateVocabularyRequest) -> li
     test_data = await content_client.get_test(request.test_id)
     if not test_data:
         raise ValueError(f"Không tìm thấy đề thi với ID: {request.test_id}")
+    # Đề đo cũng làm nguồn được: content-svc chỉ mở bộ từ của đề đo cho học viên đã làm đề đó
     
     # Gom văn bản từ đề thi
     questions = test_data.get("questions", [])
@@ -145,6 +146,10 @@ async def extract_vocabulary_from_test(request: GenerateVocabularyRequest) -> li
         part_info = q.get("part")
         if request.part_id and part_info:
             if part_info.get("id") != request.part_id:
+                continue
+        if request.skill in ("listening", "reading") and part_info:
+            listening = (part_info.get("code") or "") in ("P1", "P2", "P3", "P4")
+            if listening != (request.skill == "listening"):
                 continue
                 
         # Thu thập nội dung câu hỏi
@@ -180,7 +185,7 @@ async def extract_vocabulary_from_test(request: GenerateVocabularyRequest) -> li
     existing_words = await content_client.get_existing_words()
     existing_set = set(w.lower() for w in existing_words)
     
-    if existing_words:
+    if existing_words and not request.include_existing:
         # Lấy tối đa 300 từ để tránh vượt quá token limit
         existing_words_str = ", ".join(existing_words[:300])
         prompt += f"\n\nTUYỆT ĐỐI KHÔNG được trích xuất lại các từ vựng sau vì chúng đã có trong kho: {existing_words_str}"
@@ -202,7 +207,10 @@ async def extract_vocabulary_from_test(request: GenerateVocabularyRequest) -> li
         source = squash(combined_text)
         new_items = []
         for item in items:
-            if item["word"].strip().lower() not in existing_set:
+            in_bank = item["word"].strip().lower() in existing_set
+            if request.include_existing:
+                item["in_bank"] = in_bank
+            if request.include_existing or not in_bank:
                 # LLM vẫn chép câu trong đề làm ví dụ → bỏ ví dụ đó (người soạn tự viết / Magic Fill lại)
                 ex = squash(item.get("example_sentence"))
                 if ex and len(ex.split()) >= 5 and ex in source:

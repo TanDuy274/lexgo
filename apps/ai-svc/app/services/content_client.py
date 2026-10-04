@@ -276,15 +276,15 @@ class ContentServiceClient:
             logger.error("Không lấy được thông tin đề thi %s: %s", test_id, exc)
             raise
 
-    async def update_vocabulary_audio(self, vocab_id: str, audio_url: str) -> None:
+    async def update_vocabulary_audio(self, vocab_id: str, audio_url: str, accent: str | None = None) -> None:
         """
-        Cập nhật audio_url cho từ vựng trong content-svc (qua Internal API).
+        Ghi một giọng đọc của từ vựng (accent us / uk / cn…; giọng chính thì content-svc ghi cả audio_url).
         """
         try:
             async with httpx.AsyncClient(timeout=15) as client:
                 resp = await client.patch(
                     f"{self._base_url}/vocabulary/internal/{vocab_id}/audio",
-                    json={"audioUrl": audio_url},
+                    json={"audioUrl": audio_url, **({"accent": accent} if accent else {})},
                     headers=self._headers,
                 )
                 resp.raise_for_status()

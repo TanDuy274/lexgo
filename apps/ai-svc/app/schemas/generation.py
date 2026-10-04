@@ -98,6 +98,10 @@ class GenerateVocabularyRequest(BaseModel):
     # Used for extract_from_test
     test_id: Optional[str] = None
     part_id: Optional[int] = None # Lấy từ part cụ thể, nếu None thì lấy toàn bộ
+    # Bộ từ của đề: giữ cả từ đã có trong kho (đánh dấu in_bank) thay vì bỏ đi
+    include_existing: bool = False
+    # Đề nhiều kỹ năng (Full / Mini): chỉ lấy phần Nghe (Part 1–4) hoặc Đọc (Part 5–7) → bộ Nghe / bộ Đọc
+    skill: Optional[str] = None
     
     # Used for generate
     topic_ids: Optional[list[int]] = None
@@ -107,6 +111,7 @@ class GenerateVocabularyRequest(BaseModel):
 class VocabularyAudioItem(BaseModel):
     id: str
     word: str
+    language: str = "en"
 
 class GenerateVocabularyAudioRequest(BaseModel):
     items: list[VocabularyAudioItem]

@@ -668,6 +668,12 @@ export class VocabularyService {
       name: dto.name.trim(),
       description: dto.description,
       createdBy: isSystem ? null : userId,
+      // Bộ hệ thống soạn xong mới xuất bản; bộ cá nhân dùng ngay
+      status: isSystem ? 'draft' : 'published',
+      groupName: isSystem ? dto.groupName?.trim() || null : null,
+      language: dto.language ?? 'en',
+      level: dto.level || null,
+      sortOrder: dto.sortOrder ?? 0,
       vocabularies: [],
     });
     await this.setRepo.save(set);
@@ -687,21 +693,26 @@ export class VocabularyService {
     roles: string[] = [],
   ) {
     const viewer = userId ?? null;
+    // Trang admin: staff xem mọi bộ hệ thống (cả nháp) và đếm cả từ chưa duyệt để quản lý
+    const manage = creatorMode === 'system' && isStaff(roles);
+    const system = manage
+      ? 's.created_by IS NULL'
+      : `(s.created_by IS NULL AND s.status = 'published')`;
     let scope: string;
     if (creatorMode === 'me' && viewer) scope = 's.created_by = $1';
-    else if (creatorMode === 'system' || !viewer)
-      scope = 's.created_by IS NULL';
-    else scope = '(s.created_by IS NULL OR s.created_by = $1)';
+    else if (creatorMode === 'system' || !viewer) scope = system;
+    else scope = `(${system} OR s.created_by = $1)`;
 
-    // Staff xem bộ hệ thống thì đếm cả từ chưa duyệt (để quản lý)
-    const visible =
-      creatorMode === 'system' && isStaff(roles)
-        ? 'v.owner_id IS NULL'
-        : `((v.owner_id IS NULL AND v.review_status = 'approved') OR v.owner_id = $1)`;
+    const visible = manage
+      ? 'v.owner_id IS NULL'
+      : `((v.owner_id IS NULL AND v.review_status = 'approved') OR v.owner_id = $1)`;
 
     const rows = await this.setRepo.manager.query(
       `SELECT s.id, s.name, s.description, s.created_by AS "createdBy",
+         s.status, s.group_name AS "groupName", s.language, s.level, s.sort_order AS "sortOrder",
          COUNT(v.id)::int AS "wordCount",
+         COUNT(v.id) FILTER (WHERE v.review_status <> 'approved')::int AS "pendingCount",
+         COUNT(v.id) FILTER (WHERE v.audio_url IS NULL OR v.audio_url = '')::int AS "missingAudioCount",
          COUNT(p.id)::int AS "learnedCount",
          COUNT(p.id) FILTER (WHERE p.mastery_level = 'mastered')::int AS "masteredCount",
          COUNT(p.id) FILTER (WHERE p.next_review_at <= $2)::int AS "dueCount"
@@ -713,7 +724,7 @@ export class VocabularyService {
          ON p.vocabulary_id = v.id AND p.user_id = $1
        WHERE ${scope}
        GROUP BY s.id
-       ORDER BY s.name ASC`,
+       ORDER BY s.group_name ASC NULLS LAST, s.sort_order ASC, s.name ASC`,
       [viewer, new Date()],
     );
     return rows;
@@ -733,6 +744,8 @@ export class VocabularyService {
       relations: { vocabularies: { topic: true } },
     });
     if (!set) throw new NotFoundException(`Không tìm thấy bộ từ vựng ${id}`);
+    if (set.createdBy === null && set.status !== 'published' && !isStaff(userRoles))
+      throw new NotFoundException(`Không tìm thấy bộ từ vựng ${id}`);
 
     if (
       set.createdBy !== null &&
@@ -784,7 +797,51 @@ export class VocabularyService {
 
     if (dto.name !== undefined) set.name = dto.name.trim();
     if (dto.description !== undefined) set.description = dto.description;
+    if (dto.language !== undefined) set.language = dto.language;
+    if (dto.level !== undefined) set.level = dto.level || null;
+    if (dto.sortOrder !== undefined) set.sortOrder = dto.sortOrder;
+    if (set.createdBy === null) {
+      if (dto.groupName !== undefined) set.groupName = dto.groupName?.trim() || null;
+      if (dto.status === 'published' && set.status !== 'published')
+        await this.assertPublishable(set.id);
+      if (dto.status !== undefined) set.status = dto.status;
+    }
     return this.setRepo.save(set);
+  }
+
+  /** Bộ hệ thống chỉ xuất bản khi có từ, mọi từ đã duyệt và có audio (học viên học ngay được) */
+  private async assertPublishable(id: string) {
+    const [r] = await this.setRepo.manager.query(
+      `SELECT COUNT(v.id)::int AS total,
+         COUNT(v.id) FILTER (WHERE v.review_status <> 'approved')::int AS pending,
+         COUNT(v.id) FILTER (WHERE v.audio_url IS NULL OR v.audio_url = '')::int AS "noAudio"
+       FROM content_svc.vocabulary_set_items i
+       JOIN content_svc.vocabulary v ON v.id = i.vocabulary_id AND v.deleted_at IS NULL
+       WHERE i.set_id = $1`,
+      [id],
+    );
+    const problems = [
+      r.total === 0 && 'bộ chưa có từ nào',
+      r.pending > 0 && `${r.pending} từ chưa duyệt`,
+      r.noAudio > 0 && `${r.noAudio} từ chưa có audio`,
+    ].filter(Boolean);
+    if (problems.length)
+      throw new BadRequestException(`Chưa xuất bản được: ${problems.join(', ')}.`);
+  }
+
+  /** Duyệt mọi từ đang chờ duyệt trong một bộ hệ thống (sinh bằng AI vào bộ rồi duyệt cả bộ) */
+  async approvePendingInSet(id: string) {
+    const set = await this.setRepo.findOne({ where: { id } });
+    if (!set || set.createdBy !== null)
+      throw new NotFoundException(`Không tìm thấy bộ từ vựng hệ thống ${id}`);
+    const res = await this.setRepo.manager.query(
+      `UPDATE content_svc.vocabulary v SET review_status = 'approved'
+       FROM content_svc.vocabulary_set_items i
+       WHERE i.set_id = $1 AND v.id = i.vocabulary_id
+         AND v.owner_id IS NULL AND v.deleted_at IS NULL AND v.review_status = 'pending'`,
+      [id],
+    );
+    return { approved: Array.isArray(res) ? (res[1] ?? 0) : 0 };
   }
 
   async removeSet(id: string, userId: string, userRoles: string[] = []) {
@@ -797,8 +854,8 @@ export class VocabularyService {
   }
 
   /**
-   * Bộ hệ thống chỉ nhận từ kho chung đã duyệt (học viên sẽ học các từ này).
-   * Bộ cá nhân nhận từ kho chung đã duyệt hoặc từ cá nhân của chủ bộ.
+   * Bộ hệ thống nhận từ kho chung đã duyệt hoặc đang chờ duyệt (học viên chỉ thấy từ đã duyệt; bộ chỉ
+   * xuất bản khi mọi từ đã duyệt). Bộ cá nhân nhận từ kho chung đã duyệt hoặc từ cá nhân của chủ bộ.
    */
   async addWordsToSet(
     id: string,
@@ -821,13 +878,15 @@ export class VocabularyService {
 
     const allowed = (v: Vocabulary) =>
       set.createdBy === null
-        ? !v.ownerId && v.reviewStatus === 'approved'
+        ? !v.ownerId && v.reviewStatus !== 'rejected'
         : (!v.ownerId && v.reviewStatus === 'approved') ||
           v.ownerId === set.createdBy;
     const rejected = words.filter((w) => !allowed(w));
     if (rejected.length > 0) {
       throw new BadRequestException(
-        `Chỉ thêm được từ đã duyệt. Chưa duyệt: ${rejected.map((w) => w.word).join(', ')}`,
+        set.createdBy === null
+          ? `Không thêm được từ đã bị từ chối: ${rejected.map((w) => w.word).join(', ')}`
+          : `Chỉ thêm được từ đã duyệt. Chưa duyệt: ${rejected.map((w) => w.word).join(', ')}`,
       );
     }
 

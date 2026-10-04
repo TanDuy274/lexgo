@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { JwtModule } from '@nestjs/jwt';
+import { JwtModule, type JwtSignOptions } from '@nestjs/jwt';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { User } from '../users/entities/user.entity';
@@ -25,6 +25,10 @@ import { MailModule } from '../mail/mail.module';
       publicKey: process.env.JWT_PUBLIC_KEY,
       signOptions: {
         algorithm: 'RS256',
+        // Thiếu dòng này thì access token không có `exp` → dùng được mãi, kể cả sau khi đăng xuất / khoá / đổi role.
+        // Cookie access_token ở gateway sống 15 phút, giữ hai giá trị bằng nhau.
+        expiresIn: (process.env.JWT_EXPIRES_IN ||
+          '15m') as JwtSignOptions['expiresIn'],
       },
     }),
   ],

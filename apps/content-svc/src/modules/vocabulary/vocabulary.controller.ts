@@ -65,6 +65,19 @@ export class VocabularyController {
     return this.vocabularyService.getExistingWords(topicId);
   }
 
+  /**
+   * Tóm tắt học từ của một học viên cho dashboard practice-svc (cùng số với trang Từ vựng):
+   * { total, mastered, reviewing, learning, dueCount, reviewedToday }
+   */
+  @Get('internal/users/:userId/summary')
+  userSummaryInternal(
+    @Headers('x-internal-secret') secret: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
+  ) {
+    this.assertInternal(secret);
+    return this.vocabularyService.getMyStats(userId);
+  }
+
   /** Từ kho chung còn thiếu bản dịch ví dụ / từ liên quan (script ai-svc fill_vocab_details.py) */
   @Get('internal/missing-details')
   missingDetailsInternal(

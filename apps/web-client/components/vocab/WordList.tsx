@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { MASTERY_LABELS, type VocabWord } from "@/lib/vocab-data";
 import { pronounce } from "./pronounce";
+import { WordDetails } from "./WordDetails";
 
 const MASTERY_CLS: Record<string, string> = {
   new: "bg-muted text-muted-foreground",
@@ -77,6 +78,8 @@ export function WordList({
                 {w.meaning || <span className="text-muted-foreground">(chưa có nghĩa)</span>}
               </div>
               {w.example && <div className="mt-1 text-xs italic text-muted-foreground">“{w.example}”</div>}
+              {w.exampleVi && <div className="text-xs text-muted-foreground/80">{w.exampleVi}</div>}
+              <WordDetails w={w} className="mt-2 items-start [&>div]:justify-start" />
             </div>
             <div className="flex shrink-0 flex-col items-end gap-1">
               <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", MASTERY_CLS[level])}>

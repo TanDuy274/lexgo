@@ -40,6 +40,11 @@ interface ApiVocabulary {
   meaningVi: string | null;
   meaningEn?: string | null;
   exampleSentence?: string | null;
+  exampleTranslation?: string | null;
+  wordFamily?: VocabWord["family"];
+  synonyms?: VocabWord["synonyms"];
+  antonyms?: VocabWord["antonyms"];
+  collocations?: VocabWord["collocations"];
   topic?: { id: number; name: string } | null;
   difficulty?: string | null;
   isPersonal?: boolean;
@@ -83,6 +88,11 @@ export function toWord(v: ApiVocabulary): VocabWord {
     meaning: v.meaningVi || "",
     meaningEn: v.meaningEn || "",
     example: v.exampleSentence || "",
+    exampleVi: v.exampleTranslation || "",
+    family: v.wordFamily ?? [],
+    synonyms: v.synonyms ?? [],
+    antonyms: v.antonyms ?? [],
+    collocations: v.collocations ?? [],
     audioUrl: v.audioUrl || null,
     difficulty: v.difficulty || null,
     topic: v.topic?.name || null,

@@ -124,7 +124,12 @@ export function HistorySheet({
               const formattedDate = attempt.submittedAt
                 ? format(new Date(attempt.submittedAt), "dd/MM/yyyy HH:mm")
                 : "N/A";
-              const isPartPractice = attempt.scope?.startsWith("parts-");
+              // Bài không đủ Nghe + Đọc (luyện theo Part, đề luyện một kỹ năng) không có điểm tổng
+              const isPartPractice =
+                attempt.scope?.startsWith("parts-") ||
+                (attempt.scope !== "listening" &&
+                  attempt.scope !== "reading" &&
+                  !totalScore);
 
               return (
                 <Card
@@ -157,7 +162,13 @@ export function HistorySheet({
 
                     <div className="text-right">
                       <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider mb-0.5">
-                        {isPartPractice ? "Số câu đúng" : "Tổng điểm"}
+                        {attempt.scope === "listening"
+                          ? "Điểm Nghe"
+                          : attempt.scope === "reading"
+                            ? "Điểm Đọc"
+                            : isPartPractice
+                              ? "Số câu đúng"
+                              : "Tổng điểm"}
                       </div>
                       <div className="text-2xl font-display font-bold text-primary leading-none">
                         {attempt.scope === "listening" ? (

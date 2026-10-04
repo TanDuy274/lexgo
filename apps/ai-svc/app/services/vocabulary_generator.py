@@ -1,5 +1,6 @@
 import logging
 import json
+import re
 from app.core.llm_client import llm_client
 from app.schemas.generation import GenerateVocabularyRequest, VocabularyLLM
 from app.services.content_client import content_client
@@ -148,6 +149,9 @@ async def extract_vocabulary_from_test(request: GenerateVocabularyRequest) -> li
         raise ValueError("Không tìm thấy văn bản nào trong đề thi/phần thi này để trích xuất.")
         
     prompt = f"Hãy trích xuất {count} từ vựng quan trọng (hay gặp trong TOEIC) từ nội dung đề thi sau:\n\n{combined_text}"
+    # Đề có thể là đề đo: học viên học từ trước khi làm đề → câu ví dụ phải tự viết, không chép từ đề
+    prompt += ("\n\nCâu ví dụ (example_sentence) phải là câu MỚI do bạn tự viết; "
+               "TUYỆT ĐỐI KHÔNG chép nguyên hay gần nguyên câu nào trong nội dung đề ở trên.")
     if request.difficulty:
         prompt += f"\n\nLưu ý: Bạn BẮT BUỘC CHỈ TRÍCH XUẤT những từ vựng có độ khó ở mức: {request.difficulty}. Nếu không đủ số lượng, hãy cố gắng tìm các từ khó tương đương."
     
@@ -172,11 +176,18 @@ async def extract_vocabulary_from_test(request: GenerateVocabularyRequest) -> li
         items = [item.model_dump(mode="json", exclude={"is_valid", "suggested_word"}) for item in response.items]
         
         
+        squash = lambda t: " ".join(re.findall(r"[a-z0-9']+", (t or "").lower()))
+        source = squash(combined_text)
         new_items = []
         for item in items:
             if item["word"].strip().lower() not in existing_set:
+                # LLM vẫn chép câu trong đề làm ví dụ → bỏ ví dụ đó (người soạn tự viết / Magic Fill lại)
+                ex = squash(item.get("example_sentence"))
+                if ex and len(ex.split()) >= 5 and ex in source:
+                    logger.info("Bỏ câu ví dụ chép từ đề: %s", item["word"])
+                    item["example_sentence"] = ""
                 new_items.append(item)
-                
+
         logger.info(f"LLM generated {len(items)} words, kept {len(new_items)} after duplicate filter.")
         return new_items
     except Exception as e:

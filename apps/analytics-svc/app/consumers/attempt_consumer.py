@@ -162,10 +162,12 @@ async def handle_message(message: aio_pika.IncomingMessage):
 
             # ---- F1: ScorePrediction (dashboard cũ) — chỉ ghi cho bài exam/full có câu trả lời,
             # không ghi cho lượt làm lại đề đo (điểm bị thổi lên) ----
-            if mode == "exam" and scope == "full" and answers and scores and not repeated:
+            # totalScaled = None khi đề chỉ có một kỹ năng (Mini Nghe / Mini Đọc)
+            if (mode == "exam" and scope == "full" and answers and scores and not repeated
+                    and scores.get("totalScaled") is not None):
                 prediction = ScorePrediction(
                     user_id=user_id,
-                    predicted_scores={"total": scores.get("totalScaled", 0)},
+                    predicted_scores={"total": scores["totalScaled"]},
                     model_version="v1_heuristic",
                 )
                 db.add(prediction)

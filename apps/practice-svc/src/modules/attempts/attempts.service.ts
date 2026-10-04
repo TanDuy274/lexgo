@@ -242,10 +242,9 @@ export class UattemptsService {
       [attemptIds],
     );
 
-    // Fetch correct answers count for parts attempts
-    const partsAttemptIds = attempts
-      .filter((a) => a.scope?.startsWith('parts-'))
-      .map((a) => a.id);
+    // Số câu đúng / đã làm của mọi lượt: bài không đủ Nghe + Đọc không có điểm tổng,
+    // web-client hiện "x/y câu" thay vào (lib/attempt-stats.ts)
+    const partsAttemptIds = attemptIds;
     let partsStats: Record<string, { correct: number; total: number }> = {};
     if (partsAttemptIds.length > 0) {
       const statsResult = await this.attemptRepository.manager.query(

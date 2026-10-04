@@ -2,7 +2,11 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository, In } from 'typeorm';
 import { AttemptScore } from './entities/attempt-score.entity';
-import { ScoreConversionTable } from './entities/score-conversion-table.entity';
+import {
+  computeScaledScores,
+  loadConversionTable,
+  questionsInScope,
+} from './scaled-score';
 import { Attempt } from '../attempts/entities/attempt.entity';
 import { AttemptAnswer } from '../attempts/entities/attempt-answer.entity';
 import { AttemptAnswerGrading } from '../attempts/entities/attempt-answer-grading.entity';
@@ -15,8 +19,6 @@ export class UscoringService {
     private dataSource: DataSource,
     @InjectRepository(AttemptScore)
     private attemptScoreRepository: Repository<AttemptScore>,
-    @InjectRepository(ScoreConversionTable)
-    private scoreConversionTableRepository: Repository<ScoreConversionTable>,
     @InjectRepository(Attempt)
     private attemptRepository: Repository<Attempt>,
     @InjectRepository(AttemptAnswer)
@@ -200,56 +202,28 @@ export class UscoringService {
         await manager.save(AttemptAnswerGrading, gradingsToSave);
       }
 
-      const calcFallbackScaled = (raw: number) => {
-        if (raw === 0) return 5;
-        let scaled = Math.round(raw * 4.95);
-        if (scaled > 495) return 495;
-        if (scaled % 5 !== 0) {
-          scaled = Math.round(scaled / 5) * 5;
-        }
-        return scaled;
-      };
-
-      const listeningScaled = await this.getScaledScore(
-        'listening',
-        listeningCorrect,
-        examId,
-        calcFallbackScaled(listeningCorrect),
+      // Mini / làm theo phần: quy số câu đúng về thang 100 câu theo số câu của đề trong phạm vi bài.
+      // Kỹ năng không có trong bài thì không ghi điểm; điểm tổng chỉ ghi khi có cả Nghe lẫn Đọc.
+      const scaled = computeScaledScores(
+        { listening: listeningCorrect, reading: readingCorrect },
+        await questionsInScope(manager, attempt.testId, attempt.scope),
+        await loadConversionTable(manager, examId),
       );
-      const readingScaled = await this.getScaledScore(
-        'reading',
-        readingCorrect,
-        examId,
-        calcFallbackScaled(readingCorrect),
-      );
-      const totalScaled = listeningScaled + readingScaled;
 
-      const lScore = manager.create(AttemptScore, {
-        attempt,
-        skill: 'listening',
-        score: listeningScaled,
-        maxScore: 495,
-      });
-      const rScore = manager.create(AttemptScore, {
-        attempt,
-        skill: 'reading',
-        score: readingScaled,
-        maxScore: 495,
-      });
-      const tScore = manager.create(AttemptScore, {
-        attempt,
-        skill: 'total',
-        score: totalScaled,
-        maxScore: 990,
-      });
+      const rows: AttemptScore[] = [];
+      for (const [skill, score, maxScore] of [
+        ['listening', scaled.listeningScaled, 495],
+        ['reading', scaled.readingScaled, 495],
+        ['total', scaled.totalScaled, 990],
+      ] as const) {
+        if (score != null)
+          rows.push(
+            manager.create(AttemptScore, { attempt, skill, score, maxScore }),
+          );
+      }
+      if (rows.length) await manager.save(AttemptScore, rows);
 
-      await manager.save(AttemptScore, [lScore, rScore, tScore]);
-
-      return {
-        listeningScaled,
-        readingScaled,
-        totalScaled,
-      };
+      return scaled;
     });
 
     this.logger.log(`Scoring completed for attempt ${attemptId}: L=${listeningCorrect}, R=${readingCorrect}, Scaled=${scores.totalScaled}`);
@@ -279,32 +253,5 @@ export class UscoringService {
       scaled: scores,
       detailedAnswers
     };
-  }
-
-  private async getScaledScore(
-    skill: string,
-    rawScore: number,
-    examId: number | undefined,
-    fallbackValue: number,
-  ): Promise<number> {
-    if (!examId) {
-      return fallbackValue;
-    }
-    try {
-      const conversionRow = await this.scoreConversionTableRepository
-        .createQueryBuilder('c')
-        .where('c.skill = :skill', { skill })
-        .andWhere('c.exam_id = :examId', { examId })
-        .andWhere(':rawScore >= c.raw_score_min', { rawScore })
-        .andWhere(':rawScore <= c.raw_score_max', { rawScore })
-        .getOne();
-
-      if (conversionRow) {
-        return conversionRow.scaledScore;
-      }
-    } catch (e) {
-      this.logger.warn(`Could not get scaled score from table, using fallback: ${e}`);
-    }
-    return fallbackValue;
   }
 }

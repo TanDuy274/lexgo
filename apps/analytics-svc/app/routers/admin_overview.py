@@ -99,7 +99,7 @@ def admin_overview(
     topic_rows = rows("grammar_topic")
     if topics == "weakest":
         topic_rows = [d for d in topic_rows if d["n_answers"] >= MIN_TOPIC_ANSWERS][:MAX_TOPICS]
-    names = get_grammar_topic_names(db, [d["id"] for d in topic_rows])
+    names = get_grammar_topic_names([d["id"] for d in topic_rows])
     grammar_topics = [
         {"topic_id": d["id"], "name": names.get(d["id"], f"Topic {d['id']}"),
          **{k: d[k] for k in ("avg_mastery_pct", "learners", "n_answers")}}

@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func, select, text
 
 from app.models.mastery import AnswerEvent, QuestionCalibration, SkillMasteryHistory
+from app.services.content_client import exam_pool_ids, grammar_topic_names, practice_pool_counts
 
 
 def compute_mean_b(db: Session, dimension_type: str, dimension_id: int) -> float:
@@ -142,69 +143,34 @@ def dominant_part_for_topic(db: Session, dimension_id: int) -> Optional[int]:
 MIN_QUESTIONS_FOR_RECOMMENDATION = 3
 
 
-# Kho luyện — khớp content-svc `tests/question-pool.ts` + `TestsService.generateTargeted`:
-# câu `pool = 'practice'` đã duyệt; câu thuộc đoạn văn chỉ tính khi cả nhóm đã duyệt.
-_PRACTICE_POOL_SQL = (
-    "q.pool = 'practice' AND q.review_status = 'approved' AND q.deleted_at IS NULL "
-    "AND (q.passage_id IS NULL OR NOT EXISTS (SELECT 1 FROM content_svc.questions o "
-    "WHERE o.passage_id = q.passage_id AND o.deleted_at IS NULL AND o.review_status <> 'approved'))"
-)
+def available_question_count(dimension_type: str, dimension_id: int) -> int | None:
+    """Số câu trong kho luyện cho 1 chiều năng lực — dùng ở next-actions để không gợi ý luyện một chủ đề
+    mà kho luyện không đủ câu (vd. chủ đề "So sánh" chỉ có 1 câu, gợi ý "Luyện 10 câu" sẽ sai). Chủ đề ngữ
+    pháp chỉ đếm câu lẻ (Part 5). Lấy từ content-svc (cùng điều kiện với bài luyện sinh riêng);
+    content-svc không trả lời → None (nơi gọi không lọc)."""
+    counts = practice_pool_counts()
+    if counts is None:
+        return None
+    key = "byPart" if dimension_type == "part" else "byGrammarTopic"
+    return int((counts.get(key) or {}).get(str(dimension_id), 0))
 
 
-def available_question_count(db: Session, dimension_type: str, dimension_id: int) -> int:
-    """Số câu trong kho luyện của content_svc cho 1 chiều năng lực — dùng ở next-actions để không gợi ý
-    luyện một chủ đề mà kho luyện không đủ câu (vd. chủ đề "So sánh" chỉ có 1 câu, gợi ý "Luyện 10 câu"
-    sẽ sai). Chủ đề ngữ pháp chỉ đếm câu lẻ (Part 5), vì bài luyện chủ đề không lấy câu trong đoạn văn."""
-    if dimension_type == "part":
-        count = db.execute(
-            text(f"SELECT count(*) FROM content_svc.questions q WHERE q.part_id = :dim_id AND {_PRACTICE_POOL_SQL}"),
-            {"dim_id": dimension_id},
-        ).scalar()
-    else:
-        count = db.execute(
-            text(
-                "SELECT count(*) FROM content_svc.questions q "
-                "WHERE q.passage_id IS NULL AND EXISTS (SELECT 1 FROM content_svc.question_grammar_topics g "
-                f"WHERE g.question_id = q.id AND g.topic_id = :dim_id) AND {_PRACTICE_POOL_SQL}"
-            ),
-            {"dim_id": dimension_id},
-        ).scalar()
-    return int(count or 0)
-
-
-def get_grammar_topic_names(db: Session, topic_ids: list[int]) -> dict[int, str]:
-    """Tra tên chủ đề ngữ pháp từ content_svc — chỉ đọc để hiển thị (display-name join),
-    không phải FK, giống pattern đã dùng ở routers/analytics.py."""
-    if not topic_ids:
-        return {}
-    ids_str = ",".join(str(int(i)) for i in set(topic_ids))
-    rows = db.execute(
-        text(f"SELECT id, name FROM content_svc.grammar_topics WHERE id IN ({ids_str})")
-    ).fetchall()
-    return {row[0]: row[1] for row in rows}
+def get_grammar_topic_names(topic_ids: list[int]) -> dict[int, str]:
+    """Tên chủ đề ngữ pháp để hiển thị (taxonomy của content-svc, nhớ 5 phút); thiếu thì nơi gọi hiện "Topic N"."""
+    return grammar_topic_names(topic_ids)
 
 
 # ─── Chỉ tính lần đầu gặp câu đề đo ─────────────────────────────────────────────────────────────
 # Làm lại đề đo (Full test / Mini Nghe+Đọc) thì câu đã gặp, có khi đã học đúng từ vựng của đề → điểm lần sau
-# bị thổi lên. Câu kho đề (`content_svc.questions.pool = 'exam'`) chỉ nằm trong đề đo, nên "câu kho đề học viên
+# bị thổi lên. Câu kho đề (`pool = 'exam'` ở content-svc) chỉ nằm trong đề đo, nên "câu kho đề học viên
 # đã trả lời ở lượt trước" = phần làm lại của đề đo. Phần đó vẫn lưu answer_events (lịch sử, phân loại lỗi) nhưng
 # không cập nhật θ / độ khó câu và không vào dự đoán điểm. Consumer và POST /admin/recompute dùng cùng quy tắc.
 
-def exam_pool_ids(db: Session, question_ids) -> set:
-    """Câu thuộc kho đề trong `question_ids` (theo kho hiện tại của content-svc)."""
-    ids = list({str(q) for q in question_ids})
-    if not ids:
-        return set()
-    rows = db.execute(
-        text("SELECT id FROM content_svc.questions WHERE id = ANY(CAST(:ids AS uuid[])) AND pool = 'exam'"),
-        {"ids": ids},
-    ).fetchall()
-    return {row[0] for row in rows}
-
-
-def repeated_exam_items(db: Session, user_id, question_ids, before: datetime) -> set:
-    """Câu kho đề trong `question_ids` mà user đã trả lời ở một lượt nộp trước thời điểm `before`."""
-    exam = exam_pool_ids(db, question_ids)
+def repeated_exam_items(db: Session, user_id, question_ids, before: datetime, exam_ids: set | None = None) -> set:
+    """Câu kho đề trong `question_ids` mà user đã trả lời ở một lượt nộp trước thời điểm `before`.
+    `exam_ids`: câu kho đề đã biết (event attempt.submitted mang `pool`); không có thì hỏi content-svc
+    (lỗi → ContentUnavailable)."""
+    exam = exam_ids if exam_ids is not None else exam_pool_ids(question_ids)
     if not exam:
         return set()
     rows = (

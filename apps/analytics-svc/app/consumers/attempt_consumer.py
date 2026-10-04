@@ -182,12 +182,20 @@ async def _handle(message: aio_pika.IncomingMessage):
         # Câu đề đo đã gặp ở lượt trước (làm lại đề đo): lưu answer_events nhưng không vào θ / độ khó /
         # dự đoán điểm — chỉ tính lần đầu gặp câu (aggregates.repeated_exam_items)
         question_ids = []
+        known_exam: set = set()
         for ans in answers:
             try:
-                question_ids.append(uuid.UUID(str(ans.get("questionId"))))
+                qid = uuid.UUID(str(ans.get("questionId")))
             except ValueError:
-                pass
-        repeated = repeated_exam_items(db, user_id, question_ids, submitted_at)
+                continue
+            question_ids.append(qid)
+            if ans.get("pool") == "exam":
+                known_exam.add(qid)
+        # Event mang `pool` (practice-svc lấy lúc chấm) → khỏi hỏi content-svc; event cũ / script seed
+        # không có thì hỏi (lỗi → raise → message vào queue .failed, chạy lại sau)
+        has_pool = bool(answers) and all(ans.get("pool") for ans in answers)
+        repeated = repeated_exam_items(db, user_id, question_ids, submitted_at,
+                                       exam_ids=known_exam if has_pool else None)
         if repeated:
             logger.info(
                 "Attempt %s làm lại %d câu đề đo đã gặp: không tính vào năng lực.",

@@ -290,6 +290,8 @@ services:
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-toeic}:${RABBITMQ_PASS:-toeic_pass}@rabbitmq:5672
       # Báo tiến độ lộ trình cho practice-svc sau mỗi attempt (C4); /internal/* và /admin/* dùng secret
       PRACTICE_SVC_URL: http://practice-svc:3003
+      # Tên chủ đề, kho của câu, số câu kho luyện: API nội bộ content-svc (không đọc schema content_svc)
+      CONTENT_SVC_URL: http://content-svc:3002
       INTERNAL_SECRET: ${INTERNAL_SECRET:-lexgo-internal-secret-2026}
     # ports:
     #   - "8001:8000"   # CHỈ bật tạm khi cần debug 1 instance trực tiếp

@@ -107,6 +107,22 @@ export class VocabularyController {
     return this.vocabularyService.audioStatus(Number(limit) || 1000);
   }
 
+  /** Admin: dải số liệu kho từ (thiếu audio / ví dụ, chưa vào bộ, số học viên) */
+  @Get('admin/stats')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'content_manager')
+  adminStats() {
+    return this.vocabularyService.adminStats();
+  }
+
+  /** Admin: từ học viên tự lưu nhiều mà kho chung chưa có */
+  @Get('admin/popular-saved')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'content_manager')
+  popularSaved(@Query('limit') limit?: string) {
+    return this.vocabularyService.popularSavedWords(Number(limit) || 20);
+  }
+
   @Get()
   @UseGuards(OptionalJwtAuthGuard)
   findAll(@Query() filter: VocabularyFilterDto, @Req() req: any) {

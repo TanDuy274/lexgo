@@ -306,13 +306,88 @@ export class VocabularyService {
     if (filter.missingAudio === 'true') {
       qb.andWhere("(v.audioUrl IS NULL OR v.audioUrl = '')");
     }
+    const staff = isStaff(userRoles);
+    if (staff && filter.missing === 'example')
+      qb.andWhere("(v.exampleSentence IS NULL OR v.exampleSentence = '')");
+    if (staff && filter.missing === 'sets')
+      qb.andWhere(
+        'NOT EXISTS (SELECT 1 FROM content_svc.vocabulary_set_items i JOIN content_svc.vocabulary_sets s ON s.id = i.set_id WHERE i.vocabulary_id = v.id AND s.created_by IS NULL)',
+      );
 
-    qb.orderBy('v.word', 'ASC')
-      .skip((page - 1) * limit)
-      .take(limit);
+    if (staff && filter.sort === 'hard') {
+      // Tỉ lệ sai trên mọi học viên; từ chưa ai học xếp cuối
+      qb.addSelect(
+        `(SELECT SUM(p.wrong_count)::float / NULLIF(SUM(p.wrong_count + p.correct_count), 0)
+          FROM content_svc.user_vocabulary_progress p WHERE p.vocabulary_id = v.id)`,
+        'wrong_rate',
+      ).orderBy('wrong_rate', 'DESC', 'NULLS LAST').addOrderBy('v.word', 'ASC');
+      // join topic là ManyToOne (không nhân dòng) → offset/limit; skip/take bọc truy vấn con, mất alias sắp xếp
+      qb.offset((page - 1) * limit).limit(limit);
+    } else qb.orderBy('v.word', 'ASC').skip((page - 1) * limit).take(limit);
 
     const [data, total] = await qb.getManyAndCount();
-    return paginate(data, total, page, limit);
+    if (!staff) return paginate(data, total, page, limit);
+    // Admin: số liệu học của từng từ (bao nhiêu học viên đang học, tỉ lệ trả lời sai)
+    const stats = await this.wordLearningStats(data.map((v) => v.id));
+    return paginate(
+      data.map((v) => ({ ...v, learning: stats.get(v.id) ?? null })),
+      total,
+      page,
+      limit,
+    );
+  }
+
+  /** { learners, mastered, wrongRate } theo từ, từ bảng tiến độ của mọi học viên */
+  private async wordLearningStats(ids: string[]) {
+    if (ids.length === 0) return new Map<string, { learners: number; mastered: number; wrongRate: number | null }>();
+    const rows: { id: string; learners: number; mastered: number; wrong_rate: number | null }[] =
+      await this.vocabRepo.manager.query(
+        `SELECT p.vocabulary_id AS id, COUNT(DISTINCT p.user_id)::int AS learners,
+           COUNT(*) FILTER (WHERE p.mastery_level = 'mastered')::int AS mastered,
+           SUM(p.wrong_count)::float / NULLIF(SUM(p.wrong_count + p.correct_count), 0) AS wrong_rate
+         FROM content_svc.user_vocabulary_progress p
+         WHERE p.vocabulary_id = ANY($1)
+         GROUP BY p.vocabulary_id`,
+        [ids],
+      );
+    return new Map(rows.map((r) => [r.id, { learners: r.learners, mastered: r.mastered, wrongRate: r.wrong_rate }]));
+  }
+
+  /** Dải số liệu trang admin: tình trạng kho + mức độ học viên dùng kho */
+  async adminStats() {
+    const [r] = await this.vocabRepo.manager.query(
+      `SELECT COUNT(*)::int AS total,
+         COUNT(*) FILTER (WHERE v.review_status = 'pending')::int AS pending,
+         COUNT(*) FILTER (WHERE v.audio_url IS NULL OR v.audio_url = '')::int AS "missingAudio",
+         COUNT(*) FILTER (WHERE v.example_sentence IS NULL OR v.example_sentence = '')::int AS "missingExample",
+         COUNT(*) FILTER (WHERE NOT EXISTS (
+           SELECT 1 FROM content_svc.vocabulary_set_items i JOIN content_svc.vocabulary_sets s ON s.id = i.set_id
+           WHERE i.vocabulary_id = v.id AND s.created_by IS NULL))::int AS "notInSet",
+         (SELECT COUNT(DISTINCT p.user_id) FROM content_svc.user_vocabulary_progress p)::int AS learners,
+         (SELECT COUNT(*) FROM content_svc.user_vocabulary_progress p WHERE p.mastery_level = 'mastered')::int AS mastered
+       FROM content_svc.vocabulary v
+       WHERE v.owner_id IS NULL AND v.deleted_at IS NULL`,
+    );
+    return r;
+  }
+
+  /**
+   * Từ học viên tự lưu (sổ từ cá nhân) nhiều nhất mà kho chung chưa có: gợi ý admin bổ sung vào kho.
+   */
+  async popularSavedWords(limit = 20) {
+    return this.vocabRepo.manager.query(
+      `SELECT LOWER(v.word) AS key, MIN(v.word) AS word, COUNT(DISTINCT v.owner_id)::int AS learners,
+         (ARRAY_AGG(v.meaning_vi ORDER BY v.created_at) FILTER (WHERE v.meaning_vi <> ''))[1] AS "meaningVi",
+         (ARRAY_AGG(v.example_sentence ORDER BY v.created_at) FILTER (WHERE v.example_sentence <> ''))[1] AS "exampleSentence"
+       FROM content_svc.vocabulary v
+       WHERE v.owner_id IS NOT NULL AND v.deleted_at IS NULL
+         AND NOT EXISTS (SELECT 1 FROM content_svc.vocabulary b
+                         WHERE b.owner_id IS NULL AND b.deleted_at IS NULL AND LOWER(b.word) = LOWER(v.word))
+       GROUP BY LOWER(v.word)
+       ORDER BY learners DESC, word ASC
+       LIMIT $1`,
+      [Math.min(Math.max(limit, 1), 100)],
+    );
   }
 
   async findOneVocab(id: string, userId?: string, userRoles: string[] = []) {
@@ -862,6 +937,23 @@ export class VocabularyService {
        ORDER BY s.group_name ASC NULLS LAST, s.sort_order ASC, s.name ASC`,
       sourceTestId ? [viewer, new Date(), sourceTestId] : [viewer, new Date()],
     );
+    if (manage && rows.length) {
+      // Admin: bao nhiêu học viên đã học ít nhất một từ của bộ, và bao nhiêu thẻ đã thuộc
+      const learners: { id: string; learners: number; mastered: number }[] = await this.setRepo.manager.query(
+        `SELECT i.set_id AS id, COUNT(DISTINCT p.user_id)::int AS learners,
+           COUNT(*) FILTER (WHERE p.mastery_level = 'mastered')::int AS mastered
+         FROM content_svc.vocabulary_set_items i
+         JOIN content_svc.user_vocabulary_progress p ON p.vocabulary_id = i.vocabulary_id
+         WHERE i.set_id = ANY($1)
+         GROUP BY i.set_id`,
+        [rows.map((r: { id: string }) => r.id)],
+      );
+      const by = new Map(learners.map((l) => [l.id, l]));
+      for (const r of rows) {
+        r.learnerCount = by.get(r.id)?.learners ?? 0;
+        r.learnerMastered = by.get(r.id)?.mastered ?? 0;
+      }
+    }
     // Bộ từ của đề đo: học viên chưa nộp bài đề đó thì thấy bộ ở trạng thái khoá (không lộ đề)
     if (!manage) {
       const gated = rows.filter((r: { requiresAttempt: boolean }) => r.requiresAttempt);

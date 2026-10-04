@@ -32,4 +32,14 @@ export class VocabularyFilterDto extends PaginationDto {
   @IsOptional()
   @IsString()
   missingAudio?: string;
+
+  /** Admin: example = thiếu câu ví dụ, sets = chưa nằm trong bộ nào */
+  @IsOptional()
+  @IsIn(['example', 'sets'])
+  missing?: 'example' | 'sets';
+
+  /** Admin: hard = từ học viên hay quên nhất (tỉ lệ sai cao) trước */
+  @IsOptional()
+  @IsIn(['word', 'hard'])
+  sort?: 'word' | 'hard';
 }

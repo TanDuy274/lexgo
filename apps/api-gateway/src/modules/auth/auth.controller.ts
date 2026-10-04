@@ -180,8 +180,13 @@ export class AuthController {
       // Kể cả khi user-svc lỗi, vẫn xoá cookie ở client
     }
 
-    res.clearCookie('access_token');
-    res.clearCookie('refresh_token', { path: '/api/auth/refresh' });
+    // Trình duyệt chỉ xoá khi domain/path khớp lúc set (có COOKIE_DOMAIN mà xoá thiếu domain thì cookie vẫn còn)
+    res.clearCookie('access_token', COOKIE_BASE);
+    res.clearCookie('refresh_token', {
+      ...COOKIE_BASE,
+      sameSite: 'strict',
+      path: '/api/auth/refresh',
+    });
     return { success: true };
   }
 

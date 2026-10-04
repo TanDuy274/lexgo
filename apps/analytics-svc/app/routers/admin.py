@@ -26,6 +26,7 @@ from app.models.mastery import (
     QuestionCalibration,
 )
 from app.services import mastery
+from app.services.aggregates import exam_pool_ids
 
 router = APIRouter()
 
@@ -68,6 +69,11 @@ def recompute(
         history_q.delete(synchronize_session=False)
 
         events = db.query(AnswerEvent).order_by(AnswerEvent.submitted_at.asc()).all()
+        # Chỉ tính lần đầu gặp câu đề đo (cùng quy tắc consumer, aggregates.repeated_exam_items):
+        # (user, câu kho đề) → thời điểm nộp lượt đầu tiên có câu đó
+        exam_ids = exam_pool_ids(db, {e.question_id for e in events})
+        first_seen: dict = {}
+        skipped_repeats = 0
 
         calib_cache: dict = {}  # question_id -> {b, n_responses, n_correct}
         mastery_cache: dict = {}  # (user_id, dim_type, dim_id) -> {theta, se, n_answers}
@@ -112,6 +118,12 @@ def recompute(
             current_attempt_id = e.attempt_id
             current_attempt_user = e.user_id
             current_attempt_submitted_at = e.submitted_at
+
+            if e.question_id in exam_ids:
+                seen_at = first_seen.setdefault((e.user_id, e.question_id), e.submitted_at)
+                if seen_at < e.submitted_at:
+                    skipped_repeats += 1
+                    continue
 
             if e.question_id not in calib_cache:
                 calib_cache[e.question_id] = {
@@ -180,6 +192,7 @@ def recompute(
         return {
             "users": len(users_in_scope),
             "answers": len(events),
+            "skipped_repeats": skipped_repeats,  # câu đề đo làm lại, không tính vào năng lực
             "duration_ms": duration_ms,
         }
     except Exception:

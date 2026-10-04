@@ -291,6 +291,22 @@ export class UattemptsService {
     });
   }
 
+  /**
+   * Đề trong `testIds` mà học viên đã nộp ít nhất một lượt — mọi mode / scope, kể cả nộp sớm hay chỉ làm
+   * phần Listening (đã thấy đề). content-svc dùng để mở bộ từ vựng lấy từ đề đo sau khi học viên làm đề đó.
+   */
+  async getCompletedTestIds(userId: string, testIds: string[]) {
+    if (!testIds.length) return { completed: [] };
+    const rows: { testId: string }[] = await this.attemptRepository
+      .createQueryBuilder('a')
+      .select('DISTINCT a.test_id', 'testId')
+      .where('a.user_id = :userId', { userId })
+      .andWhere("a.status = 'submitted'")
+      .andWhere('a.test_id IN (:...testIds)', { testIds })
+      .getRawMany();
+    return { completed: rows.map((r) => r.testId) };
+  }
+
   async getUserAnalytics(userId: string) {
     const attempts = await this.attemptRepository.find({
       where: { userId, status: 'submitted' },

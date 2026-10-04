@@ -182,3 +182,39 @@ def get_grammar_topic_names(db: Session, topic_ids: list[int]) -> dict[int, str]
         text(f"SELECT id, name FROM content_svc.grammar_topics WHERE id IN ({ids_str})")
     ).fetchall()
     return {row[0]: row[1] for row in rows}
+
+
+# ─── Chỉ tính lần đầu gặp câu đề đo ─────────────────────────────────────────────────────────────
+# Làm lại đề đo (Full test / Mini Nghe+Đọc) thì câu đã gặp, có khi đã học đúng từ vựng của đề → điểm lần sau
+# bị thổi lên. Câu kho đề (`content_svc.questions.pool = 'exam'`) chỉ nằm trong đề đo, nên "câu kho đề học viên
+# đã trả lời ở lượt trước" = phần làm lại của đề đo. Phần đó vẫn lưu answer_events (lịch sử, phân loại lỗi) nhưng
+# không cập nhật θ / độ khó câu và không vào dự đoán điểm. Consumer và POST /admin/recompute dùng cùng quy tắc.
+
+def exam_pool_ids(db: Session, question_ids) -> set:
+    """Câu thuộc kho đề trong `question_ids` (theo kho hiện tại của content-svc)."""
+    ids = list({str(q) for q in question_ids})
+    if not ids:
+        return set()
+    rows = db.execute(
+        text("SELECT id FROM content_svc.questions WHERE id = ANY(CAST(:ids AS uuid[])) AND pool = 'exam'"),
+        {"ids": ids},
+    ).fetchall()
+    return {row[0] for row in rows}
+
+
+def repeated_exam_items(db: Session, user_id, question_ids, before: datetime) -> set:
+    """Câu kho đề trong `question_ids` mà user đã trả lời ở một lượt nộp trước thời điểm `before`."""
+    exam = exam_pool_ids(db, question_ids)
+    if not exam:
+        return set()
+    rows = (
+        db.query(AnswerEvent.question_id)
+        .filter(
+            AnswerEvent.user_id == user_id,
+            AnswerEvent.question_id.in_(exam),
+            AnswerEvent.submitted_at < before,
+        )
+        .distinct()
+        .all()
+    )
+    return {row[0] for row in rows}

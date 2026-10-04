@@ -63,7 +63,44 @@ export function VocabularySheet({ open, onOpenChange, item }: VocabularySheetPro
           <section className="flex flex-col gap-1">
             <h4 className="text-xs font-semibold text-muted-foreground">Ví dụ</h4>
             <p className="italic">{example || '—'}</p>
+            {item.exampleTranslation && <p className="text-sm text-muted-foreground">{item.exampleTranslation}</p>}
           </section>
+
+          {(
+            [
+              ['Họ từ', item.wordFamily, 'secondary'],
+              ['Đồng nghĩa', item.synonyms, 'outline'],
+              ['Trái nghĩa', item.antonyms, 'outline'],
+            ] as const
+          ).map(([label, list]) =>
+            list?.length ? (
+              <section key={label} className="flex flex-col gap-1.5">
+                <h4 className="text-xs font-semibold text-muted-foreground">{label}</h4>
+                <div className="flex flex-wrap gap-1.5">
+                  {list.map((w) => (
+                    <span key={w.word} className="rounded-md border px-2 py-0.5 text-sm">
+                      <b className="font-medium">{w.word}</b>
+                      {w.partOfSpeech && <span className="text-muted-foreground"> ({w.partOfSpeech})</span>}
+                      {w.meaningVi && <span className="text-muted-foreground"> · {w.meaningVi}</span>}
+                    </span>
+                  ))}
+                </div>
+              </section>
+            ) : null,
+          )}
+          {!!item.collocations?.length && (
+            <section className="flex flex-col gap-1.5">
+              <h4 className="text-xs font-semibold text-muted-foreground">Cụm từ hay đi kèm</h4>
+              <ul className="flex flex-col gap-0.5 text-sm">
+                {item.collocations.map((c) => (
+                  <li key={c.phrase}>
+                    <b className="font-medium">{c.phrase}</b>
+                    {c.meaningVi && <span className="text-muted-foreground"> · {c.meaningVi}</span>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           {item.createdAt && (
             <p className="border-t pt-3 text-xs text-muted-foreground">

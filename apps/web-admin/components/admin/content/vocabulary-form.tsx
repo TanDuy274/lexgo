@@ -26,6 +26,25 @@ import { Wand2, Keyboard as KeyboardIcon, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { IPAKeyboard } from "@/components/admin/content/shared/ipa-keyboard";
 import { POS_OPTIONS } from "@/components/admin/content/vocabulary-table";
+import {
+  CollocationsField,
+  RelatedWordsField,
+  cleanCollocations,
+  cleanWords,
+  fromAiCollocations,
+  fromAiWords,
+  type Collocation,
+  type RelatedWord,
+} from "@/components/admin/content/related-words-field";
+
+type RichDetails = {
+  exampleTranslation: string;
+  wordFamily: RelatedWord[];
+  synonyms: RelatedWord[];
+  antonyms: RelatedWord[];
+  collocations: Collocation[];
+};
+const EMPTY_RICH: RichDetails = { exampleTranslation: "", wordFamily: [], synonyms: [], antonyms: [], collocations: [] };
 
 interface VocabularyFormProps {
   open: boolean;
@@ -54,6 +73,9 @@ export function VocabularyForm({
     if (pollRef.current) clearInterval(pollRef.current);
     pollRef.current = null;
   };
+  const [rich, setRich] = useState<RichDetails>(EMPTY_RICH);
+  const setRichField = <K extends keyof RichDetails>(k: K, v: RichDetails[K]) =>
+    setRich((prev) => ({ ...prev, [k]: v }));
   const [formData, setFormData] = useState({
     word: "",
     language: "en",
@@ -80,6 +102,17 @@ export function VocabularyForm({
     if (open) {
       loadTopics();
       setShowIPA(false);
+      setRich(
+        initialData
+          ? {
+              exampleTranslation: initialData.exampleTranslation || "",
+              wordFamily: initialData.wordFamily ?? [],
+              synonyms: initialData.synonyms ?? [],
+              antonyms: initialData.antonyms ?? [],
+              collocations: initialData.collocations ?? [],
+            }
+          : EMPTY_RICH,
+      );
       if (initialData) {
         setFormData({
           word: initialData.word || "",
@@ -174,6 +207,13 @@ export function VocabularyForm({
                 audioUrl: data.audio_url || prev.audioUrl,
                 topicId: data.topic_id ? String(data.topic_id) : prev.topicId,
               }));
+              setRich((prev) => ({
+                exampleTranslation: data.example_translation || prev.exampleTranslation,
+                wordFamily: data.word_family?.length ? fromAiWords(data.word_family) : prev.wordFamily,
+                synonyms: data.synonyms?.length ? fromAiWords(data.synonyms) : prev.synonyms,
+                antonyms: data.antonyms?.length ? fromAiWords(data.antonyms) : prev.antonyms,
+                collocations: data.collocations?.length ? fromAiCollocations(data.collocations) : prev.collocations,
+              }));
               toast.success(`AI đã điền thông tin cho "${currentWord}"`);
             }
           } else if (statusRes.status === "failed") {
@@ -206,7 +246,14 @@ export function VocabularyForm({
     try {
       // Trạng thái duyệt đi qua endpoint /review riêng (admin tạo mới thì backend duyệt luôn)
       const { reviewStatus: _reviewStatus, topicId, partOfSpeech, audioUrl, ...rest } = formData;
-      const payload: Record<string, unknown> = { ...rest };
+      const payload: Record<string, unknown> = {
+        ...rest,
+        exampleTranslation: rich.exampleTranslation,
+        wordFamily: cleanWords(rich.wordFamily),
+        synonyms: cleanWords(rich.synonyms),
+        antonyms: cleanWords(rich.antonyms),
+        collocations: cleanCollocations(rich.collocations),
+      };
 
       // Từ mới bắt buộc có chủ đề; từ cũ chưa có chủ đề vẫn sửa được các ô khác
       if (topicId) payload.topicId = Number(topicId);
@@ -267,7 +314,7 @@ export function VocabularyForm({
               {initialData ? "Sửa từ" : "Thêm từ"}
             </DialogTitle>
             <DialogDescription>
-              Nhập từ rồi bấm <span className="font-semibold">AI điền</span> để AI điền nghĩa, phiên âm, loại từ, ví dụ và audio (ghi đè ô đang có).
+              Nhập từ rồi bấm <span className="font-semibold">AI điền</span> để AI điền nghĩa, phiên âm, ví dụ kèm bản dịch, từ liên quan và audio (ghi đè ô đang có).
             </DialogDescription>
           </DialogHeader>
 
@@ -600,8 +647,37 @@ export function VocabularyForm({
                       }
                       placeholder="VD: The team accomplished its sales target."
                     />
+                    <Input
+                      value={rich.exampleTranslation}
+                      onChange={(e) => setRichField("exampleTranslation", e.target.value)}
+                      placeholder="Bản dịch câu ví dụ: Nhóm đã đạt chỉ tiêu doanh số."
+                    />
                   </div>
                 </div>
+              </div>
+
+              {/* Từ liên quan: học viên thấy trên thẻ từ (họ từ, đồng nghĩa, trái nghĩa, cụm từ) */}
+              <div className="mt-6 grid grid-cols-1 gap-x-6 gap-y-4 border-t pt-5 md:grid-cols-2">
+                <RelatedWordsField
+                  label="Họ từ"
+                  hint="Từ cùng gốc, khác loại từ (carry → carrier, carriage)."
+                  withPos
+                  placeholder="VD: carrier"
+                  value={rich.wordFamily}
+                  onChange={(v) => setRichField("wordFamily", v)}
+                />
+                <CollocationsField value={rich.collocations} onChange={(v) => setRichField("collocations", v)} />
+                <RelatedWordsField
+                  label="Đồng nghĩa"
+                  value={rich.synonyms}
+                  onChange={(v) => setRichField("synonyms", v)}
+                />
+                <RelatedWordsField
+                  label="Trái nghĩa"
+                  placeholder="VD: drop"
+                  value={rich.antonyms}
+                  onChange={(v) => setRichField("antonyms", v)}
+                />
               </div>
             </div>
 

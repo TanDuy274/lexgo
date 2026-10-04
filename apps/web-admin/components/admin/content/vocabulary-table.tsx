@@ -8,6 +8,7 @@ import { EmptyState, RowsSkeleton } from '@/components/lexgo/empty-state';
 import { ReviewBadge } from '@/components/admin/status';
 import type { ReviewStatus } from '@/lib/content';
 import { cn } from '@/lib/utils';
+import type { Collocation, RelatedWord } from './related-words-field';
 
 let currentAudio: HTMLAudioElement | null = null;
 export const playAudio = (url: string) => {
@@ -45,6 +46,11 @@ export type Vocabulary = {
   meaningEn?: string;
   example?: string;
   exampleSentence?: string;
+  exampleTranslation?: string | null;
+  wordFamily?: RelatedWord[];
+  synonyms?: RelatedWord[];
+  antonyms?: RelatedWord[];
+  collocations?: Collocation[];
   topic?: string | { id: number; name: string };
   topicId?: number;
   difficulty?: string;

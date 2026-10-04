@@ -25,6 +25,7 @@ import { toast } from "sonner";
 import { fetchApi } from "@/lib/api";
 import { Loader2, Trash2, Wand2, Volume2 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
+import { fromAiCollocations, fromAiWords } from "./related-words-field";
 
 interface VocabularyGenerateModalProps {
   open: boolean;
@@ -229,6 +230,11 @@ export function VocabularyGenerateModal({
         meaningVi: item.meaning_vi,
         meaningEn: item.meaning_en,
         exampleSentence: item.example_sentence,
+        exampleTranslation: item.example_translation,
+        wordFamily: fromAiWords(item.word_family),
+        synonyms: fromAiWords(item.synonyms),
+        antonyms: fromAiWords(item.antonyms),
+        collocations: fromAiCollocations(item.collocations),
         difficulty: item.difficulty,
         topicId: item.topic_id,
         audioUrl: item.audio_url,
@@ -550,6 +556,19 @@ export function VocabularyGenerateModal({
                         
                         <div className="pt-1 text-sm">
                           <p className="italic text-muted-foreground leading-relaxed"><span className="text-primary font-semibold text-xs not-italic uppercase tracking-wider mr-1">Ví dụ</span>{item.example_sentence}</p>
+                          {item.example_translation && <p className="text-xs text-muted-foreground">{item.example_translation}</p>}
+                          {[
+                            ["Họ từ", item.word_family],
+                            ["Đồng nghĩa", item.synonyms],
+                            ["Trái nghĩa", item.antonyms],
+                          ].map(([label, list]) =>
+                            list?.length ? (
+                              <p key={label} className="mt-1 text-xs">
+                                <span className="font-semibold text-muted-foreground">{label}:</span>{" "}
+                                {list.map((w: { word: string; meaning_vi?: string }) => `${w.word}${w.meaning_vi ? ` (${w.meaning_vi})` : ""}`).join(", ")}
+                              </p>
+                            ) : null,
+                          )}
                         </div>
                       </div>
                     </div>

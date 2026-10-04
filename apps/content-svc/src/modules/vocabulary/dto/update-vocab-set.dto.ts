@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsNotEmpty, IsInt, IsIn, MaxLength } from 'class-validator';
+import { IsString, IsOptional, IsNotEmpty, IsInt, IsUUID, IsIn, MaxLength } from 'class-validator';
 import { SET_STATUSES, type VocabSetStatus } from '../entities/vocabulary-set.entity';
 
 export class UpdateVocabSetDto {
@@ -30,6 +30,10 @@ export class UpdateVocabSetDto {
   @IsOptional()
   @IsInt()
   sortOrder?: number;
+
+  @IsOptional()
+  @IsUUID('all')
+  sourceTestId?: string | null;
 
   /** Chỉ bộ hệ thống; xuất bản được khi mọi từ đã duyệt và có audio */
   @IsOptional()

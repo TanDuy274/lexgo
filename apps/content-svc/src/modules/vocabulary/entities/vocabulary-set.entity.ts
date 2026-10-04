@@ -40,6 +40,10 @@ export class VocabularySet {
   @Column({ type: 'varchar', length: 10, nullable: true })
   level!: string | null;
 
+  /** Đề luyện mà bộ lấy từ (gợi ý học sau khi làm đề); NULL = bộ theo chủ đề */
+  @Column({ name: 'source_test_id', type: 'uuid', nullable: true })
+  sourceTestId!: string | null;
+
   /** Thứ tự trong nhóm (nhỏ trước) */
   @Column({ name: 'sort_order', type: 'int', default: 0 })
   sortOrder!: number;

@@ -39,6 +39,10 @@ export class CreateVocabSetDto {
   sortOrder?: number;
 
   @IsOptional()
+  @IsUUID('all')
+  sourceTestId?: string | null;
+
+  @IsOptional()
   @IsArray()
   @IsUUID('4', { each: true })
   vocabularyIds?: string[];

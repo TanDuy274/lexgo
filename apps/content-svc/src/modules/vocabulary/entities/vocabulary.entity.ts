@@ -33,6 +33,10 @@ export class Vocabulary {
   @Column({ name: 'audio_url', type: 'text', nullable: true })
   audioUrl!: string;
 
+  /** Giọng đọc theo accent: { us, uk } (tiếng Anh), { cn } / { jp }. `audioUrl` = giọng chính. */
+  @Column({ name: 'audio_variants', type: 'jsonb', default: () => "'{}'" })
+  audioVariants!: Record<string, string>;
+
   @Column({ name: 'meaning_vi', type: 'text', nullable: true })
   meaningVi!: string;
 

@@ -86,14 +86,25 @@ export class VocabularyController {
     return this.vocabularyService.fillDetails(id, dto);
   }
 
+  /** Ghi một giọng đọc (accent: us / uk / cn / jp…; bỏ trống = giọng chính → cả audio_url) */
   @Patch('internal/:id/audio')
   updateAudioInternal(
     @Headers('x-internal-secret') secret: string,
     @Param('id', ParseUUIDPipe) id: string,
     @Body('audioUrl') audioUrl: string,
+    @Body('accent') accent?: string,
   ) {
     this.assertInternal(secret);
-    return this.vocabularyService.updateVocab(id, { audioUrl });
+    return this.vocabularyService.setAudioVariant(id, audioUrl, accent);
+  }
+
+  @Get('internal/audio-status')
+  audioStatusInternal(
+    @Headers('x-internal-secret') secret: string,
+    @Query('limit') limit?: string,
+  ) {
+    this.assertInternal(secret);
+    return this.vocabularyService.audioStatus(Number(limit) || 1000);
   }
 
   @Get()

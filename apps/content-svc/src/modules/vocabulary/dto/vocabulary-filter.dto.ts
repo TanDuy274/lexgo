@@ -1,7 +1,7 @@
 import { IsOptional, IsNumber, IsIn, IsString } from 'class-validator';
 import { Type } from 'class-transformer';
 import { PaginationDto } from '../../../common/dto/pagination.dto';
-import { CEFR_LEVELS } from './create-vocabulary.dto';
+import { ALL_LEVELS } from './create-vocabulary.dto';
 
 export class VocabularyFilterDto extends PaginationDto {
   @IsOptional()
@@ -10,7 +10,7 @@ export class VocabularyFilterDto extends PaginationDto {
   topicId?: number;
 
   @IsOptional()
-  @IsIn(CEFR_LEVELS)
+  @IsIn(ALL_LEVELS)
   difficulty?: string;
 
   @IsOptional()

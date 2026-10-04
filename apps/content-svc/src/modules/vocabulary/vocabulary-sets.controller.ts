@@ -45,11 +45,13 @@ export class VocabularySetsController {
   findAll(
     @Req() req: any,
     @Query('creatorMode') creatorMode?: 'me' | 'all' | 'system',
+    @Query('sourceTestId') sourceTestId?: string,
   ) {
     return this.vocabularyService.findAllSets(
       req.user?.sub,
       creatorMode,
       req.user?.roles ?? [],
+      sourceTestId && /^[0-9a-f-]{36}$/i.test(sourceTestId) ? sourceTestId : undefined,
     );
   }
 

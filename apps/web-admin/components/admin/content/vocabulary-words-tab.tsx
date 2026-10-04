@@ -16,6 +16,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { FilterMenu } from '@/components/admin/filter-menu';
+import { StatItem } from '@/components/admin/stat-item';
 import { VocabularyForm } from '@/components/admin/content/vocabulary-form';
 import { VocabularySheet } from '@/components/admin/content/vocabulary-sheet';
 import { ConfirmModal } from '@/components/admin/content/shared/confirm-modal';
@@ -45,6 +46,12 @@ export function VocabularyWordsTab({ onChanged }: { onChanged?: () => void }) {
   const [selectedReviewStatus, setSelectedReviewStatus] = useState('');
   const [selectedAudio, setSelectedAudio] = useState('');
   const [selectedPartOfSpeech, setSelectedPartOfSpeech] = useState('');
+  // '' | example (thiếu ví dụ) | sets (chưa vào bộ nào); sắp: '' = A–Z, hard = hay quên nhất
+  const [selectedMissing, setSelectedMissing] = useState('');
+  const [sort, setSort] = useState('');
+  const [stats, setStats] = useState<{
+    total: number; pending: number; missingAudio: number; missingExample: number; notInSet: number; learners: number;
+  } | null>(null);
   const [searchInput, setSearchInput] = useState('');
   const [filterSearch, setFilterSearch] = useState('');
 
@@ -85,6 +92,8 @@ export function VocabularyWordsTab({ onChanged }: { onChanged?: () => void }) {
       if (selectedAudio === 'missing') params.append('missingAudio', 'true');
       if (selectedPartOfSpeech) params.append('partOfSpeech', selectedPartOfSpeech);
       if (filterSearch.trim()) params.append('search', filterSearch.trim());
+      if (selectedMissing) params.append('missing', selectedMissing);
+      if (sort) params.append('sort', sort);
 
       const res = await fetchApi(`/content-svc/vocabulary?${params.toString()}`);
       if (res && res.meta) {
@@ -99,6 +108,7 @@ export function VocabularyWordsTab({ onChanged }: { onChanged?: () => void }) {
     } finally {
       setLoading(false);
     }
+    fetchApi('/content-svc/vocabulary/admin/stats', { silent: true }).then(setStats).catch(() => setStats(null));
   };
 
   // Gõ xong 300ms mới tìm, và quay về trang 1
@@ -115,7 +125,7 @@ export function VocabularyWordsTab({ onChanged }: { onChanged?: () => void }) {
   useEffect(() => {
     loadData(page);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, selectedTopic, selectedLanguage, selectedDifficulty, selectedReviewStatus, selectedAudio, selectedPartOfSpeech, filterSearch]);
+  }, [page, selectedMissing, sort, selectedTopic, selectedLanguage, selectedDifficulty, selectedReviewStatus, selectedAudio, selectedPartOfSpeech, filterSearch]);
 
   const handleAddContent = () => {
     setEditingItem(undefined);
@@ -184,8 +194,9 @@ export function VocabularyWordsTab({ onChanged }: { onChanged?: () => void }) {
     }
   };
 
-  const filterOn = !!(selectedLanguage || selectedTopic || selectedReviewStatus || selectedAudio || selectedDifficulty || selectedPartOfSpeech || filterSearch);
+  const filterOn = !!(selectedMissing || selectedLanguage || selectedTopic || selectedReviewStatus || selectedAudio || selectedDifficulty || selectedPartOfSpeech || filterSearch);
   const clearFilters = () => {
+    setSelectedMissing('');
     setSelectedLanguage('');
     setSelectedTopic('');
     setSelectedReviewStatus('');
@@ -211,6 +222,42 @@ export function VocabularyWordsTab({ onChanged }: { onChanged?: () => void }) {
         <Button onClick={handleAddContent}>
           <Plus /> Thêm từ
         </Button>
+      </div>
+
+      {/* Dải số liệu: bấm để lọc */}
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border bg-card px-4 py-2.5 text-sm">
+        <StatItem value={stats?.total} label="từ" />
+        <StatItem
+          value={stats?.pending}
+          label="chờ duyệt"
+          warn
+          active={selectedReviewStatus === 'pending'}
+          onClick={() => pick(setSelectedReviewStatus)(selectedReviewStatus === 'pending' ? null : 'pending')}
+        />
+        <StatItem
+          value={stats?.missingAudio}
+          label="thiếu audio"
+          warn
+          active={selectedAudio === 'missing'}
+          onClick={() => pick(setSelectedAudio)(selectedAudio === 'missing' ? null : 'missing')}
+        />
+        <StatItem
+          value={stats?.missingExample}
+          label="thiếu ví dụ"
+          warn
+          active={selectedMissing === 'example'}
+          onClick={() => pick(setSelectedMissing)(selectedMissing === 'example' ? null : 'example')}
+        />
+        <StatItem
+          value={stats?.notInSet}
+          label="chưa vào bộ nào"
+          warn
+          active={selectedMissing === 'sets'}
+          onClick={() => pick(setSelectedMissing)(selectedMissing === 'sets' ? null : 'sets')}
+        />
+        <span className="ml-auto">
+          <StatItem value={stats?.learners} label="học viên đang học từ" />
+        </span>
       </div>
 
       <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card">
@@ -257,6 +304,12 @@ export function VocabularyWordsTab({ onChanged }: { onChanged?: () => void }) {
             onChange={pick(setSelectedPartOfSpeech)}
           />
           <FilterMenu label="Audio" value={selectedAudio} options={[['missing', 'Thiếu audio']]} onChange={pick(setSelectedAudio)} />
+          <FilterMenu
+            label="Sắp xếp: A–Z"
+            value={sort}
+            options={[['hard', 'Hay quên nhất trước']]}
+            onChange={pick(setSort)}
+          />
           {filterOn && (
             <Button variant="ghost" size="sm" onClick={clearFilters}>
               <X /> Xóa lọc

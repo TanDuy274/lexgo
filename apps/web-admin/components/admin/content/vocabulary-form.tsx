@@ -361,7 +361,7 @@ export function VocabularyForm({
         <DialogContent className="w-full gap-0 overflow-hidden p-0 sm:max-w-4xl">
           <DialogHeader className="px-6 py-4 border-b bg-muted/40">
             <DialogTitle>
-              {initialData ? "Sửa từ" : "Thêm từ"}
+              {initialData?.id ? "Sửa từ" : "Thêm từ"}
             </DialogTitle>
             <DialogDescription>
               Nhập từ rồi bấm <span className="font-semibold">AI điền</span> để AI điền nghĩa, phiên âm, ví dụ kèm bản dịch, từ liên quan và audio (ghi đè ô đang có).
@@ -625,7 +625,7 @@ export function VocabularyForm({
                     </Select>
                   </div>
 
-                  {initialData && (
+                  {initialData?.id && (
                     <div className="space-y-2">
                       <Label className="font-medium">
                         Trạng thái duyệt

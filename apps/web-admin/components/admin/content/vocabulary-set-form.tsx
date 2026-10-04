@@ -23,6 +23,9 @@ export type VocabSet = {
   wordCount?: number;
   pendingCount?: number;
   missingAudioCount?: number;
+  /** Admin: học viên đã học ít nhất 1 từ của bộ */
+  learnerCount?: number;
+  sourceTestId?: string | null;
 };
 
 export function SetStatus({ status }: { status?: VocabSet['status'] }) {

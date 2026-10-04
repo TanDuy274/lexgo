@@ -11,6 +11,7 @@ import { EmptyState, RowsSkeleton } from '@/components/lexgo/empty-state';
 import { AdminPagination } from '@/components/admin/content/shared/admin-pagination';
 import { AudioButton, Vocabulary, WordCell, topicName } from '@/components/admin/content/vocabulary-table';
 import { VocabularyForm } from '@/components/admin/content/vocabulary-form';
+import { PopularSavedWords } from '@/components/admin/content/popular-saved-words';
 import { cn } from '@/lib/utils';
 
 type ReviewStatus = 'approved' | 'rejected';
@@ -89,6 +90,8 @@ export function VocabularyReviewTab({ onChanged }: { onChanged?: () => void }) {
 
   return (
     <div className="flex flex-col gap-4">
+      <PopularSavedWords onAdded={refresh} />
+
       <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card">
         <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2.5 text-sm">
           <span>

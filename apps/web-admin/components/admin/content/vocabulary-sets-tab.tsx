@@ -127,6 +127,7 @@ export function VocabularySetsTab() {
                   <th className="pl-4">Bộ từ</th>
                   <th className="w-32 px-2">Ngôn ngữ · cấp độ</th>
                   <th className="w-48 px-2">Từ</th>
+                  <th className="w-24 px-2" title="Học viên đã học ít nhất 1 từ của bộ">Học viên</th>
                   <th className="w-32 px-2">Trạng thái</th>
                   <th className="w-72" />
                 </tr>
@@ -136,7 +137,7 @@ export function VocabularySetsTab() {
                   <Fragment key={g || '_none'}>
                     {groups.length > 1 && (
                       <tr className="border-b bg-muted/30">
-                        <td colSpan={5} className="px-4 py-1.5 text-xs font-semibold text-muted-foreground">
+                        <td colSpan={6} className="px-4 py-1.5 text-xs font-semibold text-muted-foreground">
                           {g || 'Chưa nhóm'}
                         </td>
                       </tr>
@@ -164,6 +165,9 @@ export function VocabularySetsTab() {
                                 {!!set.pendingCount && <MissingChip>{set.pendingCount} chờ duyệt</MissingChip>}
                                 {!!set.missingAudioCount && <MissingChip>{set.missingAudioCount} thiếu audio</MissingChip>}
                               </div>
+                            </td>
+                            <td className="px-2 py-2.5 text-xs tabular-nums text-muted-foreground">
+                              {set.learnerCount ? `${set.learnerCount} người` : '—'}
                             </td>
                             <td className="px-2 py-2.5">
                               <SetStatus status={set.status} />

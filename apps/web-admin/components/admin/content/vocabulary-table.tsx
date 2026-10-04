@@ -56,6 +56,8 @@ export type Vocabulary = {
   audioVariants?: Record<string, string>;
   reviewStatus?: string;
   isAiGenerated?: boolean;
+  /** Admin: số liệu học trên mọi học viên (null = chưa ai học) */
+  learning?: { learners: number; mastered: number; wrongRate: number | null } | null;
   createdAt?: string;
 };
 
@@ -176,6 +178,7 @@ export function VocabularyTable({
             <th className="w-32 px-2">Chủ đề</th>
             <th className="w-16 px-2">Cấp độ</th>
             <th className="w-12 px-2">Audio</th>
+            <th className="w-28 px-2" title="Số học viên đang học từ · tỉ lệ trả lời sai">Học viên</th>
             <th className="w-28 px-2">Trạng thái</th>
             <th className="w-28" />
           </tr>
@@ -228,6 +231,21 @@ export function VocabularyTable({
                 </td>
                 <td className="px-2 py-1.5">
                   <AudioButton url={item.audioUrl} />
+                </td>
+                <td className="px-2 py-2.5 text-xs tabular-nums">
+                  {item.learning ? (
+                    <span
+                      className={cn(
+                        (item.learning.wrongRate ?? 0) >= 0.5 && 'font-semibold text-destructive',
+                      )}
+                      title={`${item.learning.learners} học viên · ${item.learning.mastered} đã thuộc`}
+                    >
+                      {item.learning.learners} ·{' '}
+                      {item.learning.wrongRate == null ? '—' : `${Math.round(item.learning.wrongRate * 100)}% sai`}
+                    </span>
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
                 </td>
                 <td className="px-2 py-2.5">
                   <ReviewBadge status={status} />

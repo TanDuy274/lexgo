@@ -31,11 +31,21 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-toeic}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-toeic_pass}
       POSTGRES_DB: ${POSTGRES_DB:-toeic_db}
+      # Mỗi service một user DB, chỉ có quyền trên schema của mình (infra/postgres/service-roles.sql).
+      # Chỉ dùng chữ + số: được ghép vào DATABASE_URL. Đổi mật khẩu thì chạy lại service-roles.sh.
+      USER_SVC_DB_PASSWORD: ${USER_SVC_DB_PASSWORD:-user_svc_pass}
+      CONTENT_SVC_DB_PASSWORD: ${CONTENT_SVC_DB_PASSWORD:-content_svc_pass}
+      PRACTICE_SVC_DB_PASSWORD: ${PRACTICE_SVC_DB_PASSWORD:-practice_svc_pass}
+      ANALYTICS_SVC_DB_PASSWORD: ${ANALYTICS_SVC_DB_PASSWORD:-analytics_svc_pass}
+      AI_SVC_DB_PASSWORD: ${AI_SVC_DB_PASSWORD:-ai_svc_pass}
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      # Volume mới: chạy sau init.sql (thứ tự tên file). DB đang có: docker compose exec postgres bash /opt/lexgo/service-roles.sh
+      - ./infra/postgres/service-roles.sql:/docker-entrypoint-initdb.d/service-roles.sql:ro
+      - ./infra/postgres:/opt/lexgo:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-toeic} -d $${POSTGRES_DB:-toeic_db}"]
       interval: 5s
@@ -186,7 +196,7 @@ services:
     env_file: .env
     environment:
       PORT: 3001
-      DATABASE_URL: postgresql://${POSTGRES_USER:-toeic}:${POSTGRES_PASSWORD:-toeic_pass}@postgres:5432/${POSTGRES_DB:-toeic_db}?schema=user_svc  # ⚠️ TypeORM KHÔNG tự đọc ?schema= — phải khai báo "schema: 'user_svc'" trong DataSourceOptions, xem README
+      DATABASE_URL: postgresql://user_svc:${USER_SVC_DB_PASSWORD:-user_svc_pass}@postgres:5432/${POSTGRES_DB:-toeic_db}?schema=user_svc  # ⚠️ TypeORM KHÔNG tự đọc ?schema= — phải khai báo "schema: 'user_svc'" trong DataSourceOptions, xem README
       REDIS_URL: redis://redis:6379    # cache refresh token / session
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-toeic}:${RABBITMQ_PASS:-toeic_pass}@rabbitmq:5672
       # Route nội bộ /auth/google-login bắt buộc secret (profile do bên gọi tự khai)
@@ -217,7 +227,7 @@ services:
     env_file: .env
     environment:
       PORT: 3002
-      DATABASE_URL: postgresql://${POSTGRES_USER:-toeic}:${POSTGRES_PASSWORD:-toeic_pass}@postgres:5432/${POSTGRES_DB:-toeic_db}?schema=content_svc  # ⚠️ tương tự — khai báo schema trong DataSourceOptions
+      DATABASE_URL: postgresql://content_svc:${CONTENT_SVC_DB_PASSWORD:-content_svc_pass}@postgres:5432/${POSTGRES_DB:-toeic_db}?schema=content_svc  # ⚠️ tương tự — khai báo schema trong DataSourceOptions
       MINIO_ENDPOINT: http://minio:9000
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-toeic}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-toeic_pass}
@@ -252,7 +262,7 @@ services:
     env_file: .env
     environment:
       PORT: 3003
-      DATABASE_URL: postgresql://${POSTGRES_USER:-toeic}:${POSTGRES_PASSWORD:-toeic_pass}@postgres:5432/${POSTGRES_DB:-toeic_db}?schema=practice_svc  # ⚠️ tương tự — khai báo schema trong DataSourceOptions
+      DATABASE_URL: postgresql://practice_svc:${PRACTICE_SVC_DB_PASSWORD:-practice_svc_pass}@postgres:5432/${POSTGRES_DB:-toeic_db}?schema=practice_svc  # ⚠️ tương tự — khai báo schema trong DataSourceOptions
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-toeic}:${RABBITMQ_PASS:-toeic_pass}@rabbitmq:5672
       CONTENT_SVC_URL: http://content-svc:3002
       # Lộ trình thích ứng: gọi ai-svc lập lại lộ trình khi xong chặng (C5); route internal* bắt buộc secret
@@ -286,7 +296,7 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-toeic}:${POSTGRES_PASSWORD:-toeic_pass}@postgres:5432/${POSTGRES_DB:-toeic_db}?schema=analytics_svc  # ⚠️ SQLAlchemy cũng KHÔNG tự đọc ?schema= — dùng schema_translate_map hoặc set search_path khi tạo engine
+      DATABASE_URL: postgresql://analytics_svc:${ANALYTICS_SVC_DB_PASSWORD:-analytics_svc_pass}@postgres:5432/${POSTGRES_DB:-toeic_db}?schema=analytics_svc  # ⚠️ SQLAlchemy cũng KHÔNG tự đọc ?schema= — dùng schema_translate_map hoặc set search_path khi tạo engine
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-toeic}:${RABBITMQ_PASS:-toeic_pass}@rabbitmq:5672
       # Báo tiến độ lộ trình cho practice-svc sau mỗi attempt (C4); /internal/* và /admin/* dùng secret
       PRACTICE_SVC_URL: http://practice-svc:3003
@@ -318,7 +328,7 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-toeic}:${POSTGRES_PASSWORD:-toeic_pass}@postgres:5432/${POSTGRES_DB:-toeic_db}?schema=ai_svc  # ⚠️ tương tự — dùng schema_translate_map hoặc set search_path khi tạo engine
+      DATABASE_URL: postgresql://ai_svc:${AI_SVC_DB_PASSWORD:-ai_svc_pass}@postgres:5432/${POSTGRES_DB:-toeic_db}?schema=ai_svc  # ⚠️ tương tự — dùng schema_translate_map hoặc set search_path khi tạo engine
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-toeic}:${RABBITMQ_PASS:-toeic_pass}@rabbitmq:5672
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_PROVIDER: ${LLM_PROVIDER:-openai}
@@ -355,7 +365,7 @@ services:
     command: ["python", "-m", "app.consumers.job_consumer"]
     env_file: .env
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-toeic}:${POSTGRES_PASSWORD:-toeic_pass}@postgres:5432/${POSTGRES_DB:-toeic_db}?schema=ai_svc
+      DATABASE_URL: postgresql://ai_svc:${AI_SVC_DB_PASSWORD:-ai_svc_pass}@postgres:5432/${POSTGRES_DB:-toeic_db}?schema=ai_svc
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-toeic}:${RABBITMQ_PASS:-toeic_pass}@rabbitmq:5672
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_PROVIDER: ${LLM_PROVIDER:-openai}

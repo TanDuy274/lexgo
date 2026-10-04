@@ -20,7 +20,9 @@
 #        COMPOSE_PROFILES=tunnel      (bật service cloudflared)
 #   Đổi PUBLIC_BASE_URL thì phải build lại web-client và chạy lại scripts/deploy/rewrite-media-urls.sql.
 # và ĐỔI các mật khẩu/secret mặc định (chỉ dùng chữ + số: chúng được ghép vào DATABASE_URL / RABBITMQ_URL):
-#   POSTGRES_PASSWORD, RABBITMQ_PASS, MINIO_ROOT_PASSWORD, INTERNAL_SECRET
+#   POSTGRES_PASSWORD, RABBITMQ_PASS, MINIO_ROOT_PASSWORD, INTERNAL_SECRET,
+#   USER_SVC_DB_PASSWORD, CONTENT_SVC_DB_PASSWORD, PRACTICE_SVC_DB_PASSWORD, ANALYTICS_SVC_DB_PASSWORD, AI_SVC_DB_PASSWORD
+#   (user DB riêng của từng service; DB đang có thì chạy docker compose ... exec postgres bash /opt/lexgo/service-roles.sh)
 # Lưu ý: POSTGRES_PASSWORD / RABBITMQ_PASS chỉ có hiệu lực khi volume còn trống (lần init đầu).
 # =====================================================================
 
@@ -42,6 +44,11 @@ services:
     ports: !reset []
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Dat POSTGRES_PASSWORD trong .env}
+      USER_SVC_DB_PASSWORD: ${USER_SVC_DB_PASSWORD:?Dat USER_SVC_DB_PASSWORD trong .env}
+      CONTENT_SVC_DB_PASSWORD: ${CONTENT_SVC_DB_PASSWORD:?Dat CONTENT_SVC_DB_PASSWORD trong .env}
+      PRACTICE_SVC_DB_PASSWORD: ${PRACTICE_SVC_DB_PASSWORD:?Dat PRACTICE_SVC_DB_PASSWORD trong .env}
+      ANALYTICS_SVC_DB_PASSWORD: ${ANALYTICS_SVC_DB_PASSWORD:?Dat ANALYTICS_SVC_DB_PASSWORD trong .env}
+      AI_SVC_DB_PASSWORD: ${AI_SVC_DB_PASSWORD:?Dat AI_SVC_DB_PASSWORD trong .env}
   redis:
     ports: !reset []
   rabbitmq:

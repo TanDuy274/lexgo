@@ -14,3 +14,4 @@ cryptography==43.0.1
 edge-tts==7.2.8
 minio==7.2.7
 pydub==0.25.1
+redis==5.0.8

@@ -324,6 +324,7 @@ services:
       CONTENT_SVC_URL: http://content-svc:3002
       # Secret dùng xác thực request nội bộ ai-svc ↔ content-svc
       INTERNAL_SECRET: ${INTERNAL_SECRET:-lexgo-internal-secret-2026}
+      REDIS_URL: redis://redis:6379    # lượt chạy AI Coach (dùng chung khi scale nhiều bản ai-svc)
     # ports:
     #   - "8002:8000"   # CHỈ bật tạm khi cần debug 1 instance trực tiếp
     volumes:
@@ -333,6 +334,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      redis:
+        condition: service_started
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.ai-svc.rule=PathPrefix(`/ai-svc`)"

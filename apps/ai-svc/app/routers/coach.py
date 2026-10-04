@@ -36,6 +36,7 @@ from typing import Literal, Optional
 from urllib.parse import urlencode
 
 import httpx
+import redis
 from openai import BadRequestError, OpenAI, RateLimitError
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field, model_validator
@@ -503,6 +504,8 @@ class Tools:
         step.ok, step.duration_ms = ok, int((time.monotonic() - t0) * 1000)
         step.summary = _summarize(name, args, result) if ok else "không lấy được dữ liệu"
         step.running = False
+        if isinstance(trace, _RunSteps):
+            trace.flush()  # bước vừa xong → trang Coach thấy ngay
         if ok:
             self.memo[memo_key] = result
         return result
@@ -1022,44 +1025,88 @@ def chat(
     return _answer(req, user["sub"], authorization, db)
 
 
-# Run đang chạy / vừa xong, giữ trong bộ nhớ tiến trình (ai-svc chạy 1 bản; mất khi khởi động lại thì
-# trang Coach báo lỗi và người học hỏi lại)
-_runs: dict[str, dict] = {}
-_runs_lock = threading.Lock()
+# Run đang chạy / vừa xong lưu ở Redis (hết hạn sau RUN_TTL): luồng nền chạy ở bản ai-svc nhận POST, còn
+# GET thăm dò có thể rơi vào bản khác khi scale qua Traefik, hoặc tới sau khi ai-svc khởi động lại
+_redis = redis.Redis.from_url(settings.redis_url, decode_responses=True, socket_timeout=3)
 
 
-def _run_worker(run: dict, req: ChatRequest, user_id: str, authorization: str):
+def _run_key(run_id: str) -> str:
+    return f"coach:run:{run_id}"
+
+
+def _save_run(run_id: str, user_id: str, status: str, steps: list[ToolTrace],
+              result: ChatResponse | None = None) -> None:
+    _redis.set(_run_key(run_id), json.dumps({
+        "user": user_id, "status": status, "steps": [s.model_dump() for s in steps],
+        "result": result.model_dump() if result else None,
+    }), ex=RUN_TTL)
+
+
+class _RunSteps(list):
+    """Các bước của một run: thêm bước / bước xong thì ghi lại vào Redis để trang Coach thấy tiến độ."""
+
+    def __init__(self, run_id: str, user_id: str):
+        super().__init__()
+        self.run_id, self.user_id = run_id, user_id
+
+    def flush(self) -> None:
+        try:
+            _save_run(self.run_id, self.user_id, "running", self)
+        except redis.RedisError as e:  # chỉ mất phần hiện tiến độ, lượt hỏi vẫn chạy tiếp
+            logger.warning("Không ghi được tiến độ Coach run %s: %s", self.run_id, e)
+
+    def append(self, step) -> None:
+        super().append(step)
+        self.flush()
+
+    def extend(self, steps) -> None:
+        super().extend(steps)
+        self.flush()
+
+
+def _run_worker(steps: _RunSteps, req: ChatRequest, user_id: str, authorization: str):
     db = SessionLocal()
     try:
-        run["result"] = _answer(req, user_id, authorization, db, run["steps"])
+        result = _answer(req, user_id, authorization, db, steps)
     except Exception as e:  # lỗi ngoài dự kiến (DB…) → vẫn kết thúc run để trang Coach không chờ mãi
         logger.exception("Coach run lỗi: %s", e)
-        run["result"] = ChatResponse(reply="AI Coach đang gặp sự cố. Bạn thử lại sau ít phút nhé.",
-                                     tool_trace=run["steps"], fallback=True)
+        result = ChatResponse(reply="AI Coach đang gặp sự cố. Bạn thử lại sau ít phút nhé.",
+                              tool_trace=list(steps), fallback=True)
     finally:
         db.close()
-        run["status"] = "done"
+    for attempt in range(3):  # Redis chập chờn: thử lại, nếu không trang Coach chờ tới hết thời gian
+        try:
+            _save_run(steps.run_id, user_id, "done", steps, result)
+            return
+        except redis.RedisError as e:
+            logger.warning("Không ghi được kết quả Coach run %s (lần %d): %s", steps.run_id, attempt + 1, e)
+            time.sleep(1)
 
 
 @router.post("/runs", response_model=RunState, status_code=202)
 def start_run(req: ChatRequest, user: dict = Depends(get_current_user), authorization: str = Header(None)):
     """Bắt đầu một lượt Coach chạy nền; trang Coach thăm dò GET /runs/{id} để hiện từng bước."""
-    now = time.time()
-    with _runs_lock:
-        for rid in [k for k, v in _runs.items() if now - v["t"] > RUN_TTL]:
-            del _runs[rid]
-        run = {"id": uuid.uuid4().hex, "user": user["sub"], "t": now, "status": "running", "steps": [], "result": None}
-        _runs[run["id"]] = run
-    threading.Thread(target=_run_worker, args=(run, req, user["sub"], authorization), daemon=True).start()
-    return RunState(id=run["id"], status="running")
+    steps = _RunSteps(uuid.uuid4().hex, user["sub"])
+    try:
+        _save_run(steps.run_id, user["sub"], "running", steps)
+    except redis.RedisError as e:
+        logger.error("Redis không dùng được cho Coach run: %s", e)
+        raise HTTPException(status_code=503, detail="AI Coach tạm thời không khả dụng, bạn thử lại sau ít phút.")
+    threading.Thread(target=_run_worker, args=(steps, req, user["sub"], authorization), daemon=True).start()
+    return RunState(id=steps.run_id, status="running")
 
 
 @router.get("/runs/{run_id}", response_model=RunState)
 def get_run(run_id: str, user: dict = Depends(get_current_user)):
-    run = _runs.get(run_id)
+    try:
+        raw = _redis.get(_run_key(run_id))
+    except redis.RedisError as e:
+        logger.warning("Không đọc được Coach run %s: %s", run_id, e)
+        raise HTTPException(status_code=503, detail="AI Coach tạm thời không khả dụng, bạn thử lại sau ít phút.")
+    run = json.loads(raw) if raw else None
     if not run or run["user"] != user["sub"]:
         raise HTTPException(status_code=404, detail="Không tìm thấy lượt hỏi (có thể đã hết hạn)")
-    return RunState(id=run["id"], status=run["status"], steps=list(run["steps"]), result=run["result"])
+    return RunState(id=run_id, status=run["status"], steps=run["steps"], result=run["result"])
 
 
 @router.get("/recommendations/stats")

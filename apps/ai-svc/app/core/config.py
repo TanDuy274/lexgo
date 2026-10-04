@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     coach_llm_timeout: float = 25
     coach_llm_budget: float = 45
     practice_svc_url: str = "http://practice-svc:3003"
+    # Lượt chạy AI Coach (POST /coach/runs → thăm dò GET /coach/runs/{id}) lưu ở Redis để bản ai-svc nào
+    # (khi scale qua Traefik) hay ai-svc vừa khởi động lại cũng trả được
+    redis_url: str = "redis://redis:6379/0"
 
     # URL nội bộ Docker để ai-svc gọi content-svc (không qua api-gateway)
     # Port 3002 khớp với PORT=3002 trong docker-compose.yml của content-svc

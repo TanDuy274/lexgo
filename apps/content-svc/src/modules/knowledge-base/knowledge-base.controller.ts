@@ -73,8 +73,8 @@ export class KnowledgeBaseController {
   /** Tạo lại vector cho cả kho (sau khi đổi model embedding) */
   @Post('reembed')
   @HttpCode(200)
-  reembed() {
-    return this.kb.reembedAll();
+  reembed(@Query('missing') missing?: string) {
+    return this.kb.reembedAll(missing === 'true');
   }
 
   /** Tạo hoặc cập nhật theo slug (script seed chạy lại không tạo trùng) */

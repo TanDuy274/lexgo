@@ -35,6 +35,18 @@ import { ExamDialogs } from "../../../components/exam/ExamDialogs";
 import { IntroDirectionPane } from "../../../components/exam/IntroDirectionPane";
 import { AudioPlayerUI } from "../../../components/exam/AudioPlayerUI";
 import { TextSelectionSave } from "../../../components/vocab/TextSelectionSave";
+import { toast } from "sonner";
+import { useAuth } from "@/lib/auth";
+
+/** Bài làm dang dở lưu trên máy (localStorage), để F5 / mất mạng / nộp lỗi không làm mất bài */
+type ExamDraft = {
+  answers: Record<number, string>;
+  flagged: number[];
+  timeLeft: number;
+  questionTime: Record<string, number>;
+  savedAt: number;
+};
+const DRAFT_TTL_MS = 3 * 24 * 60 * 60 * 1000;
 
 export default function ExamRoom({
   params,
@@ -89,6 +101,16 @@ export default function ExamRoom({
     durationMinutes: number | null;
   } | null>(null);
   const [questionTime, setQuestionTime] = useState<Record<string, number>>({});
+
+  const { user } = useAuth();
+  // Xem lại / xem trước không lưu nháp; khoá theo tài khoản để máy dùng chung không lẫn bài
+  const draftKey =
+    user?.id && !preview && mode !== "review" && !attemptId
+      ? `lexgo.examDraft.${user.id}.${examId}.${mode}.${scope}${filter ? `.${filter}` : ""}`
+      : null;
+  const draftRestored = useRef(false);
+  const submitted = useRef(false);
+  const autoSubmitTried = useRef(false);
 
   const isDev = process.env.NODE_ENV === "development";
   // Người soạn xem trước được tự do chuyển câu cả ở phần Nghe
@@ -469,19 +491,35 @@ export default function ExamRoom({
       });
 
       if (res.ok) {
+        submitted.current = true;
+        if (draftKey) {
+          try {
+            localStorage.removeItem(draftKey);
+          } catch {
+            // trình duyệt chặn bộ nhớ
+          }
+        }
         setConfirmSubmit(false);
         const data = await res.json();
         router.push(`/practice/results/${data.attemptId}`);
       } else {
-        console.error("Failed to submit test");
-        // Optionally show toast error here
+        // Ở lại trang: bài làm còn nguyên (và có bản nháp trên máy), người học bấm Nộp bài lại
+        const body = await res.json().catch(() => null);
         setConfirmSubmit(false);
-        router.push("/analytics"); // Fallback for now during dev
+        toast.error(
+          res.status === 401
+            ? "Phiên đăng nhập đã hết hạn. Bài làm vẫn được lưu trên máy này: đăng nhập lại rồi mở lại đề để nộp."
+            : `Chưa nộp được bài (${body?.message ?? `lỗi ${res.status}`}). Bài làm vẫn được giữ, bấm Nộp bài để thử lại.`,
+          { duration: 10000 },
+        );
       }
     } catch (err) {
       console.error("Error submitting test:", err);
       setConfirmSubmit(false);
-      router.push("/analytics"); // Fallback
+      toast.error(
+        "Không kết nối được máy chủ. Bài làm vẫn được giữ, kiểm tra mạng rồi bấm Nộp bài để thử lại.",
+        { duration: 10000 },
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -496,10 +534,78 @@ export default function ExamRoom({
   }, [loading, mode]);
 
   useEffect(() => {
-    if (mode === "exam" && timeLeft === 0 && !isSubmitting && !loading) {
+    // Tự nộp khi hết giờ đúng một lần: nộp lỗi thì không lặp lại liên tục, người học bấm Nộp bài
+    if (
+      mode === "exam" &&
+      timeLeft === 0 &&
+      !isSubmitting &&
+      !loading &&
+      !autoSubmitTried.current
+    ) {
+      autoSubmitTried.current = true;
       handleSubmitTest();
     }
   }, [timeLeft, isSubmitting, loading, mode]);
+
+  // Khôi phục bài làm dang dở (một lần, sau khi tải đề và biết tài khoản)
+  useEffect(() => {
+    if (loading || !draftKey || draftRestored.current) return;
+    draftRestored.current = true;
+    try {
+      const raw = localStorage.getItem(draftKey);
+      if (!raw) return;
+      const d = JSON.parse(raw) as ExamDraft;
+      const n = Object.keys(d.answers ?? {}).length;
+      if (!n || Date.now() - d.savedAt > DRAFT_TTL_MS) {
+        localStorage.removeItem(draftKey);
+        return;
+      }
+      // Đồng bộ một lần từ localStorage (ngoài React) sau khi đề tải xong, không phải state suy ra
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setAnswers(d.answers);
+      setFlagged(new Set(d.flagged ?? []));
+      setQuestionTime(d.questionTime ?? {});
+      // Hết giờ mà chưa nộp được (timeLeft = 0) → khôi phục xong tự nộp
+      if (mode === "exam" && typeof d.timeLeft === "number")
+        setTimeLeft(d.timeLeft);
+      toast.info(`Đã khôi phục ${n} câu bạn làm dở trước đó.`);
+    } catch {
+      // nháp hỏng / trình duyệt chặn bộ nhớ → làm bài như mới
+    }
+  }, [loading, draftKey, mode]);
+
+  // Lưu nháp mỗi khi đổi đáp án / đánh dấu, và theo đồng hồ (giữ thời gian còn lại)
+  useEffect(() => {
+    if (!draftKey || !draftRestored.current || submitted.current || isReview)
+      return;
+    if (!Object.keys(answers).length) return;
+    try {
+      const draft: ExamDraft = {
+        answers,
+        flagged: [...flagged],
+        timeLeft,
+        questionTime,
+        savedAt: Date.now(),
+      };
+      localStorage.setItem(draftKey, JSON.stringify(draft));
+    } catch {
+      // bỏ qua: không lưu được nháp thì vẫn làm bài bình thường
+    }
+  }, [draftKey, answers, flagged, timeLeft, questionTime, isReview]);
+
+  // Thi tính giờ: hỏi lại trước khi đóng tab / tải lại trang
+  const warnOnLeave =
+    mode === "exam" && !preview && !isReview && Object.keys(answers).length > 0;
+  useEffect(() => {
+    if (!warnOnLeave) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      if (submitted.current) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [warnOnLeave]);
 
   if (loading) {
     return (

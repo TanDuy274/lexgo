@@ -66,7 +66,9 @@ export default function LoginPage() {
           headers: { 'Content-Type': 'application/json' },
         });
 
-        if (res.ok) {
+        // Cookie dùng chung với web-client: phiên đang có có thể là của học viên → ở lại trang đăng nhập
+        const roles: string[] = res.ok ? ((await res.json())?.user?.roles ?? []) : [];
+        if (roles.includes('admin') || roles.includes('content_manager')) {
           router.push('/dashboard');
         }
       } catch (err) {

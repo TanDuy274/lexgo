@@ -24,6 +24,7 @@ from app.models.analytics import ScorePrediction
 from app.services import mastery
 from app.services.prediction import skill_prediction, total_prediction
 from app.services.aggregates import (
+    repeated_exam_items,
     question_b_values,
     compute_mean_b,
     compute_trend_7d,
@@ -518,6 +519,27 @@ def get_attempt_report(
 
     submitted_at = events[0].submitted_at if events else processed.processed_at
 
+    # Làm lại đề đo: câu đã gặp ở lượt trước không vào năng lực (aggregates.repeated_exam_items);
+    # so số câu đúng của chính các câu đó giữa lần đầu và lượt này.
+    retake = None
+    repeated = repeated_exam_items(db, user_id, [e.question_id for e in events], submitted_at) if events else set()
+    if repeated:
+        first = (
+            db.query(AnswerEvent.question_id, AnswerEvent.is_correct)
+            .filter(AnswerEvent.user_id == user_id, AnswerEvent.question_id.in_(repeated))
+            .order_by(AnswerEvent.question_id, AnswerEvent.submitted_at.asc())
+            .distinct(AnswerEvent.question_id)
+            .all()
+        )
+        correct_first = sum(1 for _, ok in first if ok)
+        correct_now = sum(1 for e in events if e.question_id in repeated and e.is_correct)
+        retake = {
+            "repeated_questions": len(repeated),
+            "correct_first": correct_first,
+            "correct_now": correct_now,
+            "delta": correct_now - correct_first,
+        }
+
     return {
         "status": "ready",
         "attempt_id": str(attempt_id),
@@ -534,6 +556,7 @@ def get_attempt_report(
         "errors": errors,
         "error_distribution": error_distribution,
         "recurring": recurring,
+        "retake": retake,
     }
 
 

@@ -36,7 +36,7 @@ from app.models.mastery import (
     ProcessedAttempt,
 )
 from app.services import mastery
-from app.services.aggregates import compute_mean_b
+from app.services.aggregates import compute_mean_b, repeated_exam_items
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("attempt_consumer")
@@ -144,8 +144,25 @@ async def handle_message(message: aio_pika.IncomingMessage):
                 )
                 return
 
-            # ---- F1: ScorePrediction (dashboard cũ) — chỉ ghi cho bài exam/full có câu trả lời ----
-            if mode == "exam" and scope == "full" and answers and scores:
+            # Câu đề đo đã gặp ở lượt trước (làm lại đề đo): lưu answer_events nhưng không vào θ / độ khó /
+            # dự đoán điểm — chỉ tính lần đầu gặp câu (aggregates.repeated_exam_items)
+            question_ids = []
+            for ans in answers:
+                try:
+                    question_ids.append(uuid.UUID(str(ans.get("questionId"))))
+                except ValueError:
+                    pass
+            repeated = repeated_exam_items(db, user_id, question_ids, submitted_at)
+            if repeated:
+                logger.info(
+                    "Attempt %s làm lại %d câu đề đo đã gặp: không tính vào năng lực.",
+                    attempt_id,
+                    len(repeated),
+                )
+
+            # ---- F1: ScorePrediction (dashboard cũ) — chỉ ghi cho bài exam/full có câu trả lời,
+            # không ghi cho lượt làm lại đề đo (điểm bị thổi lên) ----
+            if mode == "exam" and scope == "full" and answers and scores and not repeated:
                 prediction = ScorePrediction(
                     user_id=user_id,
                     predicted_scores={"total": scores.get("totalScaled", 0)},
@@ -214,6 +231,9 @@ async def handle_message(message: aio_pika.IncomingMessage):
                         submitted_at=submitted_at,
                     )
                 )
+
+                if question_id in repeated:
+                    continue
 
                 calib = (
                     db.query(QuestionCalibration)

@@ -10,6 +10,7 @@
 | [coach-and-explain.md](coach-and-explain.md) | B (nội bộ) | AI Coach, RAG `use_rag` / `sources` |
 | [adaptive-path.md](adaptive-path.md) | A ↔ B | **Giai đoạn hoàn thiện trước demo:** lộ trình thích ứng (C1–C9), `/me/strengths`, `/me/prediction/history`, event `exam_goal.created` thêm field |
 | [ai-generation.md](ai-generation.md) | B ↔ A | Sinh nội dung AI: lô sinh, `/questions/batch` có kiểm tra chuẩn đề, kiểm trùng, duyệt câu kho đề |
+| [completed-tests.md](completed-tests.md) | A → B | content-svc mở bộ từ vựng của đề đo khi học viên đã làm đề |
 
 ## Quy ước chung
 - JSON dùng **snake_case** cho analytics-svc (FastAPI) và **camelCase** cho các service NestJS, giữ đúng thói quen hiện tại của từng service.

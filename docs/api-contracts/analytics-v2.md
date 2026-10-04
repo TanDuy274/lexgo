@@ -98,9 +98,11 @@ Mỗi điểm là 1 snapshot sau 1 attempt, sắp tăng dần theo `t`.
       "error_type": "guess_careless", "reason": "Trả lời trong 4s (< 50% thời gian trung vị của bạn ở Part 5: 22s)" }
   ],
   "error_distribution": { "knowledge_gap": 2, "guess_careless": 1, "slip": 0, "slow_correct": 1 },
-  "recurring": [ { "dimension_id": 12, "name": "Mệnh đề quan hệ", "wrong_in_last_10": 4 } ]
+  "recurring": [ { "dimension_id": 12, "name": "Mệnh đề quan hệ", "wrong_in_last_10": 4 } ],
+  "retake": { "repeated_questions": 120, "correct_first": 79, "correct_now": 86, "delta": 7 }
 }
 ```
+- `retake`: `null` nếu bài không có câu đề đo đã gặp. Có giá trị khi học viên làm lại đề đo (xem §9): `repeated_questions` câu đã gặp ở lượt trước, số câu đúng của chính các câu đó ở lần đầu (`correct_first`) và ở lượt này (`correct_now`), `delta = correct_now − correct_first` ("đúng thêm N câu so với lần đầu"). Các câu này **không** làm đổi `mastery_changes`; lượt chỉ toàn câu đã gặp thì `mastery_changes` rỗng.
 - `errors` gồm các câu sai và câu `slow_correct`.
 - `error_type` ∈ `knowledge_gap` · `guess_careless` · `slip` · `slow_correct` (quy tắc §4 R của kế hoạch tổng).
 - `mastery_changes` sắp theo `|delta|` giảm dần.
@@ -139,7 +141,7 @@ Mỗi điểm là 1 snapshot sau 1 attempt, sắp tăng dần theo `t`.
 ## 7. `POST /admin/recompute` (nội bộ)
 - Header `x-internal-secret: <INTERNAL_SECRET>`. Body `{"user_id": "uuid"}` hoặc `{}` (tất cả user).
 - Replay `answer_events` theo `submitted_at`, tính lại mastery/calibration/history.
-- Response: `{"users": 5, "answers": 1240, "duration_ms": 850}`.
+- Response: `{"users": 5, "answers": 1240, "skipped_repeats": 0, "duration_ms": 850}`. `skipped_repeats`: số câu đề đo làm lại, không tính vào năng lực (§9).
 
 ## 8. Endpoint bổ sung (giai đoạn hoàn thiện trước demo)
 Định nghĩa ở [adaptive-path.md](adaptive-path.md), cùng quy ước với file này:
@@ -147,3 +149,9 @@ Mỗi điểm là 1 snapshot sau 1 attempt, sắp tăng dần theo `t`.
 - **C2** `GET /me/strengths`: điểm mạnh (mastery ≥ 70%, ≥ 20 câu, SE ≤ 0.5).
 - **C9** `GET /me/prediction/history?days=`: điểm dự đoán tại mỗi attempt (P1).
 - Consumer `attempt.submitted` sau khi commit gọi **C4** `practice-svc /learning-paths/internal/progress`. `/admin/recompute` (§7) **không** gọi C4.
+
+## 9. Chỉ tính lần đầu gặp câu đề đo (chốt A–B 04/10/2026)
+θ, độ khó câu, điểm dự đoán và đánh giá E1 chỉ tính **lần đầu** học viên gặp mỗi câu của đề đo (Full test, Mini Nghe+Đọc). Làm lại đề đo là lượt luyện tập: bài vẫn được chấm điểm và lưu lịch sử, `answer_events` vẫn ghi (phân loại lỗi, thời gian), nhưng các câu đã gặp không cập nhật θ / độ khó, và lượt đó không ghi `score_predictions` (WMA). Lý do: học từ vựng của đề rồi làm lại đúng đề đó thì điểm bị thổi lên; năng lực tăng thật phải so trên đề khác (thi đầu và thi cuối khác đề).
+- "Câu đề đo" = `content_svc.questions.pool = 'exam'` (chỉ nằm trong đề đo). "Đã gặp" = user đã có câu trả lời cho câu đó ở một lượt nộp trước.
+- Tính theo câu, không theo lượt: lượt đầu chỉ làm Listening rồi làm lại cả đề thì phần Reading (lần đầu gặp) vẫn được tính.
+- Consumer `attempt.submitted` và `/admin/recompute` dùng cùng quy tắc (`app/services/aggregates.py: repeated_exam_items`).

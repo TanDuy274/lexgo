@@ -7,12 +7,16 @@ import {
   Get,
   Param,
   Query,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { UattemptsService } from './attempts.service';
 import { SubmitAttemptDto } from './dto/submit-attempt.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { InternalSecretGuard } from '../../common/guards/internal-secret.guard';
 import { LearnerOnlyGuard } from '../../common/guards/learner-only.guard';
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 @Controller('attempts')
 export class UattemptsController {
@@ -70,5 +74,20 @@ export class UattemptsController {
   @Get('internal/user/:userId/analytics')
   async getUserAnalytics(@Param('userId') userId: string) {
     return this.uattemptsService.getUserAnalytics(userId);
+  }
+
+  // content-svc mở bộ từ vựng của đề đo: ?testIds=a,b,c → { completed: [đề đã nộp ít nhất 1 lượt] }.
+  // id không phải UUID thì bỏ qua (Postgres báo lỗi kiểu uuid nếu lọt vào câu truy vấn).
+  @UseGuards(InternalSecretGuard)
+  @Get('internal/user/:userId/completed-tests')
+  async getCompletedTests(
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @Query('testIds') testIds?: string,
+  ) {
+    const ids = (testIds ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => UUID_RE.test(s));
+    return this.uattemptsService.getCompletedTestIds(userId, ids);
   }
 }

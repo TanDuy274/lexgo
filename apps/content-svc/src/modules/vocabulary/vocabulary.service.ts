@@ -194,9 +194,8 @@ export class VocabularyService {
     const topicMap = new Map(topics.map((t) => [t.id, t]));
 
     const newEntities = toInsert.map((dto) => {
-      const topic = topicMap.get(dto.topicId);
-      if (!topic)
-        throw new NotFoundException(`Không tìm thấy chủ đề ${dto.topicId}`);
+      // AI có khi trả topic_id null / không có: vẫn lưu (chưa có chủ đề), không làm hỏng cả lô
+      const topic = topicMap.get(dto.topicId) ?? null;
       return this.vocabRepo.create({
         word: dto.word.trim(),
         language: dto.language ?? 'en',

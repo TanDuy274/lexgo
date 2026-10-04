@@ -867,6 +867,7 @@ export class VocabularyService {
     userId: string,
     userRoles: string[] = [],
   ) {
+    if (!dto.name?.trim()) throw new BadRequestException('Tên bộ từ không được để trống');
     const isSystem = isStaff(userRoles) && !!dto.isSystem;
     const set = this.setRepo.create({
       name: dto.name.trim(),
@@ -1028,9 +1029,23 @@ export class VocabularyService {
     if (!set) throw new NotFoundException(`Không tìm thấy bộ từ vựng ${id}`);
     this.assertCanManageSet(set, userId, userRoles);
 
-    if (dto.name !== undefined) set.name = dto.name.trim();
+    if (dto.name !== undefined) {
+      if (!dto.name.trim()) throw new BadRequestException('Tên bộ từ không được để trống');
+      set.name = dto.name.trim();
+    }
     if (dto.description !== undefined) set.description = dto.description;
-    if (dto.language !== undefined) set.language = dto.language;
+    if (dto.language !== undefined && dto.language !== set.language) {
+      // Bộ chỉ chứa từ cùng ngôn ngữ: đổi ngôn ngữ khi bộ còn từ ngôn ngữ cũ thì chặn
+      const [{ n }] = await this.setRepo.manager.query(
+        `SELECT COUNT(*)::int AS n FROM content_svc.vocabulary_set_items i
+         JOIN content_svc.vocabulary v ON v.id = i.vocabulary_id AND v.deleted_at IS NULL
+         WHERE i.set_id = $1 AND v.language <> $2`,
+        [set.id, dto.language],
+      );
+      if (n > 0)
+        throw new BadRequestException(`Bộ đang có ${n} từ ngôn ngữ khác; bỏ các từ đó khỏi bộ trước khi đổi ngôn ngữ.`);
+      set.language = dto.language;
+    }
     if (dto.level !== undefined) set.level = dto.level || null;
     if (dto.sortOrder !== undefined) set.sortOrder = dto.sortOrder;
     if (set.createdBy === null) {

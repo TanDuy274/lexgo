@@ -1,4 +1,10 @@
-import { Controller, Post, Body } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Body,
+  Headers,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
@@ -35,9 +41,11 @@ export class AuthController {
   /**
    * Được gọi sau khi api-gateway đã xác thực Google OAuth thành công
    * và đã có profile từ Google. KHÔNG expose trực tiếp ra internet.
+   * Profile do bên gọi tự khai (email trùng thì liên kết vào tài khoản có sẵn) → bắt buộc secret nội bộ.
    */
   @Post('google-login')
   googleLogin(
+    @Headers('x-internal-secret') secret: string,
     @Body()
     profile: {
       providerUid: string;
@@ -46,6 +54,12 @@ export class AuthController {
       avatarUrl?: string;
     },
   ) {
+    if (
+      !process.env.INTERNAL_SECRET ||
+      secret !== process.env.INTERNAL_SECRET
+    ) {
+      throw new UnauthorizedException('Sai hoặc thiếu x-internal-secret');
+    }
     return this.authService.loginWithGoogleProfile(profile);
   }
 

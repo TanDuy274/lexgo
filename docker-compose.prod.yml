@@ -85,6 +85,8 @@ services:
     build:
       dockerfile: Dockerfile.prod
     volumes: !reset []
+    environment:
+      INTERNAL_SECRET: ${INTERNAL_SECRET:?Dat INTERNAL_SECRET trong .env}
   content-svc:
     build:
       dockerfile: Dockerfile.prod

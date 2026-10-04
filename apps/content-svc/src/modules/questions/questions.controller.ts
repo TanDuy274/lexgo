@@ -14,6 +14,7 @@ import {
   ParseUUIDPipe,
   UseGuards,
   UnauthorizedException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { QuestionsService } from './questions.service';
 import { CreateQuestionDto } from './dto/create-question.dto';
@@ -194,20 +195,42 @@ export class QuestionsController {
     return this.questionsService.check(dto);
   }
 
-  /** GET /api/questions — List với filter (public, student thấy approved only) */
+  /**
+   * GET /api/questions — List với filter. Chỉ admin / content_manager, hoặc ai-svc gọi nội bộ (few-shot,
+   * nhận bản public như trước). Học viên không cần: câu hỏi đến tay họ qua API đề thi. Mở công khai thì ai
+   * cũng duyệt được cả kho đề đo, lấy id rồi hỏi /answer-key.
+   */
   @Get()
   @UseGuards(OptionalJwtAuthGuard)
-  findAll(@Query() filter: QuestionFilterDto, @Req() req: any) {
+  findAll(
+    @Query() filter: QuestionFilterDto,
+    @Req() req: any,
+    @Headers('x-internal-secret') secret?: string,
+  ) {
     const roles: string[] = req.user?.roles ?? [];
+    this.assertStaffOrInternal(roles, secret);
     return this.questionsService.findAll(filter, roles);
   }
 
-  /** GET /api/questions/:id — Chi tiết câu hỏi (isCorrect ẩn với student) */
+  /** GET /api/questions/:id — Chi tiết câu hỏi (cùng quyền như danh sách) */
   @Get(':id')
   @UseGuards(OptionalJwtAuthGuard)
-  findOne(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+  findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: any,
+    @Headers('x-internal-secret') secret?: string,
+  ) {
     const roles: string[] = req.user?.roles ?? [];
+    this.assertStaffOrInternal(roles, secret);
     return this.questionsService.findOne(id, roles);
+  }
+
+  private assertStaffOrInternal(roles: string[], secret?: string) {
+    if (roles.includes('admin') || roles.includes('content_manager')) return;
+    if (secret) return this.assertInternal(secret);
+    throw new ForbiddenException(
+      'Chỉ quản trị viên / người soạn nội dung xem được ngân hàng câu hỏi',
+    );
   }
 
   /**

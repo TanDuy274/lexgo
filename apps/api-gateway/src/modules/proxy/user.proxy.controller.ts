@@ -1,7 +1,21 @@
-import { Controller, All, Req, Res, HttpException } from '@nestjs/common';
+import {
+  Controller,
+  All,
+  Req,
+  Res,
+  HttpException,
+  NotFoundException,
+} from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import type { Request, Response } from 'express';
 import { firstValueFrom } from 'rxjs';
+
+/**
+ * /auth/* của user-svc là endpoint nội bộ, chỉ module auth của gateway được gọi
+ * (vd. google-login nhận profile do bên gọi tự khai → ai gọi được là đăng nhập thành bất kỳ email nào).
+ * Express so khớp route không phân biệt hoa thường và không gộp "//", nên chuẩn hoá trước khi so.
+ */
+const INTERNAL_AUTH_PATH = /^\/+auth(\/|$)/i;
 
 @Controller('user-svc')
 export class UserProxyController {
@@ -10,6 +24,15 @@ export class UserProxyController {
   @All('*')
   async forward(@Req() req: Request, @Res() res: Response) {
     const cleanUrl = req.url.replace(/^\/user-svc/, '');
+    let pathname = cleanUrl.split('?')[0];
+    try {
+      pathname = decodeURIComponent(pathname);
+    } catch {
+      // %-encoding hỏng: so trên chuỗi gốc
+    }
+    if (INTERNAL_AUTH_PATH.test(pathname)) {
+      throw new NotFoundException();
+    }
     const targetUrl = `${process.env.USER_SVC_URL}${cleanUrl}`;
     try {
       const headers = {

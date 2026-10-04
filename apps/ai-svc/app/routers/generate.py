@@ -223,6 +223,23 @@ def list_jobs(
     } for j in q.order_by(AiGenerationJob.created_at.desc()).limit(limit).all()]
 
 
+@router.get("/status")
+async def ai_status(_: dict = Depends(require_staff)):
+    """Trạng thái AI cho admin: ai-svc trả lời được nghĩa là API chạy; `worker` = có ai-consumer đang nghe
+    hàng đợi (không có thì lô / AI điền / tạo audio nằm "chờ" mãi). Không gọi LLM."""
+    try:
+        connection = await asyncio.wait_for(aio_pika.connect_robust(settings.rabbitmq_url), timeout=3)
+        async with connection:
+            channel = await connection.channel()
+            queue = await channel.declare_queue(QUEUE_NAME, durable=True, passive=True)
+            res = queue.declaration_result
+            return {"api": True, "queue": True, "worker": res.consumer_count > 0,
+                    "consumers": res.consumer_count, "waiting": res.message_count}
+    except Exception as exc:  # RabbitMQ tắt / chưa có hàng đợi: coi như không có bộ xử lý
+        logger.warning("Không đọc được trạng thái hàng đợi AI: %s", exc)
+        return {"api": True, "queue": False, "worker": False, "consumers": 0, "waiting": None}
+
+
 @router.get("/jobs/summary")
 def jobs_summary(db: Session = Depends(get_db), _: dict = Depends(require_staff)):
     """Job lỗi trong 7 ngày và job treo (queued / processing quá 30 phút), cho mục "Cần xử lý" ở Tổng quan admin."""

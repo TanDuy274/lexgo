@@ -369,7 +369,7 @@ export function VocabularyGenerateModal({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex h-[65vh] max-h-200 flex-col md:flex-row">
+        <div className={`flex flex-col md:flex-row ${hasResults ? "h-[65vh] max-h-200" : ""}`}>
           {/* Cột trái: Form nhập liệu */}
           <div className={`${hasResults ? 'w-full md:w-100 border-b md:border-b-0 md:border-r shrink-0' : 'w-full'} p-6 overflow-y-auto bg-muted/40`}>
             <Tabs
@@ -486,7 +486,7 @@ export function VocabularyGenerateModal({
                 <div className="space-y-2">
                   <Label>Chủ đề</Label>
                   <Select 
-                    value={selectedTopics.length > 0 ? selectedTopics[0] : undefined} 
+                    value={selectedTopics[0] ?? null} 
                     onValueChange={(val) => val && setSelectedTopics([val])}
                   >
                     <SelectTrigger>
@@ -606,7 +606,8 @@ export function VocabularyGenerateModal({
                             )}
                             <span className="text-xs px-2 py-0.5 bg-muted text-muted-foreground rounded-md font-medium capitalize">{item.part_of_speech}</span>
                             <span className="text-xs px-2 py-0.5 border rounded-md font-semibold">{item.difficulty}</span>
-                            <span className="text-sm font-mono text-muted-foreground w-full sm:w-auto">{item.pronunciation}</span>
+                            {/* Không dùng font-mono: font mono vẽ IPA (ɪ, ˈ, ː) giống I, ', : */}
+                            <span className="text-sm text-muted-foreground w-full sm:w-auto">{item.pronunciation}</span>
                           </div>
                           
                           <div className="flex items-center gap-1">

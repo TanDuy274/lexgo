@@ -6,7 +6,6 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DialogFooter,
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -23,7 +22,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { fetchApi } from "@/lib/api";
-import { Loader2, Trash2, Wand2, Volume2 } from "lucide-react";
+import { Loader2, Trash2, Wand2 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { fromAiCollocations, fromAiWords } from "./related-words-field";
 
@@ -51,7 +50,6 @@ export function VocabularyGenerateModal({
   // Extract inputs
   const [tests, setTests] = useState<any[]>([]);
   const [selectedTestId, setSelectedTestId] = useState<string>("");
-  const [selectedPartId, setSelectedPartId] = useState<string>("all");
   const [extractCount, setExtractCount] = useState<number | string>(10);
   // Trống = không giới hạn độ khó (ô "Tùy chọn"); tách khỏi độ khó của tab Theo chủ đề
   const [extractDifficulty, setExtractDifficulty] = useState("");
@@ -98,7 +96,6 @@ export function VocabularyGenerateModal({
       loadInitialData();
       setResults([]);
       setSelectedTestId("");
-      setSelectedPartId("all");
       setSelectedTopics([]);
       setExtractDifficulty("");
       setTargetSet("");
@@ -166,9 +163,6 @@ export function VocabularyGenerateModal({
         }
         body.action_type = "extract_from_test";
         body.test_id = selectedTestId;
-        if (selectedPartId !== "all") {
-           body.part_id = parseInt(selectedPartId, 10);
-        }
         body.count = finalExtractCount;
         body.include_existing = includeExisting;
         const picked = tests.find((t) => t.id === selectedTestId);
@@ -275,7 +269,8 @@ export function VocabularyGenerateModal({
       });
 
       if (res && res.total !== undefined) {
-        toast.success(`Đã lưu ${res.inserted} từ vựng mới (Bỏ qua ${res.skipped} từ bị trùng)`);
+        const notes: string[] = [];
+        if (res.skipped) notes.push(`${res.skipped} từ đã có trong kho không lưu lại`);
 
         // Gắn từ mới vào bộ đã chọn (từ còn chờ duyệt; duyệt cả bộ trong "Quản lý từ")
         // Bộ của đề nhận cả từ đã có trong kho (không lưu lại, chỉ gắn vào bộ)
@@ -310,9 +305,7 @@ export function VocabularyGenerateModal({
               method: "POST",
               body: JSON.stringify({ vocabularyIds: ids }),
             });
-            toast.success(`Đã thêm ${ids.length} từ vào bộ "${setName}"`, {
-              description: "Soát rồi duyệt cả bộ ở tab Bộ từ → Quản lý từ.",
-            });
+            notes.push(`đã gắn ${ids.length} từ vào bộ "${setName}" (soát rồi duyệt ở tab Bộ từ → Quản lý từ)`);
           } catch (setErr) {
             // Lỗi đã hiện toast từ fetchApi; từ vẫn lưu trong kho
             console.error(setErr);
@@ -322,16 +315,19 @@ export function VocabularyGenerateModal({
         // Kích hoạt sinh audio ngầm cho các từ mới được tạo
         if (res.createdItems && res.createdItems.length > 0) {
           try {
-            toast.info(`Đang tạo phát âm (audio) ngầm cho ${res.createdItems.length} từ...`);
             await fetchApi("/ai-svc/generate/vocabulary-audio", {
               method: "POST",
               body: JSON.stringify({ items: res.createdItems }),
             });
+            notes.push("audio Mỹ / Anh đang tạo nền");
           } catch (audioErr) {
             console.error("Lỗi khi trigger sinh audio:", audioErr);
-            toast.warning("Lưu thành công nhưng lỗi khởi tạo quá trình sinh audio.");
+            notes.push("chưa tạo được audio (mở từ → AI tạo lại audio)");
           }
         }
+        toast.success(`Đã lưu ${res.inserted} từ mới vào hàng Chờ duyệt`, {
+          description: notes.length ? notes.join("; ") + "." : undefined,
+        });
         
         onSuccess();
         onOpenChange(false);
@@ -369,14 +365,23 @@ export function VocabularyGenerateModal({
             <Wand2 className="size-5 text-secondary" /> Sinh từ vựng bằng AI
           </DialogTitle>
           <DialogDescription>
-            Từ đã có trong kho được lọc ra. Từ sinh xong vào hàng Chờ duyệt.
+            Từ mới lưu vào kho ở trạng thái Chờ duyệt; chọn bộ ở cuối để gắn luôn vào bộ từ.
           </DialogDescription>
         </DialogHeader>
 
         <div className="flex h-[65vh] max-h-200 flex-col md:flex-row">
           {/* Cột trái: Form nhập liệu */}
           <div className={`${hasResults ? 'w-full md:w-100 border-b md:border-b-0 md:border-r shrink-0' : 'w-full'} p-6 overflow-y-auto bg-muted/40`}>
-            <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+            <Tabs
+              value={activeTab}
+              onValueChange={(v) => {
+                setActiveTab(v);
+                setResults([]);
+                setTargetSet("");
+                setNewSetName("");
+              }}
+              className="w-full"
+            >
               <TabsList className="grid w-full grid-cols-2 mb-6">
                 <TabsTrigger value="extract">Từ đề thi</TabsTrigger>
                 <TabsTrigger value="generate">Theo chủ đề</TabsTrigger>
@@ -384,10 +389,10 @@ export function VocabularyGenerateModal({
               
               <TabsContent value="extract" className="space-y-4">
                 <div className="space-y-2">
-                  <Label>Đề luyện</Label>
+                  <Label>Đề</Label>
                   <Select value={selectedTestId} onValueChange={(val) => val && pickTest(val)}>
                     <SelectTrigger>
-                      <SelectValue placeholder="Chọn đề luyện đã xuất bản…">
+                      <SelectValue placeholder="Chọn đề đã xuất bản…">
                         {selectedTestId ? tests.find(t => t.id === selectedTestId)?.title : null}
                       </SelectValue>
                     </SelectTrigger>
@@ -559,7 +564,12 @@ export function VocabularyGenerateModal({
             <div className="flex-1 flex flex-col bg-muted/40 min-w-0">
               <div className="p-4 border-b flex justify-between items-center bg-card sticky top-0 z-10">
                 <h3 className="font-semibold flex items-center gap-2">
-                  {results.length} từ mới
+                  {results.length} từ
+                  {results.some((r) => r.in_bank) && (
+                    <span className="text-xs font-normal text-muted-foreground">
+                      ({results.filter((r) => !r.in_bank).length} mới, {results.filter((r) => r.in_bank).length} đã có trong kho)
+                    </span>
+                  )}
                 </h3>
                 <div className="flex items-center gap-4 text-sm">
                   <label className="flex items-center gap-2 cursor-pointer">
@@ -603,7 +613,8 @@ export function VocabularyGenerateModal({
                             <Button 
                               variant="ghost" 
                               size="icon" 
-                              className="h-8 w-8 text-muted-foreground hover:text-red-600 hover:bg-destructive/10 shrink-0"
+                              aria-label="Bỏ từ này"
+                              className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10 shrink-0"
                               onClick={() => removeResult(item._id)}
                             >
                               <Trash2 className="h-4 w-4" />
@@ -638,11 +649,11 @@ export function VocabularyGenerateModal({
                 </div>
               </div>
               
-              <div className="p-4 border-t bg-card flex flex-wrap items-center justify-end gap-3 sticky bottom-0 z-10">
-                <div className="mr-auto flex flex-wrap items-center gap-2">
-                  <Label className="text-sm">Lưu vào bộ</Label>
+              <div className="sticky bottom-0 z-10 flex flex-col gap-3 border-t bg-card p-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Label className="w-20 shrink-0 text-sm">Lưu vào bộ</Label>
                   <Select value={targetSet || "none"} onValueChange={(v) => setTargetSet(!v || v === "none" ? "" : v)}>
-                    <SelectTrigger className="w-56">
+                    <SelectTrigger className="min-w-48 flex-1">
                       <SelectValue>
                         {(v) =>
                           !v || v === "none"
@@ -666,13 +677,14 @@ export function VocabularyGenerateModal({
                   </Select>
                   {targetSet === "__new" && (
                     <Input
-                      className="w-56"
+                      className="min-w-48 flex-1"
                       placeholder="Tên bộ mới"
                       value={newSetName}
                       onChange={(e) => setNewSetName(e.target.value)}
                     />
                   )}
                 </div>
+                <div className="flex justify-end gap-2">
                 <Button variant="outline" onClick={() => setResults([])}>Xóa kết quả</Button>
                 <Button 
                   onClick={handleSave} 
@@ -682,6 +694,7 @@ export function VocabularyGenerateModal({
                   {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
                   {isSaving ? 'Đang lưu…' : `Lưu ${selectedCount} từ`}
                 </Button>
+                </div>
               </div>
             </div>
           )}

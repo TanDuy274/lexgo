@@ -185,6 +185,11 @@ function EntryList({
                       Nháp
                     </Badge>
                   )}
+                  {!r.embeddingModel && (
+                    <Badge variant="outline" className="ml-2 border-warning text-warning-foreground" title="AI chưa dùng mục này để trả lời">
+                      Chưa có vector
+                    </Badge>
+                  )}
                 </td>
                 <td className="px-2 text-muted-foreground">
                   {KB_KIND_LABEL[r.kind] ?? r.kind}
@@ -372,10 +377,11 @@ function Coverage({ onReembedded }: { onReembedded: () => void }) {
     },
   ];
 
-  const reembed = async () => {
+  const missing = data.embeddingModels.find((m) => !m.model)?.n ?? 0;
+  const reembed = async (onlyMissing = false) => {
     setBusy(true);
     try {
-      const r = await fetchApi(`${KB_BASE}/reembed`, { method: "POST" });
+      const r = await fetchApi(`${KB_BASE}/reembed${onlyMissing ? "?missing=true" : ""}`, { method: "POST" });
       toast.success(`Đã tạo lại vector cho ${r.count} mục`);
       onReembedded();
     } catch {
@@ -408,11 +414,17 @@ function Coverage({ onReembedded }: { onReembedded: () => void }) {
         <span className={cn(models.length > 1 && "text-warning-foreground")}>
           Vector tạo bằng{" "}
           {models
-            .map((m) => `${m.model ?? "chưa rõ"} (${m.n} mục)`)
+            .map((m) => `${m.model ?? "chưa có vector"} (${m.n} mục)`)
             .join(", ") || "—"}
           {models.length > 1 && ", không đồng nhất nên tạo lại"}
         </span>
-        <Button variant="outline" size="sm" disabled={busy} onClick={reembed}>
+        {missing > 0 && (
+          <Button size="sm" disabled={busy} onClick={() => reembed(true)}>
+            {busy ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+            Tạo vector cho {missing} mục còn thiếu
+          </Button>
+        )}
+        <Button variant="outline" size="sm" disabled={busy} onClick={() => reembed()}>
           {busy ? <Loader2 className="animate-spin" /> : <RefreshCw />}
           Tạo lại vector
         </Button>

@@ -206,9 +206,16 @@ export function VocabularyForm({
       const jobId = triggerRes.job_id;
       if (!jobId) throw new Error("Không nhận được Job ID từ AI Service");
 
-      // 2. Poll job status
+      // 2. Poll job status (tối đa 3 phút: bộ xử lý AI dừng thì job nằm "chờ" mãi)
       stopPolling();
+      const startedAt = Date.now();
       pollRef.current = setInterval(async () => {
+        if (Date.now() - startedAt > 3 * 60_000) {
+          stopPolling();
+          setIsLookingUp(false);
+          setInlineError("AI chưa phản hồi sau 3 phút (bộ xử lý AI có thể đang dừng). Điền tay hoặc thử lại sau.");
+          return;
+        }
         try {
           const statusRes = await fetchApi(`/ai-svc/generate/job/${jobId}`);
           
@@ -259,7 +266,8 @@ export function VocabularyForm({
     } catch (e) {
       console.error("Magic Fill Error:", e);
       setIsLookingUp(false);
-      setInlineError("Lỗi kết nối đến AI Service!");
+      // fetchApi đã đổi lỗi gateway / mạng thành câu "Dịch vụ AI đang tạm dừng…"
+      setInlineError(e instanceof Error && e.message ? e.message : "Chưa gọi được AI, thử lại sau.");
     }
   };
 

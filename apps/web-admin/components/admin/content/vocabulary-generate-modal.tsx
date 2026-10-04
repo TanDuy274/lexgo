@@ -200,9 +200,18 @@ export function VocabularyGenerateModal({
       const jobId = triggerRes.job_id;
       if (!jobId) throw new Error("Không nhận được Job ID từ AI Service");
 
-      // Poll job status
+      // Poll job status (tối đa 4 phút: bộ xử lý AI dừng thì job nằm "chờ" mãi)
       stopPolling();
+      const startedAt = Date.now();
       pollRef.current = setInterval(async () => {
+        if (Date.now() - startedAt > 4 * 60_000) {
+          stopPolling();
+          setIsGenerating(false);
+          toast.error("AI chưa phản hồi sau 4 phút", {
+            description: "Bộ xử lý AI có thể đang dừng. Thêm từ thủ công hoặc thử lại sau.",
+          });
+          return;
+        }
         try {
           const statusRes = await fetchApi(`/ai-svc/generate/job/${jobId}`);
           

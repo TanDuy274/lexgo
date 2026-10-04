@@ -21,6 +21,9 @@ export class ApiError extends Error {
   }
 }
 
+/** Thông báo chung khi dịch vụ AI tạm dừng: phần soạn tay vẫn dùng được */
+export const AI_DOWN_MESSAGE = 'Dịch vụ AI đang tạm dừng. Phần soạn tay vẫn dùng bình thường; thử lại sau.';
+
 /** `silent: true` thì không hiện toast khi lỗi (dùng cho thao tác hàng loạt, tự gom lỗi). */
 export async function fetchApi(
   endpoint: string,
@@ -42,7 +45,15 @@ export async function fetchApi(
     credentials: 'include',
   };
 
-  let response = await fetch(url, config);
+  let response: Response;
+  try {
+    response = await fetch(url, config);
+  } catch {
+    // Mất mạng / gateway không phản hồi: fetch ném TypeError, trước đây không có thông báo nào
+    const msg = endpoint.startsWith('/ai-svc') ? AI_DOWN_MESSAGE : 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.';
+    if (!silent) toast.error(msg);
+    throw new ApiError(msg, 0);
+  }
 
   if (response.status === 401 && endpoint !== '/auth/login' && endpoint !== '/auth/refresh') {
     let refreshPromise;
@@ -112,7 +123,13 @@ export async function fetchApi(
   if (!response.ok) {
     let errorMessage = 'An error occurred';
     let issues: string[] = [];
+    // ai-svc tắt: Traefik trả 404 "page not found" (chữ thường, không phải JSON) hoặc 502/503/504
+    const aiDown =
+      endpoint.startsWith('/ai-svc') &&
+      ([502, 503, 504].includes(response.status) ||
+        (response.status === 404 && !(response.headers.get('content-type') ?? '').includes('json')));
     try {
+      if (aiDown) throw new Error('ai-down');
       const errorData = await response.json();
       if (Array.isArray(errorData.issues)) issues = errorData.issues;
       if (errorData.detail) {
@@ -125,7 +142,7 @@ export async function fetchApi(
         errorMessage = errorData.message || errorMessage;
       }
     } catch {
-      errorMessage = response.statusText;
+      errorMessage = aiDown ? AI_DOWN_MESSAGE : response.statusText;
     }
     
     // Only show toast if it's not a 401 (which redirects to login usually)

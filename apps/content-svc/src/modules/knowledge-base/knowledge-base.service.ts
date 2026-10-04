@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, Repository, IsNull } from 'typeorm';
 import { KnowledgeBase } from './entities/knowledge-base.entity';
 import { CreateKnowledgeBaseDto } from './dto/create-knowledge-base.dto';
 import {
@@ -94,6 +94,22 @@ export class KnowledgeBaseService {
     return kb;
   }
 
+  /**
+   * Như withEmbedding nhưng AI tạm dừng thì vẫn cho lưu nội dung: bỏ vector cũ (không bao giờ để vector
+   * lệch nội dung), mục chưa có vector thì RAG bỏ qua (search lọc embedding IS NOT NULL) tới khi tạo lại.
+   * Trả về true nếu chưa tạo được vector.
+   */
+  private async tryEmbedding(kb: KnowledgeBase) {
+    try {
+      await this.withEmbedding(kb);
+      return false;
+    } catch {
+      kb.embedding = null as unknown as string;
+      kb.embeddingModel = null;
+      return true;
+    }
+  }
+
   // ─── CRUD ──────────────────────────────────────────────────
 
   async create(dto: CreateKnowledgeBaseDto, userId?: string) {
@@ -105,8 +121,9 @@ export class KnowledgeBaseService {
       status: dto.status ?? 'draft',
       updatedBy: userId ?? null,
     });
-    await this.repo.save(await this.withEmbedding(kb));
-    return this.findOne(kb.id);
+    const vectorPending = await this.tryEmbedding(kb);
+    await this.repo.save(kb);
+    return { ...(await this.findOne(kb.id)), vectorPending };
   }
 
   async update(id: string, dto: UpdateKnowledgeBaseDto, userId?: string) {
@@ -121,10 +138,12 @@ export class KnowledgeBaseService {
     const before = this.embedText(kb);
     Object.assign(kb, dto, { updatedBy: userId ?? kb.updatedBy });
     // Chỉ tạo lại vector khi phần đem đi nhúng thay đổi (đổi trạng thái thì không)
-    if (this.embedText(kb) !== before || !kb.embeddingModel)
-      await this.withEmbedding(kb);
+    const vectorPending =
+      this.embedText(kb) !== before || !kb.embeddingModel
+        ? await this.tryEmbedding(kb)
+        : false;
     await this.repo.save(kb);
-    return this.findOne(id);
+    return { ...(await this.findOne(id)), vectorPending };
   }
 
   async upsertBySlug(dto: CreateKnowledgeBaseDto & { slug: string }) {
@@ -275,8 +294,11 @@ export class KnowledgeBaseService {
   }
 
   /** Tạo lại vector cho mọi mục (sau khi đổi model embedding) */
-  async reembedAll() {
-    const all = await this.repo.find();
+  /** onlyMissing: chỉ mục chưa có vector (lưu lúc AI tạm dừng) */
+  async reembedAll(onlyMissing = false) {
+    const all = await this.repo.find(
+      onlyMissing ? { where: { embeddingModel: IsNull() } } : {},
+    );
     let model = '';
     for (const kb of all) {
       await this.withEmbedding(kb);

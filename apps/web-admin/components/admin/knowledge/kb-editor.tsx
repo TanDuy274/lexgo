@@ -97,13 +97,16 @@ export function KbEditor({
         examples: draft.examples.trim() || null,
         keywords: draft.keywords.trim() || null,
       });
-      await fetchApi(entry ? `${KB_BASE}/${entry.id}` : KB_BASE, {
+      const res = await fetchApi(entry ? `${KB_BASE}/${entry.id}` : KB_BASE, {
         method: entry ? "PATCH" : "POST",
         body,
       });
-      toast.success(
-        entry ? "Đã lưu và tạo lại vector" : "Đã thêm mục tri thức",
-      );
+      if (res?.vectorPending)
+        // AI tạm dừng: nội dung đã lưu, chưa có vector nên AI chưa dùng mục này
+        toast.warning("Đã lưu, nhưng AI đang tạm dừng nên chưa tạo được vector", {
+          description: "AI chưa dùng mục này để trả lời. Khi AI chạy lại, bấm \"Tạo vector cho mục còn thiếu\" ở tab Độ phủ.",
+        });
+      else toast.success(entry ? "Đã lưu và cập nhật vector" : "Đã thêm mục tri thức");
       onSaved();
     } catch {
       // fetchApi đã báo lỗi (vd. nội dung quá ngắn, không tạo được vector)
@@ -302,6 +305,11 @@ export function KbEditor({
               ))}
             </div>
           </Field>
+          {entry && !entry.embeddingModel && (
+            <p className="text-xs text-warning-foreground">
+              Mục này chưa có vector (lưu lúc AI tạm dừng) nên AI chưa dùng để trả lời. Lưu lại khi AI chạy để tạo vector.
+            </p>
+          )}
           {entry?.embeddingModel && (
             <p className="text-xs text-muted-foreground">
               Vector hiện tại tạo bằng <code>{entry.embeddingModel}</code>. Lưu

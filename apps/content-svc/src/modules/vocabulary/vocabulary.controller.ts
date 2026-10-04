@@ -65,14 +65,62 @@ export class VocabularyController {
     return this.vocabularyService.getExistingWords(topicId);
   }
 
+  /** Từ kho chung còn thiếu bản dịch ví dụ / từ liên quan (script ai-svc fill_vocab_details.py) */
+  @Get('internal/missing-details')
+  missingDetailsInternal(
+    @Headers('x-internal-secret') secret: string,
+    @Query('limit') limit?: string,
+  ) {
+    this.assertInternal(secret);
+    return this.vocabularyService.findMissingDetails(Number(limit) || 200);
+  }
+
+  /** Ghi bản dịch ví dụ / từ liên quan, chỉ vào ô đang trống (không đè chỗ admin đã soạn) */
+  @Patch('internal/:id/details')
+  fillDetailsInternal(
+    @Headers('x-internal-secret') secret: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateVocabularyDto,
+  ) {
+    this.assertInternal(secret);
+    return this.vocabularyService.fillDetails(id, dto);
+  }
+
+  /** Ghi một giọng đọc (accent: us / uk / cn / jp…; bỏ trống = giọng chính → cả audio_url) */
   @Patch('internal/:id/audio')
   updateAudioInternal(
     @Headers('x-internal-secret') secret: string,
     @Param('id', ParseUUIDPipe) id: string,
     @Body('audioUrl') audioUrl: string,
+    @Body('accent') accent?: string,
   ) {
     this.assertInternal(secret);
-    return this.vocabularyService.updateVocab(id, { audioUrl });
+    return this.vocabularyService.setAudioVariant(id, audioUrl, accent);
+  }
+
+  @Get('internal/audio-status')
+  audioStatusInternal(
+    @Headers('x-internal-secret') secret: string,
+    @Query('limit') limit?: string,
+  ) {
+    this.assertInternal(secret);
+    return this.vocabularyService.audioStatus(Number(limit) || 1000);
+  }
+
+  /** Admin: dải số liệu kho từ (thiếu audio / ví dụ, chưa vào bộ, số học viên) */
+  @Get('admin/stats')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'content_manager')
+  adminStats() {
+    return this.vocabularyService.adminStats();
+  }
+
+  /** Admin: từ học viên tự lưu nhiều mà kho chung chưa có */
+  @Get('admin/popular-saved')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'content_manager')
+  popularSaved(@Query('limit') limit?: string) {
+    return this.vocabularyService.popularSavedWords(Number(limit) || 20);
   }
 
   @Get()

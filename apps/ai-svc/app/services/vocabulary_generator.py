@@ -1,5 +1,6 @@
 import logging
 import json
+import re
 from app.core.llm_client import llm_client
 from app.schemas.generation import GenerateVocabularyRequest, VocabularyLLM
 from app.services.content_client import content_client
@@ -15,9 +16,14 @@ Bạn bắt buộc phải trả về kết quả dưới định dạng JSON kh�
   "word": "từ vựng gốc",
   "meaning_vi": "Nghĩa tiếng Việt ngắn gọn, chính xác nhất trong bối cảnh TOEIC",
   "meaning_en": "Nghĩa tiếng Anh ngắn gọn, chính xác nhất",
-  "part_of_speech": "Từ loại (noun, verb, adj, adv, prep, conj, pron)",
+  "part_of_speech": "Từ loại (noun, verb, adj, adv, prep, conj, pron, phrase, phrasal verb)",
   "pronunciation": "Phiên âm IPA chuẩn",
   "example_sentence": "Một câu ví dụ tiếng Anh ngắn gọn, tự nhiên, và PHẢI mang đậm ngữ cảnh của đề thi TOEIC",
+  "example_translation": "Bản dịch tiếng Việt tự nhiên của câu ví dụ",
+  "word_family": [{{"word": "carrier", "part_of_speech": "noun", "meaning_vi": "hãng vận chuyển"}}],
+  "synonyms": [{{"word": "transport", "part_of_speech": "verb", "meaning_vi": "vận chuyển"}}],
+  "antonyms": [{{"word": "drop", "part_of_speech": "verb", "meaning_vi": "đánh rơi"}}],
+  "collocations": [{{"phrase": "carry out", "meaning_vi": "thực hiện"}}],
   "difficulty": "Mức độ khó của từ theo chuẩn CEFR (chỉ được chọn 1 trong các giá trị sau: A1, A2, B1, B2, C1, C2)",
   "topic_id": 1,
   "is_valid": true
@@ -25,10 +31,16 @@ Bạn bắt buộc phải trả về kết quả dưới định dạng JSON kh�
 
 LƯU Ý QUAN TRỌNG:
 1. Bạn KHÔNG ĐƯỢC TỰ ĐỘNG SỬA LỖI CHÍNH TẢ để tiếp tục sinh dữ liệu. Nếu từ vựng bị sai chính tả (ví dụ: 'accomplit' thay vì 'accomplish'), hoặc là từ vô nghĩa, bạn PHẢI trả về `"is_valid": false` và để trống các trường còn lại. NẾU BẠN ĐOÁN ĐƯỢC từ người dùng muốn nhập (ví dụ gõ sai), hãy điền từ đúng vào trường `"suggested_word"`.
-2. Từ loại (part_of_speech) CHỈ được chọn 1 trong các giá trị sau: noun, verb, adj, adv, prep, conj, pron.
+2. Từ loại (part_of_speech) CHỈ được chọn 1 trong các giá trị sau: noun, verb, adj, adv, prep, conj, pron, phrase, phrasal verb.
 3. pronunciation phải được đặt trong cặp dấu / / (vd: /əˈkɒmplɪʃ/).
 4. Dựa vào danh sách chủ đề sau đây, BẮT BUỘC chọn MỘT `topic_id` phù hợp nhất (chỉ trả về phần SỐ của ID, tuyệt đối không trả về null):
 {topic_list}
+5. Từ liên quan:
+- word_family: 0–3 từ CÙNG GỐC nhưng KHÁC từ loại (vd. carry → carrier, carriage); không lặp lại chính từ gốc.
+- synonyms / antonyms: 0–3 từ mỗi loại, đúng nghĩa trong ngữ cảnh TOEIC của câu ví dụ, ưu tiên từ hay gặp trong đề; không có thì để [].
+- collocations: 0–3 cụm hay đi với từ này trong TOEIC (vd. "submit a report", "carry out").
+- Mọi meaning_vi ngắn gọn (1–5 chữ). Từ loại của từ liên quan dùng cùng bộ giá trị với part_of_speech.
+- Các từ trong mẫu JSON (carrier, transport, drop, carry out) chỉ minh họa định dạng; mỗi từ phải có từ liên quan RIÊNG của nó.
 """
 
 BATCH_SYSTEM_PROMPT = """
@@ -40,9 +52,14 @@ Kết quả trả về bắt buộc phải là JSON có định dạng:
       "word": "từ vựng gốc",
       "meaning_vi": "Nghĩa tiếng Việt",
       "meaning_en": "Nghĩa tiếng Anh",
-      "part_of_speech": "Từ loại (noun, verb, adj, adv, prep, conj, pron)",
+      "part_of_speech": "Từ loại (noun, verb, adj, adv, prep, conj, pron, phrase, phrasal verb)",
       "pronunciation": "/IPA/",
       "example_sentence": "Ví dụ TOEIC",
+      "example_translation": "Bản dịch tiếng Việt tự nhiên của câu ví dụ",
+      "word_family": [{{"word": "carrier", "part_of_speech": "noun", "meaning_vi": "hãng vận chuyển"}}],
+      "synonyms": [{{"word": "transport", "part_of_speech": "verb", "meaning_vi": "vận chuyển"}}],
+      "antonyms": [{{"word": "drop", "part_of_speech": "verb", "meaning_vi": "đánh rơi"}}],
+      "collocations": [{{"phrase": "carry out", "meaning_vi": "thực hiện"}}],
       "difficulty": "A1, A2, B1, B2, C1, C2",
       "topic_id": 1
     }}
@@ -50,10 +67,16 @@ Kết quả trả về bắt buộc phải là JSON có định dạng:
 }}
 
 LƯU Ý QUAN TRỌNG:
-1. Từ loại (part_of_speech) CHỈ được chọn 1 trong: noun, verb, adj, adv, prep, conj, pron.
+1. Từ loại (part_of_speech) CHỈ được chọn 1 trong: noun, verb, adj, adv, prep, conj, pron, phrase, phrasal verb.
 2. Cấp độ (difficulty) NÊN dùng chuẩn CEFR (A1, A2, B1, B2, C1, C2) trừ khi có yêu cầu khác.
 3. Dựa vào danh sách chủ đề sau đây, BẮT BUỘC chọn MỘT `topic_id` phù hợp nhất cho mỗi từ:
 {topic_list}
+4. Từ liên quan của mỗi từ:
+- word_family: 0–3 từ CÙNG GỐC nhưng KHÁC từ loại (vd. carry → carrier, carriage); không lặp lại chính từ gốc.
+- synonyms / antonyms: 0–3 từ mỗi loại, đúng nghĩa trong ngữ cảnh TOEIC của câu ví dụ, ưu tiên từ hay gặp trong đề; không có thì để [].
+- collocations: 0–3 cụm hay đi với từ này trong TOEIC (vd. "submit a report", "carry out").
+- Mọi meaning_vi ngắn gọn (1–5 chữ). Từ loại của từ liên quan dùng cùng bộ giá trị với part_of_speech.
+- Các từ trong mẫu JSON (carrier, transport, drop, carry out) chỉ minh họa định dạng; mỗi từ phải có từ liên quan RIÊNG của nó.
 """
 
 async def generate_vocabulary_data(request: GenerateVocabularyRequest) -> dict:
@@ -112,6 +135,7 @@ async def extract_vocabulary_from_test(request: GenerateVocabularyRequest) -> li
     test_data = await content_client.get_test(request.test_id)
     if not test_data:
         raise ValueError(f"Không tìm thấy đề thi với ID: {request.test_id}")
+    # Đề đo cũng làm nguồn được: content-svc chỉ mở bộ từ của đề đo cho học viên đã làm đề đó
     
     # Gom văn bản từ đề thi
     questions = test_data.get("questions", [])
@@ -122,6 +146,10 @@ async def extract_vocabulary_from_test(request: GenerateVocabularyRequest) -> li
         part_info = q.get("part")
         if request.part_id and part_info:
             if part_info.get("id") != request.part_id:
+                continue
+        if request.skill in ("listening", "reading") and part_info:
+            listening = (part_info.get("code") or "") in ("P1", "P2", "P3", "P4")
+            if listening != (request.skill == "listening"):
                 continue
                 
         # Thu thập nội dung câu hỏi
@@ -148,13 +176,16 @@ async def extract_vocabulary_from_test(request: GenerateVocabularyRequest) -> li
         raise ValueError("Không tìm thấy văn bản nào trong đề thi/phần thi này để trích xuất.")
         
     prompt = f"Hãy trích xuất {count} từ vựng quan trọng (hay gặp trong TOEIC) từ nội dung đề thi sau:\n\n{combined_text}"
+    # Đề có thể là đề đo: học viên học từ trước khi làm đề → câu ví dụ phải tự viết, không chép từ đề
+    prompt += ("\n\nCâu ví dụ (example_sentence) phải là câu MỚI do bạn tự viết; "
+               "TUYỆT ĐỐI KHÔNG chép nguyên hay gần nguyên câu nào trong nội dung đề ở trên.")
     if request.difficulty:
         prompt += f"\n\nLưu ý: Bạn BẮT BUỘC CHỈ TRÍCH XUẤT những từ vựng có độ khó ở mức: {request.difficulty}. Nếu không đủ số lượng, hãy cố gắng tìm các từ khó tương đương."
     
     existing_words = await content_client.get_existing_words()
     existing_set = set(w.lower() for w in existing_words)
     
-    if existing_words:
+    if existing_words and not request.include_existing:
         # Lấy tối đa 300 từ để tránh vượt quá token limit
         existing_words_str = ", ".join(existing_words[:300])
         prompt += f"\n\nTUYỆT ĐỐI KHÔNG được trích xuất lại các từ vựng sau vì chúng đã có trong kho: {existing_words_str}"
@@ -172,11 +203,21 @@ async def extract_vocabulary_from_test(request: GenerateVocabularyRequest) -> li
         items = [item.model_dump(mode="json", exclude={"is_valid", "suggested_word"}) for item in response.items]
         
         
+        squash = lambda t: " ".join(re.findall(r"[a-z0-9']+", (t or "").lower()))
+        source = squash(combined_text)
         new_items = []
         for item in items:
-            if item["word"].strip().lower() not in existing_set:
+            in_bank = item["word"].strip().lower() in existing_set
+            if request.include_existing:
+                item["in_bank"] = in_bank
+            if request.include_existing or not in_bank:
+                # LLM vẫn chép câu trong đề làm ví dụ → bỏ ví dụ đó (người soạn tự viết / Magic Fill lại)
+                ex = squash(item.get("example_sentence"))
+                if ex and len(ex.split()) >= 5 and ex in source:
+                    logger.info("Bỏ câu ví dụ chép từ đề: %s", item["word"])
+                    item["example_sentence"] = ""
                 new_items.append(item)
-                
+
         logger.info(f"LLM generated {len(items)} words, kept {len(new_items)} after duplicate filter.")
         return new_items
     except Exception as e:

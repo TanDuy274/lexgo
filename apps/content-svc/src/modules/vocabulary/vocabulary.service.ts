@@ -10,7 +10,9 @@ import { In, IsNull, Repository } from 'typeorm';
 import { Vocabulary } from './entities/vocabulary.entity';
 import { VocabularySet } from './entities/vocabulary-set.entity';
 import { VocabTopic } from '../taxonomy/entities/vocab-topic.entity';
-import { CEFR_LEVELS, CreateVocabularyDto } from './dto/create-vocabulary.dto';
+import { CreateVocabularyDto, defaultLevel, levelFits } from './dto/create-vocabulary.dto';
+import { completedTests } from './practice-attempts.client';
+import { measurementTestSql } from '../tests/question-pool';
 import { UpdateVocabularyDto } from './dto/update-vocabulary.dto';
 import { VocabularyFilterDto } from './dto/vocabulary-filter.dto';
 import { CreateVocabSetDto } from './dto/create-vocab-set.dto';
@@ -23,6 +25,37 @@ import { UserVocabularyProgress } from './entities/user-vocabulary-progress.enti
 import { previewLabels, scheduleNext } from './srs';
 
 const STAFF_ROLES = ['admin', 'content_manager'];
+/** Bản dịch ví dụ + từ liên quan có trong dto (bỏ dòng trống, bỏ trùng); trường không gửi thì không đụng */
+function richDetails(dto: Partial<CreateVocabularyDto>) {
+  const words = (list?: { word: string; partOfSpeech?: string | null; meaningVi?: string }[]) => {
+    if (!list) return undefined;
+    const seen = new Set<string>();
+    return list
+      .map((w) => ({ word: w.word.trim(), partOfSpeech: w.partOfSpeech || null, meaningVi: w.meaningVi?.trim() ?? '' }))
+      .filter((w) => w.word && !seen.has(w.word.toLowerCase()) && seen.add(w.word.toLowerCase()));
+  };
+  const out: Record<string, unknown> = {};
+  if (dto.exampleTranslation !== undefined) out.exampleTranslation = dto.exampleTranslation?.trim() || null;
+  if (dto.wordFamily) out.wordFamily = words(dto.wordFamily);
+  if (dto.synonyms) out.synonyms = words(dto.synonyms);
+  if (dto.antonyms) out.antonyms = words(dto.antonyms);
+  if (dto.collocations)
+    out.collocations = dto.collocations
+      .map((c) => ({ phrase: c.phrase.trim(), meaningVi: c.meaningVi?.trim() ?? '' }))
+      .filter((c) => c.phrase);
+  return out;
+}
+
+/** Giọng chính của từng ngôn ngữ (khớp ai-svc VOICES_BY_LANGUAGE): audio_url luôn là giọng này */
+export const PRIMARY_ACCENT: Record<string, string> = { en: 'us', zh: 'cn', ja: 'jp' };
+
+/** Bỏ khoá rỗng / null (gỡ một giọng) */
+function audioVariants(v?: Record<string, string | null>) {
+  return Object.fromEntries(
+    Object.entries(v ?? {}).filter(([k, url]) => k && typeof url === 'string' && url.trim()),
+  ) as Record<string, string>;
+}
+
 const isStaff = (roles: string[] = []) =>
   roles.some((r) => STAFF_ROLES.includes(r));
 
@@ -75,6 +108,9 @@ export class VocabularyService {
       throw new NotFoundException(`Không tìm thấy chủ đề ${dto.topicId}`);
 
     const word = dto.word.trim();
+    const language = dto.language ?? 'en';
+    if (dto.difficulty && !levelFits(language, dto.difficulty))
+      throw new BadRequestException(`Cấp độ ${dto.difficulty} không thuộc thang của ngôn ngữ ${language}`);
     const dup = await this.findBankDuplicates([
       { word, partOfSpeech: dto.partOfSpeech },
     ]);
@@ -86,15 +122,17 @@ export class VocabularyService {
 
     const vocab = this.vocabRepo.create({
       word,
-      language: dto.language ?? 'en',
+      language,
       partOfSpeech: dto.partOfSpeech,
       pronunciation: dto.pronunciation,
       audioUrl: dto.audioUrl,
       meaningVi: dto.meaningVi,
       meaningEn: dto.meaningEn,
       exampleSentence: dto.exampleSentence,
+      ...richDetails(dto),
+      audioVariants: audioVariants(dto.audioVariants),
       topic,
-      difficulty: dto.difficulty ?? 'B1',
+      difficulty: dto.difficulty ?? defaultLevel(language),
       isAiGenerated: false,
       reviewStatus: roles.includes('admin') ? 'approved' : 'pending',
       ownerId: null,
@@ -120,6 +158,7 @@ export class VocabularyService {
       (d) => typeof d?.word === 'string' && d.word.trim(),
     );
     const existing = await this.findBankDuplicates(valid);
+    const existingItems = await this.findBankMatches(valid.filter((d) => existing.has(dedupeKey(d.word, d.partOfSpeech))));
 
     const seen = new Set<string>();
     const toInsert: CreateVocabularyDto[] = [];
@@ -140,6 +179,7 @@ export class VocabularyService {
         inserted: 0,
         skipped: skippedWords.length,
         skippedWords,
+        existingItems,
         createdIds: [],
         createdItems: [],
       };
@@ -166,11 +206,11 @@ export class VocabularyService {
         meaningVi: dto.meaningVi,
         meaningEn: dto.meaningEn,
         exampleSentence: dto.exampleSentence,
+        ...richDetails(dto),
         topic,
-        difficulty:
-          dto.difficulty && CEFR_LEVELS.includes(dto.difficulty)
-            ? dto.difficulty
-            : 'B1',
+        difficulty: levelFits(dto.language, dto.difficulty)
+          ? dto.difficulty
+          : defaultLevel(dto.language),
         isAiGenerated: true,
         reviewStatus: 'pending',
         ownerId: null,
@@ -184,9 +224,24 @@ export class VocabularyService {
       inserted: newEntities.length,
       skipped: skippedWords.length,
       skippedWords,
+      existingItems,
       createdIds: newEntities.map((e) => e.id),
       createdItems: newEntities.map((e) => ({ id: e.id, word: e.word })),
     };
+  }
+
+  /** Từ kho chung (chưa xoá) khớp word|pos của `items` → { id, word } */
+  private async findBankMatches(items: { word: string; partOfSpeech?: string | null }[]) {
+    if (items.length === 0) return [];
+    const keys = new Set(items.map((i) => dedupeKey(i.word, i.partOfSpeech)));
+    const words = [...new Set(items.map((i) => i.word.trim().toLowerCase()))];
+    const rows = await this.vocabRepo
+      .createQueryBuilder('v')
+      .select(['v.id', 'v.word', 'v.partOfSpeech'])
+      .where('LOWER(v.word) IN (:...words)', { words })
+      .andWhere('v.owner_id IS NULL')
+      .getMany();
+    return rows.filter((r) => keys.has(dedupeKey(r.word, r.partOfSpeech))).map((r) => ({ id: r.id, word: r.word }));
   }
 
   /** Khóa trùng (word|pos) của các từ đã có trong kho chung, trong số `items` */
@@ -251,13 +306,88 @@ export class VocabularyService {
     if (filter.missingAudio === 'true') {
       qb.andWhere("(v.audioUrl IS NULL OR v.audioUrl = '')");
     }
+    const staff = isStaff(userRoles);
+    if (staff && filter.missing === 'example')
+      qb.andWhere("(v.exampleSentence IS NULL OR v.exampleSentence = '')");
+    if (staff && filter.missing === 'sets')
+      qb.andWhere(
+        'NOT EXISTS (SELECT 1 FROM content_svc.vocabulary_set_items i JOIN content_svc.vocabulary_sets s ON s.id = i.set_id WHERE i.vocabulary_id = v.id AND s.created_by IS NULL)',
+      );
 
-    qb.orderBy('v.word', 'ASC')
-      .skip((page - 1) * limit)
-      .take(limit);
+    if (staff && filter.sort === 'hard') {
+      // Tỉ lệ sai trên mọi học viên; từ chưa ai học xếp cuối
+      qb.addSelect(
+        `(SELECT SUM(p.wrong_count)::float / NULLIF(SUM(p.wrong_count + p.correct_count), 0)
+          FROM content_svc.user_vocabulary_progress p WHERE p.vocabulary_id = v.id)`,
+        'wrong_rate',
+      ).orderBy('wrong_rate', 'DESC', 'NULLS LAST').addOrderBy('v.word', 'ASC');
+      // join topic là ManyToOne (không nhân dòng) → offset/limit; skip/take bọc truy vấn con, mất alias sắp xếp
+      qb.offset((page - 1) * limit).limit(limit);
+    } else qb.orderBy('v.word', 'ASC').skip((page - 1) * limit).take(limit);
 
     const [data, total] = await qb.getManyAndCount();
-    return paginate(data, total, page, limit);
+    if (!staff) return paginate(data, total, page, limit);
+    // Admin: số liệu học của từng từ (bao nhiêu học viên đang học, tỉ lệ trả lời sai)
+    const stats = await this.wordLearningStats(data.map((v) => v.id));
+    return paginate(
+      data.map((v) => ({ ...v, learning: stats.get(v.id) ?? null })),
+      total,
+      page,
+      limit,
+    );
+  }
+
+  /** { learners, mastered, wrongRate } theo từ, từ bảng tiến độ của mọi học viên */
+  private async wordLearningStats(ids: string[]) {
+    if (ids.length === 0) return new Map<string, { learners: number; mastered: number; wrongRate: number | null }>();
+    const rows: { id: string; learners: number; mastered: number; wrong_rate: number | null }[] =
+      await this.vocabRepo.manager.query(
+        `SELECT p.vocabulary_id AS id, COUNT(DISTINCT p.user_id)::int AS learners,
+           COUNT(*) FILTER (WHERE p.mastery_level = 'mastered')::int AS mastered,
+           SUM(p.wrong_count)::float / NULLIF(SUM(p.wrong_count + p.correct_count), 0) AS wrong_rate
+         FROM content_svc.user_vocabulary_progress p
+         WHERE p.vocabulary_id = ANY($1)
+         GROUP BY p.vocabulary_id`,
+        [ids],
+      );
+    return new Map(rows.map((r) => [r.id, { learners: r.learners, mastered: r.mastered, wrongRate: r.wrong_rate }]));
+  }
+
+  /** Dải số liệu trang admin: tình trạng kho + mức độ học viên dùng kho */
+  async adminStats() {
+    const [r] = await this.vocabRepo.manager.query(
+      `SELECT COUNT(*)::int AS total,
+         COUNT(*) FILTER (WHERE v.review_status = 'pending')::int AS pending,
+         COUNT(*) FILTER (WHERE v.audio_url IS NULL OR v.audio_url = '')::int AS "missingAudio",
+         COUNT(*) FILTER (WHERE v.example_sentence IS NULL OR v.example_sentence = '')::int AS "missingExample",
+         COUNT(*) FILTER (WHERE NOT EXISTS (
+           SELECT 1 FROM content_svc.vocabulary_set_items i JOIN content_svc.vocabulary_sets s ON s.id = i.set_id
+           WHERE i.vocabulary_id = v.id AND s.created_by IS NULL))::int AS "notInSet",
+         (SELECT COUNT(DISTINCT p.user_id) FROM content_svc.user_vocabulary_progress p)::int AS learners,
+         (SELECT COUNT(*) FROM content_svc.user_vocabulary_progress p WHERE p.mastery_level = 'mastered')::int AS mastered
+       FROM content_svc.vocabulary v
+       WHERE v.owner_id IS NULL AND v.deleted_at IS NULL`,
+    );
+    return r;
+  }
+
+  /**
+   * Từ học viên tự lưu (sổ từ cá nhân) nhiều nhất mà kho chung chưa có: gợi ý admin bổ sung vào kho.
+   */
+  async popularSavedWords(limit = 20) {
+    return this.vocabRepo.manager.query(
+      `SELECT LOWER(v.word) AS key, MIN(v.word) AS word, COUNT(DISTINCT v.owner_id)::int AS learners,
+         (ARRAY_AGG(v.meaning_vi ORDER BY v.created_at) FILTER (WHERE v.meaning_vi <> ''))[1] AS "meaningVi",
+         (ARRAY_AGG(v.example_sentence ORDER BY v.created_at) FILTER (WHERE v.example_sentence <> ''))[1] AS "exampleSentence"
+       FROM content_svc.vocabulary v
+       WHERE v.owner_id IS NOT NULL AND v.deleted_at IS NULL
+         AND NOT EXISTS (SELECT 1 FROM content_svc.vocabulary b
+                         WHERE b.owner_id IS NULL AND b.deleted_at IS NULL AND LOWER(b.word) = LOWER(v.word))
+       GROUP BY LOWER(v.word)
+       ORDER BY learners DESC, word ASC
+       LIMIT $1`,
+      [Math.min(Math.max(limit, 1), 100)],
+    );
   }
 
   async findOneVocab(id: string, userId?: string, userRoles: string[] = []) {
@@ -287,6 +417,11 @@ export class VocabularyService {
       vocab.topic = topic;
     }
 
+    const nextLanguage = dto.language ?? vocab.language;
+    const nextLevel = dto.difficulty ?? vocab.difficulty;
+    if ((dto.language !== undefined || dto.difficulty !== undefined) && !levelFits(nextLanguage, nextLevel))
+      throw new BadRequestException(`Cấp độ ${nextLevel} không thuộc thang của ngôn ngữ ${nextLanguage}`);
+
     const nextWord = dto.word?.trim() ?? vocab.word;
     const nextPos = dto.partOfSpeech ?? vocab.partOfSpeech;
     if (
@@ -308,14 +443,85 @@ export class VocabularyService {
       language: dto.language ?? vocab.language,
       partOfSpeech: nextPos,
       pronunciation: dto.pronunciation ?? vocab.pronunciation,
-      audioUrl: dto.audioUrl ?? vocab.audioUrl,
+      // null = gỡ audio (form sửa từ xoá trống ô audio)
+      audioUrl: dto.audioUrl !== undefined ? dto.audioUrl : vocab.audioUrl,
       meaningVi: dto.meaningVi ?? vocab.meaningVi,
       meaningEn: dto.meaningEn ?? vocab.meaningEn,
       exampleSentence: dto.exampleSentence ?? vocab.exampleSentence,
       difficulty: dto.difficulty ?? vocab.difficulty,
+      ...richDetails(dto),
+      ...(dto.audioVariants !== undefined
+        ? { audioVariants: audioVariants({ ...vocab.audioVariants, ...dto.audioVariants }) }
+        : {}),
     });
+    // Admin tải / gỡ audio chính → giọng chính trong audio_variants đi theo (không lệch với audio_url)
+    if (dto.audioUrl !== undefined) {
+      const primary = PRIMARY_ACCENT[vocab.language ?? 'en'] ?? 'us';
+      vocab.audioVariants = audioVariants({ ...vocab.audioVariants, [primary]: dto.audioUrl });
+    }
 
     return this.vocabRepo.save(vocab);
+  }
+
+  /** ai-svc ghi một giọng; giọng chính của ngôn ngữ (hoặc không ghi accent) thì cập nhật cả audio_url */
+  async setAudioVariant(id: string, audioUrl: string, accent?: string) {
+    const vocab = await this.vocabRepo.findOne({ where: { id } });
+    if (!vocab) throw new NotFoundException(`Không tìm thấy từ vựng ${id}`);
+    const primary = PRIMARY_ACCENT[vocab.language ?? 'en'] ?? 'us';
+    const key = accent || primary;
+    vocab.audioVariants = { ...(vocab.audioVariants ?? {}), [key]: audioUrl };
+    if (key === primary) vocab.audioUrl = audioUrl;
+    await this.vocabRepo.save(vocab);
+    return { id, accent: key, primary: key === primary };
+  }
+
+  /** Mọi từ kho chung + giọng đang có (script ai-svc sinh bù giọng còn thiếu) */
+  async audioStatus(limit = 1000) {
+    return this.vocabRepo.manager.query(
+      `SELECT id, word, language, audio_url AS "audioUrl", audio_variants AS "audioVariants"
+       FROM content_svc.vocabulary
+       WHERE owner_id IS NULL AND deleted_at IS NULL
+       ORDER BY created_at
+       LIMIT $1`,
+      [Math.min(Math.max(limit, 1), 5000)],
+    );
+  }
+
+  /** Từ kho chung thiếu bản dịch ví dụ hoặc chưa có từ liên quan nào */
+  async findMissingDetails(limit = 200) {
+    return this.vocabRepo.manager.query(
+      `SELECT id, word, part_of_speech AS "partOfSpeech", meaning_vi AS "meaningVi",
+         example_sentence AS "exampleSentence", example_translation AS "exampleTranslation",
+         (word_family = '[]' AND synonyms = '[]' AND antonyms = '[]' AND collocations = '[]') AS "noRelated"
+       FROM content_svc.vocabulary
+       WHERE owner_id IS NULL AND deleted_at IS NULL
+         AND ((example_sentence <> '' AND example_translation IS NULL)
+              OR (word_family = '[]' AND synonyms = '[]' AND antonyms = '[]' AND collocations = '[]'))
+       ORDER BY created_at
+       LIMIT $1`,
+      [Math.min(Math.max(limit, 1), 500)],
+    );
+  }
+
+  /** Chỉ điền ô đang trống (bản dịch null, danh sách rỗng) */
+  async fillDetails(id: string, dto: UpdateVocabularyDto) {
+    const vocab = await this.vocabRepo.findOne({ where: { id, ownerId: IsNull() } });
+    if (!vocab) throw new NotFoundException(`Không tìm thấy từ vựng ${id}`);
+    const rich = richDetails(dto) as Partial<Vocabulary>;
+    const filled: string[] = [];
+    if (!vocab.exampleTranslation && rich.exampleTranslation) {
+      vocab.exampleTranslation = rich.exampleTranslation;
+      filled.push('exampleTranslation');
+    }
+    for (const k of ['wordFamily', 'synonyms', 'antonyms', 'collocations'] as const) {
+      const next = rich[k] as unknown[] | undefined;
+      if (!(vocab[k] as unknown[])?.length && next?.length) {
+        (vocab as unknown as Record<string, unknown>)[k] = next;
+        filled.push(k);
+      }
+    }
+    if (filled.length) await this.vocabRepo.save(vocab);
+    return { id, filled };
   }
 
   async reviewVocab(id: string, status: ReviewStatus) {
@@ -667,6 +873,13 @@ export class VocabularyService {
       name: dto.name.trim(),
       description: dto.description,
       createdBy: isSystem ? null : userId,
+      // Bộ hệ thống soạn xong mới xuất bản; bộ cá nhân dùng ngay
+      status: isSystem ? 'draft' : 'published',
+      groupName: isSystem ? dto.groupName?.trim() || null : null,
+      language: dto.language ?? 'en',
+      level: dto.level || null,
+      sortOrder: dto.sortOrder ?? 0,
+      sourceTestId: isSystem ? dto.sourceTestId || null : null,
       vocabularies: [],
     });
     await this.setRepo.save(set);
@@ -684,37 +897,69 @@ export class VocabularyService {
     userId?: string,
     creatorMode?: 'me' | 'all' | 'system',
     roles: string[] = [],
+    sourceTestId?: string,
   ) {
     const viewer = userId ?? null;
+    // Trang admin: staff xem mọi bộ hệ thống (cả nháp) và đếm cả từ chưa duyệt để quản lý
+    const manage = creatorMode === 'system' && isStaff(roles);
+    const system = manage
+      ? 's.created_by IS NULL'
+      : `(s.created_by IS NULL AND s.status = 'published')`;
     let scope: string;
     if (creatorMode === 'me' && viewer) scope = 's.created_by = $1';
-    else if (creatorMode === 'system' || !viewer)
-      scope = 's.created_by IS NULL';
-    else scope = '(s.created_by IS NULL OR s.created_by = $1)';
+    else if (creatorMode === 'system' || !viewer) scope = system;
+    else scope = `(${system} OR s.created_by = $1)`;
 
-    // Staff xem bộ hệ thống thì đếm cả từ chưa duyệt (để quản lý)
-    const visible =
-      creatorMode === 'system' && isStaff(roles)
-        ? 'v.owner_id IS NULL'
-        : `((v.owner_id IS NULL AND v.review_status = 'approved') OR v.owner_id = $1)`;
+    const visible = manage
+      ? 'v.owner_id IS NULL'
+      : `((v.owner_id IS NULL AND v.review_status = 'approved') OR v.owner_id = $1)`;
 
     const rows = await this.setRepo.manager.query(
       `SELECT s.id, s.name, s.description, s.created_by AS "createdBy",
+         s.status, s.group_name AS "groupName", s.language, s.level, s.sort_order AS "sortOrder",
+         s.source_test_id AS "sourceTestId", t.title AS "sourceTestTitle",
+         (t.id IS NOT NULL AND ${measurementTestSql('t')}) AS "requiresAttempt",
          COUNT(v.id)::int AS "wordCount",
+         COUNT(v.id) FILTER (WHERE v.review_status <> 'approved')::int AS "pendingCount",
+         COUNT(v.id) FILTER (WHERE v.audio_url IS NULL OR v.audio_url = '')::int AS "missingAudioCount",
          COUNT(p.id)::int AS "learnedCount",
          COUNT(p.id) FILTER (WHERE p.mastery_level = 'mastered')::int AS "masteredCount",
          COUNT(p.id) FILTER (WHERE p.next_review_at <= $2)::int AS "dueCount"
        FROM content_svc.vocabulary_sets s
+       LEFT JOIN content_svc.tests t ON t.id = s.source_test_id
        LEFT JOIN content_svc.vocabulary_set_items i ON i.set_id = s.id
        LEFT JOIN content_svc.vocabulary v
          ON v.id = i.vocabulary_id AND v.deleted_at IS NULL AND ${visible}
        LEFT JOIN content_svc.user_vocabulary_progress p
          ON p.vocabulary_id = v.id AND p.user_id = $1
-       WHERE ${scope}
-       GROUP BY s.id
-       ORDER BY s.name ASC`,
-      [viewer, new Date()],
+       WHERE ${scope} ${sourceTestId ? 'AND s.source_test_id = $3' : ''}
+       GROUP BY s.id, t.id
+       ORDER BY s.group_name ASC NULLS LAST, s.sort_order ASC, s.name ASC`,
+      sourceTestId ? [viewer, new Date(), sourceTestId] : [viewer, new Date()],
     );
+    if (manage && rows.length) {
+      // Admin: bao nhiêu học viên đã học ít nhất một từ của bộ, và bao nhiêu thẻ đã thuộc
+      const learners: { id: string; learners: number; mastered: number }[] = await this.setRepo.manager.query(
+        `SELECT i.set_id AS id, COUNT(DISTINCT p.user_id)::int AS learners,
+           COUNT(*) FILTER (WHERE p.mastery_level = 'mastered')::int AS mastered
+         FROM content_svc.vocabulary_set_items i
+         JOIN content_svc.user_vocabulary_progress p ON p.vocabulary_id = i.vocabulary_id
+         WHERE i.set_id = ANY($1)
+         GROUP BY i.set_id`,
+        [rows.map((r: { id: string }) => r.id)],
+      );
+      const by = new Map(learners.map((l) => [l.id, l]));
+      for (const r of rows) {
+        r.learnerCount = by.get(r.id)?.learners ?? 0;
+        r.learnerMastered = by.get(r.id)?.mastered ?? 0;
+      }
+    }
+    // Bộ từ của đề đo: học viên chưa nộp bài đề đó thì thấy bộ ở trạng thái khoá (không lộ đề)
+    if (!manage) {
+      const gated = rows.filter((r: { requiresAttempt: boolean }) => r.requiresAttempt);
+      const done = await completedTests(viewer ?? undefined, gated.map((r: { sourceTestId: string }) => r.sourceTestId));
+      for (const r of rows) r.locked = !!r.requiresAttempt && !done.has(r.sourceTestId);
+    }
     return rows;
   }
 
@@ -732,6 +977,9 @@ export class VocabularyService {
       relations: { vocabularies: { topic: true } },
     });
     if (!set) throw new NotFoundException(`Không tìm thấy bộ từ vựng ${id}`);
+    if (set.createdBy === null && set.status !== 'published' && !isStaff(userRoles))
+      throw new NotFoundException(`Không tìm thấy bộ từ vựng ${id}`);
+    await this.assertTestDone(set, userId, userRoles);
 
     if (
       set.createdBy !== null &&
@@ -783,7 +1031,65 @@ export class VocabularyService {
 
     if (dto.name !== undefined) set.name = dto.name.trim();
     if (dto.description !== undefined) set.description = dto.description;
+    if (dto.language !== undefined) set.language = dto.language;
+    if (dto.level !== undefined) set.level = dto.level || null;
+    if (dto.sortOrder !== undefined) set.sortOrder = dto.sortOrder;
+    if (set.createdBy === null) {
+      if (dto.groupName !== undefined) set.groupName = dto.groupName?.trim() || null;
+      if (dto.sourceTestId !== undefined) set.sourceTestId = dto.sourceTestId || null;
+      if (dto.status === 'published' && set.status !== 'published')
+        await this.assertPublishable(set.id);
+      if (dto.status !== undefined) set.status = dto.status;
+    }
     return this.setRepo.save(set);
+  }
+
+  /** Bộ từ của đề đo chỉ mở cho học viên đã nộp bài đề đó (staff luôn mở) */
+  private async assertTestDone(set: VocabularySet, userId?: string, roles: string[] = []) {
+    if (!set.sourceTestId || isStaff(roles)) return;
+    const [t] = await this.setRepo.manager.query(
+      `SELECT t.title, ${measurementTestSql('t')} AS measurement FROM content_svc.tests t WHERE t.id = $1`,
+      [set.sourceTestId],
+    );
+    if (!t?.measurement) return;
+    const done = await completedTests(userId, [set.sourceTestId]);
+    if (!done.has(set.sourceTestId))
+      throw new ForbiddenException(`Làm đề "${t.title}" rồi mới học được bộ từ này.`);
+  }
+
+  /** Bộ hệ thống chỉ xuất bản khi có từ, mọi từ đã duyệt và có audio (học viên học ngay được) */
+  private async assertPublishable(id: string) {
+    const [r] = await this.setRepo.manager.query(
+      `SELECT COUNT(v.id)::int AS total,
+         COUNT(v.id) FILTER (WHERE v.review_status <> 'approved')::int AS pending,
+         COUNT(v.id) FILTER (WHERE v.audio_url IS NULL OR v.audio_url = '')::int AS "noAudio"
+       FROM content_svc.vocabulary_set_items i
+       JOIN content_svc.vocabulary v ON v.id = i.vocabulary_id AND v.deleted_at IS NULL
+       WHERE i.set_id = $1`,
+      [id],
+    );
+    const problems = [
+      r.total === 0 && 'bộ chưa có từ nào',
+      r.pending > 0 && `${r.pending} từ chưa duyệt`,
+      r.noAudio > 0 && `${r.noAudio} từ chưa có audio`,
+    ].filter(Boolean);
+    if (problems.length)
+      throw new BadRequestException(`Chưa xuất bản được: ${problems.join(', ')}.`);
+  }
+
+  /** Duyệt mọi từ đang chờ duyệt trong một bộ hệ thống (sinh bằng AI vào bộ rồi duyệt cả bộ) */
+  async approvePendingInSet(id: string) {
+    const set = await this.setRepo.findOne({ where: { id } });
+    if (!set || set.createdBy !== null)
+      throw new NotFoundException(`Không tìm thấy bộ từ vựng hệ thống ${id}`);
+    const res = await this.setRepo.manager.query(
+      `UPDATE content_svc.vocabulary v SET review_status = 'approved'
+       FROM content_svc.vocabulary_set_items i
+       WHERE i.set_id = $1 AND v.id = i.vocabulary_id
+         AND v.owner_id IS NULL AND v.deleted_at IS NULL AND v.review_status = 'pending'`,
+      [id],
+    );
+    return { approved: Array.isArray(res) ? (res[1] ?? 0) : 0 };
   }
 
   async removeSet(id: string, userId: string, userRoles: string[] = []) {
@@ -796,8 +1102,8 @@ export class VocabularyService {
   }
 
   /**
-   * Bộ hệ thống chỉ nhận từ kho chung đã duyệt (học viên sẽ học các từ này).
-   * Bộ cá nhân nhận từ kho chung đã duyệt hoặc từ cá nhân của chủ bộ.
+   * Bộ hệ thống nhận từ kho chung đã duyệt hoặc đang chờ duyệt (học viên chỉ thấy từ đã duyệt; bộ chỉ
+   * xuất bản khi mọi từ đã duyệt). Bộ cá nhân nhận từ kho chung đã duyệt hoặc từ cá nhân của chủ bộ.
    */
   async addWordsToSet(
     id: string,
@@ -820,13 +1126,22 @@ export class VocabularyService {
 
     const allowed = (v: Vocabulary) =>
       set.createdBy === null
-        ? !v.ownerId && v.reviewStatus === 'approved'
+        ? !v.ownerId && v.reviewStatus !== 'rejected'
         : (!v.ownerId && v.reviewStatus === 'approved') ||
           v.ownerId === set.createdBy;
+    if (set.createdBy === null) {
+      const other = words.filter((w) => (w.language ?? 'en') !== (set.language ?? 'en'));
+      if (other.length > 0)
+        throw new BadRequestException(
+          `Bộ "${set.name}" là bộ ${set.language}, không nhận từ ngôn ngữ khác: ${other.map((w) => w.word).join(', ')}`,
+        );
+    }
     const rejected = words.filter((w) => !allowed(w));
     if (rejected.length > 0) {
       throw new BadRequestException(
-        `Chỉ thêm được từ đã duyệt. Chưa duyệt: ${rejected.map((w) => w.word).join(', ')}`,
+        set.createdBy === null
+          ? `Không thêm được từ đã bị từ chối: ${rejected.map((w) => w.word).join(', ')}`
+          : `Chỉ thêm được từ đã duyệt. Chưa duyệt: ${rejected.map((w) => w.word).join(', ')}`,
       );
     }
 

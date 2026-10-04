@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { Suspense, useCallback, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
@@ -12,7 +13,17 @@ import { fetchDueWords } from "@/lib/vocab-api";
 type View = { kind: "browse" } | { kind: "deck"; id: string } | { kind: "review" };
 
 export default function LibraryVocabPage() {
-  const [view, setView] = useState<View>({ kind: "browse" });
+  return (
+    <Suspense>
+      <LibraryVocab />
+    </Suspense>
+  );
+}
+
+function LibraryVocab() {
+  // ?deck=<id>: mở thẳng một bộ (vd. "Học từ vựng của đề này" ở trang kết quả)
+  const deck = useSearchParams().get("deck");
+  const [view, setView] = useState<View>(deck ? { kind: "deck", id: deck } : { kind: "browse" });
   // Tăng sau mỗi lần học / sửa bộ để trang danh sách tải lại số liệu khi quay về
   const [refreshKey, setRefreshKey] = useState(0);
   const bump = useCallback(() => setRefreshKey((k) => k + 1), []);

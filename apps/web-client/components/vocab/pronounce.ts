@@ -10,10 +10,42 @@ let seq = 0;
 // Link đã hỏng / quá chậm trong phiên này: lần sau đọc bằng trình duyệt luôn
 const badUrls = new Set<string>();
 
-function speak(text: string) {
+/** Giọng (accent) → tên hiển thị + giọng đọc dự phòng của trình duyệt */
+export const ACCENTS: Record<string, { label: string; lang: string }> = {
+  us: { label: "Mỹ", lang: "en-US" },
+  uk: { label: "Anh", lang: "en-GB" },
+  cn: { label: "Phổ thông", lang: "zh-CN" },
+  jp: { label: "Nhật", lang: "ja-JP" },
+};
+
+const ACCENT_KEY = "lexgo.vocab.accent";
+/** Giọng học viên bấm gần nhất (nhớ trong trình duyệt); không đọc được thì giọng chính */
+export function preferredAccent(): string | null {
+  try {
+    return localStorage.getItem(ACCENT_KEY);
+  } catch {
+    return null;
+  }
+}
+export function setPreferredAccent(accent: string) {
+  try {
+    localStorage.setItem(ACCENT_KEY, accent);
+  } catch {
+    // trình duyệt chặn lưu: chỉ không nhớ lựa chọn
+  }
+}
+
+/** Audio theo giọng: giọng chỉ định → giọng ưa thích → giọng chính */
+export function audioFor(w: { audioUrl: string | null; audioVariants?: Record<string, string> }, accent?: string) {
+  const v = w.audioVariants ?? {};
+  const pick = accent ?? preferredAccent();
+  return (pick && v[pick]) || w.audioUrl;
+}
+
+function speak(text: string, lang = "en-US") {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
   const u = new SpeechSynthesisUtterance(text);
-  u.lang = "en-US";
+  u.lang = lang;
   u.rate = 0.9;
   window.speechSynthesis.speak(u);
 }
@@ -34,12 +66,13 @@ function stopAll() {
 }
 
 /** Phát âm một từ: ưu tiên file audio của từ (TTS / từ điển), lỗi hoặc quá chậm thì đọc bằng trình duyệt. */
-export function pronounce(word: string, audioUrl?: string | null) {
+export function pronounce(word: string, audioUrl?: string | null, accent?: string) {
   stopAll();
   const id = ++seq;
+  const lang = ACCENTS[accent ?? preferredAccent() ?? "us"]?.lang ?? "en-US";
 
   if (!audioUrl || badUrls.has(audioUrl)) {
-    speak(word);
+    speak(word, lang);
     return;
   }
 
@@ -54,7 +87,7 @@ export function pronounce(word: string, audioUrl?: string | null) {
     fellBack = true;
     badUrls.add(audioUrl);
     stopAll();
-    speak(word);
+    speak(word, lang);
   };
 
   audio.addEventListener("playing", () => {

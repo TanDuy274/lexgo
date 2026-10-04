@@ -5,6 +5,7 @@ import {
   IsUUID,
   IsBoolean,
   IsNotEmpty,
+  IsInt,
   MaxLength,
 } from 'class-validator';
 
@@ -17,6 +18,29 @@ export class CreateVocabSetDto {
   @IsOptional()
   @IsString()
   description?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  groupName?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(10)
+  language?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(10)
+  level?: string | null;
+
+  @IsOptional()
+  @IsInt()
+  sortOrder?: number;
+
+  @IsOptional()
+  @IsUUID('all')
+  sourceTestId?: string | null;
 
   @IsOptional()
   @IsArray()

@@ -8,6 +8,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { VocabTopic } from '@/components/admin/content/vocabulary-topics-tab';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { toast } from 'sonner';
+
+import { VOCAB_LANGUAGES } from './vocab-languages';
+
+const LANGUAGES: Record<string, string> = Object.fromEntries(VOCAB_LANGUAGES.map((l) => [l.code, l.label]));
 
 interface VocabularyTopicFormProps {
   open: boolean;
@@ -49,7 +54,7 @@ export function VocabularyTopicForm({ open, onOpenChange, initialData, onSuccess
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.code || !formData.name) {
-      alert('Vui lòng nhập đầy đủ mã và tên chủ đề!');
+      toast.error('Nhập đủ mã và tên chủ đề.');
       return;
     }
 
@@ -69,8 +74,8 @@ export function VocabularyTopicForm({ open, onOpenChange, initialData, onSuccess
       onSuccess();
       onOpenChange(false);
     } catch (error) {
+      // Lý do (vd. trùng mã) đã hiện toast từ fetchApi
       console.error(error);
-      alert('Đã có lỗi xảy ra. Có thể mã chủ đề (code) đã bị trùng.');
     } finally {
       setLoading(false);
     }
@@ -78,78 +83,58 @@ export function VocabularyTopicForm({ open, onOpenChange, initialData, onSuccess
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md w-full bg-white p-0 overflow-hidden rounded-xl border-slate-200">
-        <DialogHeader className="px-6 py-4 border-b border-slate-100 bg-slate-50/50">
-          <DialogTitle className="text-xl font-semibold text-slate-800">
-            {initialData ? 'Chỉnh sửa chủ đề' : 'Thêm chủ đề mới'}
-          </DialogTitle>
-          <DialogDescription className="text-slate-500 text-sm mt-1">
-            Chủ đề từ vựng được sử dụng để phân loại và nhóm các từ vựng lại với nhau.
-          </DialogDescription>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{initialData ? 'Sửa chủ đề' : 'Thêm chủ đề'}</DialogTitle>
+          <DialogDescription>Chủ đề dùng để phân loại và nhóm các từ vựng.</DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit}>
-          <div className="px-6 py-5 space-y-5 max-h-[70vh] overflow-y-auto">
-            
-            <div className="space-y-2">
-              <Label className="text-slate-700 font-medium">Mã chủ đề (Code) <span className="text-red-500">*</span></Label>
-              <Input 
-                value={formData.code} 
-                onChange={(e) => handleChange('code', e.target.value)} 
-                placeholder="VD: topic_family, travel_basic..." 
-                className="border-slate-200 focus-visible:ring-indigo-500"
-              />
-              <p className="text-xs text-slate-400">Viết liền không dấu, dùng để định danh duy nhất.</p>
-            </div>
-
-            <div className="space-y-2">
-              <Label className="text-slate-700 font-medium">Tên chủ đề <span className="text-red-500">*</span></Label>
-              <Input 
-                value={formData.name} 
-                onChange={(e) => handleChange('name', e.target.value)} 
-                placeholder="VD: Gia đình, Du lịch cơ bản..." 
-                className="border-slate-200 focus-visible:ring-indigo-500"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label className="text-slate-700 font-medium">Ngôn ngữ</Label>
-              <Select value={formData.language} onValueChange={(v) => handleChange('language', v || '')}>
-                <SelectTrigger className="border-slate-200 focus:ring-indigo-500">
-                  <SelectValue placeholder="Chọn ngôn ngữ">
-                    {(val) => {
-                      const labels: Record<string, string> = {
-                        en: 'Tiếng Anh', vi: 'Tiếng Việt', ja: 'Tiếng Nhật'
-                      };
-                      return val ? labels[val as string] || val : 'Chọn ngôn ngữ';
-                    }}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="en">Tiếng Anh</SelectItem>
-                  <SelectItem value="vi">Tiếng Việt</SelectItem>
-                  <SelectItem value="ja">Tiếng Nhật</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+          <div className="flex flex-col gap-2">
+            <Label>
+              Mã chủ đề <span className="text-destructive">*</span>
+            </Label>
+            <Input
+              value={formData.code}
+              onChange={(e) => handleChange('code', e.target.value)}
+              placeholder="VD: travel_basic"
+            />
+            <p className="text-xs text-muted-foreground">Viết liền không dấu, dùng để định danh duy nhất.</p>
           </div>
 
-          <DialogFooter className="px-6 py-4 border-t border-slate-100 bg-slate-50/50">
-            <Button 
-              type="button" 
-              variant="outline" 
-              onClick={() => onOpenChange(false)}
-              className="border-slate-200 hover:bg-slate-100 text-slate-600"
-            >
+          <div className="flex flex-col gap-2">
+            <Label>
+              Tên chủ đề <span className="text-destructive">*</span>
+            </Label>
+            <Input
+              value={formData.name}
+              onChange={(e) => handleChange('name', e.target.value)}
+              placeholder="VD: Du lịch cơ bản"
+            />
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Label>Ngôn ngữ</Label>
+            <Select value={formData.language} onValueChange={(v) => handleChange('language', v || '')}>
+              <SelectTrigger className="w-full">
+                <SelectValue placeholder="Chọn ngôn ngữ">
+                  {(val) => (val ? LANGUAGES[val as string] || val : 'Chọn ngôn ngữ')}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {Object.entries(LANGUAGES).map(([k, v]) => (
+                  <SelectItem key={k} value={k}>{v}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Hủy
             </Button>
-            <Button 
-              type="submit" 
-              disabled={loading}
-              className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm"
-            >
-              {loading ? 'Đang lưu...' : 'Lưu chủ đề'}
+            <Button type="submit" disabled={loading}>
+              {loading ? 'Đang lưu…' : 'Lưu chủ đề'}
             </Button>
           </DialogFooter>
         </form>

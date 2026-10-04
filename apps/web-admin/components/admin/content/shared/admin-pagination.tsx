@@ -25,7 +25,7 @@ export function AdminPagination({ page, totalPages, onPageChange, compact = fals
 
   if (compact) {
     return (
-      <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs">
+      <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border bg-card px-2 py-1.5 text-xs">
         <Button
           type="button"
           variant="ghost"
@@ -34,9 +34,9 @@ export function AdminPagination({ page, totalPages, onPageChange, compact = fals
           onClick={() => onPageChange(safePage - 1)}
           className="h-7 px-2 text-xs"
         >
-          Previous
+          Trước
         </Button>
-        <span className="shrink-0 font-medium text-slate-600">Trang {safePage}/{safeTotalPages}</span>
+        <span className="shrink-0 font-medium text-muted-foreground">Trang {safePage}/{safeTotalPages}</span>
         <Button
           type="button"
           variant="ghost"
@@ -45,7 +45,7 @@ export function AdminPagination({ page, totalPages, onPageChange, compact = fals
           onClick={() => onPageChange(safePage + 1)}
           className="h-7 px-2 text-xs"
         >
-          Next
+          Sau
         </Button>
       </div>
     );
@@ -63,11 +63,13 @@ export function AdminPagination({ page, totalPages, onPageChange, compact = fals
   const displayPages = pages.filter((p, idx, arr) => p !== 'ellipsis' || arr[idx - 1] !== 'ellipsis');
 
   return (
-    <Pagination className="mt-6 mb-2">
+    <Pagination className="mt-2">
       <PaginationContent>
         <PaginationItem>
           <PaginationPrevious
             href="#"
+            text="Trước"
+            aria-label="Trang trước"
             onClick={(e) => { e.preventDefault(); if (safePage > 1) onPageChange(safePage - 1); }}
             className={safePage <= 1 ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
           />
@@ -93,6 +95,8 @@ export function AdminPagination({ page, totalPages, onPageChange, compact = fals
         <PaginationItem>
           <PaginationNext
             href="#"
+            text="Sau"
+            aria-label="Trang sau"
             onClick={(e) => { e.preventDefault(); if (safePage < safeTotalPages) onPageChange(safePage + 1); }}
             className={safePage >= safeTotalPages ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
           />

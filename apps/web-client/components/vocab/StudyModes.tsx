@@ -19,7 +19,8 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { SrsQuality, VocabWord } from "@/lib/vocab-data";
 import { evaluateWord } from "@/lib/vocab-api";
-import { pronounce } from "./pronounce";
+import { ACCENTS, audioFor, pronounce, setPreferredAccent } from "./pronounce";
+import { WordDetails, hasWordDetails } from "./WordDetails";
 
 function shuffle<T>(list: T[]): T[] {
   const a = [...list];
@@ -42,28 +43,52 @@ function record(
     .catch(() => toast.error("Không lưu được tiến độ, kiểm tra kết nối mạng."));
 }
 
+/** Một nút "Nghe"; từ có nhiều giọng (Mỹ / Anh) thì mỗi giọng một nút, bấm giọng nào thì nhớ giọng đó */
 function SpeakButton({ w, className }: { w: VocabWord; className?: string }) {
+  // Thứ tự cố định (Mỹ trước Anh); jsonb tự sắp khoá nên không dựa vào thứ tự của audioVariants
+  const accents = Object.keys(ACCENTS).filter((a) => w.audioVariants[a]);
+  if (accents.length < 2)
+    return (
+      <Button
+        size="sm"
+        variant="ghost"
+        className={cn("gap-1.5", className)}
+        onClick={(e) => {
+          e.stopPropagation();
+          pronounce(w.word, audioFor(w));
+        }}
+      >
+        <Volume2 className="h-4 w-4" /> Nghe
+      </Button>
+    );
   return (
-    <Button
-      size="sm"
-      variant="ghost"
-      className={cn("gap-1.5", className)}
-      onClick={(e) => {
-        e.stopPropagation();
-        pronounce(w.word, w.audioUrl);
-      }}
-    >
-      <Volume2 className="h-4 w-4" /> Nghe
-    </Button>
+    <div className={cn("flex justify-center gap-1", className)}>
+      {accents.map((a) => (
+        <Button
+          key={a}
+          size="sm"
+          variant="ghost"
+          className="gap-1.5"
+          onClick={(e) => {
+            e.stopPropagation();
+            setPreferredAccent(a);
+            pronounce(w.word, w.audioVariants[a], a);
+          }}
+        >
+          <Volume2 className="h-4 w-4" /> {ACCENTS[a].label}
+        </Button>
+      ))}
+    </div>
   );
 }
 
-function ExampleBox({ text }: { text: string }) {
+function ExampleBox({ text, vi }: { text: string; vi?: string }) {
   if (!text) return null;
   return (
     <div className="rounded-xl bg-muted/60 p-3 text-sm">
       <div className="text-xs uppercase tracking-wider text-muted-foreground">Ví dụ</div>
       <div className="mt-1 italic">“{text}”</div>
+      {vi && <div className="mt-0.5 text-muted-foreground">{vi}</div>}
     </div>
   );
 }
@@ -153,6 +178,8 @@ export function FlashcardSession({
   const [cards, setCards] = useState<VocabWord[] | null>(null);
   const [i, setI] = useState(0);
   const [flipped, setFlipped] = useState(false);
+  // Mặt sau: họ từ / đồng nghĩa / trái nghĩa thu gọn, bấm "Xem chi tiết" mới mở (giữ thẻ gọn)
+  const [details, setDetails] = useState(false);
   const [tally, setTally] = useState<Record<SrsQuality, number>>({ again: 0, hard: 0, good: 0, easy: 0 });
   const [loadError, setLoadError] = useState<string | null>(null);
   const [round, setRound] = useState(0);
@@ -177,6 +204,7 @@ export function FlashcardSession({
       setTally((t) => ({ ...t, [q]: t[q] + 1 }));
       if (q === "again") setCards([...cards, { ...w, previews: RELEARN_PREVIEWS }]);
       setFlipped(false);
+      setDetails(false);
       setI((v) => v + 1);
       if (i + 1 >= cards.length && q !== "again") onFinished?.();
     },
@@ -275,8 +303,17 @@ export function FlashcardSession({
             </div>
             {w.meaningEn && <div className="text-sm text-muted-foreground">{w.meaningEn}</div>}
             {w.example && (
-              <div className="mx-auto max-w-md rounded-xl bg-background/60 p-3 text-sm italic text-muted-foreground">
-                “{w.example}”
+              <div className="mx-auto max-w-md rounded-xl bg-background/60 p-3 text-sm">
+                <div className="italic text-muted-foreground">“{w.example}”</div>
+                {w.exampleVi && <div className="mt-0.5 text-muted-foreground/80">{w.exampleVi}</div>}
+              </div>
+            )}
+            {hasWordDetails(w) && (
+              <div onClick={(e) => e.stopPropagation()} className="flex flex-col items-center gap-2">
+                <Button type="button" variant="outline" size="sm" className="rounded-full" onClick={() => setDetails((d) => !d)}>
+                  {details ? "Ẩn chi tiết" : "Xem chi tiết"}
+                </Button>
+                {details && <WordDetails w={w} className="max-w-lg" />}
               </div>
             )}
             <SpeakButton w={w} />
@@ -431,7 +468,7 @@ export function QuizMode({ words, onAnswered }: { words: VocabWord[]; onAnswered
             })}
           </div>
 
-          {picked && <ExampleBox text={w.example} />}
+          {picked && <ExampleBox text={w.example} vi={w.exampleVi} />}
 
           <div className="flex justify-end">
             <Button onClick={next} disabled={!picked}>
@@ -493,7 +530,7 @@ export function TypingMode({ words, onAnswered }: { words: VocabWord[]; onAnswer
     setChecked(true);
     if (!ok) setMissed((m) => [...m, w]);
     record(w.id, ok ? "good" : "again", "typing", onAnswered);
-    if (ok) pronounce(w.word, w.audioUrl);
+    if (ok) pronounce(w.word, audioFor(w));
   };
 
   const next = () => {
@@ -571,7 +608,7 @@ export function TypingMode({ words, onAnswered }: { words: VocabWord[]; onAnswer
             )}
           </div>
 
-          {checked && <ExampleBox text={w.example} />}
+          {checked && <ExampleBox text={w.example} vi={w.exampleVi} />}
 
           <div className="flex justify-between">
             {!checked ? (

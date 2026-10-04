@@ -16,6 +16,8 @@ import { CreateVocabSetDto } from './dto/create-vocab-set.dto';
 import { UpdateVocabSetDto } from './dto/update-vocab-set.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../../common/guards/optional-jwt-auth.guard';
+import { RolesGuard } from '../../common/guards/roles.guard';
+import { Roles } from '../../common/decorators/roles.decorator';
 
 import { QuickSaveVocabDto } from './dto/quick-save-vocab.dto';
 import { SetWordsDto } from './dto/set-words.dto';
@@ -43,11 +45,13 @@ export class VocabularySetsController {
   findAll(
     @Req() req: any,
     @Query('creatorMode') creatorMode?: 'me' | 'all' | 'system',
+    @Query('sourceTestId') sourceTestId?: string,
   ) {
     return this.vocabularyService.findAllSets(
       req.user?.sub,
       creatorMode,
       req.user?.roles ?? [],
+      sourceTestId && /^[0-9a-f-]{36}$/i.test(sourceTestId) ? sourceTestId : undefined,
     );
   }
 
@@ -94,6 +98,14 @@ export class VocabularySetsController {
       userId,
       roles,
     );
+  }
+
+  /** Duyệt mọi từ đang chờ duyệt trong bộ (cùng quyền duyệt hàng loạt) */
+  @Post(':id/approve-pending')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  approvePending(@Param('id', ParseUUIDPipe) id: string) {
+    return this.vocabularyService.approvePendingInSet(id);
   }
 
   @Delete(':id/words/:vid')

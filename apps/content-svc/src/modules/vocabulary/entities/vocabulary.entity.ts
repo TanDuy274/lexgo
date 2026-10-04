@@ -10,6 +10,9 @@ import {
 } from 'typeorm';
 import { VocabTopic } from '../../taxonomy/entities/vocab-topic.entity';
 
+export type RelatedWord = { word: string; partOfSpeech?: string | null; meaningVi?: string };
+export type Collocation = { phrase: string; meaningVi?: string };
+
 @Entity('vocabulary', { schema: 'content_svc' })
 export class Vocabulary {
   @PrimaryGeneratedColumn('uuid')
@@ -30,6 +33,10 @@ export class Vocabulary {
   @Column({ name: 'audio_url', type: 'text', nullable: true })
   audioUrl!: string;
 
+  /** Giọng đọc theo accent: { us, uk } (tiếng Anh), { cn } / { jp }. `audioUrl` = giọng chính. */
+  @Column({ name: 'audio_variants', type: 'jsonb', default: () => "'{}'" })
+  audioVariants!: Record<string, string>;
+
   @Column({ name: 'meaning_vi', type: 'text', nullable: true })
   meaningVi!: string;
 
@@ -38,6 +45,23 @@ export class Vocabulary {
 
   @Column({ name: 'example_sentence', type: 'text', nullable: true })
   exampleSentence!: string;
+
+  @Column({ name: 'example_translation', type: 'text', nullable: true })
+  exampleTranslation!: string | null;
+
+  /** Họ từ: cùng gốc, khác từ loại (carry → carrier, carriage) */
+  @Column({ name: 'word_family', type: 'jsonb', default: () => "'[]'" })
+  wordFamily!: RelatedWord[];
+
+  @Column({ type: 'jsonb', default: () => "'[]'" })
+  synonyms!: RelatedWord[];
+
+  @Column({ type: 'jsonb', default: () => "'[]'" })
+  antonyms!: RelatedWord[];
+
+  /** Cụm hay đi kèm trong TOEIC (carry out, a heavy box) */
+  @Column({ type: 'jsonb', default: () => "'[]'" })
+  collocations!: Collocation[];
 
   @ManyToOne(() => VocabTopic, { nullable: true })
   @JoinColumn({ name: 'topic_id' })

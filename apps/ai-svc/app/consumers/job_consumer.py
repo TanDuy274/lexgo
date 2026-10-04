@@ -24,7 +24,7 @@ from app.services.vocabulary_generator import (
 from app.services.content_client import content_client
 from app.core.llm_client import llm_client
 from app.services.stock_photos import trigger_download
-from app.services.tts_service import generate_audio_from_text, merge_audio_with_pydub
+from app.services.tts_service import generate_audio_from_text, generate_word_audios, merge_audio_with_pydub
 import httpx
 import tempfile
 import os
@@ -246,13 +246,10 @@ async def handle_generate_vocabulary(job: AiGenerationJob, db) -> None:
         if check_cancel():
             raise asyncio.CancelledError("Job cancelled by user before TTS")
 
-        # 2. Sinh TTS audio
-        try:
-            audio_url = await generate_audio_from_text(request.word, voice="en-US-GuyNeural")
-            vocab_data["audio_url"] = audio_url
-        except Exception as e:
-            logger.error("Job %s: Lỗi sinh TTS cho từ vựng: %s", job.id, e)
-            vocab_data["audio_url"] = None
+        # 2. Sinh TTS audio: mọi giọng của ngôn ngữ (tiếng Anh: Mỹ + Anh); giọng đầu là audio chính
+        variants = await generate_word_audios(request.word, "en")
+        vocab_data["audio_variants"] = variants
+        vocab_data["audio_url"] = variants.get("us") or next(iter(variants.values()), None)
 
         # 3. Lưu kết quả
         if not job.status == "cancelled":
@@ -308,9 +305,10 @@ async def handle_generate_vocabulary_audio(job: AiGenerationJob, db) -> None:
         if check_cancel():
             raise asyncio.CancelledError("Job cancelled by user")
         try:
-            audio_url = await generate_audio_from_text(item.word, voice="en-US-GuyNeural")
-            if audio_url:
-                await content_client.update_vocabulary_audio(item.id, audio_url)
+            variants = await generate_word_audios(item.word, item.language)
+            for accent, url in variants.items():
+                await content_client.update_vocabulary_audio(item.id, url, accent)
+            if variants:
                 success_count += 1
             else:
                 failed_count += 1

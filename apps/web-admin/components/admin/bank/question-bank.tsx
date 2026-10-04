@@ -45,6 +45,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { MissingChip, ReviewBadge } from "@/components/admin/status";
+import { FilterMenu } from "@/components/admin/filter-menu";
+import { StatItem } from "@/components/admin/stat-item";
 import { ApiError, fetchApi } from "@/lib/api";
 import { useCurrentUser } from "@/lib/current-user";
 import {
@@ -729,81 +731,6 @@ export function QuestionBank() {
         </DialogContent>
       </Dialog>
     </div>
-  );
-}
-
-function StatItem({
-  value,
-  label,
-  warn,
-  active,
-  onClick,
-}: {
-  value?: number;
-  label: string;
-  warn?: boolean;
-  active?: boolean;
-  onClick?: () => void;
-}) {
-  const content = (
-    <>
-      <b className="font-semibold text-foreground tabular-nums">{value ?? "–"}</b>
-      <span className="text-muted-foreground">{label}</span>
-      {warn && !!value && <span className="size-1.5 -translate-y-0.5 rounded-full bg-warning" />}
-    </>
-  );
-  if (!onClick) return <span className="flex items-baseline gap-1.5">{content}</span>;
-  return (
-    <button
-      onClick={onClick}
-      aria-pressed={active}
-      className={cn(
-        "flex cursor-pointer items-baseline gap-1.5 rounded-md px-1.5 py-0.5 transition-colors hover:bg-muted",
-        active && "bg-primary/10",
-      )}
-    >
-      {content}
-    </button>
-  );
-}
-
-function FilterMenu({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  options: [string, string][];
-  onChange: (v: string | null) => void;
-}) {
-  const current = options.find(([k]) => k === value)?.[1];
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="outline"
-            size="sm"
-            className={cn(current && "border-primary/40 bg-primary/5 text-primary")}
-          />
-        }
-      >
-        {current ?? label}
-        <ChevronDown />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
-        <DropdownMenuItem onClick={() => onChange(null)}>Tất cả</DropdownMenuItem>
-        <DropdownMenuSeparator />
-        {options.map(([k, v]) => (
-          <DropdownMenuItem key={k} onClick={() => onChange(k)}>
-            {v}
-            {k === value && <Check className="ml-auto" />}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 }
 

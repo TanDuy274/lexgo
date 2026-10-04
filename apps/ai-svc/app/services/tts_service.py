@@ -37,6 +37,28 @@ minio_client = Minio(
     secure=settings.minio_secure,
 )
 
+# Giọng đọc từ vựng theo ngôn ngữ: (accent, giọng edge-tts); phần tử đầu là giọng chính (= audio_url).
+# Tiếng Anh có Mỹ + Anh như từ điển Cambridge / Oxford (đề TOEIC cũng dùng nhiều giọng).
+VOICES_BY_LANGUAGE: dict[str, list[tuple[str, str]]] = {
+    "en": [("us", "en-US-GuyNeural"), ("uk", "en-GB-RyanNeural")],
+    "zh": [("cn", "zh-CN-YunxiNeural")],
+    "ja": [("jp", "ja-JP-KeitaNeural")],
+}
+
+
+async def generate_word_audios(word: str, language: str = "en") -> dict[str, str]:
+    """Đọc một từ bằng mọi giọng của ngôn ngữ → {accent: url}; giọng nào lỗi thì bỏ qua."""
+    out: dict[str, str] = {}
+    for accent, voice in VOICES_BY_LANGUAGE.get(language, VOICES_BY_LANGUAGE["en"]):
+        try:
+            url = await generate_audio_from_text(word, voice=voice, folder="vocabulary")
+            if url:
+                out[accent] = url
+        except Exception as e:  # mạng / edge-tts lỗi một giọng: giữ các giọng còn lại
+            logger.error(f"[TTS] Lỗi giọng {voice} cho '{word}': {e}")
+    return out
+
+
 async def generate_audio_from_text(text: str, voice: str = "en-US-GuyNeural", folder: str = "passages") -> str:
     """
     Sinh audio từ text bằng thư viện edge-tts và upload lên MinIO.

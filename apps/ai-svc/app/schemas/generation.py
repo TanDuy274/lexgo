@@ -98,6 +98,10 @@ class GenerateVocabularyRequest(BaseModel):
     # Used for extract_from_test
     test_id: Optional[str] = None
     part_id: Optional[int] = None # Lấy từ part cụ thể, nếu None thì lấy toàn bộ
+    # Bộ từ của đề: giữ cả từ đã có trong kho (đánh dấu in_bank) thay vì bỏ đi
+    include_existing: bool = False
+    # Đề nhiều kỹ năng (Full / Mini): chỉ lấy phần Nghe (Part 1–4) hoặc Đọc (Part 5–7) → bộ Nghe / bộ Đọc
+    skill: Optional[str] = None
     
     # Used for generate
     topic_ids: Optional[list[int]] = None
@@ -107,6 +111,7 @@ class GenerateVocabularyRequest(BaseModel):
 class VocabularyAudioItem(BaseModel):
     id: str
     word: str
+    language: str = "en"
 
 class GenerateVocabularyAudioRequest(BaseModel):
     items: list[VocabularyAudioItem]
@@ -116,6 +121,19 @@ class GenerateVocabularyAudioRequest(BaseModel):
 #    Dùng response_format={"type":"json_object"} + validate bằng Pydantic
 # ---------------------------------------------------------------------------
 
+class RelatedWordLLM(BaseModel):
+    """Từ liên quan (họ từ / đồng nghĩa / trái nghĩa), kèm nghĩa để học viên học luôn."""
+    word: str
+    part_of_speech: Optional[str] = None
+    meaning_vi: str = ""
+
+
+class CollocationLLM(BaseModel):
+    """Cụm từ hay đi kèm (vd. 'carry out', 'heavy box')."""
+    phrase: str
+    meaning_vi: str = ""
+
+
 class VocabularyLLM(BaseModel):
     word: str
     meaning_vi: str
@@ -123,8 +141,13 @@ class VocabularyLLM(BaseModel):
     part_of_speech: str
     pronunciation: str
     example_sentence: str
+    example_translation: str = ""
     difficulty: str
     topic_id: Optional[int] = None
+    word_family: list[RelatedWordLLM] = []
+    synonyms: list[RelatedWordLLM] = []
+    antonyms: list[RelatedWordLLM] = []
+    collocations: list[CollocationLLM] = []
     is_valid: bool = Field(default=True, description="False nếu từ vựng không hợp lệ hoặc không có thật")
     suggested_word: Optional[str] = Field(default=None, description="Từ vựng đúng được gợi ý nếu từ gốc bị sai chính tả")
 

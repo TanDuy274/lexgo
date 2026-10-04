@@ -20,22 +20,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ConfirmModal } from "@/components/admin/content/shared/confirm-modal";
 import { DirectUploadZone } from "@/components/admin/content/shared/direct-upload-zone";
-import { Wand2, Keyboard as KeyboardIcon, Sparkles, X } from "lucide-react";
+import { Wand2, Keyboard as KeyboardIcon, X } from "lucide-react";
 import { toast } from "sonner";
 import { IPAKeyboard } from "@/components/admin/content/shared/ipa-keyboard";
 import { POS_OPTIONS } from "@/components/admin/content/vocabulary-table";
 import { VOCAB_LANGUAGES, defaultLevel, languageOf } from "@/components/admin/content/vocab-languages";
-
-/** Giọng chính theo ngôn ngữ (khớp content-svc PRIMARY_ACCENT) và tên giọng */
-const PRIMARY_ACCENT: Record<string, string> = { en: "us", zh: "cn", ja: "jp" };
-const ACCENT_LABELS: Record<string, string> = { us: "Mỹ", uk: "Anh", cn: "Phổ thông", jp: "Nhật" };
-
-/** Tên mức CEFR (thang khác chỉ hiện mã mức) */
-const CEFR_NAMES: Record<string, string> = {
-  A1: "Sơ cấp", A2: "Sơ trung cấp", B1: "Trung cấp", B2: "Trung cao cấp", C1: "Cao cấp", C2: "Thành thạo",
-};
 import {
   CollocationsField,
   RelatedWordsField,
@@ -46,6 +36,15 @@ import {
   type Collocation,
   type RelatedWord,
 } from "@/components/admin/content/related-words-field";
+
+/** Giọng chính theo ngôn ngữ (khớp content-svc PRIMARY_ACCENT) và tên giọng */
+const PRIMARY_ACCENT: Record<string, string> = { en: "us", zh: "cn", ja: "jp" };
+const ACCENT_LABELS: Record<string, string> = { us: "Mỹ", uk: "Anh", cn: "Phổ thông", jp: "Nhật" };
+
+/** Tên mức CEFR (thang khác chỉ hiện mã mức) */
+const CEFR_NAMES: Record<string, string> = {
+  A1: "Sơ cấp", A2: "Sơ trung cấp", B1: "Trung cấp", B2: "Trung cao cấp", C1: "Cao cấp", C2: "Thành thạo",
+};
 
 type RichDetails = {
   exampleTranslation: string;
@@ -71,8 +70,6 @@ export function VocabularyForm({
 }: VocabularyFormProps) {
   const [loading, setLoading] = useState(false);
   const [isLookingUp, setIsLookingUp] = useState(false);
-  const [lastLookedUpWord, setLastLookedUpWord] = useState("");
-  const [dictionaryError, setDictionaryError] = useState<string | null>(null);
   const [inlineError, setInlineError] = useState<string | null>(null);
   const [suggestion, setSuggestion] = useState<string | null>(null);
   const [showIPA, setShowIPA] = useState(false);
@@ -159,7 +156,6 @@ export function VocabularyForm({
           audioUrl: "",
           reviewStatus: "approved",
         });
-        setLastLookedUpWord("");
       }
     }
   }, [open, initialData]);
@@ -269,6 +265,14 @@ export function VocabularyForm({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!formData.word.trim()) {
+      toast.error("Nhập từ trước khi lưu.");
+      return;
+    }
+    if (!formData.meaningVi.trim()) {
+      toast.error("Nhập nghĩa tiếng Việt trước khi lưu.");
+      return;
+    }
     setLoading(true);
     try {
       // Trạng thái duyệt đi qua endpoint /review riêng (admin tạo mới thì backend duyệt luôn)
@@ -286,7 +290,7 @@ export function VocabularyForm({
       // Từ mới bắt buộc có chủ đề; từ cũ chưa có chủ đề vẫn sửa được các ô khác
       if (topicId) payload.topicId = Number(topicId);
       else if (!initialData?.id) {
-        setDictionaryError("Vui lòng chọn chủ đề (Topic).");
+        toast.error("Chọn chủ đề cho từ mới.");
         setLoading(false);
         return;
       }
@@ -319,15 +323,16 @@ export function VocabularyForm({
       }
 
       if (res && res.id) {
+        toast.success(initialData?.id ? `Đã lưu "${formData.word.trim()}"` : `Đã thêm "${formData.word.trim()}"`);
         onSuccess();
         onOpenChange(false);
       } else {
-        setDictionaryError("Lưu không thành công!");
+        toast.error("Lưu từ không thành công.");
       }
     } catch (error) {
       console.error(error);
       // vd. 409 "Từ ... đã có trong kho"
-      setDictionaryError(error instanceof Error && error.message ? error.message : "Có lỗi xảy ra khi lưu từ vựng.");
+      toast.error(error instanceof Error && error.message ? error.message : "Có lỗi khi lưu từ.");
     } finally {
       setLoading(false);
     }
@@ -372,6 +377,22 @@ export function VocabularyForm({
             <div className="px-6 py-5 max-h-[75vh] overflow-y-auto">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-5">
+                  <div className="space-y-2">
+                    <Label className="font-medium">
+                      Ngôn ngữ
+                    </Label>
+                    <Select value={formData.language} onValueChange={(v) => setLanguage(v || "en")}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Chọn ngôn ngữ">{(val) => languageOf(val as string).label}</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {VOCAB_LANGUAGES.map((l) => (
+                          <SelectItem key={l.code} value={l.code}>{l.label}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
                   <div className="space-y-2 relative">
                     <div className="flex items-center justify-between">
                       <Label className="font-medium">
@@ -507,73 +528,54 @@ export function VocabularyForm({
 
                   <div className="space-y-2">
                     <Label className="font-medium">
-                      Ngôn ngữ
+                      Nghĩa tiếng Việt <span className="text-destructive">*</span>
                     </Label>
-                    <Select value={formData.language} onValueChange={(v) => setLanguage(v || "en")}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Chọn ngôn ngữ">{(val) => languageOf(val as string).label}</SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        {VOCAB_LANGUAGES.map((l) => (
-                          <SelectItem key={l.code} value={l.code}>{l.label}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <Input
+                      value={formData.meaningVi}
+                      onChange={(e) =>
+                        handleChange("meaningVi", e.target.value)
+                      }
+                      placeholder="VD: hoàn thành, đạt được"
+                     
+                    />
                   </div>
 
                   <div className="space-y-2">
                     <Label className="font-medium">
-                      Audio phát âm
+                      Nghĩa tiếng Anh
                     </Label>
-                    <DirectUploadZone
-                      folder="vocabulary"
-                      accept="audio/*"
-                      onUploadSuccess={(url) => handleChange("audioUrl", url)}
-                    />
                     <Input
-                      className="mt-2 text-xs text-muted-foreground"
-                      placeholder="Hoặc dán URL audio…"
-                      value={formData.audioUrl}
-                      onChange={(e) => handleChange("audioUrl", e.target.value)}
+                      value={formData.meaningEn}
+                      onChange={(e) =>
+                        handleChange("meaningEn", e.target.value)
+                      }
+                      placeholder="VD: to succeed in doing something"
+                     
                     />
-                    {formData.audioUrl && (
-                      <div className="flex items-center gap-2 mt-2">
-                        <span className="w-14 shrink-0 text-xs text-muted-foreground">{ACCENT_LABELS[primaryAccent] ?? "Chính"}</span>
-                        <audio
-                          controls
-                          src={formData.audioUrl}
-                          className="h-8 w-full max-w-full"
-                        />
-                      </div>
-                    )}
-                    {/* Giọng phụ (vd. Anh–Anh): sinh bằng AI, gỡ được từng giọng */}
-                    {Object.entries(variants)
-                      .filter(([a, url]) => a !== primaryAccent && url)
-                      .map(([a, url]) => (
-                        <div key={a} className="flex items-center gap-2">
-                          <span className="w-14 shrink-0 text-xs text-muted-foreground">{ACCENT_LABELS[a] ?? a}</span>
-                          <audio controls src={url!} className="h-8 w-full max-w-full" />
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label={`Gỡ giọng ${ACCENT_LABELS[a] ?? a}`}
-                            onClick={() => setVariants((v) => ({ ...v, [a]: null }))}
-                          >
-                            <X />
-                          </Button>
-                        </div>
-                      ))}
-                    {initialData?.id && (
-                      <Button type="button" variant="outline" size="xs" disabled={regenerating} onClick={regenerateAudio}>
-                        <Wand2 className="text-secondary" /> {regenerating ? "Đang gửi…" : "AI tạo lại audio (mọi giọng)"}
-                      </Button>
-                    )}
                   </div>
                 </div>
 
                 {/* Right Column */}
                 <div className="space-y-5">
+                  <div className="space-y-2">
+                    <Label className="font-medium">
+                      Câu ví dụ
+                    </Label>
+                    <textarea
+                      className="flex min-h-30 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                      value={formData.exampleSentence}
+                      onChange={(e) =>
+                        handleChange("exampleSentence", e.target.value)
+                      }
+                      placeholder="VD: The team accomplished its sales target."
+                    />
+                    <Input
+                      value={rich.exampleTranslation}
+                      onChange={(e) => setRichField("exampleTranslation", e.target.value)}
+                      placeholder="Bản dịch câu ví dụ: Nhóm đã đạt chỉ tiêu doanh số."
+                    />
+                  </div>
+
                   <div className="space-y-2">
                     <Label className="font-medium">
                       Chủ đề
@@ -653,49 +655,52 @@ export function VocabularyForm({
 
                   <div className="space-y-2">
                     <Label className="font-medium">
-                      Nghĩa tiếng Việt <span className="text-destructive">*</span>
+                      Audio phát âm
                     </Label>
-                    <Input
-                      value={formData.meaningVi}
-                      onChange={(e) =>
-                        handleChange("meaningVi", e.target.value)
-                      }
-                      placeholder="VD: hoàn thành, đạt được"
-                     
-                    />
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label className="font-medium">
-                      Nghĩa tiếng Anh
-                    </Label>
-                    <Input
-                      value={formData.meaningEn}
-                      onChange={(e) =>
-                        handleChange("meaningEn", e.target.value)
-                      }
-                      placeholder="VD: to succeed in doing something"
-                     
-                    />
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label className="font-medium">
-                      Câu ví dụ
-                    </Label>
-                    <textarea
-                      className="flex min-h-30 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-                      value={formData.exampleSentence}
-                      onChange={(e) =>
-                        handleChange("exampleSentence", e.target.value)
-                      }
-                      placeholder="VD: The team accomplished its sales target."
+                    <DirectUploadZone
+                      folder="vocabulary"
+                      accept="audio/*"
+                      onUploadSuccess={(url) => handleChange("audioUrl", url)}
                     />
                     <Input
-                      value={rich.exampleTranslation}
-                      onChange={(e) => setRichField("exampleTranslation", e.target.value)}
-                      placeholder="Bản dịch câu ví dụ: Nhóm đã đạt chỉ tiêu doanh số."
+                      className="mt-2 text-xs text-muted-foreground"
+                      placeholder="Hoặc dán URL audio…"
+                      value={formData.audioUrl}
+                      onChange={(e) => handleChange("audioUrl", e.target.value)}
                     />
+                    {formData.audioUrl && (
+                      <div className="flex items-center gap-2 mt-2">
+                        <span className="w-14 shrink-0 text-xs text-muted-foreground">{ACCENT_LABELS[primaryAccent] ?? "Chính"}</span>
+                        <audio
+                          controls
+                          src={formData.audioUrl}
+                          className="h-8 w-full max-w-full"
+                        />
+                      </div>
+                    )}
+                    {/* Giọng phụ (vd. Anh–Anh): sinh bằng AI, gỡ được từng giọng */}
+                    {Object.entries(variants)
+                      .filter(([a, url]) => a !== primaryAccent && url)
+                      .map(([a, url]) => (
+                        <div key={a} className="flex items-center gap-2">
+                          <span className="w-14 shrink-0 text-xs text-muted-foreground">{ACCENT_LABELS[a] ?? a}</span>
+                          <audio controls src={url!} className="h-8 w-full max-w-full" />
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Gỡ giọng ${ACCENT_LABELS[a] ?? a}`}
+                            onClick={() => setVariants((v) => ({ ...v, [a]: null }))}
+                          >
+                            <X />
+                          </Button>
+                        </div>
+                      ))}
+                    {initialData?.id && (
+                      <Button type="button" variant="outline" size="xs" disabled={regenerating} onClick={regenerateAudio}>
+                        <Wand2 className="text-secondary" /> {regenerating ? "Đang gửi…" : "AI tạo lại audio (mọi giọng)"}
+                      </Button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -745,18 +750,6 @@ export function VocabularyForm({
           </form>
         </DialogContent>
       </Dialog>
-      <ConfirmModal
-        open={!!dictionaryError}
-        onOpenChange={(open) => {
-          if (!open) setDictionaryError(null);
-        }}
-        title="Thông báo"
-        description={dictionaryError || ""}
-        onConfirm={() => setDictionaryError(null)}
-        confirmText="Đóng"
-        variant="default"
-        hideCancel={true}
-      />
     </>
   );
 }

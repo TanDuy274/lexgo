@@ -7,6 +7,23 @@ from app.services.content_client import content_client
 
 logger = logging.getLogger(__name__)
 
+# LLM hay viết IPA bằng chữ Latin giống hình (I, Ɔ, :, ') → đổi về ký tự IPA chuẩn
+_IPA_FIX = str.maketrans({"I": "ɪ", "Ɔ": "ɔ", "Ə": "ə", "U": "ʊ", ":": "ː", "'": "ˈ", "’": "ˈ"})
+
+
+def normalize_ipa(p: str | None) -> str:
+    """Chuẩn hoá phiên âm IPA tiếng Anh: ký tự đúng, bọc trong / /."""
+    p = (p or "").strip()
+    if not p:
+        return ""
+    core = p.strip("/[] ").translate(_IPA_FIX)
+    return f"/{core}/"
+
+
+def _clean(item: dict) -> dict:
+    item["pronunciation"] = normalize_ipa(item.get("pronunciation"))
+    return item
+
 SYSTEM_PROMPT = """
 Bạn là một chuyên gia về kỳ thi TOEIC và từ vựng tiếng Anh.
 Nhiệm vụ của bạn là nhận vào một từ vựng, và trả về đầy đủ các thông tin của từ vựng đó để học viên luyện thi TOEIC có thể học một cách hiệu quả nhất.
@@ -32,7 +49,7 @@ Bạn bắt buộc phải trả về kết quả dưới định dạng JSON kh�
 LƯU Ý QUAN TRỌNG:
 1. Bạn KHÔNG ĐƯỢC TỰ ĐỘNG SỬA LỖI CHÍNH TẢ để tiếp tục sinh dữ liệu. Nếu từ vựng bị sai chính tả (ví dụ: 'accomplit' thay vì 'accomplish'), hoặc là từ vô nghĩa, bạn PHẢI trả về `"is_valid": false` và để trống các trường còn lại. NẾU BẠN ĐOÁN ĐƯỢC từ người dùng muốn nhập (ví dụ gõ sai), hãy điền từ đúng vào trường `"suggested_word"`.
 2. Từ loại (part_of_speech) CHỈ được chọn 1 trong các giá trị sau: noun, verb, adj, adv, prep, conj, pron, phrase, phrasal verb.
-3. pronunciation phải được đặt trong cặp dấu / / (vd: /əˈkɒmplɪʃ/).
+3. pronunciation phải được đặt trong cặp dấu / / (vd: /əˈkɒmplɪʃ/), viết bằng ký tự IPA chuẩn (ɪ ʊ ɔ ə æ ʌ θ ð ʃ ʒ ŋ ː ˈ ˌ), KHÔNG dùng chữ hoa I, U, Ɔ hay dấu : ' thay cho ː ˈ.
 4. Dựa vào danh sách chủ đề sau đây, BẮT BUỘC chọn MỘT `topic_id` phù hợp nhất (chỉ trả về phần SỐ của ID, tuyệt đối không trả về null):
 {topic_list}
 5. Từ liên quan:
@@ -109,7 +126,7 @@ async def generate_vocabulary_data(request: GenerateVocabularyRequest) -> dict:
                 msg += f" Có phải ý bạn là '{response.suggested_word}'?"
             raise ValueError(msg)
             
-        return response.model_dump(mode="json")
+        return _clean(response.model_dump(mode="json"))
     except Exception as e:
         logger.error(f"Error generating vocabulary for {request.word}: {e}")
         raise e
@@ -216,7 +233,7 @@ async def extract_vocabulary_from_test(request: GenerateVocabularyRequest) -> li
                 if ex and len(ex.split()) >= 5 and ex in source:
                     logger.info("Bỏ câu ví dụ chép từ đề: %s", item["word"])
                     item["example_sentence"] = ""
-                new_items.append(item)
+                new_items.append(_clean(item))
 
         logger.info(f"LLM generated {len(items)} words, kept {len(new_items)} after duplicate filter.")
         return new_items
@@ -260,7 +277,7 @@ async def generate_vocabulary_by_topics(request: GenerateVocabularyRequest) -> l
             prompt
         )
         response = GenerateVocabularyBatchLLM.model_validate_json(raw_response)
-        return [item.model_dump(mode="json", exclude={"is_valid", "suggested_word"}) for item in response.items]
+        return [_clean(item.model_dump(mode="json", exclude={"is_valid", "suggested_word"})) for item in response.items]
     except Exception as e:
         logger.error(f"Error generating vocabulary by topics: {e}")
         raise e

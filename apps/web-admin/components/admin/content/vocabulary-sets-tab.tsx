@@ -228,7 +228,11 @@ export function VocabularySetsTab() {
         onOpenChange={setFormOpen}
         initialData={editingItem}
         groups={groupNames}
-        onSuccess={loadData}
+        onSuccess={(saved) => {
+          loadData();
+          // Bộ mới tạo: mở luôn hộp thêm từ (bước tiếp theo)
+          if (!editingItem && saved?.id) handleManageWords(saved.id);
+        }}
       />
 
       <VocabularySetWordsManager

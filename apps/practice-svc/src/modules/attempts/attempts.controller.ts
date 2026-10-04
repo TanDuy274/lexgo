@@ -25,7 +25,6 @@ export class UattemptsController {
   @UseGuards(JwtAuthGuard, LearnerOnlyGuard)
   @Post('submit')
   async submit(@Body() dto: SubmitAttemptDto, @Req() req: any) {
-    console.log('Received submit payload:', JSON.stringify(dto, null, 2));
     const userId = req.user.sub;
     return this.uattemptsService.submitAttempt(dto, userId);
   }
@@ -60,13 +59,6 @@ export class UattemptsController {
   async getAttempt(@Param('id') attemptId: string, @Req() req: any) {
     const userId = req.user.sub;
     return this.uattemptsService.getAttemptDetails(attemptId, userId);
-  }
-
-  @UseGuards(JwtAuthGuard)
-  @Post('vocab/save')
-  async saveVocab(@Body() dto: { vocabId: string }, @Req() req: any) {
-    const userId = req.user.sub;
-    return this.uattemptsService.saveVocab(userId, dto.vocabId);
   }
 
   // Internal API cho service khác — route lọt qua gateway nên bắt buộc x-internal-secret

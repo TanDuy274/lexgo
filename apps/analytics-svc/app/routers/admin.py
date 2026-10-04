@@ -26,7 +26,7 @@ from app.models.mastery import (
     QuestionCalibration,
 )
 from app.services import mastery
-from app.services.aggregates import exam_pool_ids
+from app.services.content_client import ContentUnavailable, exam_pool_ids
 
 router = APIRouter()
 
@@ -51,6 +51,13 @@ def recompute(
     start = time.monotonic()
 
     db: Session = SessionLocal()
+    # Câu kho đề lấy từ content-svc TRƯỚC khi xoá gì: không lấy được thì dừng, dữ liệu cũ còn nguyên
+    try:
+        all_question_ids = {row[0] for row in db.query(AnswerEvent.question_id).distinct().all()}
+        exam_ids = exam_pool_ids(all_question_ids)
+    except ContentUnavailable as e:
+        db.close()
+        raise HTTPException(status_code=503, detail=f"Không lấy được kho câu hỏi từ content-svc: {e}")
     try:
         # Khoá để không đụng độ với consumer đang xử lý event trực tiếp (xem cùng lock
         # ở attempt_consumer.py) — recompute và luồng live không được xen kẽ ghi đè nhau.
@@ -70,8 +77,7 @@ def recompute(
 
         events = db.query(AnswerEvent).order_by(AnswerEvent.submitted_at.asc()).all()
         # Chỉ tính lần đầu gặp câu đề đo (cùng quy tắc consumer, aggregates.repeated_exam_items):
-        # (user, câu kho đề) → thời điểm nộp lượt đầu tiên có câu đó
-        exam_ids = exam_pool_ids(db, {e.question_id for e in events})
+        # (user, câu kho đề) → thời điểm nộp lượt đầu tiên có câu đó. exam_ids lấy ở đầu hàm.
         first_seen: dict = {}
         skipped_repeats = 0
 

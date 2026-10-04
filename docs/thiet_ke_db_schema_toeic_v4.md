@@ -10,6 +10,8 @@
 
 - PostgreSQL 16 (image `pgvector/pgvector:pg16`), bật extension `vector` trong `infra/postgres/init.sql` để lưu embedding phục vụ RAG.
 - **1 database, mỗi service 1 schema:** `user_svc`, `content_svc`, `practice_svc`, `analytics_svc`, `ai_svc`. Service chỉ đọc/ghi schema của mình, dữ liệu xuyên service đi qua HTTP (nội bộ, qua Traefik hoặc gọi thẳng) hoặc RabbitMQ.
+- **Mỗi service một user DB** cùng tên schema (`infra/postgres/service-roles.sql`): user sở hữu schema của mình, không có quyền trên schema khác, không tạo được gì trong `public`. Đọc chéo schema báo `permission denied`, nên ranh giới service được Postgres bảo đảm chứ không chỉ là quy ước. User quản trị (`POSTGRES_USER`) vẫn là superuser cho backup / script quản trị; sau khi khôi phục dump phải chạy lại script để giao bảng về đúng user.
+- **Dữ liệu câu hỏi cho service khác** lấy qua API nội bộ của content-svc (`docs/api-contracts/content-internal.md`). practice-svc lưu kèm Part, kỹ năng, chủ đề, kho của câu vào `attempt_answers` lúc chấm (mục 6), báo cáo / dashboard không join sang `content_svc`.
 - **Công cụ quản lý schema:**
   - `user_svc`, `content_svc`, `practice_svc`: TypeORM migrations, `synchronize: false`.
   - `analytics_svc`, `ai_svc`: SQLAlchemy `create_all` khi service khởi động. Cách này chỉ tạo bảng còn thiếu, **không ALTER bảng đã có**, nên muốn đổi cột phải tự migrate (Alembic đã có trong `requirements.txt` nhưng chưa cấu hình).
@@ -18,8 +20,8 @@
 - **Trạng thái dùng Postgres ENUM:** TypeORM sinh kiểu ENUM riêng cho từng cột (vd `user_svc.users_status_enum`), không dùng `VARCHAR + CHECK`. Bên dưới ghi gọn là `ENUM(...)`. Phía Python, các cột trạng thái là `VARCHAR` không có ràng buộc.
 - **Đa kỳ thi:** mọi thứ đặc thù theo kỳ thi quy về bảng `exams`. TOEIC LR và TOEIC SW dùng chung 1 dòng `exams`, phân biệt ở `parts`/`question_types`.
 - **Taxonomy chuẩn hóa** (`grammar_topics`, `vocab_topics`, `passage_types`, `question_formats`, `question_types`): lookup có `code` (slug ổn định) và `name` (hiển thị). Topic có `review_status` để duyệt khi AI đề xuất giá trị mới.
-- **Versioning câu hỏi:** mỗi lần tạo/sửa câu hỏi, content-svc ghi 1 snapshot vào `question_revisions`. ⚠️ Hiện `practice_svc.attempt_answers.question_revision_id` **chưa được ghi** (luôn NULL), nên lịch sử làm bài chưa neo được vào đúng version.
-- **Embedding:** `questions`, `vocabulary`, `knowledge_bases` đều là `VECTOR(1536)` (OpenAI `text-embedding-3-small`, biến `EMBEDDING_MODEL`). Đổi model thì phải migrate lại toàn bộ embedding.
+- **Versioning câu hỏi:** mỗi lần tạo/sửa câu hỏi, content-svc ghi 1 snapshot vào `question_revisions`. Lúc chấm, content-svc trả nhãn đáp án đúng theo snapshot của phiên bản hiện hành và practice-svc ghi `attempt_answers.question_revision_id`; câu nạp thẳng từ đề mẫu chưa có revision thì cột này NULL và chấm theo bảng `choices`.
+- **Embedding:** `questions`, `vocabulary`, `knowledge_bases` đều là `VECTOR(1536)`. Model do ai-svc chọn theo `LLM_PROVIDER` (`gemini-embedding-001` hoặc OpenAI `text-embedding-3-small`, ép về 1536 chiều, xem `app/core/llm_client.py`) và lưu kèm ở cột `embedding_model`. Đổi model thì phải tạo lại toàn bộ embedding.
 - **Tham chiếu xuyên schema là "soft reference"** (không có `FOREIGN KEY` vật lý), vd `practice_svc.attempts.user_id` → `user_svc.users`. Toàn vẹn cho các cột này do tầng ứng dụng đảm nhiệm. Trong cùng schema, dùng `REFERENCES` như bình thường. Ngoại lệ: `content_svc.tests.exam_id` cũng không có FK dù `exams` cùng schema.
 
 ---
@@ -413,12 +415,19 @@ CREATE TABLE attempt_answers (
     id UUID PRIMARY KEY,
     attempt_id UUID REFERENCES attempts(id) ON DELETE CASCADE,
     question_id UUID NOT NULL,              -- soft ref
-    question_revision_id UUID,              -- soft ref; ⚠️ hiện chưa được ghi (xem mục 0)
+    question_revision_id UUID,              -- soft ref; NULL với câu chưa có revision (xem mục 0)
     selected_choice_id UUID,
     answer_text TEXT,                       -- Writing / dictation
     answer_audio_url TEXT,                  -- Speaking
     is_correct BOOLEAN,
     time_spent_seconds INT,
+    -- Dữ liệu câu hỏi lưu kèm lúc chấm (content-svc POST /internal/grading), để báo cáo / dashboard chỉ đọc
+    -- practice_svc. Câu không chấm được thì để trống. Dòng cũ: npm run backfill:answer-facts
+    part_number SMALLINT,                   -- Part 1–7
+    skill VARCHAR(10),                      -- listening | reading
+    grammar_topic_ids INT[] NOT NULL DEFAULT '{}',
+    vocab_topic_ids INT[] NOT NULL DEFAULT '{}',
+    pool VARCHAR(10),                       -- exam | practice (kho của câu lúc chấm)
     created_at TIMESTAMP NOT NULL DEFAULT now()
 );
 
@@ -636,10 +645,9 @@ CREATE INDEX idx_vocabulary_embedding ON content_svc.vocabulary USING hnsw (embe
 |---|---|
 | `audit_logs` (domain Admin/Moderation) | Chưa có bảng. Kiểm duyệt hiện chỉ dựa vào `review_status` của `questions`, `vocabulary`, `grammar_topics`, `vocab_topics` và `tests.status`. |
 | Trigger `check_test_question_exam_match` (câu hỏi trong test phải cùng `exam_id`) | Chưa có migration. `tests.exam_id` cũng không có FK. |
-| `attempt_answers.question_revision_id` | Có cột nhưng practice-svc chưa ghi. |
 | `vocabulary_set_items.order_no` | Chưa có. |
 | UNIQUE trên `user_skill_stats`, `user_format_stats` | Chưa có. |
-| Ghi `user_format_stats`, `attempt_answer_gradings` | Có bảng nhưng chưa có luồng ghi (chờ gắn nhãn `question_formats` và TOEIC SW). |
+| Ghi `user_format_stats` | Có bảng nhưng chưa có luồng ghi (chờ gắn nhãn `question_formats`). `attempt_answer_gradings` được ghi lúc chấm (1 dòng / câu, chấm tự động); rubric Speaking / Writing chờ TOEIC SW. |
 | Alembic cho `analytics_svc`, `ai_svc` | Chưa cấu hình, đang dùng `create_all`. |
 
 ---

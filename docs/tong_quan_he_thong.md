@@ -28,7 +28,7 @@ Quyết định "học gì" do thuật toán kiểm chứng được; LLM chỉ 
 | analytics-svc | FastAPI | Mô hình năng lực, dự đoán điểm, phân loại lỗi, gợi ý |
 | ai-svc (+ ai-consumer) | FastAPI + Gemini (API tương thích OpenAI) | AI Coach, giải thích RAG, hỗ trợ soạn câu, sinh câu / TTS |
 
-Một Postgres, mỗi service một schema; giao tiếp qua HTTP và RabbitMQ; Traefik định tuyến.
+Một Postgres, mỗi service một schema và một user DB riêng chỉ có quyền trên schema của mình (`infra/postgres/service-roles.sql`); dữ liệu của service khác lấy qua API nội bộ hoặc event (RabbitMQ), không đọc chéo schema; Traefik định tuyến.
 
 ## 3. Hiện trạng theo mảng
 

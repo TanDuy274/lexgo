@@ -31,6 +31,25 @@ const ANCHORS: [number, number][] = [
   [100, 495],
 ];
 
+const CONTENT_SVC_URL =
+  process.env.CONTENT_SVC_URL ?? 'http://content-svc:3002';
+
+async function fetchExamIds(): Promise<number[]> {
+  try {
+    const res = await fetch(`${CONTENT_SVC_URL}/taxonomy/exams`, {
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) throw new Error(`content-svc trả ${res.status}`);
+    const exams = (await res.json()) as { id: number }[];
+    if (exams.length) return exams.map((e) => e.id);
+  } catch (e) {
+    console.warn(
+      `Không lấy được danh sách kỳ thi (${(e as Error).message}), seed cho exam_id=1`,
+    );
+  }
+  return [1];
+}
+
 function roundToNearest5(x: number): number {
   return Math.round(x / 5) * 5;
 }
@@ -62,13 +81,8 @@ async function seed() {
   await q.startTransaction();
 
   try {
-    const examRows: { exam_id: number }[] = await q.query(
-      `SELECT DISTINCT exam_id FROM content_svc.tests WHERE exam_id IS NOT NULL`,
-    );
-    const examIds: number[] =
-      examRows.length > 0
-        ? examRows.map((r) => r.exam_id)
-        : [1]; // Fallback: chưa có test nào thì seed sẵn cho exam_id=1
+    // Danh sách kỳ thi lấy từ taxonomy của content-svc (practice-svc không đọc schema content_svc)
+    const examIds: number[] = await fetchExamIds();
 
     // Không có unique constraint trên (exam_id, skill, raw_score_min, raw_score_max) —
     // xoá trước rồi seed lại để script chạy lại nhiều lần không bị nhân đôi dữ liệu.

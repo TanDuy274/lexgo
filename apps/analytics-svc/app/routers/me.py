@@ -4,6 +4,7 @@
 Hợp đồng đã đóng băng ở docs/api-contracts/analytics-v2.md — response phải khớp đúng tên/
 kiểu field, chỉ được thêm, không đổi/xóa.
 """
+import logging
 import uuid
 from datetime import datetime, timedelta
 from typing import Optional
@@ -23,6 +24,7 @@ from app.models.mastery import (
 from app.models.analytics import ScorePrediction
 from app.services import mastery
 from app.services.prediction import skill_prediction, total_prediction
+from app.services.content_client import ContentUnavailable
 from app.services.aggregates import (
     repeated_exam_items,
     question_b_values,
@@ -49,6 +51,7 @@ from app.services.toeic_format import (
 )
 from app.services.wma import compute_wma_total
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
@@ -90,7 +93,7 @@ def get_mastery(
 
     part_rows = [r for r in rows if r.dimension_type == "part"]
     topic_rows = [r for r in rows if r.dimension_type == "grammar_topic"]
-    topic_names = get_grammar_topic_names(db, [r.dimension_id for r in topic_rows])
+    topic_names = get_grammar_topic_names([r.dimension_id for r in topic_rows])
 
     def build(r) -> dict:
         theta = float(r.theta)
@@ -206,7 +209,7 @@ def get_mastery_history(
         dim_ids = [d for d, _ in scored[:3]]
 
     cutoff = datetime.utcnow() - timedelta(days=days)
-    topic_names = get_grammar_topic_names(db, dim_ids) if dimension == "grammar_topic" else {}
+    topic_names = get_grammar_topic_names(dim_ids) if dimension == "grammar_topic" else {}
 
     series = []
     for dim_id in dim_ids:
@@ -435,7 +438,7 @@ def get_attempt_report(
             bt["correct"] += 1 if e.is_correct else 0
             touched_dims.add(("grammar_topic", gid))
 
-    topic_names = get_grammar_topic_names(db, list(by_topic_map.keys()))
+    topic_names = get_grammar_topic_names(list(by_topic_map.keys()))
 
     by_part = [
         {"dimension_id": pid, "name": part_name(pid), "total": v["total"], "correct": v["correct"]}
@@ -522,7 +525,11 @@ def get_attempt_report(
     # Làm lại đề đo: câu đã gặp ở lượt trước không vào năng lực (aggregates.repeated_exam_items);
     # so số câu đúng của chính các câu đó giữa lần đầu và lượt này.
     retake = None
-    repeated = repeated_exam_items(db, user_id, [e.question_id for e in events], submitted_at) if events else set()
+    try:
+        repeated = repeated_exam_items(db, user_id, [e.question_id for e in events], submitted_at) if events else set()
+    except ContentUnavailable as e:  # chỉ mất phần so sánh làm lại đề đo, báo cáo vẫn trả
+        logger.warning("Báo cáo bài %s: không biết câu kho đề (%s)", attempt_id, e)
+        repeated = set()
     if repeated:
         first = (
             db.query(AnswerEvent.question_id, AnswerEvent.is_correct)
@@ -611,7 +618,7 @@ def get_error_profile(
         for (arr,) in db.query(AnswerEvent.grammar_topic_ids).filter(AnswerEvent.user_id == user_id).all()
         for tid in (arr or [])
     }
-    topic_names = get_grammar_topic_names(db, list(all_topic_ids))
+    topic_names = get_grammar_topic_names(list(all_topic_ids))
     recurring = []
     for tid in all_topic_ids:
         wrong = wrong_in_last_n(db, user_id, "grammar_topic", tid)
@@ -641,7 +648,7 @@ def get_next_actions(
         .all()
     )
     topic_rows = [r for r in rows if r.dimension_type == "grammar_topic"]
-    topic_names = get_grammar_topic_names(db, [r.dimension_id for r in topic_rows])
+    topic_names = get_grammar_topic_names([r.dimension_id for r in topic_rows])
 
     candidates = []
     for r in rows:
@@ -660,8 +667,8 @@ def get_next_actions(
 
         # Ngân hàng câu hỏi có thể không đủ câu cho chủ đề này (vd. "So sánh" chỉ có 1 câu) —
         # bỏ qua để không gợi ý luyện một chủ đề gần như không luyện được.
-        n_available = available_question_count(db, r.dimension_type, r.dimension_id)
-        if n_available < MIN_QUESTIONS_FOR_RECOMMENDATION:
+        n_available = available_question_count(r.dimension_type, r.dimension_id)
+        if n_available is not None and n_available < MIN_QUESTIONS_FOR_RECOMMENDATION:
             continue
 
         recurring_flag = 1 if wrong_in_last_n(db, user_id, r.dimension_type, r.dimension_id) >= 3 else 0

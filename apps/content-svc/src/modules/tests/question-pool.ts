@@ -8,7 +8,8 @@
  * - Đổi kho (PATCH /questions/pool): `exam → practice` khi câu không còn trong đề đo chưa lưu trữ;
  *   `practice → exam` khi câu chưa từng nằm trong đề luyện (học viên có thể đã thấy).
  *
- * analytics-svc `available_question_count` đếm kho luyện theo cùng quy tắc.
+ * Số câu có sẵn trong kho luyện (analytics-svc gợi ý luyện) lấy qua GET /internal/questions/practice-pool-counts,
+ * cùng điều kiện `practicePoolSql` với bài luyện sinh riêng (TestsService.generateTargeted).
  */
 
 export type QuestionPool = 'exam' | 'practice';
@@ -71,6 +72,19 @@ export function inPracticeTestSql(qid: string): string {
     JOIN content_svc.tests pet ON pet.id = pe.test_id
     WHERE pe.question_id = ${qid} AND NOT ${measurementTestSql('pet')}
       AND pet.deleted_at IS NULL)`;
+}
+
+/**
+ * Kho luyện: câu `practice` đã duyệt, chưa xóa. Câu thuộc đoạn văn chỉ tính khi đoạn còn và cả nhóm đã duyệt,
+ * để bài luyện có trọn nhóm câu như đề thật.
+ */
+export function practicePoolSql(q: string): string {
+  return `(${q}.review_status = 'approved' AND ${q}.deleted_at IS NULL AND ${q}.pool = 'practice'
+    AND (${q}.passage_id IS NULL OR (
+      EXISTS (SELECT 1 FROM content_svc.passages pp WHERE pp.id = ${q}.passage_id AND pp.deleted_at IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM content_svc.questions po
+        WHERE po.passage_id = ${q}.passage_id AND po.deleted_at IS NULL
+          AND po.review_status <> 'approved'))))`;
 }
 
 export const POOL_LABELS: Record<QuestionPool, string> = {

@@ -17,10 +17,23 @@ class Settings(BaseSettings):
     coach_fallback_model: str = "openai/gpt-oss-120b"
     coach_fallback_api_key: str = ""
     e2_api_key: str = ""
+    # Dự phòng chung cho mọi lời gọi LLM văn bản (giải thích, gợi ý soạn đề, sinh câu / từ vựng, đặt tên chặng):
+    # Gemini hết lượt / quá tải thì gọi provider dự phòng ở trên (COACH_FALLBACK_*). Yêu cầu có ảnh không
+    # dự phòng (model dự phòng không đọc ảnh). Tắt: LLM_FALLBACK=false
+    llm_fallback: bool = True
+    # gemini: thử Gemini trước, lỗi mới sang dự phòng. fallback: dùng provider dự phòng trước cho cả Coach
+    # (vd. hôm demo khi Gemini free đã hết lượt ngày, khỏi mất ~45 giây thử lần lượt từng model)
+    llm_primary: str = "gemini"
+    # Có dự phòng thì chỉ thử các model Gemini trong ngần này giây (503 quá tải có khi treo 10–15 giây mỗi
+    # model), quá thì sang dự phòng. Coach dùng COACH_LLM_BUDGET riêng.
+    llm_budget: float = 20
     # Thời gian chờ tối đa mỗi lần gọi LLM của Coach và tổng thời gian thử các model Gemini (giây)
     coach_llm_timeout: float = 25
     coach_llm_budget: float = 45
     practice_svc_url: str = "http://practice-svc:3003"
+    # Lượt chạy AI Coach (POST /coach/runs → thăm dò GET /coach/runs/{id}) lưu ở Redis để bản ai-svc nào
+    # (khi scale qua Traefik) hay ai-svc vừa khởi động lại cũng trả được
+    redis_url: str = "redis://redis:6379/0"
 
     # URL nội bộ Docker để ai-svc gọi content-svc (không qua api-gateway)
     # Port 3002 khớp với PORT=3002 trong docker-compose.yml của content-svc

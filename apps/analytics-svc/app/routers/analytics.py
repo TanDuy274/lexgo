@@ -8,6 +8,7 @@ from app.core.database import get_db
 from app.models.analytics import UserSkillStat, UserFormatStat, ScorePrediction
 from app.schemas.analytics import UserSkillStatOut, UserFormatStatOut, ScorePredictionOut
 from app.services.wma import compute_wma_total
+from app.services.aggregates import get_grammar_topic_names
 
 router = APIRouter()
 
@@ -312,14 +313,11 @@ def get_dashboard_analytics(user_id: uuid.UUID, db: Session = Depends(get_db)):
         sorted_grammar = sorted(grammar_stats, key=lambda x: (x.accuracy or 0, -x.total_attempts))
         top_weak_grammar = sorted_grammar[:2]
         
-        # Fetch tên ngữ pháp từ content_svc
+        # Tên chủ đề ngữ pháp từ taxonomy của content-svc (API, không đọc schema content_svc)
         try:
-            from sqlalchemy import text
             topic_ids = [s.grammar_topic_id for s in top_weak_grammar]
             if topic_ids:
-                topic_ids_str = ",".join(map(str, topic_ids))
-                res = db.execute(text(f"SELECT id, name FROM content_svc.grammar_topics WHERE id IN ({topic_ids_str})")).fetchall()
-                names_map = {row[0]: row[1] for row in res}
+                names_map = get_grammar_topic_names(topic_ids)
                 
                 for s in top_weak_grammar:
                     name = names_map.get(s.grammar_topic_id, f"Topic {s.grammar_topic_id}")

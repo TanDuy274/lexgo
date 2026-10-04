@@ -20,7 +20,9 @@
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "migration:generate": "typeorm-ts-node-commonjs migration:generate -d data-source.ts src/database/migrations/init",
     "migration:run": "typeorm-ts-node-commonjs migration:run -d data-source.ts",
-    "seed:score-conversion": "ts-node -r tsconfig-paths/register src/database/seeds/score-conversion.seed.ts"
+    "seed:score-conversion": "ts-node -r tsconfig-paths/register src/database/seeds/score-conversion.seed.ts",
+    "rescore:attempts": "ts-node -r tsconfig-paths/register src/database/scripts/rescore-attempts.ts",
+    "backfill:answer-facts": "ts-node -r tsconfig-paths/register src/database/scripts/backfill-answer-facts.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",

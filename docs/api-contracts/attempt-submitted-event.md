@@ -25,6 +25,7 @@ NestJS `ClientProxy.emit` bọc payload thành `{"pattern": "attempt.submitted",
         "grammarTopicIds": [12, 7],            // MỚI (F5): đủ mọi topic của câu
         "vocabTopicId": 3,
         "difficulty": "medium",                // easy | medium | hard
+        "pool": "exam",                        // MỚI: exam | practice — kho của câu lúc chấm (content-svc /internal/grading)
         "timeSpentSeconds": 21
       }
     ]
@@ -36,6 +37,7 @@ NestJS `ClientProxy.emit` bọc payload thành `{"pattern": "attempt.submitted",
 - Ghi `ScorePrediction` **chỉ khi** `mode = "exam"` và `scope = "full"` (F1).
 - Thiếu `submittedAt` thì dùng thời điểm nhận event.
 - Thiếu `grammarTopicIds` thì dùng `[grammarTopicId]` nếu có.
+- Có `pool` thì dùng để biết câu thuộc kho đề đo (chỉ tính lần đầu gặp câu đề đo); thiếu (event cũ, script seed) thì hỏi content-svc `POST /internal/questions/pools`.
 - `attemptId` đã xử lý thì bỏ qua (ack, không tính lại).
 
 **Script seed (B):**

@@ -39,6 +39,33 @@ export class AttemptAnswer {
   @Column({ name: 'time_spent_seconds', nullable: true })
   timeSpentSeconds!: number;
 
+  // Dữ liệu câu hỏi lưu kèm lúc chấm (content-svc /internal/grading), để báo cáo / dashboard không
+  // phải join sang schema content_svc. Câu chưa chấm được (thiếu đáp án) thì để trống.
+  @Column({ name: 'part_number', type: 'smallint', nullable: true })
+  partNumber!: number | null;
+
+  @Column({ type: 'varchar', length: 10, nullable: true })
+  skill!: 'listening' | 'reading' | null;
+
+  @Column({
+    name: 'grammar_topic_ids',
+    type: 'integer',
+    array: true,
+    default: () => "'{}'",
+  })
+  grammarTopicIds!: number[];
+
+  @Column({
+    name: 'vocab_topic_ids',
+    type: 'integer',
+    array: true,
+    default: () => "'{}'",
+  })
+  vocabTopicIds!: number[];
+
+  @Column({ type: 'varchar', length: 10, nullable: true })
+  pool!: 'exam' | 'practice' | null;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
 }

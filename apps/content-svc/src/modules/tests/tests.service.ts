@@ -31,6 +31,7 @@ import {
   measurementTestSql,
   isMeasurementTest,
   poolConflictMessage,
+  practicePoolSql,
   requiredPool,
   type QuestionPool,
 } from './question-pool';
@@ -1346,18 +1347,8 @@ export class TestsService {
   async generateTargeted(dto: GenerateTargetedDto, userId: string) {
     const limit = dto.limit || 20;
 
-    // Kho luyện: câu `practice` đã duyệt (question-pool.ts). Câu thuộc đoạn văn chỉ
-    // lấy khi cả nhóm đã duyệt, để bài luyện có trọn nhóm câu như đề thật.
-    const where = [
-      `q.review_status = 'approved'`,
-      `q.deleted_at IS NULL`,
-      `q.pool = 'practice'`,
-      `(q.passage_id IS NULL OR (
-          EXISTS (SELECT 1 FROM content_svc.passages p WHERE p.id = q.passage_id AND p.deleted_at IS NULL)
-          AND NOT EXISTS (SELECT 1 FROM content_svc.questions o
-            WHERE o.passage_id = q.passage_id AND o.deleted_at IS NULL
-              AND o.review_status <> 'approved')))`,
-    ];
+    // Kho luyện (question-pool.ts): câu `practice` đã duyệt, nhóm câu đoạn văn phải duyệt trọn nhóm
+    const where = [practicePoolSql('q')];
     if (dto.topicType === 'grammar' && dto.topicId) {
       // Chủ đề ngữ pháp luyện bằng câu lẻ (Part 5): 1 chỗ trống của Part 6 kéo theo cả đoạn văn
       // với các câu chủ đề khác. analytics-svc đếm số câu có sẵn theo cùng điều kiện.

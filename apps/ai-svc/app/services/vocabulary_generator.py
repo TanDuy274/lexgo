@@ -16,9 +16,14 @@ Bạn bắt buộc phải trả về kết quả dưới định dạng JSON kh�
   "word": "từ vựng gốc",
   "meaning_vi": "Nghĩa tiếng Việt ngắn gọn, chính xác nhất trong bối cảnh TOEIC",
   "meaning_en": "Nghĩa tiếng Anh ngắn gọn, chính xác nhất",
-  "part_of_speech": "Từ loại (noun, verb, adj, adv, prep, conj, pron)",
+  "part_of_speech": "Từ loại (noun, verb, adj, adv, prep, conj, pron, phrase, phrasal verb)",
   "pronunciation": "Phiên âm IPA chuẩn",
   "example_sentence": "Một câu ví dụ tiếng Anh ngắn gọn, tự nhiên, và PHẢI mang đậm ngữ cảnh của đề thi TOEIC",
+  "example_translation": "Bản dịch tiếng Việt tự nhiên của câu ví dụ",
+  "word_family": [{{"word": "carrier", "part_of_speech": "noun", "meaning_vi": "hãng vận chuyển"}}],
+  "synonyms": [{{"word": "transport", "part_of_speech": "verb", "meaning_vi": "vận chuyển"}}],
+  "antonyms": [{{"word": "drop", "part_of_speech": "verb", "meaning_vi": "đánh rơi"}}],
+  "collocations": [{{"phrase": "carry out", "meaning_vi": "thực hiện"}}],
   "difficulty": "Mức độ khó của từ theo chuẩn CEFR (chỉ được chọn 1 trong các giá trị sau: A1, A2, B1, B2, C1, C2)",
   "topic_id": 1,
   "is_valid": true
@@ -26,10 +31,16 @@ Bạn bắt buộc phải trả về kết quả dưới định dạng JSON kh�
 
 LƯU Ý QUAN TRỌNG:
 1. Bạn KHÔNG ĐƯỢC TỰ ĐỘNG SỬA LỖI CHÍNH TẢ để tiếp tục sinh dữ liệu. Nếu từ vựng bị sai chính tả (ví dụ: 'accomplit' thay vì 'accomplish'), hoặc là từ vô nghĩa, bạn PHẢI trả về `"is_valid": false` và để trống các trường còn lại. NẾU BẠN ĐOÁN ĐƯỢC từ người dùng muốn nhập (ví dụ gõ sai), hãy điền từ đúng vào trường `"suggested_word"`.
-2. Từ loại (part_of_speech) CHỈ được chọn 1 trong các giá trị sau: noun, verb, adj, adv, prep, conj, pron.
+2. Từ loại (part_of_speech) CHỈ được chọn 1 trong các giá trị sau: noun, verb, adj, adv, prep, conj, pron, phrase, phrasal verb.
 3. pronunciation phải được đặt trong cặp dấu / / (vd: /əˈkɒmplɪʃ/).
 4. Dựa vào danh sách chủ đề sau đây, BẮT BUỘC chọn MỘT `topic_id` phù hợp nhất (chỉ trả về phần SỐ của ID, tuyệt đối không trả về null):
 {topic_list}
+5. Từ liên quan:
+- word_family: 0–3 từ CÙNG GỐC nhưng KHÁC từ loại (vd. carry → carrier, carriage); không lặp lại chính từ gốc.
+- synonyms / antonyms: 0–3 từ mỗi loại, đúng nghĩa trong ngữ cảnh TOEIC của câu ví dụ, ưu tiên từ hay gặp trong đề; không có thì để [].
+- collocations: 0–3 cụm hay đi với từ này trong TOEIC (vd. "submit a report", "carry out").
+- Mọi meaning_vi ngắn gọn (1–5 chữ). Từ loại của từ liên quan dùng cùng bộ giá trị với part_of_speech.
+- Các từ trong mẫu JSON (carrier, transport, drop, carry out) chỉ minh họa định dạng; mỗi từ phải có từ liên quan RIÊNG của nó.
 """
 
 BATCH_SYSTEM_PROMPT = """
@@ -41,9 +52,14 @@ Kết quả trả về bắt buộc phải là JSON có định dạng:
       "word": "từ vựng gốc",
       "meaning_vi": "Nghĩa tiếng Việt",
       "meaning_en": "Nghĩa tiếng Anh",
-      "part_of_speech": "Từ loại (noun, verb, adj, adv, prep, conj, pron)",
+      "part_of_speech": "Từ loại (noun, verb, adj, adv, prep, conj, pron, phrase, phrasal verb)",
       "pronunciation": "/IPA/",
       "example_sentence": "Ví dụ TOEIC",
+      "example_translation": "Bản dịch tiếng Việt tự nhiên của câu ví dụ",
+      "word_family": [{{"word": "carrier", "part_of_speech": "noun", "meaning_vi": "hãng vận chuyển"}}],
+      "synonyms": [{{"word": "transport", "part_of_speech": "verb", "meaning_vi": "vận chuyển"}}],
+      "antonyms": [{{"word": "drop", "part_of_speech": "verb", "meaning_vi": "đánh rơi"}}],
+      "collocations": [{{"phrase": "carry out", "meaning_vi": "thực hiện"}}],
       "difficulty": "A1, A2, B1, B2, C1, C2",
       "topic_id": 1
     }}
@@ -51,10 +67,16 @@ Kết quả trả về bắt buộc phải là JSON có định dạng:
 }}
 
 LƯU Ý QUAN TRỌNG:
-1. Từ loại (part_of_speech) CHỈ được chọn 1 trong: noun, verb, adj, adv, prep, conj, pron.
+1. Từ loại (part_of_speech) CHỈ được chọn 1 trong: noun, verb, adj, adv, prep, conj, pron, phrase, phrasal verb.
 2. Cấp độ (difficulty) NÊN dùng chuẩn CEFR (A1, A2, B1, B2, C1, C2) trừ khi có yêu cầu khác.
 3. Dựa vào danh sách chủ đề sau đây, BẮT BUỘC chọn MỘT `topic_id` phù hợp nhất cho mỗi từ:
 {topic_list}
+4. Từ liên quan của mỗi từ:
+- word_family: 0–3 từ CÙNG GỐC nhưng KHÁC từ loại (vd. carry → carrier, carriage); không lặp lại chính từ gốc.
+- synonyms / antonyms: 0–3 từ mỗi loại, đúng nghĩa trong ngữ cảnh TOEIC của câu ví dụ, ưu tiên từ hay gặp trong đề; không có thì để [].
+- collocations: 0–3 cụm hay đi với từ này trong TOEIC (vd. "submit a report", "carry out").
+- Mọi meaning_vi ngắn gọn (1–5 chữ). Từ loại của từ liên quan dùng cùng bộ giá trị với part_of_speech.
+- Các từ trong mẫu JSON (carrier, transport, drop, carry out) chỉ minh họa định dạng; mỗi từ phải có từ liên quan RIÊNG của nó.
 """
 
 async def generate_vocabulary_data(request: GenerateVocabularyRequest) -> dict:

@@ -116,6 +116,19 @@ class GenerateVocabularyAudioRequest(BaseModel):
 #    Dùng response_format={"type":"json_object"} + validate bằng Pydantic
 # ---------------------------------------------------------------------------
 
+class RelatedWordLLM(BaseModel):
+    """Từ liên quan (họ từ / đồng nghĩa / trái nghĩa), kèm nghĩa để học viên học luôn."""
+    word: str
+    part_of_speech: Optional[str] = None
+    meaning_vi: str = ""
+
+
+class CollocationLLM(BaseModel):
+    """Cụm từ hay đi kèm (vd. 'carry out', 'heavy box')."""
+    phrase: str
+    meaning_vi: str = ""
+
+
 class VocabularyLLM(BaseModel):
     word: str
     meaning_vi: str
@@ -123,8 +136,13 @@ class VocabularyLLM(BaseModel):
     part_of_speech: str
     pronunciation: str
     example_sentence: str
+    example_translation: str = ""
     difficulty: str
     topic_id: Optional[int] = None
+    word_family: list[RelatedWordLLM] = []
+    synonyms: list[RelatedWordLLM] = []
+    antonyms: list[RelatedWordLLM] = []
+    collocations: list[CollocationLLM] = []
     is_valid: bool = Field(default=True, description="False nếu từ vựng không hợp lệ hoặc không có thật")
     suggested_word: Optional[str] = Field(default=None, description="Từ vựng đúng được gợi ý nếu từ gốc bị sai chính tả")
 

@@ -21,7 +21,7 @@
 - **Đa kỳ thi:** mọi thứ đặc thù theo kỳ thi quy về bảng `exams`. TOEIC LR và TOEIC SW dùng chung 1 dòng `exams`, phân biệt ở `parts`/`question_types`.
 - **Taxonomy chuẩn hóa** (`grammar_topics`, `vocab_topics`, `passage_types`, `question_formats`, `question_types`): lookup có `code` (slug ổn định) và `name` (hiển thị). Topic có `review_status` để duyệt khi AI đề xuất giá trị mới.
 - **Versioning câu hỏi:** mỗi lần tạo/sửa câu hỏi, content-svc ghi 1 snapshot vào `question_revisions`. Lúc chấm, content-svc trả nhãn đáp án đúng theo snapshot của phiên bản hiện hành và practice-svc ghi `attempt_answers.question_revision_id`; câu nạp thẳng từ đề mẫu chưa có revision thì cột này NULL và chấm theo bảng `choices`.
-- **Embedding:** `questions`, `vocabulary`, `knowledge_bases` đều là `VECTOR(1536)` (OpenAI `text-embedding-3-small`, biến `EMBEDDING_MODEL`). Đổi model thì phải migrate lại toàn bộ embedding.
+- **Embedding:** `questions`, `vocabulary`, `knowledge_bases` đều là `VECTOR(1536)`. Model do ai-svc chọn theo `LLM_PROVIDER` (`gemini-embedding-001` hoặc OpenAI `text-embedding-3-small`, ép về 1536 chiều, xem `app/core/llm_client.py`) và lưu kèm ở cột `embedding_model`. Đổi model thì phải tạo lại toàn bộ embedding.
 - **Tham chiếu xuyên schema là "soft reference"** (không có `FOREIGN KEY` vật lý), vd `practice_svc.attempts.user_id` → `user_svc.users`. Toàn vẹn cho các cột này do tầng ứng dụng đảm nhiệm. Trong cùng schema, dùng `REFERENCES` như bình thường. Ngoại lệ: `content_svc.tests.exam_id` cũng không có FK dù `exams` cùng schema.
 
 ---

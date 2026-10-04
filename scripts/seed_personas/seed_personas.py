@@ -1,8 +1,15 @@
 """
-Persona mô phỏng cho demo analytics (docs/ke_hoach_demo_giua_ky.md §7). DỮ LIỆU MÔ PHỎNG, không phải
-người học thật: email *@sim.lexgo.local, tên có hậu tố "(mô phỏng)".
+Persona mô phỏng cho demo (docs/ban_giao_du_lieu_A_cho_B.md §3.3). DỮ LIỆU MÔ PHỎNG, không phải người học
+thật: tên hiển thị là tên người Việt đầy đủ cho giống thật, nhưng email luôn là *@sim.lexgo.local (dấu hiệu nhận
+biết duy nhất; báo cáo / slide phải ghi rõ là mô phỏng).
 
-Mỗi persona làm 2–8 bài trong 4 tuần gần đây. Đáp án sinh theo mô hình 3PL giống analytics-svc:
+Hành vi theo người học thật trong 4 tuần gần đây:
+- lịch không đều: có tuần nghỉ, học sáng sớm / giờ trưa / tối / đêm theo thói quen từng người (giờ Việt Nam);
+- thi thử đầu kỳ bằng Lexgo Test 1, cuối kỳ bằng đề KHÁC (Test 2 / Test 3); Lexgo Mini 2 là bài chẩn đoán;
+- luyện bằng các đề luyện đang xuất bản (không dùng Mini Nghe / Đọc 2 vì trùng câu với đề luyện Part);
+- có người bỏ dở: nộp bài khi mới làm một phần, rồi bỏ học giữa chừng.
+
+Đáp án sinh theo mô hình 3PL giống analytics-svc:
     P(đúng) = c + (1 − c)·σ(θ_true − b_true)
 - θ_true theo Part + lệch theo chủ đề ngữ pháp, tăng dần theo thời gian (tốc độ tiến bộ của persona);
 - b_true = b khởi tạo theo độ khó của câu (dễ −1, vừa 0, khó 1) + nhiễu N(0, 0.3) cố định theo mã câu;
@@ -11,12 +18,13 @@ Mỗi persona làm 2–8 bài trong 4 tuần gần đây. Đáp án sinh theo m�
 
 Bài được nộp qua API thật (POST /practice-svc/attempts/submit với submittedAt lùi ngày), nên chấm điểm,
 lưu attempt và event attempt.submitted đều đi đúng luồng của practice-svc → analytics-svc.
-Cuối cùng gọi POST /admin/recompute của analytics-svc để tính lại theo đúng thứ tự thời gian.
+Cuối cùng gọi POST /admin/recompute của analytics-svc để tính lại theo đúng thứ tự thời gian, rồi đặt mục tiêu
+thi cho từng persona (→ ai-svc lập lộ trình thích ứng).
 
 Chỉ dùng thư viện chuẩn Python. Chạy trên máy host khi stack đang chạy (docker compose up):
-    python scripts/seed_personas/seed_personas.py              # tạo persona + nộp bài + recompute + mục tiêu
-    python scripts/seed_personas/seed_personas.py --dry-run    # chỉ mô phỏng, in thống kê, ghi theta_true.json
-    python scripts/seed_personas/seed_personas.py --goals-only # chỉ đặt mục tiêu → lộ trình thích ứng
+    python3 scripts/seed_personas/seed_personas.py              # tạo persona + nộp bài + recompute + mục tiêu
+    python3 scripts/seed_personas/seed_personas.py --dry-run    # chỉ mô phỏng, in thống kê, ghi theta_true.json
+    python3 scripts/seed_personas/seed_personas.py --goals-only # chỉ đặt mục tiêu → lộ trình thích ứng
 Persona đã có bài làm thì bỏ qua (chạy lại an toàn). Làm lại từ đầu: chạy scripts/dev/reset-learner-data.sql.
 
 Kết quả: scripts/seed_personas/out/theta_true.json (θ_true theo Part tại mỗi lần làm bài, b_true theo
@@ -40,80 +48,106 @@ API = os.getenv("LEXGO_API", "http://localhost/api")
 INTERNAL = os.getenv("LEXGO_INTERNAL", "http://localhost:8000")  # Traefik entrypoint nội bộ
 PASSWORD = "Sim@123456"
 OUT = os.path.join(os.path.dirname(__file__), "out", "theta_true.json")
+VN = timezone(timedelta(hours=7))  # giờ học trong lịch là giờ Việt Nam
 
 # Mốc thời gian (giây/câu) của một người bình thường, theo Part
 BASE_SECONDS = {1: 7, 2: 7, 3: 18, 4: 18, 5: 25, 6: 28, 7: 40}
 INIT_B = {"easy": -1.0, "medium": 0.0, "hard": 1.0}
 
+T1, T2, T3, MINI = "Lexgo Test 1", "Lexgo Test 2", "Lexgo Test 3", "Lexgo Mini 2"
+P1 = "Luyện Part 1 · Mô tả tranh"
+P2, P2B = "Luyện Part 2 · Hỏi – đáp", "Luyện Part 2 · Hỏi – đáp · Bộ 2"
+P3, P3B = "Luyện Part 3 · Hội thoại", "Luyện Part 3 · Hội thoại · Bộ 2"
+P4, P4B = "Luyện Part 4 · Bài nói ngắn", "Luyện Part 4 · Bài nói ngắn · Bộ 2"
+P5 = "Luyện Part 5 · Hoàn thành câu · Bộ {}".format
+P6, P7 = "Luyện Part 6 · Hoàn thành đoạn văn", "Luyện Part 7 · Đọc hiểu"
+
 # ─── Persona ─────────────────────────────────────────────────
 # theta: θ theo Part lúc bắt đầu; grammar: lệch θ theo mã chủ đề ngữ pháp; growth: θ tăng thêm sau 28 ngày
 # (theo Part, "*" = mọi Part); speed: hệ số thời gian; spread: σ log-normal; guess: tỉ lệ câu đoán nhanh.
-# schedule: (ngày thứ mấy trong 4 tuần, tên đề, mode)
+# joined: ngày tạo tài khoản (ngày thứ mấy trong 4 tuần, âm = trước đó).
+# schedule: (ngày thứ mấy, giờ nộp "HH:MM" giờ VN, tên đề, mode[, tỉ lệ câu đã làm khi nộp sớm])
+#   Ngày 0 là Chủ nhật khi chạy mặc định (4 tuần trước hôm nay, 04/10/2026).
+# goal: mục tiêu đặt sau khi có dữ liệu (docs/ke_hoach_hoan_thien_B.md, mục D) → lộ trình thích ứng; cao hơn
+#   điểm thi thử gần nhất của persona (Lan ~700, Minh ~880, An ~780).
 PERSONAS = [
     {
-        "key": "lan", "name": "Lan", "note": "Yếu Part 5 / từ loại, tiến bộ nhanh",
+        "key": "lan", "name": "Nguyễn Thị Lan", "note": "Nhân viên văn phòng, yếu Part 5 / từ loại, tiến bộ nhanh",
         "theta": {1: -0.1, 2: -0.2, 3: -0.3, 4: -0.4, 5: -1.5, 6: -0.9, 7: -0.8},
         "grammar": {"part-of-speech": -1.0},
         "growth": {"*": 0.8, 5: 2.0, 6: 1.3},
-        "speed": 1.0, "spread": 0.35, "guess": 0.03,
+        "speed": 1.0, "spread": 0.35, "guess": 0.03, "joined": -2,
+        # Tối sau giờ làm, đôi khi giờ nghỉ trưa; nghỉ hẳn ngày 6–9 (bận việc)
         "schedule": [
-            (0, "Lexgo Test 1", "exam"), (3, "Luyện Part 5 · Hoàn thành câu", "practice"),
-            (7, "Mini Reading 1", "practice"), (10, "Luyện Part 5 · Hoàn thành câu", "practice"),
-            (14, "Lexgo Mini 1", "practice"), (18, "Luyện Part 6 · Hoàn thành đoạn văn", "practice"),
-            (22, "Mini Reading 1", "practice"), (27, "Lexgo Test 1", "exam"),
+            (0, "20:30", T1, "exam"), (2, "21:10", MINI, "exam"),
+            (4, "12:20", P5(1), "practice"), (5, "21:05", P5(2), "practice"),
+            (10, "20:40", P6, "practice"), (11, "12:25", P5(3), "practice"),
+            (13, "21:30", P5(4), "practice"), (16, "20:15", P7, "practice"),
+            (18, "12:10", P5(5), "practice"), (19, "22:05", P5(6), "practice"),
+            (23, "20:30", P5(1), "practice"),  # làm lại bộ đầu tiên
+            (27, "08:30", T2, "exam"),
         ],
+        "goal": {"targetScore": 750, "dailyMinutes": 30, "studyDays": ["T2", "T3", "T4", "T5", "T6"]},
     },
     {
-        "key": "minh", "name": "Minh", "note": "Giỏi nhưng Part 7 chậm",
+        "key": "minh", "name": "Trần Quang Minh", "note": "Sinh viên năm cuối, giỏi nhưng Part 7 chậm",
         "theta": {1: 1.3, 2: 1.2, 3: 1.2, 4: 1.1, 5: 1.3, 6: 1.1, 7: 0.9},
         "grammar": {},
         "growth": {"*": 0.2},
-        "speed": 1.0, "spread": 0.3, "guess": 0.0,
+        "speed": 1.0, "spread": 0.3, "guess": 0.0, "joined": -1,
         # Part 7: chậm hơn 1,5 lần và dao động mạnh → nhiều câu "đúng nhưng chậm"
         "part_speed": {7: 1.5}, "part_spread": {7: 0.8},
+        # Sáng sớm trước giờ học, cuối tuần học buổi sáng
         "schedule": [
-            (1, "Lexgo Test 1", "exam"), (5, "Luyện Part 7 · Đọc hiểu", "practice"),
-            (9, "Mini Reading 1", "practice"), (13, "Luyện Part 7 · Đọc hiểu", "practice"),
-            (17, "Lexgo Mini 1", "practice"), (21, "Luyện Part 7 · Đọc hiểu", "practice"),
-            (26, "Lexgo Test 1", "exam"),
+            (0, "09:20", T1, "exam"), (3, "06:40", P7, "practice"),
+            (6, "10:15", MINI, "exam"), (8, "06:35", P6, "practice"),
+            (9, "06:50", P5(2), "practice"), (14, "09:40", P3B, "practice"),
+            (15, "06:30", P4B, "practice"), (17, "06:45", P7, "practice"),
+            (20, "10:00", P2B, "practice"), (27, "09:00", T3, "exam"),
         ],
+        "goal": {"targetScore": 900, "dailyMinutes": 45, "studyDays": ["T2", "T4", "T6", "T7", "CN"]},
     },
     {
-        "key": "hung", "name": "Hùng", "note": "Làm rất nhanh, hay đoán",
+        "key": "hung", "name": "Lê Văn Hùng", "note": "Làm rất nhanh, hay đoán, bỏ dở giữa chừng",
         "theta": {1: 0.5, 2: 0.4, 3: 0.3, 4: 0.2, 5: 0.3, 6: 0.2, 7: 0.1},
         "grammar": {},
         "growth": {"*": 0.1},
-        "speed": 0.6, "spread": 0.4, "guess": 0.3,
+        "speed": 0.6, "spread": 0.4, "guess": 0.3, "joined": 0,
+        # Học khuya; Test 1 và một bài luyện nộp khi mới làm một phần; từ ngày 16 không quay lại
         "schedule": [
-            (2, "Lexgo Test 1", "exam"), (6, "Lexgo Mini 1", "practice"),
-            (9, "Mini Listening 1", "practice"), (12, "Luyện Part 2 · Hỏi – đáp", "practice"),
-            (16, "Mini Reading 1", "practice"), (20, "Luyện Part 5 · Hoàn thành câu", "practice"),
-            (25, "Lexgo Test 1", "exam"),
+            (1, "23:05", T1, "exam", 0.6), (2, "22:40", P2, "practice"),
+            (3, "23:20", P5(3), "practice"), (8, "22:50", MINI, "exam"),
+            (9, "23:35", P2B, "practice", 0.6), (15, "22:45", P3, "practice"),
         ],
+        "goal": {"targetScore": 600, "dailyMinutes": 15, "studyDays": ["T3", "T5", "T7"]},
     },
     {
-        "key": "an", "name": "An", "note": "Chững lại",
-        "theta": {1: 1.1, 2: 1.0, 3: 1.0, 4: 0.9, 5: 1.0, 6: 0.9, 7: 0.9},
+        "key": "an", "name": "Phạm Hoài An", "note": "Học đều nhưng điểm chững lại quanh 750",
+        "theta": {1: 0.6, 2: 0.5, 3: 0.5, 4: 0.4, 5: 0.5, 6: 0.4, 7: 0.4},
         "grammar": {},
         "growth": {"*": 0.0},
-        "speed": 1.0, "spread": 0.35, "guess": 0.03,
+        "speed": 1.0, "spread": 0.35, "guess": 0.03, "joined": 1,
+        # Làm bài chẩn đoán trước rồi mới thi thử; giờ trưa ngày thường, thi thử chiều thứ Bảy
         "schedule": [
-            (1, "Lexgo Test 1", "exam"), (5, "Lexgo Mini 1", "practice"),
-            (8, "Luyện Part 7 · Đọc hiểu", "practice"), (12, "Mini Reading 1", "practice"),
-            (16, "Mini Listening 1", "practice"), (20, "Luyện Part 5 · Hoàn thành câu", "practice"),
-            (26, "Lexgo Test 1", "exam"),
+            (2, "12:15", MINI, "exam"), (6, "14:30", T1, "exam"),
+            (8, "12:30", P7, "practice"), (9, "12:20", P3, "practice"),
+            (12, "21:00", P4, "practice"), (15, "12:15", P5(4), "practice"),
+            (17, "12:40", P6, "practice"), (20, "21:15", P2B, "practice"),
+            (24, "12:05", P5(5), "practice"), (27, "14:00", T2, "exam"),
         ],
+        "goal": {"targetScore": 850, "dailyMinutes": 30, "studyDays": ["T2", "T3", "T4", "T5", "T6", "T7"]},
     },
     {
-        "key": "mai", "name": "Mai", "note": "Người mới, ít dữ liệu (< 30 câu)",
+        "key": "mai", "name": "Đỗ Ngọc Mai", "note": "Người mới, ít dữ liệu (< 30 câu), chưa làm bài chẩn đoán",
         "theta": {1: -1.3, 2: -1.4, 3: -1.5, 4: -1.6, 5: -1.4, 6: -1.5, 7: -1.7},
         "grammar": {},
         "growth": {"*": 0.0},
-        "speed": 1.2, "spread": 0.4, "guess": 0.05,
+        "speed": 1.2, "spread": 0.4, "guess": 0.05, "joined": 23,
         "schedule": [
-            (24, "Luyện Part 1 · Mô tả tranh", "practice"),
-            (26, "Luyện Part 6 · Hoàn thành đoạn văn", "practice"),
+            (24, "19:30", P1, "practice"), (25, "07:10", P2, "practice", 0.67),
+            (26, "19:45", P6, "practice"),
         ],
+        "goal": {"targetScore": 500, "dailyMinutes": 15, "studyDays": ["T2", "T3", "T4", "T5", "T6"]},
     },
 ]
 
@@ -154,15 +188,28 @@ def internal_secret() -> str:
     return os.getenv("INTERNAL_SECRET", "change-me-in-env")
 
 
+def psql(sql: str):
+    subprocess.run(
+        ["docker", "compose", "exec", "-T", "postgres", "sh", "-c",
+         'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -q -v ON_ERROR_STOP=1'],
+        input=sql.encode(), cwd=ROOT, check=True, capture_output=True)
+
+
 def activate(email: str):
     """Tài khoản mới phải xác minh email (token chỉ in ra log user-svc). Tài khoản mô phỏng không có
     hộp thư → kích hoạt thẳng trong DB, chỉ cho email *@sim.lexgo.local."""
     assert email.endswith("@sim.lexgo.local")
-    sql = f"UPDATE user_svc.users SET status = 'active' WHERE email = '{email}' AND status = 'pending_verify'"
-    subprocess.run(
-        ["docker", "compose", "exec", "-T", "postgres", "sh", "-c",
-         f'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -qc "{sql}"'],
-        cwd=ROOT, check=True, capture_output=True)
+    psql(f"UPDATE user_svc.users SET status = 'active' WHERE email = '{email}' AND status = 'pending_verify'")
+
+
+def sync_profile(p: dict, start: datetime):
+    """Tên hiển thị + ngày tạo tài khoản khớp lịch học (user-svc chưa có API sửa hồ sơ; tài khoản tạo lúc chạy
+    script thì ngày tạo sẽ sau các bài nộp lùi ngày). Chỉ đụng tài khoản *@sim.lexgo.local."""
+    email = f"{p['key']}@sim.lexgo.local"
+    joined = (start + timedelta(days=p["joined"], hours=19, minutes=45)).astimezone(timezone.utc)
+    stamp = joined.strftime("%Y-%m-%d %H:%M:%S")
+    psql(f"UPDATE user_svc.users SET full_name = '{p['name']}', created_at = '{stamp}', updated_at = '{stamp}' "
+         f"WHERE email = '{email}'")
 
 
 def login(p: dict) -> Client:
@@ -172,7 +219,7 @@ def login(p: dict) -> Client:
     if status in (200, 201):
         return c
     status, res = c.call("POST", f"{API}/auth/register", {
-        "fullName": f"{p['name']} (mô phỏng)", "username": f"sim_{p['key']}", "email": email,
+        "fullName": p["name"], "username": f"sim_{p['key']}", "email": email,
         "password": PASSWORD, "confirmPassword": PASSWORD,
     })
     if status not in (200, 201) and not (status == 409 or "tồn tại" in json.dumps(res, ensure_ascii=False)):
@@ -247,13 +294,14 @@ def main():
         return
 
     secret = internal_secret()
-    start = (datetime.fromisoformat(args.start).replace(tzinfo=timezone.utc) if args.start
-             else datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=28))
+    # 0 giờ (giờ VN) của ngày đầu tiên trong 4 tuần
+    start = (datetime.fromisoformat(args.start).replace(tzinfo=VN) if args.start
+             else datetime.now(VN).replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=28))
 
     # Đề + câu hỏi (đề published đọc công khai)
     reader = Client()
     status, tests = reader.call("GET", f"{API}/content-svc/tests?limit=100")
-    tests_by_title = {t["title"]: t for t in (tests or {}).get("data", [])}
+    tests_by_title = {t["title"]: t for t in (tests or {}).get("data", []) if t.get("status", "published") == "published"}
     detail: dict[str, list[dict]] = {}
 
     def questions_of(title: str) -> tuple[str, list[dict]]:
@@ -265,7 +313,7 @@ def main():
             detail[t["id"]] = d["questions"]
         return t["id"], detail[t["id"]]
 
-    all_q = {q["id"]: q for title in {s[1] for p in PERSONAS for s in p["schedule"]}
+    all_q = {q["id"]: q for title in {s[2] for p in PERSONAS for s in p["schedule"]}
              for q in questions_of(title)[1]}
     # Đáp án đúng, chủ đề ngữ pháp, mã câu: lấy qua endpoint nội bộ của content-svc (khách không thấy
     # đáp án đúng ở API đề thi)
@@ -303,22 +351,30 @@ def main():
     for p in PERSONAS:
         client = None if args.dry_run else login(p)
         if client:
+            sync_profile(p, start)
             _, existing = client.call("GET", f"{API}/practice-svc/attempts")
             items = existing if isinstance(existing, list) else (existing or {}).get("data", [])
             if items:
                 print(f"- {p['name']}: đã có {len(items)} bài, bỏ qua")
                 continue
         rows = []
-        for n, (day, title, mode) in enumerate(p["schedule"], 1):
+        for n, (day, hhmm, title, mode, *rest) in enumerate(p["schedule"], 1):
             test_id, qs = questions_of(title)
-            answers, correct = simulate(p, n, day, qs, grammar_by_q)
-            rng = random.Random(f"{p['key']}:time:{n}")
-            submitted_at = start + timedelta(days=day, hours=rng.randint(19, 22), minutes=rng.randint(0, 59))
+            # Nộp sớm / bỏ dở: chỉ làm phần đầu đề theo thứ tự (web-client chỉ gửi câu đã chọn đáp án)
+            done = qs[:math.ceil(len(qs) * rest[0])] if rest else qs
+            answers, correct = simulate(p, n, day, done, grammar_by_q)
+            hour, minute = map(int, hhmm.split(":"))
+            submitted_at = start + timedelta(days=day, hours=hour, minutes=minute)
+            if submitted_at > datetime.now(VN):
+                sys.exit(f"{p['name']} #{n}: giờ nộp {submitted_at:%d/%m %H:%M} ở tương lai, chọn --start sớm hơn")
             total_time = sum(a["timeSpent"] for a in answers)
             rows.append({"attempt": n, "day": day, "test": title, "mode": mode,
-                         "submitted_at": submitted_at.isoformat(), "questions": len(qs), "correct": correct,
+                         "submitted_at": submitted_at.isoformat(), "questions": len(qs), "answered": len(done),
+                         "correct": correct,
                          "theta_true_by_part": {str(k): round(theta_at(p, k, [], day), 3) for k in range(1, 8)}})
-            print(f"  {p['name']} #{n} ngày {day:>2} {title:<36} {correct:>3}/{len(qs):<3} đúng, {total_time // 60} phút")
+            partial = f" (nộp sớm, làm {len(done)} câu)" if rest else ""
+            print(f"  {p['name']} #{n} {submitted_at:%a %d/%m %H:%M} {title:<36} "
+                  f"{correct:>3}/{len(qs):<3} đúng, {total_time // 60} phút{partial}")
             if client:
                 status, res = client.call("POST", f"{API}/practice-svc/attempts/submit", {
                     "examId": test_id, "mode": mode, "scope": "full", "answers": answers,
@@ -350,16 +406,15 @@ def main():
 
 # Mục tiêu thi của từng persona (docs/ke_hoach_hoan_thien_B.md, mục D): tạo mục tiêu → user-svc phát
 # exam_goal.created → ai-svc lập lộ trình thích ứng từ mức thành thạo đã recompute.
-GOALS = {"lan": 650, "minh": 850, "hung": 600, "an": 700, "mai": 500}
 GOAL_WEEKS = 6
-DAILY_MINUTES = 30
 
 
 def set_goals():
     target_date = (datetime.now(timezone.utc) + timedelta(weeks=GOAL_WEEKS)).date().isoformat()
     for p in PERSONAS:
         client = login(p)
-        target = GOALS[p["key"]]
+        goal_cfg = p["goal"]
+        target = goal_cfg["targetScore"]
         _, goal = client.call("GET", f"{API}/user-svc/exam-goals/1", ok=(200, 404))
         _, path = client.call("GET", f"{API}/practice-svc/learning-paths/current")
         if (isinstance(goal, dict) and str(goal.get("targetScore")) == str(target)
@@ -368,8 +423,8 @@ def set_goals():
             continue
         before = path.get("id") if isinstance(path, dict) else None
         status, res = client.call("POST", f"{API}/user-svc/exam-goals", {
-            "examId": 1, "targetScore": str(target), "targetDate": target_date, "dailyMinutes": DAILY_MINUTES,
-            "studyDays": ["T2", "T3", "T4", "T5", "T6"],
+            "examId": 1, "targetScore": str(target), "targetDate": target_date,
+            "dailyMinutes": goal_cfg["dailyMinutes"], "studyDays": goal_cfg["studyDays"],
         })
         if status not in (200, 201):
             sys.exit(f"Đặt mục tiêu cho {p['name']} lỗi: {status} {res}")

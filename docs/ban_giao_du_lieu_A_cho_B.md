@@ -53,12 +53,7 @@ Từ đây hai máy dùng chung id. Về sau: ai sinh / sửa nội dung thì `b
 1. Duyệt 59 câu AI kho đề (Mini 3) + 49 câu AI kho luyện P1–P4 (sau khi nhập ở bước 4). Mini 3 và Mini 2 không được dùng chung câu (tự lấp của B đã chặn).
 2. Câu kho luyện mới vào đề luyện / xuất bản xong → chạy lại nghe chép:
    `docker compose exec ai-consumer python scripts/build_dictation.py`
-3. Persona (`scripts/seed_personas/seed_personas.py`): lịch hiện trỏ tới đề đã lưu trữ ("Luyện Part 5 · Hoàn thành câu", "Mini Reading 1", "Lexgo Mini 1"…) nên chạy sẽ dừng. Theo hướng đã thống nhất:
-   - tên người Việt đầy đủ, bỏ hậu tố "(mô phỏng)" trên giao diện, giữ email `@sim.lexgo.local`;
-   - lịch học không đều (ngày nghỉ, sáng / trưa / tối, có người bỏ dở);
-   - thi thử đầu / cuối **khác đề** (Test 1 → Test 2 / 3), **Mini 2** làm bài chẩn đoán, luyện bằng các đề luyện hiện có;
-   - giữ mô hình 3PL + `theta_true.json` cho E1.
-   Trước khi chạy: `scripts/dev/reset-learner-data.sql`.
+3. ~~Persona~~ **A đã làm (04/10)**, xem mục 6.
 4. Lỗi phát hiện ở `apps/ai-svc/app/consumers/job_consumer.py` (dòng ~340): đặt `job.status = "processing"` mà không kiểm tra lô đã bị huỷ → huỷ lô đang chờ trong hàng đợi không có tác dụng, lô vẫn chạy và ghi đè trạng thái. Đề xuất thêm `if job.status == "cancelled": return` trước dòng đó. (Máy A xử lý tạm bằng cách xoá tin đã huỷ trong RabbitMQ.)
 
 ## 4. A đã đụng vào vùng của B
@@ -73,3 +68,19 @@ Chỉ thêm, không đổi logic cũ (trừ mục cuối):
 - Hạn mức Gemini free (khoảng 20 lượt / ngày / model) gần hết ở máy A hôm 03/10. Các script bổ sung (`fill_*`, `build_dictation`) chạy lại được, chỉ làm phần còn thiếu.
 - `npm run seed:content` không còn tạo đề luyện / Mini từ câu đề mẫu (tránh lộ đề đo); máy mới dựng bằng seed thì chạy thêm `seed:partial` và `bank:import`.
 - Lexgo Test 3: nguồn đóng khung từng văn bản thay vì ngăn bằng `<hr>` và dùng `<h2>` làm tiêu đề, nên bản nạp cũ dồn bộ đôi/ba P7-0045…0049 thành 1 văn bản (lỗi chặn "Part 7 cần 2 bộ đôi + 3 bộ ba") và dính tiêu đề vào câu sau. Đã sửa seed. Máy đã nạp chỉ cần `git pull` rồi `cd apps/content-svc && npm run seed:content`: file đã nạp vẫn bỏ qua, nhưng bài đọc mẫu được dựng lại (log `🔧 Dựng lại văn bản cho 7 bài đọc`), giữ bản dịch; bài admin đã sửa chữ thì không đụng. Không cần `--reset`.
+
+## 6. Cập nhật 04/10: persona + lỗi trùng câu
+
+**Lỗi B báo** ("Luyện Part 5 · Hoàn thành câu · Bộ 3" có 2 câu nằm chung với đề khác): P5-0150 và P5-0032 cũng nằm trong **Mini Reading 2**. Gốc rộng hơn: `rebuild_practice_sets.py` (29/09) tự lấp Mini Reading 2 / Mini Listening 2 sau các đề luyện Part, mà autofill đề luyện được phép dùng lại câu (chọn câu ít đề dùng nhất), nên hai Mini này lấy lại toàn bộ câu của đề luyện Part.
+- Đã sửa phần Part 5: `scripts/dev/fix_mini_reading_2_p5.sql` thay 15 câu Part 5 của Mini Reading 2 bằng 15 câu kho luyện chưa đề nào dùng (P5-0156…0173, cùng độ khó). Các bộ Part 5 không còn câu dùng chung. Không đồng bộ được bằng `bank:import` (import chỉ thêm câu, không gỡ), nên **máy B chạy file SQL này** (chạy lại an toàn).
+- Còn lại: Mini Reading 2 trùng 17/32 câu (Part 6/7) và Mini Listening 2 trùng 28/28 câu với đề luyện Part. Kho luyện Part 2/3/4/7 không còn câu / nhóm trống nên chưa thay được. Cần 49 câu AI kho luyện P1–P4 của B, hoặc lưu trữ 2 Mini này.
+
+**Persona** (`scripts/seed_personas/seed_personas.py`) đã viết lại theo mục 3 cũ: 5 người (Nguyễn Thị Lan, Trần Quang Minh, Lê Văn Hùng, Phạm Hoài An, Đỗ Ngọc Mai; email `*@sim.lexgo.local`, mật khẩu `Sim@123456`), 41 bài / 2.068 câu trả lời trong 4 tuần, giờ học theo giờ VN (tối / trưa / sáng sớm / khuya, có tuần nghỉ). Thi thử đầu Test 1, cuối Test 2 / 3; Mini 2 là bài chẩn đoán. Hùng nộp sớm 2 bài và bỏ học từ ngày 16; Mai mới vào, 23 câu. Không dùng Mini Nghe / Đọc 2 (trùng câu). Mục tiêu đặt cao hơn điểm hiện tại: Lan 750, Minh 900, Hùng 600, An 850, Mai 500, nên mỗi người có 1 lộ trình `active`. Script cập nhật luôn tên hiển thị và ngày tạo tài khoản của persona (user-svc chưa có API sửa hồ sơ).
+
+Máy B, sau khi `git pull`:
+```bash
+docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < scripts/dev/fix_mini_reading_2_p5.sql
+docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < scripts/dev/reset-learner-data.sql
+python3 scripts/seed_personas/seed_personas.py
+```
+Persona đã có mục tiêu cũ thì lộ trình ghi "Đổi mục tiêu …"; muốn ghi "Lập lộ trình …" thì xoá `user_svc.user_exam_goals` của tài khoản `@sim.lexgo.local` trước khi chạy.

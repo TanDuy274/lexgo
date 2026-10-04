@@ -26,6 +26,7 @@ export type VocabSet = {
   /** Admin: học viên đã học ít nhất 1 từ của bộ */
   learnerCount?: number;
   sourceTestId?: string | null;
+  sourceTestTitle?: string | null;
 };
 
 export function SetStatus({ status }: { status?: VocabSet['status'] }) {
@@ -89,9 +90,13 @@ export function VocabularySetForm({ open, onOpenChange, initialData, groups = []
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!formData.name.trim()) {
+      toast.error('Nhập tên bộ từ.');
+      return;
+    }
     setLoading(true);
     const body = {
-      name: formData.name,
+      name: formData.name.trim(),
       description: formData.description,
       groupName: formData.groupName.trim() || null,
       language: formData.language,
@@ -110,6 +115,9 @@ export function VocabularySetForm({ open, onOpenChange, initialData, groups = []
           });
 
       if (res && res.id) {
+        toast.success(initialData?.id ? `Đã lưu bộ "${body.name}"` : `Đã tạo bộ nháp "${body.name}"`, {
+          description: initialData?.id ? undefined : 'Thêm từ vào bộ rồi xuất bản cho học viên.',
+        });
         onSuccess(res);
         onOpenChange(false);
       } else {
@@ -124,6 +132,8 @@ export function VocabularySetForm({ open, onOpenChange, initialData, groups = []
   };
 
   const lang = languageOf(formData.language);
+  // Bộ chỉ chứa từ cùng ngôn ngữ: bộ đã có từ thì không đổi ngôn ngữ (content-svc cũng chặn)
+  const languageLocked = !!initialData?.id && (initialData.wordCount ?? 0) > 0;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -171,7 +181,7 @@ export function VocabularySetForm({ open, onOpenChange, initialData, groups = []
               </datalist>
             </div>
             <div className="flex flex-col gap-2">
-              <Label>Thứ tự</Label>
+              <Label title="Số nhỏ hiện trước trong nhóm">Thứ tự</Label>
               <Input
                 type="number"
                 min={0}
@@ -184,7 +194,11 @@ export function VocabularySetForm({ open, onOpenChange, initialData, groups = []
           <div className="grid grid-cols-2 gap-3">
             <div className="flex flex-col gap-2">
               <Label>Ngôn ngữ</Label>
-              <Select value={formData.language} onValueChange={(v) => handleChange('language', v || 'en')}>
+              <Select
+                value={formData.language}
+                disabled={languageLocked}
+                onValueChange={(v) => handleChange('language', v || 'en')}
+              >
                 <SelectTrigger className="w-full">
                   <SelectValue>{(v) => languageOf(v as string).label}</SelectValue>
                 </SelectTrigger>
@@ -210,6 +224,17 @@ export function VocabularySetForm({ open, onOpenChange, initialData, groups = []
               </Select>
             </div>
           </div>
+
+          {languageLocked && (
+            <p className="-mt-2 text-xs text-muted-foreground">
+              Bộ đã có {initialData?.wordCount} từ nên không đổi được ngôn ngữ.
+            </p>
+          )}
+          {initialData?.sourceTestTitle && (
+            <p className="text-xs text-muted-foreground">
+              Bộ từ của đề “{initialData.sourceTestTitle}” (học viên thấy gợi ý sau khi làm đề).
+            </p>
+          )}
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Hủy</Button>

@@ -308,7 +308,8 @@ export class VocabularyService {
       language: dto.language ?? vocab.language,
       partOfSpeech: nextPos,
       pronunciation: dto.pronunciation ?? vocab.pronunciation,
-      audioUrl: dto.audioUrl ?? vocab.audioUrl,
+      // null = gỡ audio (form sửa từ xoá trống ô audio)
+      audioUrl: dto.audioUrl !== undefined ? dto.audioUrl : vocab.audioUrl,
       meaningVi: dto.meaningVi ?? vocab.meaningVi,
       meaningEn: dto.meaningEn ?? vocab.meaningEn,
       exampleSentence: dto.exampleSentence ?? vocab.exampleSentence,

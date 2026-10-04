@@ -72,15 +72,16 @@ Chỉ thêm, không đổi logic cũ (trừ mục cuối):
 ## 6. Cập nhật 04/10: persona + lỗi trùng câu
 
 **Lỗi B báo** ("Luyện Part 5 · Hoàn thành câu · Bộ 3" có 2 câu nằm chung với đề khác): P5-0150 và P5-0032 cũng nằm trong **Mini Reading 2**. Gốc rộng hơn: `rebuild_practice_sets.py` (29/09) tự lấp Mini Reading 2 / Mini Listening 2 sau các đề luyện Part, mà autofill đề luyện được phép dùng lại câu (chọn câu ít đề dùng nhất), nên hai Mini này lấy lại toàn bộ câu của đề luyện Part.
-- Đã sửa phần Part 5: `scripts/dev/fix_mini_reading_2_p5.sql` thay 15 câu Part 5 của Mini Reading 2 bằng 15 câu kho luyện chưa đề nào dùng (P5-0156…0173, cùng độ khó). Các bộ Part 5 không còn câu dùng chung. Không đồng bộ được bằng `bank:import` (import chỉ thêm câu, không gỡ), nên **máy B chạy file SQL này** (chạy lại an toàn).
-- Còn lại: Mini Reading 2 trùng 17/32 câu (Part 6/7) và Mini Listening 2 trùng 28/28 câu với đề luyện Part. Kho luyện Part 2/3/4/7 không còn câu / nhóm trống nên chưa thay được. Cần 49 câu AI kho luyện P1–P4 của B, hoặc lưu trữ 2 Mini này.
+- **Chốt (04/10 tối): lưu trữ Mini Reading 2 và Mini Listening 2 trên cả hai máy.** Không lượt làm bài / task lộ trình nào dùng hai đề này; Luyện Listening / Reading đã có đề luyện thay thế. Bản sửa tạm (`fix_mini_reading_2_p5.sql`, thay 15 câu Part 5 của Mini Reading 2) đã bỏ: 15 câu thay thế P5-0156…0173 nằm trong "Part 5 · Bộ 7" của B. Máy A đã đổi lại 15 câu cũ trước khi nhập dữ liệu của B, nên Mini Reading 2 hai máy giống nhau.
+- Lưu ý chung: `bank:import` chỉ thêm câu vào đề đã có và không đổi trạng thái đề → sửa / lưu trữ đề đã có thì mỗi máy tự làm, đồng bộ bằng import không được.
 
 **Persona** (`scripts/seed_personas/seed_personas.py`) đã viết lại theo mục 3 cũ: 5 người (Nguyễn Thị Lan, Trần Quang Minh, Lê Văn Hùng, Phạm Hoài An, Đỗ Ngọc Mai; email `*@sim.lexgo.local`, mật khẩu `Sim@123456`), 41 bài / 2.068 câu trả lời trong 4 tuần, giờ học theo giờ VN (tối / trưa / sáng sớm / khuya, có tuần nghỉ). Thi thử đầu Test 1, cuối Test 2 / 3; Mini 2 là bài chẩn đoán. Hùng nộp sớm 2 bài và bỏ học từ ngày 16; Mai mới vào, 23 câu. Không dùng Mini Nghe / Đọc 2 (trùng câu). Mục tiêu đặt cao hơn điểm hiện tại: Lan 750, Minh 900, Hùng 600, An 850, Mai 500, nên mỗi người có 1 lộ trình `active`. Script cập nhật luôn tên hiển thị và ngày tạo tài khoản của persona (user-svc chưa có API sửa hồ sơ).
 
 Máy B, sau khi `git pull`:
 ```bash
-docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < scripts/dev/fix_mini_reading_2_p5.sql
 docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < scripts/dev/reset-learner-data.sql
 python3 scripts/seed_personas/seed_personas.py
 ```
 Persona đã có mục tiêu cũ thì lộ trình ghi "Đổi mục tiêu …"; muốn ghi "Lập lộ trình …" thì xoá `user_svc.user_exam_goals` của tài khoản `@sim.lexgo.local` trước khi chạy.
+
+**Máy A đã nhận dữ liệu B (04/10 tối):** `data/bank-B-20261004` → `bank:import`: 172 câu, 7 đề (5 đề luyện mới, Lexgo Mini 3 nháp, Mini AI thử 1 lưu trữ), 36 bài nghe chép; `migration:run` 4 migration từ vựng; `fill_vocab_details.py` (102 từ) + `fill_vocab_audio.py` (103 file). Sau khi nhập: không câu nào nằm chung giữa các đề chưa lưu trữ, không đề nào sai kho. Backup trước khi nhập: `backups/toeic_db_20261004_2116_truoc_nhap_bank_B.dump`.

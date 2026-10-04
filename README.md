@@ -186,6 +186,8 @@ npm run bank:import -- --dry-run    # xem trước
 - Máy mới dựng bằng seed: `seed:taxonomy` → `seed:content` → `seed:partial` → `bank:import`.
 - Bàn giao bằng `pg_dump` (dump không có file MinIO): máy gửi chạy `npm run bank:export -- --all-media`, máy nhận khôi phục dump rồi chạy `bank:import` để upload media còn thiếu.
 - `data/` (gồm `data/bank/`) gitignore, chia sẻ ngoài git. Không sửa cùng một câu trên hai máy.
+- Bản xuất có cả từ vựng kho chung (kèm audio Mỹ / Anh) và bộ từ hệ thống. Nhập: từ trùng `word|loại từ` với từ đã có thì dùng lại từ đó; bộ đã có chỉ được bổ sung từ còn thiếu, không đổi trạng thái (nháp / xuất bản); bộ của đề khớp đề theo id, không có thì theo tên đề.
+- `bank:import` chỉ thêm, không gỡ, không đổi trạng thái đề / bộ đã có: sửa câu hay lưu trữ đề đã có thì mỗi máy tự làm. Trước khi nhập thật, chạy `--dry-run` và kiểm dòng "câu bổ sung vào đề đã có" phải bằng 0.
 
 ### Persona mô phỏng (dữ liệu demo analytics)
 5 người học **mô phỏng**, email `*@sim.lexgo.local`, mật khẩu `Sim@123456`:

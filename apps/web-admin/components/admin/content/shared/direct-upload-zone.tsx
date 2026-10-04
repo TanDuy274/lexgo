@@ -24,7 +24,7 @@ export const DirectUploadZone = forwardRef<DirectUploadZoneRef, DirectUploadZone
   onUploadSuccess, 
   accept = 'audio/*,image/*', 
   maxSizeMB = 10,
-  label = 'Drag and drop your file here, or click to select',
+  label = 'Kéo thả file vào đây, hoặc bấm để chọn',
   folder = 'questions',
   autoUpload = false,
   onRemove
@@ -57,7 +57,7 @@ export const DirectUploadZone = forwardRef<DirectUploadZoneRef, DirectUploadZone
   const validateFile = (selectedFile: File) => {
     setError(null);
     if (selectedFile.size > maxSizeMB * 1024 * 1024) {
-      setError(`File size exceeds ${maxSizeMB}MB limit.`);
+      setError(`File quá ${maxSizeMB} MB.`);
       return false;
     }
     return true;
@@ -111,7 +111,7 @@ export const DirectUploadZone = forwardRef<DirectUploadZoneRef, DirectUploadZone
       setProgress(30);
 
       if (!presignedRes || !presignedRes.uploadUrl) {
-        throw new Error('Could not get upload URL');
+        throw new Error('Không lấy được đường dẫn tải lên');
       }
 
       // 2. Upload file directly to MinIO using XMLHttpRequest for progress tracking
@@ -141,13 +141,13 @@ export const DirectUploadZone = forwardRef<DirectUploadZoneRef, DirectUploadZone
           }
         };
 
-        xhr.onerror = () => reject(new Error('Network error during upload'));
+        xhr.onerror = () => reject(new Error('Mất kết nối khi tải lên'));
         xhr.send(targetFile);
       });
 
     } catch (err: any) {
       console.error('Upload Error:', err);
-      setError(err.message || 'An error occurred during upload.');
+      setError(err.message || 'Tải lên không thành công.');
       setIsUploading(false);
       setProgress(0);
     }
@@ -178,7 +178,7 @@ export const DirectUploadZone = forwardRef<DirectUploadZoneRef, DirectUploadZone
           <div className="text-center cursor-pointer">
             <UploadCloud className="w-10 h-10 text-muted-foreground mx-auto mb-4" />
             <p className="text-sm font-medium">{label}</p>
-            <p className="text-xs text-muted-foreground mt-1">Maximum size: {maxSizeMB}MB</p>
+            <p className="text-xs text-muted-foreground mt-1">Tối đa {maxSizeMB} MB</p>
           </div>
         ) : (
           <div className="w-full">

@@ -2,16 +2,10 @@
 
 import { useState, useEffect } from 'react';
 import { fetchApi } from '@/lib/api';
-import { Plus, Edit, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Tags, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
+import { EmptyState, RowsSkeleton } from '@/components/lexgo/empty-state';
+import { ConfirmModal } from '@/components/admin/content/shared/confirm-modal';
 import { VocabularyTopicForm } from '@/components/admin/content/vocabulary-topic-form';
 
 export type VocabTopic = {
@@ -24,9 +18,10 @@ export type VocabTopic = {
 export function VocabularyTopicsTab() {
   const [topics, setTopics] = useState<VocabTopic[]>([]);
   const [loading, setLoading] = useState(true);
-  
+
   const [formOpen, setFormOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<VocabTopic | undefined>(undefined);
+  const [deleting, setDeleting] = useState<VocabTopic | null>(null);
 
   useEffect(() => {
     loadData();
@@ -54,96 +49,79 @@ export function VocabularyTopicsTab() {
     setFormOpen(true);
   };
 
-  const handleDelete = async (id: number) => {
-    if (!confirm('Bạn có chắc muốn xóa chủ đề này không? Chỉ xóa được chủ đề chưa có từ vựng nào.')) return;
+  const executeDelete = async () => {
+    if (!deleting) return;
     try {
-      await fetchApi(`/content-svc/taxonomy/vocab-topics/${id}`, { method: 'DELETE' });
+      await fetchApi(`/content-svc/taxonomy/vocab-topics/${deleting.id}`, { method: 'DELETE' });
       loadData();
     } catch (error) {
       // Lý do (vd. "Chủ đề đang có N từ vựng…") đã hiện toast từ fetchApi
       console.error(error);
+    } finally {
+      setDeleting(null);
     }
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-300">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight text-slate-900">Quản lý Chủ đề (Topics)</h2>
-          <p className="mt-1 text-sm text-slate-500">{topics.length} chủ đề từ vựng</p>
-        </div>
-        <Button onClick={handleAdd} className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm cursor-pointer h-9 px-4 text-sm rounded-lg">
-          <Plus className="mr-1.5 h-4 w-4" /> Thêm chủ đề
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground">
+          {topics.length} chủ đề từ vựng. Dùng để lọc từ, sinh từ bằng AI và gắn nhãn câu hỏi.
+        </p>
+        <Button onClick={handleAdd}>
+          <Plus /> Thêm chủ đề
         </Button>
       </div>
 
-      <div className="bg-white border-y sm:border sm:rounded-lg border-slate-200 overflow-x-auto">
-        <Table className="w-full text-sm">
-          <TableHeader className="bg-white border-b border-slate-200">
-            <TableRow className="hover:bg-transparent">
-              <TableHead className="w-[10%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider whitespace-nowrap px-4 py-3 h-auto">ID</TableHead>
-              <TableHead className="w-[30%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">Mã (Code)</TableHead>
-              <TableHead className="w-[35%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">Tên chủ đề</TableHead>
-              <TableHead className="w-[15%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">Ngôn ngữ</TableHead>
-              <TableHead className="w-[10%] text-right font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto px-4">Hành động</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {loading ? (
-              <TableRow>
-                <TableCell colSpan={5} className="h-32 text-center text-slate-500">
-                  <div className="flex flex-col items-center justify-center gap-2">
-                    <div className="h-5 w-5 animate-spin rounded-full border-2 border-slate-300 border-t-indigo-600" />
-                    <span className="text-sm">Đang tải...</span>
-                  </div>
-                </TableCell>
-              </TableRow>
-            ) : topics.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={5} className="h-48 text-center text-slate-400">
-                  Không có chủ đề nào.
-                </TableCell>
-              </TableRow>
-            ) : (
-              topics.map((item) => (
-                <TableRow key={item.id} className="border-b border-slate-100 hover:bg-slate-50 transition-colors group">
-                  <TableCell className="px-4 py-3 font-mono text-[11px] text-slate-400 align-middle">
-                    {item.id}
-                  </TableCell>
-                  <TableCell className="py-3 font-medium text-slate-600 align-middle">
-                    {item.code}
-                  </TableCell>
-                  <TableCell className="py-3 text-slate-900 font-medium align-middle">
-                    {item.name}
-                  </TableCell>
-                  <TableCell className="py-3 text-slate-500 align-middle uppercase text-xs">
-                    {item.language}
-                  </TableCell>
-                  <TableCell className="py-3 px-4 text-right align-middle opacity-0 group-hover:opacity-100 transition-opacity">
-                    <div className="flex justify-end items-center gap-1">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="p-1 h-auto w-auto hover:bg-slate-100 hover:text-slate-800 text-slate-400 rounded"
-                        onClick={() => handleEdit(item)}
-                      >
-                        <Edit className="w-3.5 h-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="p-1 h-auto w-auto hover:bg-rose-50 hover:text-rose-600 text-slate-400 rounded"
-                        onClick={() => handleDelete(item.id)}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
+      <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card">
+        {loading && topics.length === 0 ? (
+          <div className="p-4">
+            <RowsSkeleton rows={6} />
+          </div>
+        ) : topics.length === 0 ? (
+          <div className="p-6">
+            <EmptyState icon={Tags} message="Chưa có chủ đề nào." />
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="h-9 border-b bg-muted/60 text-left text-xs font-semibold text-muted-foreground">
+                  <th className="pl-4">Tên chủ đề</th>
+                  <th className="w-[30%] px-2">Mã</th>
+                  <th className="w-28 px-2">Ngôn ngữ</th>
+                  <th className="w-24" />
+                </tr>
+              </thead>
+              <tbody>
+                {topics.map((item) => (
+                  <tr key={item.id} className="border-b transition-colors last:border-0 hover:bg-muted/40">
+                    <td className="py-2.5 pl-4 font-medium">{item.name}</td>
+                    <td className="px-2 py-2.5 font-mono text-xs text-muted-foreground">{item.code}</td>
+                    <td className="px-2 py-2.5 text-xs text-muted-foreground uppercase">{item.language}</td>
+                    <td className="py-1.5 pr-3">
+                      <div className="flex justify-end gap-0.5">
+                        <Button variant="ghost" size="icon-sm" aria-label="Sửa chủ đề" title="Sửa" onClick={() => handleEdit(item)}>
+                          <Pencil />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label="Xóa chủ đề"
+                          title="Xóa"
+                          className="text-muted-foreground hover:text-destructive"
+                          onClick={() => setDeleting(item)}
+                        >
+                          <Trash2 />
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       <VocabularyTopicForm
@@ -151,6 +129,14 @@ export function VocabularyTopicsTab() {
         onOpenChange={setFormOpen}
         initialData={editingItem}
         onSuccess={loadData}
+      />
+
+      <ConfirmModal
+        open={!!deleting}
+        onOpenChange={(open) => { if (!open) setDeleting(null); }}
+        title="Xóa chủ đề?"
+        description={`Chỉ xóa được chủ đề chưa có từ vựng nào. Xóa "${deleting?.name ?? ''}"?`}
+        onConfirm={executeDelete}
       />
     </div>
   );

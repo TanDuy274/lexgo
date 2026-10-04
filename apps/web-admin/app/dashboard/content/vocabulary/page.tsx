@@ -22,41 +22,39 @@ export default function VocabularyPage() {
   }, [loadPendingCount]);
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-300">
-      <Tabs defaultValue="words" className="w-full">
-        <TabsList className="mb-6 h-10 border border-slate-200 bg-slate-50 p-1 shadow-sm">
-          <TabsTrigger value="words" className="px-6 data-[state=active]:bg-white data-[state=active]:shadow-sm">
-            Từ vựng (Words)
-          </TabsTrigger>
-          <TabsTrigger value="sets" className="px-6 data-[state=active]:bg-white data-[state=active]:shadow-sm">
-            Bộ từ (Sets)
-          </TabsTrigger>
-          <TabsTrigger value="review" className="px-6 data-[state=active]:bg-white data-[state=active]:shadow-sm relative">
-            Hàng đợi duyệt
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1">
+        <h1 className="font-display text-2xl font-bold">Từ vựng</h1>
+        <p className="text-sm text-muted-foreground">
+          Kho từ chung, bộ từ của hệ thống và chủ đề. Học viên chỉ thấy từ đã duyệt.
+        </p>
+      </div>
+
+      <Tabs defaultValue="words" className="gap-4">
+        <TabsList>
+          <TabsTrigger value="words">Từ vựng</TabsTrigger>
+          <TabsTrigger value="review">
+            Chờ duyệt
             {!!pendingCount && (
-              <span className="ml-1.5 rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+              <span className="rounded-md bg-warning/20 px-1.5 text-[11px] leading-4.5 font-semibold tabular-nums">
                 {pendingCount}
               </span>
             )}
           </TabsTrigger>
-          <TabsTrigger value="topics" className="px-6 data-[state=active]:bg-white data-[state=active]:shadow-sm">
-            Chủ đề (Topics)
-          </TabsTrigger>
+          <TabsTrigger value="sets">Bộ từ</TabsTrigger>
+          <TabsTrigger value="topics">Chủ đề</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="words" className="mt-0 outline-none">
+        <TabsContent value="words">
           <VocabularyWordsTab onChanged={loadPendingCount} />
         </TabsContent>
-
-        <TabsContent value="sets" className="mt-0 outline-none">
-          <VocabularySetsTab />
-        </TabsContent>
-
-        <TabsContent value="review" className="mt-0 outline-none">
+        <TabsContent value="review">
           <VocabularyReviewTab onChanged={loadPendingCount} />
         </TabsContent>
-
-        <TabsContent value="topics" className="mt-0 outline-none">
+        <TabsContent value="sets">
+          <VocabularySetsTab />
+        </TabsContent>
+        <TabsContent value="topics">
           <VocabularyTopicsTab />
         </TabsContent>
       </Tabs>

@@ -45,6 +45,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { MissingChip, ReviewBadge } from "@/components/admin/status";
+import { FilterMenu } from "@/components/admin/filter-menu";
 import { ApiError, fetchApi } from "@/lib/api";
 import { useCurrentUser } from "@/lib/current-user";
 import {
@@ -764,46 +765,6 @@ function StatItem({
     >
       {content}
     </button>
-  );
-}
-
-function FilterMenu({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  options: [string, string][];
-  onChange: (v: string | null) => void;
-}) {
-  const current = options.find(([k]) => k === value)?.[1];
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="outline"
-            size="sm"
-            className={cn(current && "border-primary/40 bg-primary/5 text-primary")}
-          />
-        }
-      >
-        {current ?? label}
-        <ChevronDown />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
-        <DropdownMenuItem onClick={() => onChange(null)}>Tất cả</DropdownMenuItem>
-        <DropdownMenuSeparator />
-        {options.map(([k, v]) => (
-          <DropdownMenuItem key={k} onClick={() => onChange(k)}>
-            {v}
-            {k === value && <Check className="ml-auto" />}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 }
 

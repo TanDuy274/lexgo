@@ -1,26 +1,25 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { Fragment, useState, useEffect } from 'react';
 import { fetchApi } from '@/lib/api';
-import { Plus, Trash2, Pencil, BookOpen } from 'lucide-react';
+import { toast } from 'sonner';
+import { BookOpen, EyeOff, Library, Pencil, Plus, Send, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { VocabularySetForm } from '@/components/admin/content/vocabulary-set-form';
+import { EmptyState, RowsSkeleton } from '@/components/lexgo/empty-state';
+import { MissingChip } from '@/components/admin/status';
+import { ConfirmModal } from '@/components/admin/content/shared/confirm-modal';
+import { SetStatus, VocabularySetForm, publishBlockers, type VocabSet } from '@/components/admin/content/vocabulary-set-form';
 import { VocabularySetWordsManager } from '@/components/admin/content/vocabulary-set-words-manager';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
+import { languageLabel } from './vocab-languages';
 
 export function VocabularySetsTab() {
-  const [sets, setSets] = useState<any[]>([]);
+  const [sets, setSets] = useState<VocabSet[]>([]);
   const [loading, setLoading] = useState(true);
-  
+
   const [formOpen, setFormOpen] = useState(false);
-  const [editingItem, setEditingItem] = useState<any>(undefined);
+  const [editingItem, setEditingItem] = useState<VocabSet | undefined>(undefined);
+  const [deleting, setDeleting] = useState<VocabSet | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   const [managerOpen, setManagerOpen] = useState(false);
   const [managingSetId, setManagingSetId] = useState<string | null>(null);
@@ -46,19 +45,38 @@ export function VocabularySetsTab() {
     setFormOpen(true);
   };
 
-  const handleEdit = (item: any) => {
+  const handleEdit = (item: VocabSet) => {
     setEditingItem(item);
     setFormOpen(true);
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Bạn có chắc muốn xóa bộ từ vựng này không?')) return;
+  const setStatus = async (set: VocabSet, status: 'draft' | 'published') => {
+    setBusyId(set.id);
     try {
-      await fetchApi(`/content-svc/vocabulary-sets/${id}`, { method: 'DELETE' });
+      await fetchApi(`/content-svc/vocabulary-sets/${set.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+      toast.success(status === 'published' ? `Đã xuất bản "${set.name}"` : `Đã gỡ "${set.name}" về nháp`);
       loadData();
     } catch (error) {
+      // Lý do (vd. còn từ chưa duyệt) đã hiện toast từ fetchApi
       console.error(error);
-      alert('Không thể xóa bộ từ này.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const executeDelete = async () => {
+    if (!deleting) return;
+    try {
+      await fetchApi(`/content-svc/vocabulary-sets/${deleting.id}`, { method: 'DELETE' });
+      loadData();
+    } catch (error) {
+      // Lý do đã hiện toast từ fetchApi
+      console.error(error);
+    } finally {
+      setDeleting(null);
     }
   };
 
@@ -67,80 +85,145 @@ export function VocabularySetsTab() {
     setManagerOpen(true);
   };
 
+  // Gom theo nhóm (API đã sắp theo nhóm → thứ tự → tên); bộ chưa nhóm xếp cuối
+  const groups = [...new Set(sets.map((s) => s.groupName ?? ''))];
+  const groupNames = groups.filter(Boolean);
+  const drafts = sets.filter((s) => s.status !== 'published').length;
+
   return (
-    <div className="space-y-6 animate-in fade-in duration-300">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight text-slate-900">Vocabulary Sets</h2>
-          <p className="mt-1 text-sm text-slate-500">Bộ từ của hệ thống, hiện cho mọi học viên ở mục Từ vựng. Bộ trống sẽ không hiện cho học viên.</p>
-        </div>
-        <Button onClick={handleAddSet} className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm cursor-pointer h-9 px-4 text-sm rounded-lg">
-          <Plus className="mr-1.5 h-4 w-4" /> Thêm bộ từ
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground">
+          Học viên chỉ thấy bộ đã xuất bản. Bộ xuất bản được khi mọi từ đã duyệt và có audio.
+          {drafts > 0 && ` ${drafts} bộ đang nháp.`}
+        </p>
+        <Button onClick={handleAddSet}>
+          <Plus /> Thêm bộ từ
         </Button>
       </div>
 
-      <div className="bg-white border-y sm:border sm:rounded-lg border-slate-200 overflow-x-auto">
-        <Table className="w-full text-sm">
-          <TableHeader className="bg-white border-b border-slate-200">
-            <TableRow className="hover:bg-transparent">
-              <TableHead className="w-[30%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto px-4">Tên bộ từ</TableHead>
-              <TableHead className="w-[35%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">Mô tả</TableHead>
-              <TableHead className="w-[15%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto">Số từ</TableHead>
-              <TableHead className="w-[20%] font-semibold text-slate-500 uppercase text-[11px] tracking-wider py-3 h-auto px-4 text-right">Hành động</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {loading ? (
-              <TableRow>
-                <TableCell colSpan={4} className="h-32 text-center text-slate-500">
-                  <div className="flex flex-col items-center justify-center gap-2">
-                    <div className="h-5 w-5 animate-spin rounded-full border-2 border-slate-300 border-t-indigo-600" />
-                    <span className="text-sm">Đang tải...</span>
-                  </div>
-                </TableCell>
-              </TableRow>
-            ) : sets.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={4} className="h-48 text-center text-slate-400">
-                  Chưa có bộ từ vựng nào.
-                </TableCell>
-              </TableRow>
-            ) : (
-              sets.map((set) => (
-                <TableRow key={set.id} className="border-b border-slate-100 hover:bg-slate-50 transition-colors group">
-                  <TableCell className="px-4 py-3 font-medium text-slate-800 align-middle">
-                    {set.name}
-                  </TableCell>
-                  <TableCell className="py-3 text-slate-500 align-middle">
-                    {set.description || '-'}
-                  </TableCell>
-                  <TableCell className="py-3 text-slate-500 align-middle">
-                    {set.wordCount ?? 0} từ
-                  </TableCell>
-                  <TableCell className="py-3 px-4 text-right align-middle opacity-0 group-hover:opacity-100 transition-opacity">
-                    <div className="flex justify-end items-center gap-1">
-                      <Button variant="outline" size="sm" className="h-7 text-xs gap-1 hover:bg-slate-100 mr-2" onClick={() => handleManageWords(set.id)}>
-                        <BookOpen className="w-3.5 h-3.5" /> Quản lý từ
-                      </Button>
-                      <Button variant="ghost" size="sm" className="p-1 h-auto w-auto hover:bg-slate-100 hover:text-slate-800 text-slate-400 rounded" onClick={() => handleEdit(set)}>
-                        <Pencil className="w-3.5 h-3.5" />
-                      </Button>
-                      <Button variant="ghost" size="sm" className="p-1 h-auto w-auto hover:bg-rose-50 hover:text-rose-600 text-slate-400 rounded" onClick={() => handleDelete(set.id)}>
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
+      <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card">
+        {loading && sets.length === 0 ? (
+          <div className="p-4">
+            <RowsSkeleton rows={4} />
+          </div>
+        ) : sets.length === 0 ? (
+          <div className="p-6">
+            <EmptyState
+              icon={Library}
+              message="Chưa có bộ từ nào."
+              action={
+                <Button variant="outline" onClick={handleAddSet}>
+                  <Plus /> Thêm bộ từ
+                </Button>
+              }
+            />
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="h-9 border-b bg-muted/60 text-left text-xs font-semibold text-muted-foreground">
+                  <th className="pl-4">Bộ từ</th>
+                  <th className="w-32 px-2">Ngôn ngữ · cấp độ</th>
+                  <th className="w-48 px-2">Từ</th>
+                  <th className="w-32 px-2">Trạng thái</th>
+                  <th className="w-72" />
+                </tr>
+              </thead>
+              <tbody>
+                {groups.map((g) => (
+                  <Fragment key={g || '_none'}>
+                    {groups.length > 1 && (
+                      <tr className="border-b bg-muted/30">
+                        <td colSpan={5} className="px-4 py-1.5 text-xs font-semibold text-muted-foreground">
+                          {g || 'Chưa nhóm'}
+                        </td>
+                      </tr>
+                    )}
+                    {sets
+                      .filter((s) => (s.groupName ?? '') === g)
+                      .map((set) => {
+                        const blockers = publishBlockers(set);
+                        const published = set.status === 'published';
+                        return (
+                          <tr key={set.id} className="border-b transition-colors last:border-0 hover:bg-muted/40">
+                            <td className="py-2.5 pl-4">
+                              <div className="font-medium">{set.name}</div>
+                              {set.description && (
+                                <div className="line-clamp-1 text-xs text-muted-foreground">{set.description}</div>
+                              )}
+                            </td>
+                            <td className="px-2 py-2.5 text-xs text-muted-foreground">
+                              {languageLabel(set.language)}
+                              {set.level ? ` · ${set.level}` : ''}
+                            </td>
+                            <td className="px-2 py-2.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="tabular-nums">{set.wordCount ?? 0} từ</span>
+                                {!!set.pendingCount && <MissingChip>{set.pendingCount} chờ duyệt</MissingChip>}
+                                {!!set.missingAudioCount && <MissingChip>{set.missingAudioCount} thiếu audio</MissingChip>}
+                              </div>
+                            </td>
+                            <td className="px-2 py-2.5">
+                              <SetStatus status={set.status} />
+                            </td>
+                            <td className="py-1.5 pr-3">
+                              <div className="flex justify-end gap-0.5">
+                                <Button variant="outline" size="sm" onClick={() => handleManageWords(set.id)}>
+                                  <BookOpen /> Quản lý từ
+                                </Button>
+                                {published ? (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    disabled={busyId === set.id}
+                                    onClick={() => setStatus(set, 'draft')}
+                                  >
+                                    <EyeOff /> Gỡ xuống
+                                  </Button>
+                                ) : (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    disabled={busyId === set.id || blockers.length > 0}
+                                    title={blockers.length ? `Chưa xuất bản được: ${blockers.join(', ')}` : undefined}
+                                    onClick={() => setStatus(set, 'published')}
+                                  >
+                                    <Send /> Xuất bản
+                                  </Button>
+                                )}
+                                <Button variant="ghost" size="icon-sm" aria-label="Sửa bộ từ" title="Sửa" onClick={() => handleEdit(set)}>
+                                  <Pencil />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  aria-label="Xóa bộ từ"
+                                  title="Xóa"
+                                  className="text-muted-foreground hover:text-destructive"
+                                  onClick={() => setDeleting(set)}
+                                >
+                                  <Trash2 />
+                                </Button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
-      <VocabularySetForm 
+      <VocabularySetForm
         open={formOpen}
         onOpenChange={setFormOpen}
         initialData={editingItem}
+        groups={groupNames}
         onSuccess={loadData}
       />
 
@@ -148,10 +231,18 @@ export function VocabularySetsTab() {
         open={managerOpen}
         onOpenChange={(o) => {
           setManagerOpen(o);
-          // Thêm / bớt từ trong hộp quản lý → cập nhật cột "Số từ"
+          // Thêm / bớt / duyệt từ trong hộp quản lý → cập nhật số liệu của bộ
           if (!o) loadData();
         }}
         setId={managingSetId}
+      />
+
+      <ConfirmModal
+        open={!!deleting}
+        onOpenChange={(open) => { if (!open) setDeleting(null); }}
+        title="Xóa bộ từ?"
+        description={`Bộ "${deleting?.name ?? ''}" sẽ không còn hiện cho học viên. Các từ trong bộ vẫn giữ trong kho.`}
+        onConfirm={executeDelete}
       />
     </div>
   );

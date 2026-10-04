@@ -133,7 +133,7 @@ export function VocabularyForm({
   const handleMagicFill = async () => {
     const currentWord = formData.word.trim();
     if (!currentWord) {
-      toast.error("Vui lòng nhập từ vựng trước khi Magic Fill");
+      toast.error("Nhập từ trước khi nhờ AI điền");
       return;
     }
 
@@ -174,12 +174,12 @@ export function VocabularyForm({
                 audioUrl: data.audio_url || prev.audioUrl,
                 topicId: data.topic_id ? String(data.topic_id) : prev.topicId,
               }));
-              toast.success(`Magic Fill thành công cho từ "${currentWord}"`);
+              toast.success(`AI đã điền thông tin cho "${currentWord}"`);
             }
           } else if (statusRes.status === "failed") {
             stopPolling();
             setIsLookingUp(false);
-            const errMsg = statusRes.error_message || "Magic Fill thất bại";
+            const errMsg = statusRes.error_message || "AI chưa điền được, thử lại sau";
             const match = errMsg.match(/Có phải ý bạn là '(.*?)'/);
             if (match) {
               setInlineError(`Từ vựng '${currentWord}' không hợp lệ hoặc không có thật.`);
@@ -261,14 +261,13 @@ export function VocabularyForm({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-4xl w-full bg-white p-0 overflow-hidden rounded-xl border-slate-200">
-          <DialogHeader className="px-6 py-4 border-b border-slate-100 bg-slate-50/50">
-            <DialogTitle className="text-xl font-semibold text-slate-800">
-              {initialData ? "Chỉnh sửa từ vựng" : "Thêm từ vựng mới"}
+        <DialogContent className="w-full gap-0 overflow-hidden p-0 sm:max-w-4xl">
+          <DialogHeader className="px-6 py-4 border-b bg-muted/40">
+            <DialogTitle>
+              {initialData ? "Sửa từ" : "Thêm từ"}
             </DialogTitle>
-            <DialogDescription className="text-slate-500 text-sm mt-1">
-              Điền thông tin chi tiết cho từ vựng. Gợi ý: Hãy dùng tính năng 
-              <span className="font-semibold text-indigo-600 ml-1">Magic Fill</span> để tiết kiệm thời gian!
+            <DialogDescription>
+              Nhập từ rồi bấm <span className="font-semibold">AI điền</span> để AI điền nghĩa, phiên âm, loại từ, ví dụ và audio (ghi đè ô đang có).
             </DialogDescription>
           </DialogHeader>
 
@@ -278,41 +277,38 @@ export function VocabularyForm({
                 <div className="space-y-5">
                   <div className="space-y-2 relative">
                     <div className="flex items-center justify-between">
-                      <Label className="text-slate-700 font-medium">
-                        Từ vựng (Word) <span className="text-red-500">*</span>
+                      <Label className="font-medium">
+                        Từ <span className="text-destructive">*</span>
                       </Label>
                       <Button
                         type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 px-3 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md shadow-sm flex items-center gap-1.5 transition-colors"
+                        variant="outline"
+                        size="xs"
                         onClick={handleMagicFill}
                         disabled={isLookingUp || !formData.word.trim()}
                       >
-                        <Wand2
-                          className={`w-3.5 h-3.5 ${isLookingUp ? "animate-spin" : ""}`}
-                        />{" "}
-                        {isLookingUp ? "Đang xử lý..." : "Magic Fill"}
+                        <Wand2 className={isLookingUp ? "animate-spin text-secondary" : "text-secondary"} />
+                        {isLookingUp ? "Đang điền…" : "AI điền"}
                       </Button>
                     </div>
                     <div className="relative">
                       <Input
                         value={formData.word}
                         onChange={(e) => handleChange("word", e.target.value)}
-                        placeholder="e.g. Accomplish"
-                        className="pr-10 border-slate-200 focus-visible:ring-indigo-500 text-base"
+                        placeholder="VD: accomplish"
+                        className="pr-10 text-base"
                       />
                       {isLookingUp && (
-                        <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center text-indigo-500">
+                        <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center text-primary">
                           <Wand2 className="w-4 h-4 animate-spin" />
                         </div>
                       )}
                     </div>
                     {inlineError && (
-                      <p className="text-red-500 text-sm mt-1">{inlineError}</p>
+                      <p className="text-destructive text-sm mt-1">{inlineError}</p>
                     )}
                     {suggestion && (
-                      <p className="text-indigo-600 text-sm mt-1">
+                      <p className="text-primary text-sm mt-1">
                         Có phải ý bạn là:{" "}
                         <button
                           type="button"
@@ -321,7 +317,7 @@ export function VocabularyForm({
                             setSuggestion(null);
                             setInlineError(null);
                           }}
-                          className="font-semibold underline hover:text-indigo-800"
+                          className="font-semibold underline hover:text-primary/80"
                         >
                           {suggestion}
                         </button>
@@ -331,14 +327,14 @@ export function VocabularyForm({
                   </div>
 
                   <div className="space-y-2">
-                    <Label className="text-slate-700 font-medium">
-                      Loại từ (Part of Speech)
+                    <Label className="font-medium">
+                      Loại từ
                     </Label>
                     <Select
                       value={formData.partOfSpeech}
                       onValueChange={(v) => handleChange("partOfSpeech", v || '')}
                     >
-                      <SelectTrigger className="border-slate-200 focus:ring-indigo-500">
+                      <SelectTrigger>
                         <SelectValue placeholder="Chọn loại từ">
                           {(val) => {
                             if (!val) return "Chọn loại từ";
@@ -359,15 +355,15 @@ export function VocabularyForm({
 
                   <div className="space-y-2 relative">
                     <div className="flex items-center justify-between">
-                      <Label className="text-slate-700 font-medium">
-                        Phiên âm (Pronunciation)
+                      <Label className="font-medium">
+                        Phiên âm
                       </Label>
                       <div className="flex gap-1">
                         <Button
                           type="button"
                           variant="ghost"
                           size="sm"
-                          className="h-6 px-2 text-xs text-slate-500 gap-1 hover:text-indigo-600"
+                          className="h-6 px-2 text-xs text-muted-foreground gap-1 hover:text-primary"
                           onClick={() => setShowIPA(!showIPA)}
                         >
                           <KeyboardIcon className="w-3.5 h-3.5" /> Bàn phím IPA
@@ -379,20 +375,20 @@ export function VocabularyForm({
                       onChange={(e) =>
                         handleChange("pronunciation", e.target.value)
                       }
-                      placeholder="e.g. /ˈæp.əl/"
-                      className="border-slate-200 focus-visible:ring-indigo-500"
+                      placeholder="VD: /əˈkʌm.plɪʃ/"
+                     
                     />
                     {showIPA && (
-                      <div className="absolute top-full left-0 w-full z-50 mt-1 shadow-lg border border-slate-200 rounded-lg bg-white">
-                        <div className="flex justify-between items-center px-3 py-2 border-b border-slate-100 bg-slate-50 rounded-t-lg">
-                          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                            Bảng ký hiệu ngữ âm quốc tế (IPA)
+                      <div className="absolute top-full left-0 w-full z-50 mt-1 shadow-lg border rounded-lg bg-card">
+                        <div className="flex justify-between items-center px-3 py-2 border-b bg-muted/40 rounded-t-lg">
+                          <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                            Ký hiệu IPA
                           </span>
                           <Button
                             type="button"
                             variant="ghost"
                             size="sm"
-                            className="h-5 px-1 text-slate-400 hover:text-slate-700"
+                            className="h-5 px-1 text-muted-foreground hover:text-foreground"
                             onClick={() => setShowIPA(false)}
                           >
                             Đóng
@@ -412,14 +408,14 @@ export function VocabularyForm({
                   </div>
 
                   <div className="space-y-2">
-                    <Label className="text-slate-700 font-medium">
-                      Ngôn ngữ (Language)
+                    <Label className="font-medium">
+                      Ngôn ngữ
                     </Label>
                     <Select
                       value={formData.language}
                       onValueChange={(v) => handleChange("language", v || '')}
                     >
-                      <SelectTrigger className="border-slate-200 focus:ring-indigo-500">
+                      <SelectTrigger>
                         <SelectValue placeholder="Chọn ngôn ngữ">
                           {(val) => {
                             const labels: Record<string, string> = {
@@ -442,8 +438,8 @@ export function VocabularyForm({
                   </div>
 
                   <div className="space-y-2">
-                    <Label className="text-slate-700 font-medium">
-                      Audio (Phát âm)
+                    <Label className="font-medium">
+                      Audio phát âm
                     </Label>
                     <DirectUploadZone
                       folder="vocabulary"
@@ -451,8 +447,8 @@ export function VocabularyForm({
                       onUploadSuccess={(url) => handleChange("audioUrl", url)}
                     />
                     <Input
-                      className="mt-2 text-xs text-slate-500 border-slate-200 focus-visible:ring-indigo-500"
-                      placeholder="Hoặc dán URL audio..."
+                      className="mt-2 text-xs text-muted-foreground"
+                      placeholder="Hoặc dán URL audio…"
                       value={formData.audioUrl}
                       onChange={(e) => handleChange("audioUrl", e.target.value)}
                     />
@@ -471,14 +467,14 @@ export function VocabularyForm({
                 {/* Right Column */}
                 <div className="space-y-5">
                   <div className="space-y-2">
-                    <Label className="text-slate-700 font-medium">
-                      Chủ đề (Topic)
+                    <Label className="font-medium">
+                      Chủ đề
                     </Label>
                     <Select
                       value={formData.topicId}
                       onValueChange={(v) => handleChange("topicId", v || '')}
                     >
-                      <SelectTrigger className="border-slate-200 focus:ring-indigo-500">
+                      <SelectTrigger>
                         <SelectValue placeholder="Chọn chủ đề">
                           {(val) => {
                             const topic = topics.find(
@@ -503,23 +499,23 @@ export function VocabularyForm({
                   </div>
 
                   <div className="space-y-2">
-                    <Label className="text-slate-700 font-medium">
-                      Độ khó (Difficulty)
+                    <Label className="font-medium">
+                      Độ khó (CEFR)
                     </Label>
                     <Select
                       value={formData.difficulty}
                       onValueChange={(v) => handleChange("difficulty", v || '')}
                     >
-                      <SelectTrigger className="border-slate-200 focus:ring-indigo-500">
+                      <SelectTrigger>
                         <SelectValue placeholder="Chọn độ khó">
                           {(val) => {
                             const labels: Record<string, string> = {
-                              A1: "A1 (Beginner)",
-                              A2: "A2 (Elementary)",
-                              B1: "B1 (Intermediate)",
-                              B2: "B2 (Upper Intermediate)",
-                              C1: "C1 (Advanced)",
-                              C2: "C2 (Proficient)",
+                              A1: "A1 · Sơ cấp",
+                              A2: "A2 · Sơ trung cấp",
+                              B1: "B1 · Trung cấp",
+                              B2: "B2 · Trung cao cấp",
+                              C1: "C1 · Cao cấp",
+                              C2: "C2 · Thành thạo",
                             };
                             return val
                               ? labels[val as string] || val
@@ -528,97 +524,102 @@ export function VocabularyForm({
                         </SelectValue>
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="A1">A1 (Beginner)</SelectItem>
-                        <SelectItem value="A2">A2 (Elementary)</SelectItem>
-                        <SelectItem value="B1">B1 (Intermediate)</SelectItem>
-                        <SelectItem value="B2">B2 (Upper Intermediate)</SelectItem>
-                        <SelectItem value="C1">C1 (Advanced)</SelectItem>
-                        <SelectItem value="C2">C2 (Proficient)</SelectItem>
+                        <SelectItem value="A1">A1 · Sơ cấp</SelectItem>
+                        <SelectItem value="A2">A2 · Sơ trung cấp</SelectItem>
+                        <SelectItem value="B1">B1 · Trung cấp</SelectItem>
+                        <SelectItem value="B2">B2 · Trung cao cấp</SelectItem>
+                        <SelectItem value="C1">C1 · Cao cấp</SelectItem>
+                        <SelectItem value="C2">C2 · Thành thạo</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
 
                   {initialData && (
                     <div className="space-y-2">
-                      <Label className="text-slate-700 font-medium">
-                        Trạng thái duyệt (Review Status)
+                      <Label className="font-medium">
+                        Trạng thái duyệt
                       </Label>
                       <Select
                         value={formData.reviewStatus}
                         onValueChange={(v) => handleChange("reviewStatus", v || '')}
                       >
-                        <SelectTrigger className="border-slate-200 focus:ring-indigo-500">
-                          <SelectValue placeholder="Chọn trạng thái" />
+                        <SelectTrigger>
+                          <SelectValue placeholder="Chọn trạng thái">
+                            {(val) =>
+                              ({ pending: "Chờ duyệt", approved: "Đã duyệt", rejected: "Từ chối" })[val as string] ??
+                              "Chọn trạng thái"
+                            }
+                          </SelectValue>
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="pending">Chờ duyệt (Pending)</SelectItem>
-                          <SelectItem value="approved">Đã duyệt (Approved)</SelectItem>
-                          <SelectItem value="rejected">Từ chối (Rejected)</SelectItem>
+                          <SelectItem value="pending">Chờ duyệt</SelectItem>
+                          <SelectItem value="approved">Đã duyệt</SelectItem>
+                          <SelectItem value="rejected">Từ chối</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
                   )}
 
                   <div className="space-y-2">
-                    <Label className="text-slate-700 font-medium">
-                      Nghĩa Tiếng Việt <span className="text-red-500">*</span>
+                    <Label className="font-medium">
+                      Nghĩa tiếng Việt <span className="text-destructive">*</span>
                     </Label>
                     <Input
                       value={formData.meaningVi}
                       onChange={(e) =>
                         handleChange("meaningVi", e.target.value)
                       }
-                      placeholder="e.g. Quả táo"
-                      className="border-slate-200 focus-visible:ring-indigo-500"
+                      placeholder="VD: hoàn thành, đạt được"
+                     
                     />
                   </div>
 
                   <div className="space-y-2">
-                    <Label className="text-slate-700 font-medium">
-                      Nghĩa Tiếng Anh (English Meaning)
+                    <Label className="font-medium">
+                      Nghĩa tiếng Anh
                     </Label>
                     <Input
                       value={formData.meaningEn}
                       onChange={(e) =>
                         handleChange("meaningEn", e.target.value)
                       }
-                      placeholder="e.g. A round fruit..."
-                      className="border-slate-200 focus-visible:ring-indigo-500"
+                      placeholder="VD: to succeed in doing something"
+                     
                     />
                   </div>
 
                   <div className="space-y-2">
-                    <Label className="text-slate-700 font-medium">
-                      Câu ví dụ (Example Sentence)
+                    <Label className="font-medium">
+                      Câu ví dụ
                     </Label>
                     <textarea
-                      className="w-full flex min-h-[120px] rounded-md border border-slate-200 bg-transparent px-3 py-2 text-sm shadow-sm placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="flex min-h-30 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                       value={formData.exampleSentence}
                       onChange={(e) =>
                         handleChange("exampleSentence", e.target.value)
                       }
-                      placeholder="e.g. I eat an apple every day."
+                      placeholder="VD: The team accomplished its sales target."
                     />
                   </div>
                 </div>
               </div>
             </div>
 
-            <DialogFooter className="px-6 py-4 m-1 border-t border-slate-100 bg-slate-50/50">
+            <DialogFooter className="px-6 py-4 border-t bg-muted/40">
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => onOpenChange(false)}
-                className="border-slate-200 hover:bg-slate-100 text-slate-600"
+                className="text-muted-foreground"
               >
                 Hủy
               </Button>
               <Button
                 type="submit"
                 disabled={loading}
-                className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm px-6"
+                className="px-6"
               >
-                {loading ? "Đang lưu..." : "Lưu từ vựng"}
+                {loading ? "Đang lưu…" : "Lưu từ"}
               </Button>
             </DialogFooter>
           </form>

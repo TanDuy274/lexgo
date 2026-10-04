@@ -59,6 +59,11 @@ export function VocabularyGenerateModal({
   // Results
   const [results, setResults] = useState<any[]>([]);
 
+  // Lưu thẳng vào bộ từ: '' = không, '__new' = tạo bộ nháp mới, còn lại = id bộ hệ thống
+  const [sets, setSets] = useState<{ id: string; name: string; status?: string }[]>([]);
+  const [targetSet, setTargetSet] = useState("");
+  const [newSetName, setNewSetName] = useState("");
+
   // Hỏi trạng thái job định kỳ; đóng hộp thì dừng (tránh toast / kết quả của lần sinh cũ)
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const stopPolling = () => {
@@ -86,6 +91,8 @@ export function VocabularyGenerateModal({
       setSelectedPartId("all");
       setSelectedTopics([]);
       setExtractDifficulty("");
+      setTargetSet("");
+      setNewSetName("");
     }
   }, [open]);
 
@@ -99,6 +106,9 @@ export function VocabularyGenerateModal({
       
       const resParts = await fetchApi("/content-svc/taxonomy/parts");
       setParts(Array.isArray(resParts) ? resParts : resParts.data || []);
+
+      const resSets = await fetchApi("/content-svc/vocabulary-sets?creatorMode=system");
+      setSets(Array.isArray(resSets) ? resSets : resSets.data || []);
     } catch (e) {
       console.error(e);
     }
@@ -231,6 +241,33 @@ export function VocabularyGenerateModal({
 
       if (res && res.total !== undefined) {
         toast.success(`Đã lưu ${res.inserted} từ vựng mới (Bỏ qua ${res.skipped} từ bị trùng)`);
+
+        // Gắn từ mới vào bộ đã chọn (từ còn chờ duyệt; duyệt cả bộ trong "Quản lý từ")
+        const ids: string[] = res.createdIds ?? [];
+        if (targetSet && ids.length > 0) {
+          try {
+            let setId = targetSet;
+            let setName = sets.find((x) => x.id === targetSet)?.name ?? "";
+            if (targetSet === "__new") {
+              const created = await fetchApi("/content-svc/vocabulary-sets", {
+                method: "POST",
+                body: JSON.stringify({ name: newSetName.trim(), isSystem: true }),
+              });
+              setId = created.id;
+              setName = created.name;
+            }
+            await fetchApi(`/content-svc/vocabulary-sets/${setId}/words`, {
+              method: "POST",
+              body: JSON.stringify({ vocabularyIds: ids }),
+            });
+            toast.success(`Đã thêm ${ids.length} từ vào bộ "${setName}"`, {
+              description: "Soát rồi duyệt cả bộ ở tab Bộ từ → Quản lý từ.",
+            });
+          } catch (setErr) {
+            // Lỗi đã hiện toast từ fetchApi; từ vẫn lưu trong kho
+            console.error(setErr);
+          }
+        }
         
         // Kích hoạt sinh audio ngầm cho các từ mới được tạo
         if (res.createdItems && res.createdItems.length > 0) {
@@ -276,28 +313,28 @@ export function VocabularyGenerateModal({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className={`sm:max-w-4xl w-full bg-white p-0 overflow-hidden rounded-xl border-slate-200 transition-all ${hasResults ? 'sm:max-w-[1200px]' : ''}`}>
-        <DialogHeader className="px-6 py-4 border-b border-slate-100 bg-slate-50/50">
-          <DialogTitle className="text-xl font-semibold text-slate-800 flex items-center gap-2">
-            <Wand2 className="w-5 h-5 text-purple-600" /> Sinh từ vựng thông minh bằng AI
+      <DialogContent className={`w-full gap-0 overflow-hidden p-0 sm:max-w-4xl transition-all ${hasResults ? 'sm:max-w-300' : ''}`}>
+        <DialogHeader className="px-6 py-4 border-b bg-muted/40">
+          <DialogTitle className="flex items-center gap-2">
+            <Wand2 className="size-5 text-secondary" /> Sinh từ vựng bằng AI
           </DialogTitle>
-          <DialogDescription className="text-slate-500 text-sm mt-1">
-            Hệ thống sẽ tự động lọc các từ đã tồn tại trong ngân hàng để tránh trùng lặp.
+          <DialogDescription>
+            Từ đã có trong kho được lọc ra. Từ sinh xong vào hàng Chờ duyệt.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex h-[65vh] max-h-[800px] flex-col md:flex-row">
+        <div className="flex h-[65vh] max-h-200 flex-col md:flex-row">
           {/* Cột trái: Form nhập liệu */}
-          <div className={`${hasResults ? 'w-full md:w-[400px] border-b md:border-b-0 md:border-r border-slate-200 shrink-0' : 'w-full'} p-6 overflow-y-auto bg-slate-50/30`}>
+          <div className={`${hasResults ? 'w-full md:w-100 border-b md:border-b-0 md:border-r shrink-0' : 'w-full'} p-6 overflow-y-auto bg-muted/40`}>
             <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
               <TabsList className="grid w-full grid-cols-2 mb-6">
-                <TabsTrigger value="extract">Từ Đề Thi</TabsTrigger>
-                <TabsTrigger value="generate">Theo Chủ Đề</TabsTrigger>
+                <TabsTrigger value="extract">Từ đề thi</TabsTrigger>
+                <TabsTrigger value="generate">Theo chủ đề</TabsTrigger>
               </TabsList>
               
               <TabsContent value="extract" className="space-y-4">
                 <div className="space-y-2">
-                  <Label>Chọn Đề thi</Label>
+                  <Label>Đề thi</Label>
                   <Select value={selectedTestId} onValueChange={(val) => val && setSelectedTestId(val)}>
                     <SelectTrigger>
                       <SelectValue placeholder="Chọn 1 đề thi...">
@@ -312,7 +349,7 @@ export function VocabularyGenerateModal({
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label>Chọn Phần thi (Part) - Tuỳ chọn</Label>
+                  <Label>Part (tùy chọn)</Label>
                   <Select value={selectedPartId} onValueChange={(val) => val && setSelectedPartId(val)}>
                     <SelectTrigger>
                       <SelectValue placeholder="Tất cả các part">
@@ -336,7 +373,7 @@ export function VocabularyGenerateModal({
                 </div>
                 <div className="grid grid-cols-2 gap-4 mt-4">
                   <div className="space-y-2">
-                    <Label>Số lượng từ tối đa muốn trích xuất</Label>
+                    <Label>Số từ tối đa</Label>
                     <Input 
                       type="number" 
                       min={1} 
@@ -354,7 +391,7 @@ export function VocabularyGenerateModal({
                   </div>
                   
                   <div className="space-y-2">
-                    <Label>Độ khó (Tùy chọn)</Label>
+                    <Label>CEFR (tùy chọn)</Label>
                     <Select value={extractDifficulty || "all"} onValueChange={(v) => v !== null && setExtractDifficulty(v === "all" ? "" : v)}>
                       <SelectTrigger>
                         <SelectValue placeholder="Tất cả các mức độ">
@@ -363,12 +400,12 @@ export function VocabularyGenerateModal({
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="all">Tất cả các mức độ</SelectItem>
-                        <SelectItem value="A1">A1 (Beginner)</SelectItem>
-                        <SelectItem value="A2">A2 (Elementary)</SelectItem>
-                        <SelectItem value="B1">B1 (Intermediate)</SelectItem>
-                        <SelectItem value="B2">B2 (Upper Intermediate)</SelectItem>
-                        <SelectItem value="C1">C1 (Advanced)</SelectItem>
-                        <SelectItem value="C2">C2 (Proficient)</SelectItem>
+                        <SelectItem value="A1">A1 · Sơ cấp</SelectItem>
+                        <SelectItem value="A2">A2 · Sơ trung cấp</SelectItem>
+                        <SelectItem value="B1">B1 · Trung cấp</SelectItem>
+                        <SelectItem value="B2">B2 · Trung cao cấp</SelectItem>
+                        <SelectItem value="C1">C1 · Cao cấp</SelectItem>
+                        <SelectItem value="C2">C2 · Thành thạo</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -377,7 +414,7 @@ export function VocabularyGenerateModal({
               
               <TabsContent value="generate" className="space-y-4">
                 <div className="space-y-2">
-                  <Label>Chọn Chủ đề (Topic)</Label>
+                  <Label>Chủ đề</Label>
                   <Select 
                     value={selectedTopics.length > 0 ? selectedTopics[0] : undefined} 
                     onValueChange={(val) => val && setSelectedTopics([val])}
@@ -393,14 +430,14 @@ export function VocabularyGenerateModal({
                       ))}
                     </SelectContent>
                   </Select>
-                  <p className="text-xs text-slate-500">
-                    * AI sẽ sinh các từ liên quan đến chủ đề này và kiểm tra trùng lặp với CSDL.
+                  <p className="text-xs text-muted-foreground">
+                    AI sinh từ thuộc chủ đề này, bỏ từ đã có trong kho.
                   </p>
                 </div>
                 
                 <div className="grid grid-cols-2 gap-4 mt-4">
                   <div className="space-y-2">
-                    <Label>Số lượng</Label>
+                    <Label>Số từ</Label>
                     <Input 
                       type="number" 
                       min={1} 
@@ -418,18 +455,18 @@ export function VocabularyGenerateModal({
                   </div>
                   
                   <div className="space-y-2">
-                    <Label>Độ khó (CEFR)</Label>
+                    <Label>CEFR</Label>
                     <Select value={difficulty} onValueChange={(v) => v && setDifficulty(v)}>
                       <SelectTrigger>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="A1">A1 (Beginner)</SelectItem>
-                        <SelectItem value="A2">A2 (Elementary)</SelectItem>
-                        <SelectItem value="B1">B1 (Intermediate)</SelectItem>
-                        <SelectItem value="B2">B2 (Upper Intermediate)</SelectItem>
-                        <SelectItem value="C1">C1 (Advanced)</SelectItem>
-                        <SelectItem value="C2">C2 (Proficient)</SelectItem>
+                        <SelectItem value="A1">A1 · Sơ cấp</SelectItem>
+                        <SelectItem value="A2">A2 · Sơ trung cấp</SelectItem>
+                        <SelectItem value="B1">B1 · Trung cấp</SelectItem>
+                        <SelectItem value="B2">B2 · Trung cao cấp</SelectItem>
+                        <SelectItem value="C1">C1 · Cao cấp</SelectItem>
+                        <SelectItem value="C2">C2 · Thành thạo</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -441,12 +478,12 @@ export function VocabularyGenerateModal({
               <Button 
                 onClick={handleGenerate} 
                 disabled={isGenerating} 
-                className="w-full bg-purple-600 hover:bg-purple-700 text-white"
+                className="w-full"
               >
                 {isGenerating ? (
-                  <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Đang xử lý bằng AI...</>
+                  <><Loader2 className="animate-spin" /> AI đang sinh…</>
                 ) : (
-                  <><Wand2 className="mr-2 h-4 w-4" /> Bắt đầu Sinh từ vựng</>
+                  <><Wand2 /> Sinh từ</>
                 )}
               </Button>
             </div>
@@ -454,10 +491,10 @@ export function VocabularyGenerateModal({
 
           {/* Cột phải: Preview kết quả */}
           {hasResults && (
-            <div className="flex-1 flex flex-col bg-slate-50/50 min-w-0">
-              <div className="p-4 border-b border-slate-100 flex justify-between items-center bg-white sticky top-0 z-10 shadow-sm">
-                <h3 className="font-semibold text-slate-800 flex items-center gap-2">
-                  Kết quả ({results.length} từ mới)
+            <div className="flex-1 flex flex-col bg-muted/40 min-w-0">
+              <div className="p-4 border-b flex justify-between items-center bg-card sticky top-0 z-10">
+                <h3 className="font-semibold flex items-center gap-2">
+                  {results.length} từ mới
                 </h3>
                 <div className="flex items-center gap-4 text-sm">
                   <label className="flex items-center gap-2 cursor-pointer">
@@ -465,9 +502,9 @@ export function VocabularyGenerateModal({
                       checked={selectedCount === results.length && results.length > 0} 
                       onCheckedChange={(c) => toggleSelectAll(!!c)} 
                     />
-                    <span className="text-slate-600 font-medium">Chọn tất cả</span>
+                    <span className="text-muted-foreground font-medium">Chọn tất cả</span>
                   </label>
-                  <span className="font-semibold text-purple-700 bg-purple-50 px-2 py-1 rounded-md">{selectedCount} được chọn</span>
+                  <span className="font-semibold tabular-nums">{selectedCount} đã chọn</span>
                 </div>
               </div>
               
@@ -476,7 +513,7 @@ export function VocabularyGenerateModal({
                   {results.map((item) => (
                     <div 
                       key={item._id} 
-                      className={`flex items-start gap-3 p-4 rounded-xl border transition-all ${item.selected ? 'border-purple-200 bg-purple-50/30 shadow-sm ring-1 ring-purple-100' : 'border-slate-200 bg-white hover:border-slate-300'}`}
+                      className={`flex items-start gap-3 p-4 rounded-xl border transition-all ${item.selected ? 'border-primary/40 bg-primary/5' : ' bg-card hover:border-foreground/20'}`}
                     >
                       <div className="pt-1">
                         <Checkbox 
@@ -488,17 +525,17 @@ export function VocabularyGenerateModal({
                       <div className="flex-1 min-w-0 space-y-2">
                         <div className="flex justify-between items-start gap-2">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-bold text-lg text-slate-900">{item.word}</span>
-                            <span className="text-xs px-2 py-0.5 bg-slate-100 text-slate-600 rounded-md font-medium capitalize">{item.part_of_speech}</span>
-                            <span className="text-xs px-2 py-0.5 bg-orange-50 text-orange-700 border border-orange-100 rounded-md font-semibold">{item.difficulty}</span>
-                            <span className="text-sm font-mono text-slate-500 w-full sm:w-auto">{item.pronunciation}</span>
+                            <span className="font-bold text-lg">{item.word}</span>
+                            <span className="text-xs px-2 py-0.5 bg-muted text-muted-foreground rounded-md font-medium capitalize">{item.part_of_speech}</span>
+                            <span className="text-xs px-2 py-0.5 border rounded-md font-semibold">{item.difficulty}</span>
+                            <span className="text-sm font-mono text-muted-foreground w-full sm:w-auto">{item.pronunciation}</span>
                           </div>
                           
                           <div className="flex items-center gap-1">
                             <Button 
                               variant="ghost" 
                               size="icon" 
-                              className="h-8 w-8 text-slate-400 hover:text-red-600 hover:bg-red-50 shrink-0"
+                              className="h-8 w-8 text-muted-foreground hover:text-red-600 hover:bg-destructive/10 shrink-0"
                               onClick={() => removeResult(item._id)}
                             >
                               <Trash2 className="h-4 w-4" />
@@ -506,13 +543,13 @@ export function VocabularyGenerateModal({
                           </div>
                         </div>
                         
-                        <div className="text-sm space-y-1 bg-white p-2.5 rounded-lg border border-slate-100">
-                          <p className="text-slate-800"><span className="font-semibold text-slate-500 w-6 inline-block">VN:</span> {item.meaning_vi}</p>
-                          {item.meaning_en && <p className="text-slate-700"><span className="font-semibold text-slate-400 w-6 inline-block">EN:</span> {item.meaning_en}</p>}
+                        <div className="text-sm space-y-1 bg-card p-2.5 rounded-lg border">
+                          <p><span className="font-semibold text-muted-foreground w-6 inline-block">VI</span> {item.meaning_vi}</p>
+                          {item.meaning_en && <p><span className="font-semibold text-muted-foreground w-6 inline-block">EN</span> {item.meaning_en}</p>}
                         </div>
                         
                         <div className="pt-1 text-sm">
-                          <p className="italic text-slate-600 leading-relaxed"><span className="text-indigo-400 font-semibold text-xs not-italic uppercase tracking-wider mr-1">Ex:</span>{item.example_sentence}</p>
+                          <p className="italic text-muted-foreground leading-relaxed"><span className="text-primary font-semibold text-xs not-italic uppercase tracking-wider mr-1">Ví dụ</span>{item.example_sentence}</p>
                         </div>
                       </div>
                     </div>
@@ -520,15 +557,49 @@ export function VocabularyGenerateModal({
                 </div>
               </div>
               
-              <div className="p-4 border-t border-slate-200 bg-white flex justify-end gap-3 sticky bottom-0 z-10">
-                <Button variant="outline" onClick={() => setResults([])} className="border-slate-200">Xóa kết quả</Button>
+              <div className="p-4 border-t bg-card flex flex-wrap items-center justify-end gap-3 sticky bottom-0 z-10">
+                <div className="mr-auto flex flex-wrap items-center gap-2">
+                  <Label className="text-sm">Lưu vào bộ</Label>
+                  <Select value={targetSet || "none"} onValueChange={(v) => setTargetSet(!v || v === "none" ? "" : v)}>
+                    <SelectTrigger className="w-56">
+                      <SelectValue>
+                        {(v) =>
+                          !v || v === "none"
+                            ? "Không thêm vào bộ"
+                            : v === "__new"
+                              ? "+ Bộ mới (nháp)"
+                              : sets.find((x) => x.id === v)?.name ?? ""
+                        }
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Không thêm vào bộ</SelectItem>
+                      <SelectItem value="__new">+ Bộ mới (nháp)</SelectItem>
+                      {sets.map((x) => (
+                        <SelectItem key={x.id} value={x.id}>
+                          {x.name}
+                          {x.status !== "published" ? " · nháp" : ""}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {targetSet === "__new" && (
+                    <Input
+                      className="w-56"
+                      placeholder="Tên bộ mới"
+                      value={newSetName}
+                      onChange={(e) => setNewSetName(e.target.value)}
+                    />
+                  )}
+                </div>
+                <Button variant="outline" onClick={() => setResults([])}>Xóa kết quả</Button>
                 <Button 
                   onClick={handleSave} 
-                  disabled={selectedCount === 0 || isSaving}
-                  className="bg-indigo-600 hover:bg-indigo-700 min-w-[160px] shadow-sm text-white"
+                  disabled={selectedCount === 0 || isSaving || (targetSet === "__new" && !newSetName.trim())}
+                  className="min-w-40"
                 >
                   {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-                  {isSaving ? 'Đang lưu...' : `Lưu ${selectedCount} từ vựng`}
+                  {isSaving ? 'Đang lưu…' : `Lưu ${selectedCount} từ`}
                 </Button>
               </div>
             </div>

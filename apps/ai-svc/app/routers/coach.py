@@ -638,6 +638,7 @@ def _gemini_call(round_no: int, messages: list[dict], tool_args: dict):
         only=COACH_MODELS,
         budget=settings.coach_llm_budget,
         timeout=settings.coach_llm_timeout,
+        fallback=False,  # Coach tự chạy lại cả lượt bằng provider dự phòng (_answer)
         messages=messages,
         **tool_args,
     ), (llm_client.last_model if round_no > 0 else None)
@@ -940,6 +941,8 @@ def _answer(req: ChatRequest, user_id: str, authorization: str, db: Session,
     global _gemini_down_until
     try:
         try:
+            if FALLBACK_CLIENT is not None and settings.llm_primary == "fallback":
+                raise RuntimeError("LLM_PRIMARY=fallback, dùng provider dự phòng")
             if FALLBACK_CLIENT is not None and time.time() < _gemini_down_until:
                 raise RuntimeError("Gemini vừa lỗi, tạm bỏ qua")
             reply, model_used = _agent_loop(_gemini_call, messages, tools, trace)

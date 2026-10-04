@@ -23,6 +23,18 @@ GEMINI_MODELS = [
 ]
 
 
+# Gemini lỗi hết các model → đi thẳng provider dự phòng trong khoảng này (giây), khỏi thử lại từng model
+GEMINI_COOLDOWN = 300
+
+
+def _has_image(messages) -> bool:
+    return any(
+        isinstance(m, dict) and isinstance(m.get("content"), list)
+        and any(isinstance(p, dict) and p.get("type") == "image_url" for p in m["content"])
+        for m in messages or []
+    )
+
+
 def _is_daily_quota(err: Exception) -> bool:
     msg = str(err)
     return "PerDay" in msg or "per day" in msg.lower()
@@ -69,6 +81,11 @@ class LLMClient:
         # model → ngày đã hết hạn mức (nhớ trong tiến trình, qua ngày thì thử lại)
         self._exhausted: dict[str, date] = {}
         self._last_model: str | None = None
+        # Provider dự phòng (API tương thích OpenAI, mặc định Groq), dùng chung cấu hình với Coach
+        fallback_key = settings.coach_fallback_api_key or settings.e2_api_key
+        self._fallback = (OpenAI(api_key=fallback_key, base_url=settings.coach_fallback_base_url, max_retries=0)
+                          if settings.llm_fallback and fallback_key else None)
+        self._down_until = 0.0
 
     @property
     def client(self) -> OpenAI:
@@ -100,15 +117,34 @@ class LLMClient:
         ready = [m for m in self._models if self._exhausted.get(m) != today]
         return ready or self._models  # hết cả thì vẫn thử lại (có thể đã qua ngày theo giờ Google)
 
-    def chat(self, model: str | None = None, only: list[str] | None = None, budget: float | None = None, **kwargs):
+    def _fallback_chat(self, **kwargs):
+        response = self._fallback.chat.completions.create(model=settings.coach_fallback_model, **kwargs)
+        self._last_model = settings.coach_fallback_model
+        return response
+
+    def chat(self, model: str | None = None, only: list[str] | None = None, budget: float | None = None,
+             fallback: bool = True, **kwargs):
         """chat.completions.create với xoay vòng model: model hết lượt ngày / quá tải (429, 503) thì
         chuyển sang model kế tiếp. Lỗi khác ném ra ngay.
         `model`: ghim một model, không xoay (vd. các vòng tool-calling sau phải cùng model với vòng đầu,
         vì chữ ký thought_signature của Gemini chỉ hợp lệ với chính model đã tạo ra nó).
-        `budget`: tổng số giây được thử (kể cả chờ); hết thì dừng, không thử model kế tiếp."""
+        `budget`: tổng số giây được thử (kể cả chờ); hết thì dừng, không thử model kế tiếp.
+        `fallback`: hết model / quá tải thì gọi provider dự phòng (LLM_FALLBACK). Coach tắt vì tự chạy lại
+        cả chuỗi tool bằng provider dự phòng."""
         deadline = time.monotonic() + budget if budget else None
         last_err: Exception | None = None
         pinned = model is not None
+        can_fallback = (fallback and not pinned and self._fallback is not None
+                        and not _has_image(kwargs.get("messages")))
+        tried_fallback = False
+        if can_fallback and budget is None:
+            deadline = time.monotonic() + settings.llm_budget
+        if can_fallback and (settings.llm_primary == "fallback" or time.monotonic() < self._down_until):
+            tried_fallback = True
+            try:
+                return self._fallback_chat(**kwargs)
+            except Exception as e:
+                logger.warning("LLM dự phòng %s lỗi (%s), thử Gemini", settings.coach_fallback_model, e)
         # Model ghim không đổi được → quá tải thì chờ 2s, 4s rồi thử lại (tối đa 3 lần)
         # `only`: chỉ xoay trong các model này (vd. Coach không dùng model lite để giữ chất lượng)
         candidates = [model] * 3 if pinned else [m for m in self._available() if not only or m in only]
@@ -149,6 +185,11 @@ class LLMClient:
                 logger.warning("LLM %s lỗi %s (quá tải), thử lại / model khác", name, e.status_code)
                 last_err = e
         assert last_err is not None
+        if can_fallback and not tried_fallback:
+            self._down_until = time.monotonic() + GEMINI_COOLDOWN
+            logger.warning("Gemini lỗi hết các model (%s), chuyển provider dự phòng %s",
+                           type(last_err).__name__, settings.coach_fallback_model)
+            return self._fallback_chat(**kwargs)
         raise last_err
 
     def async_client(self) -> AsyncOpenAI:

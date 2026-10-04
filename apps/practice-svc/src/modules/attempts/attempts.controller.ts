@@ -25,7 +25,6 @@ export class UattemptsController {
   @UseGuards(JwtAuthGuard, LearnerOnlyGuard)
   @Post('submit')
   async submit(@Body() dto: SubmitAttemptDto, @Req() req: any) {
-    console.log('Received submit payload:', JSON.stringify(dto, null, 2));
     const userId = req.user.sub;
     return this.uattemptsService.submitAttempt(dto, userId);
   }

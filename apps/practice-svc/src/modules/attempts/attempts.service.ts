@@ -632,6 +632,13 @@ export class UattemptsService {
         [userId],
       );
 
+      const examsRes = await this.attemptRepository.manager.query(
+        `SELECT COUNT(*) AS count FROM practice_svc.attempts a
+         WHERE a.user_id = $1 AND a.status = 'submitted' AND a.mode = 'exam' ${tfCondition}`,
+        [userId],
+      );
+      const examsDone = parseInt(examsRes[0]?.count || '0', 10);
+
       const partCounts = { p1: 0, p2: 0, p3: 0, p4: 0, p5: 0, p6: 0, p7: 0 };
       partsRes.forEach((row: any) => {
         const pId = parseInt(row.part_id);
@@ -645,7 +652,7 @@ export class UattemptsService {
       const detailedStats = {
         practice: {
           questionsDone: totalReading + totalListening,
-          examsDone: 0 // Mocked for now, can be calculated via exams
+          examsDone, // số lượt thi tính giờ (mode = exam) trong khoảng thời gian
         },
         reading: {
           total: totalReading,

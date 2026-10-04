@@ -18,12 +18,6 @@ export type ScaledScores = {
   totalScaled: number | null;
 };
 
-/** Số thứ tự Part từ tên trong content_svc.parts ("Part 5 - Incomplete Sentences" → 5) */
-export function partNumber(partName?: string | null): number | undefined {
-  const m = partName?.match(/Part (\d+)/);
-  return m ? parseInt(m[1], 10) : undefined;
-}
-
 /**
  * Câu thuộc Part này có nằm trong phạm vi bài làm không. scope do web-client gửi:
  * full | all | targeted (cả đề), listening | reading, parts-part5_part6.
@@ -43,28 +37,17 @@ export function inScope(
 
 /**
  * Số câu của đề theo kỹ năng, chỉ tính các Part trong phạm vi bài làm (câu bỏ trống vẫn là câu
- * của bài, client chỉ gửi câu đã chọn).
+ * của bài, client chỉ gửi câu đã chọn). `partCounts` từ content-svc POST /internal/grading.
  */
-export async function questionsInScope(
-  db: DataSource | EntityManager,
-  testId: string,
+export function questionsInScope(
+  partCounts: { part: number; skill: string; n: number }[],
   scope: string | null | undefined,
-): Promise<Record<Skill, number>> {
-  const rows: { skill: string; part_name: string; n: number }[] =
-    await db.query(
-      `SELECT p.skill, p.name AS part_name, COUNT(*)::int AS n
-         FROM content_svc.test_questions tq
-         JOIN content_svc.questions q ON q.id = tq.question_id
-         JOIN content_svc.parts p ON p.id = q.part_id
-        WHERE tq.test_id = $1
-        GROUP BY p.skill, p.name`,
-      [testId],
-    );
+): Record<Skill, number> {
   const total: Record<Skill, number> = { listening: 0, reading: 0 };
-  for (const r of rows) {
+  for (const r of partCounts) {
     if (
       (r.skill === 'listening' || r.skill === 'reading') &&
-      inScope(scope, r.skill, partNumber(r.part_name))
+      inScope(scope, r.skill, r.part)
     )
       total[r.skill] += r.n;
   }

@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository, In } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import { AttemptScore } from './entities/attempt-score.entity';
 import {
   computeScaledScores,
@@ -10,6 +10,10 @@ import {
 import { Attempt } from '../attempts/entities/attempt.entity';
 import { AttemptAnswer } from '../attempts/entities/attempt-answer.entity';
 import { AttemptAnswerGrading } from '../attempts/entities/attempt-answer-grading.entity';
+import {
+  fetchGrading,
+  type GradingData,
+} from '../../common/clients/content-svc.client';
 
 @Injectable()
 export class UscoringService {
@@ -17,8 +21,6 @@ export class UscoringService {
 
   constructor(
     private dataSource: DataSource,
-    @InjectRepository(AttemptScore)
-    private attemptScoreRepository: Repository<AttemptScore>,
     @InjectRepository(Attempt)
     private attemptRepository: Repository<Attempt>,
     @InjectRepository(AttemptAnswer)
@@ -27,7 +29,11 @@ export class UscoringService {
     private attemptAnswerGradingRepository: Repository<AttemptAnswerGrading>,
   ) {}
 
-  async scoreAttempt(attemptId: string): Promise<any> {
+  /**
+   * Chấm một lượt đã lưu. `grading`: dữ liệu chấm đã lấy sẵn (submitAttempt lấy trước khi lưu bài,
+   * để content-svc không trả lời thì báo lỗi mà chưa ghi gì); không truyền thì tự gọi content-svc.
+   */
+  async scoreAttempt(attemptId: string, grading?: GradingData): Promise<any> {
     this.logger.log(`Starting scoring for attempt ${attemptId}`);
 
     const attempt = await this.attemptRepository.findOne({
@@ -47,102 +53,14 @@ export class UscoringService {
       return;
     }
 
-    const questionIds = answers.map((a) => a.questionId);
-
-    // Bảng quy đổi điểm phụ thuộc exam_id (mỗi đề/format TOEIC có 1 bảng riêng)
-    let examId: number | undefined;
-    try {
-      const examRow = await this.dataSource.query(
-        `SELECT exam_id FROM content_svc.tests WHERE id = $1`,
-        [attempt.testId],
-      );
-      examId = examRow[0]?.exam_id;
-    } catch (error) {
-      this.logger.warn(`Could not resolve exam_id for test ${attempt.testId}: ${error}`);
-    }
-
-    // Fetch correct choices and their skills from content_svc
-    let correctAnswersMap: Record<string, { choiceId: string; skill: string; partNum?: number; grammarTopicIds: number[]; vocabTopicId?: number; difficulty?: string }> = {};
-    try {
-      const correctAnswersRaw = await this.dataSource.query(
-        `SELECT c.question_id,
-                c.id as choice_id,
-                p.skill,
-                p.name as part_name,
-                array_agg(DISTINCT qgt.topic_id) FILTER (WHERE qgt.topic_id IS NOT NULL) as grammar_topic_ids,
-                MIN(qvt.topic_id) as vocab_topic_id,
-                q.difficulty
-         FROM content_svc.choices c
-         JOIN content_svc.questions q ON q.id = c.question_id
-         JOIN content_svc.parts p ON p.id = q.part_id
-         LEFT JOIN content_svc.question_grammar_topics qgt ON qgt.question_id = q.id
-         LEFT JOIN content_svc.question_vocab_topics qvt ON qvt.question_id = q.id
-         WHERE c.question_id = ANY($1) AND c.is_correct = true
-         GROUP BY c.question_id, c.id, p.skill, p.name, q.difficulty`,
-        [questionIds],
-      );
-
-      correctAnswersRaw.forEach((row: any) => {
-        let pNum: number | undefined = undefined;
-        if (row.part_name) {
-          const match = row.part_name.match(/Part (\d+)/);
-          if (match) pNum = parseInt(match[1], 10);
-        }
-
-        correctAnswersMap[row.question_id] = {
-          choiceId: row.choice_id,
-          skill: row.skill,
-          partNum: pNum,
-          grammarTopicIds: row.grammar_topic_ids || [],
-          vocabTopicId: row.vocab_topic_id,
-          difficulty: row.difficulty,
-        };
-      });
-    } catch (error) {
-      this.logger.error(`Failed to fetch correct answers from content_svc: ${error}`);
-      return;
-    }
-
-    // FR-15: chấm theo đúng "phiên bản câu hỏi" tại thời điểm nộp bài, không phải bảng
-    // sống — phòng trường hợp hiếm admin sửa đáp án đúng NGAY giữa lúc học viên đang làm
-    // bài. revisionMap/choiceLabelMap chỉ có dữ liệu cho câu hỏi ĐÃ có revision (tạo qua
-    // UI admin hoặc AI-generate); câu hỏi seed thẳng từ mock-test (đa số dữ liệu demo)
-    // không có revision nào — các câu đó tự động rơi về chấm theo bảng sống như cũ.
-    let revisionMap: Record<
-      string,
-      { revisionId: string; choicesSnapshot: any[] }
-    > = {};
-    let choiceLabelMap: Record<string, string> = {};
-    try {
-      const revisionRows = await this.dataSource.query(
-        `SELECT q.id as question_id, qr.id as revision_id, qr.choices_snapshot
-         FROM content_svc.questions q
-         LEFT JOIN content_svc.question_revisions qr
-           ON qr.question_id = q.id AND qr.version_no = q.current_version_no
-         WHERE q.id = ANY($1)`,
-        [questionIds],
-      );
-      revisionRows.forEach((row: any) => {
-        if (row.revision_id && row.choices_snapshot) {
-          revisionMap[row.question_id] = {
-            revisionId: row.revision_id,
-            choicesSnapshot: row.choices_snapshot,
-          };
-        }
-      });
-
-      const choiceRows = await this.dataSource.query(
-        `SELECT id, label FROM content_svc.choices WHERE question_id = ANY($1)`,
-        [questionIds],
-      );
-      choiceRows.forEach((row: any) => {
-        choiceLabelMap[row.id] = row.label;
-      });
-    } catch (error) {
-      this.logger.warn(
-        `Could not resolve question revisions, chấm theo bảng sống: ${error}`,
-      );
-    }
+    // Đáp án, Part, chủ đề, kho của câu: content-svc là chủ dữ liệu (FR-15: chấm theo phiên bản
+    // câu hỏi hiện hành — content-svc đã tính sẵn correctLabel từ snapshot của phiên bản đó)
+    const data =
+      grading ??
+      (await fetchGrading(
+        attempt.testId,
+        answers.map((a) => a.questionId),
+      ));
 
     let listeningCorrect = 0;
     let readingCorrect = 0;
@@ -151,44 +69,39 @@ export class UscoringService {
     const answersToUpdate: AttemptAnswer[] = [];
 
     for (const ans of answers) {
-      const correctData = correctAnswersMap[ans.questionId];
-      if (!correctData) {
+      const q = data.questions[ans.questionId];
+      if (!q?.correctLabel) {
         continue;
       }
 
-      const revisionInfo = revisionMap[ans.questionId];
-      let isCorrect: boolean;
-      if (revisionInfo && ans.selectedChoiceId) {
-        const selectedLabel = choiceLabelMap[ans.selectedChoiceId];
-        const snapshotChoice = selectedLabel
-          ? revisionInfo.choicesSnapshot.find(
-              (sc: any) => sc.label === selectedLabel,
-            )
-          : undefined;
-        isCorrect = snapshotChoice
-          ? !!snapshotChoice.isCorrect
-          : ans.selectedChoiceId === correctData.choiceId;
-      } else {
-        isCorrect = ans.selectedChoiceId === correctData.choiceId;
-      }
+      // Chấm theo nhãn của phiên bản: lựa chọn học viên chọn mang nhãn nào
+      const isCorrect =
+        !!ans.selectedChoiceId &&
+        q.choiceLabels[ans.selectedChoiceId] === q.correctLabel;
 
       ans.isCorrect = isCorrect;
-      ans.questionRevisionId = revisionInfo?.revisionId;
+      if (q.revisionId) ans.questionRevisionId = q.revisionId;
+      // Lưu kèm để báo cáo / dashboard không phải join sang content_svc
+      ans.partNumber = q.part;
+      ans.skill = q.skill;
+      ans.grammarTopicIds = q.grammarTopicIds;
+      ans.vocabTopicId = q.vocabTopicId;
+      ans.pool = q.pool;
       answersToUpdate.push(ans);
 
-      const grading = this.attemptAnswerGradingRepository.create({
+      const graded = this.attemptAnswerGradingRepository.create({
         attemptAnswer: ans,
         graderType: 'ai',
         rawScore: isCorrect ? 1 : 0,
         maxRawScore: 1,
         feedback: isCorrect ? 'Correct' : 'Incorrect',
       });
-      gradingsToSave.push(grading);
+      gradingsToSave.push(graded);
 
       if (isCorrect) {
-        if (correctData.skill === 'listening') {
+        if (q.skill === 'listening') {
           listeningCorrect++;
-        } else if (correctData.skill === 'reading') {
+        } else if (q.skill === 'reading') {
           readingCorrect++;
         }
       }
@@ -206,8 +119,8 @@ export class UscoringService {
       // Kỹ năng không có trong bài thì không ghi điểm; điểm tổng chỉ ghi khi có cả Nghe lẫn Đọc.
       const scaled = computeScaledScores(
         { listening: listeningCorrect, reading: readingCorrect },
-        await questionsInScope(manager, attempt.testId, attempt.scope),
-        await loadConversionTable(manager, examId),
+        questionsInScope(data.test?.partCounts ?? [], attempt.scope),
+        await loadConversionTable(manager, data.test?.examId),
       );
 
       const rows: AttemptScore[] = [];
@@ -226,32 +139,35 @@ export class UscoringService {
       return scaled;
     });
 
-    this.logger.log(`Scoring completed for attempt ${attemptId}: L=${listeningCorrect}, R=${readingCorrect}, Scaled=${scores.totalScaled}`);
-    
-    // Attach correct details to the answers array
-    const detailedAnswers = answersToUpdate.map(ans => {
-      const correctData = correctAnswersMap[ans.questionId];
+    this.logger.log(
+      `Scoring completed for attempt ${attemptId}: L=${listeningCorrect}, R=${readingCorrect}, Scaled=${scores.totalScaled}`,
+    );
+
+    // Gửi kèm event attempt.submitted cho analytics-svc (docs/api-contracts/attempt-submitted-event.md)
+    const detailedAnswers = answersToUpdate.map((ans) => {
+      const q = data.questions[ans.questionId];
       return {
         questionId: ans.questionId,
         selectedChoiceId: ans.selectedChoiceId,
         answerText: ans.answerText,
         isCorrect: ans.isCorrect,
-        partId: correctData?.partNum,
-        grammarTopicId: correctData?.grammarTopicIds?.[0],
-        grammarTopicIds: correctData?.grammarTopicIds || [],
-        vocabTopicId: correctData?.vocabTopicId,
-        difficulty: correctData?.difficulty,
+        partId: q.part,
+        grammarTopicId: q.grammarTopicIds[0],
+        grammarTopicIds: q.grammarTopicIds,
+        vocabTopicId: q.vocabTopicId,
+        difficulty: q.difficulty,
+        pool: q.pool,
         timeSpentSeconds: ans.timeSpentSeconds,
       };
     });
-    
+
     return {
       raw: {
         listening: listeningCorrect,
         reading: readingCorrect,
       },
       scaled: scores,
-      detailedAnswers
+      detailedAnswers,
     };
   }
 }

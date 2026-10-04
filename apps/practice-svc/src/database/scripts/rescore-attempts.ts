@@ -10,6 +10,7 @@
  * Trong Docker: docker compose exec practice-svc npm run rescore:attempts -- --apply
  * --apply cũng sửa score_achieved của task mini_test / full_test trong lộ trình (ghi lúc nộp bài).
  * Không đụng analytics-svc: mastery / dự đoán điểm tính từ từng câu, không dùng điểm quy đổi.
+ * Kỹ năng của câu và số câu của đề lấy từ content-svc (POST /internal/grading), cần content-svc đang chạy.
  */
 import * as dotenv from 'dotenv';
 import * as path from 'path';
@@ -23,6 +24,7 @@ import {
   loadConversionTable,
   questionsInScope,
 } from '../../modules/scoring/scaled-score';
+import { fetchGrading } from '../../common/clients/content-svc.client';
 
 const KEYS = [
   ['listening', 'listeningScaled', 495],
@@ -45,12 +47,9 @@ async function main() {
     user_id: string;
     test_id: string;
     scope: string | null;
-    exam_id: number | null;
-    title: string | null;
   }[] = await ds.query(
-    `SELECT a.id, a.user_id, a.test_id, a.scope, t.exam_id, t.title
+    `SELECT a.id, a.user_id, a.test_id, a.scope
        FROM practice_svc.attempts a
-       LEFT JOIN content_svc.tests t ON t.id = a.test_id
       WHERE a.status = 'submitted'
       ORDER BY a.submitted_at`,
   );
@@ -58,26 +57,27 @@ async function main() {
   let changed = 0;
 
   for (const a of attempts) {
-    const correctRows: { skill: string; correct: number }[] = await ds.query(
-      `SELECT p.skill, COUNT(*) FILTER (WHERE aa.is_correct)::int AS correct
-         FROM practice_svc.attempt_answers aa
-         JOIN content_svc.questions q ON q.id = aa.question_id
-         JOIN content_svc.parts p ON p.id = q.part_id
-        WHERE aa.attempt_id = $1
-        GROUP BY p.skill`,
-      [a.id],
+    const answers: { question_id: string; is_correct: boolean | null }[] =
+      await ds.query(
+        `SELECT question_id, is_correct FROM practice_svc.attempt_answers WHERE attempt_id = $1`,
+        [a.id],
+      );
+    const grading = await fetchGrading(
+      a.test_id,
+      answers.map((r) => r.question_id),
     );
     const correct: Record<Skill, number> = { listening: 0, reading: 0 };
-    for (const r of correctRows)
-      if (r.skill === 'listening' || r.skill === 'reading')
-        correct[r.skill] = r.correct;
+    for (const r of answers) {
+      const skill = grading.questions[r.question_id]?.skill;
+      if (r.is_correct && skill) correct[skill]++;
+    }
 
-    const examId = a.exam_id ?? 0;
+    const examId = grading.test?.examId ?? 0;
     if (!tables.has(examId))
-      tables.set(examId, await loadConversionTable(ds, a.exam_id));
+      tables.set(examId, await loadConversionTable(ds, grading.test?.examId));
     const next: ScaledScores = computeScaledScores(
       correct,
-      await questionsInScope(ds, a.test_id, a.scope),
+      questionsInScope(grading.test?.partCounts ?? [], a.scope),
       tables.get(examId)!,
     );
 
@@ -95,7 +95,7 @@ async function main() {
     const fmt = (l?: number | null, r?: number | null, t?: number | null) =>
       `L ${l ?? '—'} · R ${r ?? '—'} · Tổng ${t ?? '—'}`;
     console.log(
-      `${a.id}  ${(a.title ?? '?').slice(0, 28).padEnd(28)} ${(a.scope ?? '').padEnd(10)} ` +
+      `${a.id}  đề ${a.test_id.slice(0, 8)} ${(a.scope ?? '').padEnd(10)} ` +
         `${fmt(old.get('listening'), old.get('reading'), old.get('total'))}  →  ` +
         fmt(next.listeningScaled, next.readingScaled, next.totalScaled),
     );

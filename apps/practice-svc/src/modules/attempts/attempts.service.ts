@@ -1,4 +1,11 @@
-import { Injectable, Logger, NotFoundException, Inject } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  Inject,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ClientProxy } from '@nestjs/microservices';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -7,6 +14,11 @@ import { AttemptAnswer } from './entities/attempt-answer.entity';
 import { SubmitAttemptDto } from './dto/submit-attempt.dto';
 import { UscoringService } from '../scoring/scoring.service';
 import { LearningPathsService } from '../learning-paths/learning-paths.service';
+import {
+  ContentSvcError,
+  fetchGrading,
+  type GradingData,
+} from '../../common/clients/content-svc.client';
 
 @Injectable()
 export class UattemptsService {
@@ -23,6 +35,25 @@ export class UattemptsService {
   ) {}
 
   async submitAttempt(dto: SubmitAttemptDto, userId: string) {
+    // 0. Lấy dữ liệu chấm từ content-svc TRƯỚC khi lưu: không lấy được thì báo lỗi mà chưa ghi gì,
+    // trang làm đề giữ bài (bản nháp trên máy) để học viên nộp lại
+    const questionIds = (dto.answers ?? [])
+      .map((a) => a.questionId)
+      .filter(Boolean);
+    let grading: GradingData;
+    try {
+      grading = await fetchGrading(dto.examId, questionIds);
+    } catch (e) {
+      this.logger.error(`Không lấy được dữ liệu chấm: ${(e as Error).message}`);
+      if (e instanceof ContentSvcError && e.status >= 400 && e.status < 500)
+        throw new BadRequestException(
+          'Bài nộp không hợp lệ (đề hoặc câu hỏi không đúng).',
+        );
+      throw new ServiceUnavailableException(
+        'Chưa chấm được bài vì dịch vụ nội dung không phản hồi. Bài làm vẫn được giữ, bạn nộp lại sau ít phút.',
+      );
+    }
+
     // 1. Create Attempt record
     const submittedAt = new Date(dto.submittedAt || Date.now());
     // Chưa có luồng theo dõi 'in_progress' riêng, nên ước lượng startedAt từ
@@ -71,7 +102,10 @@ export class UattemptsService {
     );
 
     // 4. Trigger auto-scoring synchronously
-    const scores = await this.scoringService.scoreAttempt(savedAttempt.id);
+    const scores = await this.scoringService.scoreAttempt(
+      savedAttempt.id,
+      grading,
+    );
 
     // 5. Update Learning Path if applicable
     try {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Dialog,
   DialogContent,
@@ -47,6 +47,8 @@ export function VocabularyGenerateModal({
   const [parts, setParts] = useState<any[]>([]);
   const [selectedPartId, setSelectedPartId] = useState<string>("all");
   const [extractCount, setExtractCount] = useState<number | string>(10);
+  // Trống = không giới hạn độ khó (ô "Tùy chọn"); tách khỏi độ khó của tab Theo chủ đề
+  const [extractDifficulty, setExtractDifficulty] = useState("");
   
   // Generate inputs
   const [topics, setTopics] = useState<any[]>([]);
@@ -57,6 +59,25 @@ export function VocabularyGenerateModal({
   // Results
   const [results, setResults] = useState<any[]>([]);
 
+  // Hỏi trạng thái job định kỳ; đóng hộp thì dừng (tránh toast / kết quả của lần sinh cũ)
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const stopPolling = () => {
+    if (pollRef.current) clearInterval(pollRef.current);
+    pollRef.current = null;
+  };
+
+  useEffect(() => {
+    if (!open) stopPolling();
+    return stopPolling;
+  }, [open]);
+  const handleOpenChange = (o: boolean) => {
+    if (!o) {
+      stopPolling();
+      setIsGenerating(false);
+    }
+    onOpenChange(o);
+  };
+
   useEffect(() => {
     if (open) {
       loadInitialData();
@@ -64,6 +85,7 @@ export function VocabularyGenerateModal({
       setSelectedTestId("");
       setSelectedPartId("all");
       setSelectedTopics([]);
+      setExtractDifficulty("");
     }
   }, [open]);
 
@@ -113,8 +135,8 @@ export function VocabularyGenerateModal({
            body.part_id = parseInt(selectedPartId, 10);
         }
         body.count = finalExtractCount;
-        if (difficulty) {
-           body.difficulty = difficulty;
+        if (extractDifficulty) {
+           body.difficulty = extractDifficulty;
         }
       } else {
         if (selectedTopics.length === 0) {
@@ -147,12 +169,13 @@ export function VocabularyGenerateModal({
       if (!jobId) throw new Error("Không nhận được Job ID từ AI Service");
 
       // Poll job status
-      const pollInterval = setInterval(async () => {
+      stopPolling();
+      pollRef.current = setInterval(async () => {
         try {
           const statusRes = await fetchApi(`/ai-svc/generate/job/${jobId}`);
           
           if (statusRes.status === "done") {
-            clearInterval(pollInterval);
+            stopPolling();
             setIsGenerating(false);
             
             const data = statusRes.vocabulary_list_data;
@@ -163,7 +186,7 @@ export function VocabularyGenerateModal({
               toast.info("Không tìm thấy hoặc không sinh được từ vựng mới nào (có thể đã bị lọc trùng).");
             }
           } else if (statusRes.status === "failed") {
-            clearInterval(pollInterval);
+            stopPolling();
             setIsGenerating(false);
             toast.error(statusRes.error_message || "Sinh từ vựng thất bại");
           }
@@ -252,7 +275,7 @@ export function VocabularyGenerateModal({
   const selectedCount = results.filter(r => r.selected).length;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className={`sm:max-w-4xl w-full bg-white p-0 overflow-hidden rounded-xl border-slate-200 transition-all ${hasResults ? 'sm:max-w-[1200px]' : ''}`}>
         <DialogHeader className="px-6 py-4 border-b border-slate-100 bg-slate-50/50">
           <DialogTitle className="text-xl font-semibold text-slate-800 flex items-center gap-2">
@@ -332,9 +355,11 @@ export function VocabularyGenerateModal({
                   
                   <div className="space-y-2">
                     <Label>Độ khó (Tùy chọn)</Label>
-                    <Select value={difficulty || "all"} onValueChange={(v) => v !== null && setDifficulty(v === "all" ? "" : v)}>
+                    <Select value={extractDifficulty || "all"} onValueChange={(v) => v !== null && setExtractDifficulty(v === "all" ? "" : v)}>
                       <SelectTrigger>
-                        <SelectValue placeholder="Tất cả các mức độ" />
+                        <SelectValue placeholder="Tất cả các mức độ">
+                          {(val) => (!val || val === "all" ? "Tất cả các mức độ" : (val as string))}
+                        </SelectValue>
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="all">Tất cả các mức độ</SelectItem>

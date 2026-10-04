@@ -69,7 +69,7 @@ export function VocabularySetWordsManager({ setId, open, onOpenChange }: Vocabul
     setSearching(true);
     try {
       // Bộ hệ thống chỉ nhận từ đã duyệt (học viên sẽ học các từ này)
-      const params = new URLSearchParams({ limit: '20', reviewStatus: 'approved' });
+      const params = new URLSearchParams({ limit: '50', reviewStatus: 'approved' });
       if (query.trim()) params.append('search', query.trim());
       if (topic !== 'all') params.append('topicId', topic);
       if (diff !== 'all') params.append('difficulty', diff);
@@ -212,7 +212,7 @@ export function VocabularySetWordsManager({ setId, open, onOpenChange }: Vocabul
                         <div className="flex flex-col min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="font-medium text-sm text-slate-900">{word.word}</span>
-                            <span className="text-slate-400 font-normal text-xs">({word.pos || word.partOfSpeech || 'noun'})</span>
+                            <span className="text-slate-400 font-normal text-xs">{(word.pos || word.partOfSpeech) && `(${word.pos || word.partOfSpeech})`}</span>
                             {word.difficulty && (
                               <span className="text-[10px] px-1.5 py-0.5 rounded font-semibold bg-indigo-50 text-indigo-600 border border-indigo-100">
                                 {word.difficulty}
@@ -281,7 +281,7 @@ export function VocabularySetWordsManager({ setId, open, onOpenChange }: Vocabul
                       return (
                         <tr key={word.id} className="border-b border-slate-100 hover:bg-slate-50/50">
                           <td className="px-4 py-2 font-medium text-slate-900">
-                            {word.word} <span className="text-slate-400 font-normal text-xs ml-1">({word.partOfSpeech || 'noun'})</span>
+                            {word.word} <span className="text-slate-400 font-normal text-xs ml-1">{word.partOfSpeech && `(${word.partOfSpeech})`}</span>
                             {word.reviewStatus !== 'approved' && (
                               <span
                                 title="Học viên chưa thấy từ này cho tới khi được duyệt"

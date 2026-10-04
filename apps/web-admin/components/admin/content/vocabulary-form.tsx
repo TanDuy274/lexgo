@@ -25,6 +25,7 @@ import { DirectUploadZone } from "@/components/admin/content/shared/direct-uploa
 import { Wand2, Keyboard as KeyboardIcon, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { IPAKeyboard } from "@/components/admin/content/shared/ipa-keyboard";
+import { POS_OPTIONS } from "@/components/admin/content/vocabulary-table";
 
 interface VocabularyFormProps {
   open: boolean;
@@ -83,7 +84,7 @@ export function VocabularyForm({
         setFormData({
           word: initialData.word || "",
           language: initialData.language || "en",
-          partOfSpeech: initialData.partOfSpeech || "noun",
+          partOfSpeech: initialData.partOfSpeech || "",
           pronunciation: initialData.pronunciation || "",
           meaningVi: initialData.meaningVi || "",
           meaningEn: initialData.meaningEn || "",
@@ -204,18 +205,21 @@ export function VocabularyForm({
     setLoading(true);
     try {
       // Trạng thái duyệt đi qua endpoint /review riêng (admin tạo mới thì backend duyệt luôn)
-      const { reviewStatus: _reviewStatus, ...payload } = formData;
+      const { reviewStatus: _reviewStatus, topicId, partOfSpeech, audioUrl, ...rest } = formData;
+      const payload: Record<string, unknown> = { ...rest };
 
-      if (!payload.topicId) {
+      // Từ mới bắt buộc có chủ đề; từ cũ chưa có chủ đề vẫn sửa được các ô khác
+      if (topicId) payload.topicId = Number(topicId);
+      else if (!initialData?.id) {
         setDictionaryError("Vui lòng chọn chủ đề (Topic).");
         setLoading(false);
         return;
       }
-      (payload as any).topicId = Number(payload.topicId);
+      if (partOfSpeech) payload.partOfSpeech = partOfSpeech;
 
-      if (!payload.audioUrl) {
-        delete (payload as any).audioUrl;
-      }
+      // Sửa từ mà xoá trống ô audio = gỡ audio; từ mới không có audio thì bỏ trường
+      if (audioUrl) payload.audioUrl = audioUrl;
+      else if (initialData?.id && initialData.audioUrl) payload.audioUrl = null;
 
       let res;
       if (initialData?.id) {
@@ -337,33 +341,18 @@ export function VocabularyForm({
                       <SelectTrigger className="border-slate-200 focus:ring-indigo-500">
                         <SelectValue placeholder="Chọn loại từ">
                           {(val) => {
-                            const labels: Record<string, string> = {
-                              noun: "Danh từ (Noun)",
-                              verb: "Động từ (Verb)",
-                              adj: "Tính từ (Adjective)",
-                              adv: "Trạng từ (Adverb)",
-                              prep: "Giới từ (Preposition)",
-                              conj: "Liên từ (Conjunction)",
-                              pron: "Đại từ (Pronoun)",
-                            };
-                            return val
-                              ? labels[val as string] || val
-                              : "Chọn loại từ";
+                            if (!val) return "Chọn loại từ";
+                            const pos = POS_OPTIONS.find((p) => p.value === val);
+                            return pos ? `${pos.label} (${pos.value})` : (val as string);
                           }}
                         </SelectValue>
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="noun">Danh từ (Noun)</SelectItem>
-                        <SelectItem value="verb">Động từ (Verb)</SelectItem>
-                        <SelectItem value="adj">Tính từ (Adjective)</SelectItem>
-                        <SelectItem value="adv">Trạng từ (Adverb)</SelectItem>
-                        <SelectItem value="prep">
-                          Giới từ (Preposition)
-                        </SelectItem>
-                        <SelectItem value="conj">
-                          Liên từ (Conjunction)
-                        </SelectItem>
-                        <SelectItem value="pron">Đại từ (Pronoun)</SelectItem>
+                        {POS_OPTIONS.map((p) => (
+                          <SelectItem key={p.value} value={p.value}>
+                            {p.label} ({p.value})
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </div>

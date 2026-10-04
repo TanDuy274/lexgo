@@ -146,7 +146,11 @@ export function VocabularySetsTab() {
 
       <VocabularySetWordsManager
         open={managerOpen}
-        onOpenChange={setManagerOpen}
+        onOpenChange={(o) => {
+          setManagerOpen(o);
+          // Thêm / bớt từ trong hộp quản lý → cập nhật cột "Số từ"
+          if (!o) loadData();
+        }}
         setId={managingSetId}
       />
     </div>

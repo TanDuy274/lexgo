@@ -28,6 +28,21 @@ export const playAudio = (url: string) => {
   currentAudio.play();
 };
 
+/** Loại từ trong kho (khớp dữ liệu AI sinh: có cả cụm từ / cụm động từ) */
+export const POS_OPTIONS: { value: string; label: string }[] = [
+  { value: 'noun', label: 'Danh từ' },
+  { value: 'verb', label: 'Động từ' },
+  { value: 'adj', label: 'Tính từ' },
+  { value: 'adv', label: 'Trạng từ' },
+  { value: 'prep', label: 'Giới từ' },
+  { value: 'conj', label: 'Liên từ' },
+  { value: 'pron', label: 'Đại từ' },
+  { value: 'phrase', label: 'Cụm từ' },
+  { value: 'phrasal verb', label: 'Cụm động từ' },
+];
+
+export const CEFR_OPTIONS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+
 export type Vocabulary = {
   id: string;
   word: string;
@@ -114,8 +129,8 @@ export function VocabularyTable({
             if (currentStatus === 'approved') { statusColor = 'bg-emerald-500'; statusText = 'Đã duyệt'; }
             if (currentStatus === 'rejected') { statusColor = 'bg-rose-500'; statusText = 'Từ chối'; }
 
-            const diffMap: any = { easy: 'Dễ', medium: 'Vừa', hard: 'Khó' };
-            const diffText = diffMap[item.difficulty || ''] || 'Vừa';
+            // Độ khó từ vựng lưu theo CEFR (A1–C2)
+            const diffText = item.difficulty || '—';
 
             const isSelected = selectedIds.includes(item.id);
 
@@ -146,10 +161,10 @@ export function VocabularyTable({
                   </div>
                 </TableCell>
                 <TableCell className="py-3 text-slate-500 align-middle truncate font-mono text-xs">
-                  {item.pronunciation || '/-/'}
+                  {item.pronunciation || '—'}
                 </TableCell>
                 <TableCell className="py-3 text-slate-500 align-middle">
-                  {item.partOfSpeech || item.pos || 'noun'}
+                  {item.partOfSpeech || item.pos || '—'}
                 </TableCell>
                 <TableCell className="py-3 text-slate-700 align-middle truncate">
                   {item.meaningVi}
@@ -158,7 +173,7 @@ export function VocabularyTable({
                   {item.exampleSentence || item.example}
                 </TableCell>
                 <TableCell className="py-3 text-slate-600 align-middle truncate">
-                  {((item.topic as any)?.name) || (typeof item.topic === 'string' ? item.topic : 'General')}
+                  {((item.topic as any)?.name) || (typeof item.topic === 'string' ? item.topic : '—')}
                 </TableCell>
                 <TableCell className="py-3 text-slate-600 align-middle">
                   {diffText}

@@ -6,7 +6,7 @@ import { Plus, Search, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
-import { VocabularyTable, Vocabulary } from '@/components/admin/content/vocabulary-table';
+import { VocabularyTable, Vocabulary, POS_OPTIONS } from '@/components/admin/content/vocabulary-table';
 import { AdminPagination } from '@/components/admin/content/shared/admin-pagination';
 import {
   Select,
@@ -32,7 +32,6 @@ export function VocabularyWordsTab({ onChanged }: { onChanged?: () => void }) {
   const [selectedTopic, setSelectedTopic] = useState<string>('all');
   const [selectedDifficulty, setSelectedDifficulty] = useState<string>('all');
   const [selectedReviewStatus, setSelectedReviewStatus] = useState<string>('all');
-  const [selectedLanguage, setSelectedLanguage] = useState<string>('all');
   const [selectedAudio, setSelectedAudio] = useState<string>('all');
   const [selectedPartOfSpeech, setSelectedPartOfSpeech] = useState<string>('all');
   const [searchInput, setSearchInput] = useState<string>('');
@@ -64,12 +63,13 @@ export function VocabularyWordsTab({ onChanged }: { onChanged?: () => void }) {
 
   const loadData = async (pageNum: number) => {
     setLoading(true);
+    // Đổi trang / bộ lọc thì bỏ chọn: tránh thêm nhầm từ đã chọn ở trang khác vào bộ
+    setSelectedIds([]);
     try {
       const params = new URLSearchParams({ page: String(pageNum), limit: '20' });
       if (selectedTopic !== 'all') params.append('topicId', selectedTopic);
       if (selectedDifficulty !== 'all') params.append('difficulty', selectedDifficulty);
       if (selectedReviewStatus !== 'all') params.append('reviewStatus', selectedReviewStatus);
-      if (selectedLanguage !== 'all') params.append('language', selectedLanguage);
       if (selectedAudio === 'missing') params.append('missingAudio', 'true');
       if (selectedPartOfSpeech !== 'all') params.append('partOfSpeech', selectedPartOfSpeech);
       if (filterSearch.trim()) params.append('search', filterSearch.trim());
@@ -103,7 +103,7 @@ export function VocabularyWordsTab({ onChanged }: { onChanged?: () => void }) {
   useEffect(() => {
     loadData(page);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, selectedTopic, selectedDifficulty, selectedReviewStatus, selectedLanguage, selectedAudio, selectedPartOfSpeech, filterSearch]);
+  }, [page, selectedTopic, selectedDifficulty, selectedReviewStatus, selectedAudio, selectedPartOfSpeech, filterSearch]);
 
 
   const handleAddContent = () => {
@@ -290,25 +290,19 @@ export function VocabularyWordsTab({ onChanged }: { onChanged?: () => void }) {
           <div className="flex items-center gap-2">
             <span className="text-sm text-slate-500">Từ loại</span>
             <Select value={selectedPartOfSpeech} onValueChange={(v) => { setSelectedPartOfSpeech(v || 'all'); setPage(1); }}>
-              <SelectTrigger className="w-24 h-9 text-sm bg-white border-slate-200 cursor-pointer shadow-sm rounded-md">
+              <SelectTrigger className="w-32 h-9 text-sm bg-white border-slate-200 cursor-pointer shadow-sm rounded-md">
                 <SelectValue placeholder="Tất cả">
                   {(val) => {
-                    const labels: Record<string, string> = {
-                      all: 'Tất cả', noun: 'Danh từ', verb: 'Động từ', adj: 'Tính từ', adv: 'Trạng từ', prep: 'Giới từ', conj: 'Liên từ', pron: 'Đại từ'
-                    };
-                    return val ? labels[val as string] || val : 'Tất cả';
+                    if (!val || val === 'all') return 'Tất cả';
+                    return POS_OPTIONS.find((p) => p.value === val)?.label ?? (val as string);
                   }}
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Tất cả</SelectItem>
-                <SelectItem value="noun">Danh từ</SelectItem>
-                <SelectItem value="verb">Động từ</SelectItem>
-                <SelectItem value="adj">Tính từ</SelectItem>
-                <SelectItem value="adv">Trạng từ</SelectItem>
-                <SelectItem value="prep">Giới từ</SelectItem>
-                <SelectItem value="conj">Liên từ</SelectItem>
-                <SelectItem value="pron">Đại từ</SelectItem>
+                {POS_OPTIONS.map((p) => (
+                  <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
@@ -335,7 +329,6 @@ export function VocabularyWordsTab({ onChanged }: { onChanged?: () => void }) {
                   setSelectedAudio('all');
                   setSelectedDifficulty('all');
                   setSelectedPartOfSpeech('all');
-                  setSelectedLanguage('all');
                   setSearchInput('');
                   setFilterSearch('');
                   setPage(1);

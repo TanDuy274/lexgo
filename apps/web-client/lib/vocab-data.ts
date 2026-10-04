@@ -32,6 +32,8 @@ export interface VocabWord {
   antonyms: RelatedWord[];
   collocations: { phrase: string; meaningVi?: string }[];
   audioUrl: string | null;
+  /** Giọng đọc theo accent: { us, uk } (tiếng Anh) … ; audioUrl = giọng chính */
+  audioVariants: Record<string, string>;
   difficulty: string | null;
   topic: string | null;
   /** Từ cá nhân (lưu nhanh khi xem lại bài): chỉ mình thấy, sửa được nghĩa / ví dụ */
@@ -49,6 +51,10 @@ export interface VocabDeck {
   /** null = bộ của hệ thống */
   createdBy: string | null;
   wordCount: number;
+  /** Bộ từ của đề đo mà học viên chưa làm đề: khoá, chỉ hiện tên đề cần làm */
+  locked: boolean;
+  sourceTestId: string | null;
+  sourceTestTitle: string | null;
   learnedCount: number;
   masteredCount: number;
   dueCount: number;

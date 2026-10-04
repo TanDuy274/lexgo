@@ -37,6 +37,7 @@ interface ApiVocabulary {
   partOfSpeech: string | null;
   pronunciation: string | null;
   audioUrl?: string | null;
+  audioVariants?: Record<string, string> | null;
   meaningVi: string | null;
   meaningEn?: string | null;
   exampleSentence?: string | null;
@@ -58,6 +59,9 @@ interface ApiVocabularySet {
   description: string | null;
   createdBy: string | null;
   wordCount?: number;
+  locked?: boolean;
+  sourceTestId?: string | null;
+  sourceTestTitle?: string | null;
   learnedCount?: number;
   masteredCount?: number;
   dueCount?: number;
@@ -94,6 +98,7 @@ export function toWord(v: ApiVocabulary): VocabWord {
     antonyms: v.antonyms ?? [],
     collocations: v.collocations ?? [],
     audioUrl: v.audioUrl || null,
+    audioVariants: v.audioVariants ?? {},
     difficulty: v.difficulty || null,
     topic: v.topic?.name || null,
     isPersonal: !!v.isPersonal,
@@ -110,6 +115,9 @@ function toDeck(set: ApiVocabularySet): VocabDeck {
     color: getGradientFromId(set.id),
     createdBy: set.createdBy,
     wordCount: set.wordCount ?? set.vocabularies?.length ?? 0,
+    locked: !!set.locked,
+    sourceTestId: set.sourceTestId ?? null,
+    sourceTestTitle: set.sourceTestTitle ?? null,
     learnedCount: set.learnedCount ?? 0,
     masteredCount: set.masteredCount ?? 0,
     dueCount: set.dueCount ?? 0,

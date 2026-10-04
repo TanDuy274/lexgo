@@ -11,8 +11,10 @@ import {
   Loader2,
   Bookmark,
   RotateCcw,
+  Lock,
 } from "lucide-react";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -224,12 +226,28 @@ function DeckGrid({
         const learnedPct = deck.wordCount ? Math.round((deck.learnedCount / deck.wordCount) * 100) : 0;
         const isNotebook = deck.createdBy !== null && deck.title === NOTEBOOK_DECK_NAME;
         return (
-          <button key={deck.id} onClick={() => onOpen(deck.id)} className="group text-left">
-            <Card className="h-full border-0 shadow-(--shadow-card) transition hover:-translate-y-0.5 hover:shadow-lg">
+          <button
+            key={deck.id}
+            onClick={() => !deck.locked && onOpen(deck.id)}
+            aria-disabled={deck.locked}
+            className={cn("group text-left", deck.locked && "cursor-default")}
+          >
+            <Card
+              className={cn(
+                "h-full border-0 shadow-(--shadow-card) transition",
+                deck.locked ? "opacity-75" : "hover:-translate-y-0.5 hover:shadow-lg",
+              )}
+            >
               <CardContent className="flex h-full flex-col gap-3 p-5">
                 <div className="flex items-start justify-between">
                   <div className="grid h-12 w-12 place-items-center rounded-xl bg-muted text-primary">
-                    {isNotebook ? <Bookmark className="h-5 w-5" /> : <BookOpen className="h-5 w-5" />}
+                    {deck.locked ? (
+                      <Lock className="h-5 w-5" />
+                    ) : isNotebook ? (
+                      <Bookmark className="h-5 w-5" />
+                    ) : (
+                      <BookOpen className="h-5 w-5" />
+                    )}
                   </div>
                   {deck.dueCount > 0 && (
                     <Badge variant="destructive" className="text-[10px]">
@@ -245,6 +263,14 @@ function DeckGrid({
                 {deck.description && (
                   <p className="line-clamp-2 text-xs text-muted-foreground">{deck.description}</p>
                 )}
+                {deck.locked ? (
+                  <div className="mt-auto space-y-1 border-t pt-3 text-[11px] text-muted-foreground">
+                    <div>{deck.wordCount} từ · mở sau khi bạn làm đề</div>
+                    {deck.sourceTestTitle && (
+                      <div className="font-medium text-foreground">Làm đề “{deck.sourceTestTitle}” để mở bộ này</div>
+                    )}
+                  </div>
+                ) : (
                 <div className="mt-auto space-y-2 border-t pt-3">
                   <Progress value={learnedPct} className="h-1" />
                   <div className="flex items-center justify-between">
@@ -256,6 +282,7 @@ function DeckGrid({
                     </span>
                   </div>
                 </div>
+                )}
               </CardContent>
             </Card>
           </button>

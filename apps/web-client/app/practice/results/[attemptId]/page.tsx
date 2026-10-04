@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { format } from "date-fns";
-import { Loader2 } from "lucide-react";
+import { BookOpen, Loader2 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -53,6 +53,8 @@ export default function ResultPage() {
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<AttemptDetail | null>(null);
   const [test, setTest] = useState<TestInfo | null>(null);
+  // Bộ từ vựng của đề luyện (admin tạo từ đề): gợi ý học sau khi làm
+  const [deck, setDeck] = useState<{ id: string; wordCount: number } | null>(null);
   const [error, setError] = useState("");
   const report = useAttemptReport(attemptId);
   const ready = report && report !== "error" ? report : null;
@@ -72,6 +74,14 @@ export default function ResultPage() {
           `/api/content-svc/tests/${json.attempt.testId}`,
         ).catch(() => null);
         if (testRes?.ok) setTest((await testRes.json()) as TestInfo);
+        const deckRes = await apiFetch(
+          `/api/content-svc/vocabulary-sets?sourceTestId=${json.attempt.testId}`,
+        ).catch(() => null);
+        if (deckRes?.ok) {
+          const decks = (await deckRes.json()) as { id: string; wordCount: number; locked?: boolean }[];
+          const first = decks.find((d) => d.wordCount > 0 && !d.locked);
+          if (first) setDeck(first);
+        }
       } catch (err) {
         setError(err instanceof Error ? err.message : "Đã có lỗi xảy ra");
       } finally {
@@ -246,6 +256,17 @@ export default function ResultPage() {
         >
           {wrongCount > 0 ? "Xem lại câu sai" : "Xem lại bài"}
         </Button>
+        {deck && (
+          <Button
+            size="lg"
+            variant="outline"
+            render={<Link href={`/library/vocab?deck=${deck.id}`} />}
+            nativeButton={false}
+          >
+            <BookOpen />
+            Học {deck.wordCount} từ vựng của đề
+          </Button>
+        )}
         {ready && (
           <Button
             size="lg"

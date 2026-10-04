@@ -19,7 +19,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { SrsQuality, VocabWord } from "@/lib/vocab-data";
 import { evaluateWord } from "@/lib/vocab-api";
-import { pronounce } from "./pronounce";
+import { ACCENTS, audioFor, pronounce, setPreferredAccent } from "./pronounce";
 import { WordDetails, hasWordDetails } from "./WordDetails";
 
 function shuffle<T>(list: T[]): T[] {
@@ -43,19 +43,42 @@ function record(
     .catch(() => toast.error("Không lưu được tiến độ, kiểm tra kết nối mạng."));
 }
 
+/** Một nút "Nghe"; từ có nhiều giọng (Mỹ / Anh) thì mỗi giọng một nút, bấm giọng nào thì nhớ giọng đó */
 function SpeakButton({ w, className }: { w: VocabWord; className?: string }) {
+  // Thứ tự cố định (Mỹ trước Anh); jsonb tự sắp khoá nên không dựa vào thứ tự của audioVariants
+  const accents = Object.keys(ACCENTS).filter((a) => w.audioVariants[a]);
+  if (accents.length < 2)
+    return (
+      <Button
+        size="sm"
+        variant="ghost"
+        className={cn("gap-1.5", className)}
+        onClick={(e) => {
+          e.stopPropagation();
+          pronounce(w.word, audioFor(w));
+        }}
+      >
+        <Volume2 className="h-4 w-4" /> Nghe
+      </Button>
+    );
   return (
-    <Button
-      size="sm"
-      variant="ghost"
-      className={cn("gap-1.5", className)}
-      onClick={(e) => {
-        e.stopPropagation();
-        pronounce(w.word, w.audioUrl);
-      }}
-    >
-      <Volume2 className="h-4 w-4" /> Nghe
-    </Button>
+    <div className={cn("flex justify-center gap-1", className)}>
+      {accents.map((a) => (
+        <Button
+          key={a}
+          size="sm"
+          variant="ghost"
+          className="gap-1.5"
+          onClick={(e) => {
+            e.stopPropagation();
+            setPreferredAccent(a);
+            pronounce(w.word, w.audioVariants[a], a);
+          }}
+        >
+          <Volume2 className="h-4 w-4" /> {ACCENTS[a].label}
+        </Button>
+      ))}
+    </div>
   );
 }
 
@@ -507,7 +530,7 @@ export function TypingMode({ words, onAnswered }: { words: VocabWord[]; onAnswer
     setChecked(true);
     if (!ok) setMissed((m) => [...m, w]);
     record(w.id, ok ? "good" : "again", "typing", onAnswered);
-    if (ok) pronounce(w.word, w.audioUrl);
+    if (ok) pronounce(w.word, audioFor(w));
   };
 
   const next = () => {

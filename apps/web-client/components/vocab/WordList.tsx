@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { MASTERY_LABELS, type VocabWord } from "@/lib/vocab-data";
-import { pronounce } from "./pronounce";
+import { audioFor, pronounce } from "./pronounce";
 import { WordDetails } from "./WordDetails";
 
 const MASTERY_CLS: Record<string, string> = {
@@ -58,7 +58,7 @@ export function WordList({
               size="icon-sm"
               variant="ghost"
               title="Nghe phát âm"
-              onClick={() => pronounce(w.word, w.audioUrl)}
+              onClick={() => pronounce(w.word, audioFor(w))}
               className="mt-0.5 shrink-0 text-muted-foreground"
             >
               <Volume2 className="h-4 w-4" />

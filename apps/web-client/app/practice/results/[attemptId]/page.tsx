@@ -230,6 +230,22 @@ export default function ResultPage() {
               </p>
             )}
           </div>
+          {ready?.retake && (
+            <div className="rounded-lg bg-muted/60 px-4 py-3 text-sm">
+              <p className="font-semibold">
+                Làm lại đề:{" "}
+                {ready.retake.delta > 0
+                  ? `đúng thêm ${ready.retake.delta} câu so với lần đầu`
+                  : ready.retake.delta < 0
+                    ? `đúng ít hơn lần đầu ${-ready.retake.delta} câu`
+                    : "số câu đúng bằng lần đầu"}
+              </p>
+              <p className="text-muted-foreground">
+                {ready.retake.correct_first} → {ready.retake.correct_now} câu đúng trên {ready.retake.repeated_questions} câu bạn đã
+                gặp. Các câu đã gặp không tính vào năng lực và điểm dự đoán (đề đo chỉ tính lần đầu).
+              </p>
+            </div>
+          )}
           {pathState?.view && <PathProgressLine view={pathState.view} />}
         </CardContent>
       </Card>

@@ -108,6 +108,8 @@ export type AttemptReport = {
   }[];
   error_distribution: Record<ErrorType, number>;
   recurring: Recurring[];
+  /** Làm lại đề đo: câu đã gặp ở lượt trước không tính vào năng lực (analytics-v2 §9); null nếu không phải */
+  retake?: { repeated_questions: number; correct_first: number; correct_now: number; delta: number } | null;
 };
 
 export type ErrorProfile = {

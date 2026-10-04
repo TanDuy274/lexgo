@@ -16,13 +16,14 @@ apps/
   ai-svc/            # AI Agent / RAG - Python FastAPI
 infra/
   postgres/init.sql   # Tạo schema + extension pgvector khi Postgres khởi động lần đầu
+  postgres/service-roles.sql  # Mỗi service một user DB, chỉ có quyền trên schema của mình
 docs/                 # SRS, DDD, ERD, thiết kế DB schema
 ```
 
 ## Bắt đầu (dev local)
 
 1. Clone repo, `cd toeic-ai-platform`
-2. `cp .env.example .env` rồi điền giá trị thật (đặc biệt `LLM_API_KEY`)
+2. `cp env.example .env` rồi điền giá trị thật (đặc biệt `LLM_API_KEY`, `E2_API_KEY` cho LLM dự phòng)
 3. `docker compose up -d --build`
 4. Traefik dashboard: http://localhost:8080
 5. RabbitMQ UI: http://localhost:15672
@@ -32,7 +33,15 @@ Mỗi service NestJS/FastAPI có `package.json`/`requirements.txt` RIÊNG — kh
 
 ## Quản lý Database & Migrations (TypeORM)
 
-Mỗi microservice (`user-svc`, `content-svc`, `practice-svc`) quản lý một Schema độc lập trong cùng một Database PostgreSQL. Bạn phải thực thi các lệnh migration bên trong thư mục của từng service.
+Mỗi microservice quản lý một Schema độc lập trong cùng một Database PostgreSQL, và kết nối bằng **user DB riêng** (`user_svc`, `content_svc`, `practice_svc`, `analytics_svc`, `ai_svc`, mật khẩu `*_SVC_DB_PASSWORD` trong `.env`). User của service sở hữu schema của mình và không có quyền gì trên schema khác: query sang schema service khác báo `permission denied`. Dữ liệu của service khác lấy qua API nội bộ (vd. `docs/api-contracts/content-internal.md`) hoặc event. User quản trị `POSTGRES_USER` vẫn là superuser, dùng cho backup và script quản trị.
+
+- Volume mới: `infra/postgres/service-roles.sql` tự chạy lúc Postgres khởi tạo.
+- DB tạo từ trước khi có user riêng, **sau khi khôi phục dump** (dump mang chủ sở hữu cũ), hoặc sau khi đổi mật khẩu:
+  ```bash
+  docker compose exec postgres bash /opt/lexgo/service-roles.sh
+  ```
+
+Các lệnh migration (user-svc, content-svc, practice-svc) chạy bên trong thư mục của từng service.
 
 ### 1. Reset Database (Khi DB bị lỗi / rác)
 Nếu database bị lỗi trạng thái hoặc migration bị xung đột (ví dụ: lỗi "Enum already exists"), cách sạch nhất là xóa Schema đi tạo lại. Mở công cụ quản lý DB (DBeaver, TablePlus) và chạy:
@@ -40,11 +49,8 @@ Nếu database bị lỗi trạng thái hoặc migration bị xung đột (ví d
 DROP SCHEMA IF EXISTS user_svc CASCADE;
 DROP SCHEMA IF EXISTS practice_svc CASCADE;
 DROP SCHEMA IF EXISTS content_svc CASCADE;
-
-CREATE SCHEMA user_svc;
-CREATE SCHEMA practice_svc;
-CREATE SCHEMA content_svc;
 ```
+Sau đó chạy `docker compose exec postgres bash /opt/lexgo/service-roles.sh`: script tạo lại schema còn thiếu và giao cho đúng user.
 *(Lưu ý: Lệnh này xóa toàn bộ dữ liệu, chỉ dùng ở môi trường Dev).*
 
 ### 2. Chạy (Apply) Migrations
@@ -76,6 +82,17 @@ npm run migration:generate -- -n update_xxx
 
 **Lưu ý quan trọng về file `data-source.ts`**: 
 File `data-source.ts` ở thư mục gốc của mỗi service được dùng cho CLI của TypeORM. Hãy đảm bảo thuộc tính `schema: '...'` trong file này được cấu hình đúng với tên service (VD: `schema: 'practice_svc'`) để tránh việc bảng `migrations` bị tạo nhầm sang schema của service khác.
+
+Cách gọn nhất là chạy migration trong container, khi đó CLI dùng sẵn user của service: `docker compose exec practice-svc npm run migration:run`. Chạy trên máy host thì CLI đọc `DATABASE_URL` trong `.env.local` của service (trỏ `localhost:5432`). Nên dùng user của chính service, vd. `postgresql://practice_svc:practice_svc_pass@localhost:5432/toeic_db`. Nếu chạy migration bằng user quản trị thì chạy lại `service-roles.sh` để bảng mới thuộc về user của service.
+
+### 4. Dữ liệu chấm bài lưu kèm (practice-svc)
+Lúc chấm, practice-svc lấy đáp án và dữ liệu câu hỏi từ content-svc (`POST /internal/grading`) rồi lưu kèm Part, kỹ năng, chủ đề, kho vào `attempt_answers`. Báo cáo bài làm và dashboard chỉ đọc bảng của practice-svc. Với dữ liệu cũ hoặc sau khi đổi cách quy đổi điểm (cần content-svc đang chạy):
+```bash
+docker compose exec practice-svc npm run backfill:answer-facts         # điền dữ liệu câu hỏi còn trống (-- --all: làm lại hết)
+docker compose exec practice-svc npm run rescore:attempts              # xem điểm quy đổi sẽ đổi ra sao
+docker compose exec practice-svc npm run rescore:attempts -- --apply   # ghi
+```
+Message `attempt.submitted` mà analytics-svc xử lý lỗi được giữ ở queue `attempt.submitted.failed`; xem / chạy lại: `docker compose exec analytics-svc python -m app.consumers.replay_failed [--apply]`.
 
 ## Cấu trúc dữ liệu Mock Test (Data Seeding)
 
@@ -184,7 +201,7 @@ npm run bank:import                 # máy kia: chưa có thì thêm, có rồi 
 npm run bank:import -- --dry-run    # xem trước
 ```
 - Máy mới dựng bằng seed: `seed:taxonomy` → `seed:content` → `seed:partial` → `bank:import`.
-- Bàn giao bằng `pg_dump` (dump không có file MinIO): máy gửi chạy `npm run bank:export -- --all-media`, máy nhận khôi phục dump rồi chạy `bank:import` để upload media còn thiếu.
+- Bàn giao bằng `pg_dump` (dump không có file MinIO): máy gửi chạy `npm run bank:export -- --all-media`, máy nhận khôi phục dump, chạy `docker compose exec postgres bash /opt/lexgo/service-roles.sh` (giao lại bảng cho user của từng service), rồi `bank:import` để upload media còn thiếu.
 - `data/` (gồm `data/bank/`) gitignore, chia sẻ ngoài git. Không sửa cùng một câu trên hai máy.
 - Bản xuất có cả từ vựng kho chung (kèm audio Mỹ / Anh) và bộ từ hệ thống. Nhập: từ trùng `word|loại từ` với từ đã có thì dùng lại từ đó; bộ đã có chỉ được bổ sung từ còn thiếu, không đổi trạng thái (nháp / xuất bản); bộ của đề khớp đề theo id, không có thì theo tên đề.
 - `bank:import` chỉ thêm, không gỡ, không đổi trạng thái đề / bộ đã có: sửa câu hay lưu trữ đề đã có thì mỗi máy tự làm. Trước khi nhập thật, chạy `--dry-run` và kiểm dòng "câu bổ sung vào đề đã có" phải bằng 0.

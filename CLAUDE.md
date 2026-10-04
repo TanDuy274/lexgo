@@ -44,17 +44,20 @@ Python services have no test/lint setup; run with `uvicorn app.main:app --reload
 
 ### Migrations (TypeORM: user-svc, content-svc, practice-svc)
 - `synchronize: false` everywhere — every entity change needs a migration in `src/database/migrations/`.
-- The CLI uses `data-source.ts` at the service root, which loads **`.env.local`** in that service dir (needs a `DATABASE_URL` pointing at `localhost:5432`). Its `schema:` must match the service, otherwise the `migrations` table lands in the wrong schema.
-- `npm run migration:run`
+- The CLI uses `data-source.ts` at the service root, which loads **`.env.local`** in that service dir (needs a `DATABASE_URL` pointing at `localhost:5432`). Its `schema:` must match the service, otherwise the `migrations` table lands in the wrong schema. Prefer the service's own DB user in that URL (e.g. `practice_svc:practice_svc_pass`); if you run migrations as the admin user, rerun `service-roles.sh` afterwards so the new tables belong to the service user.
+- `npm run migration:run` (or inside the container, which already uses the service's DB user: `docker compose exec practice-svc npm run migration:run`)
 - `npm run migration:generate` always writes `<timestamp>-init.ts` (path is hardcoded in the script). For a descriptive name, call the CLI directly: `npx typeorm-ts-node-commonjs migration:generate -d data-source.ts src/database/migrations/AddFooColumn`.
 - The Python services have no migrations: they call `Base.metadata.create_all` on startup (tables are created, never altered).
-- Dev reset: drop and recreate the service schema (see README). `infra/postgres/init.sql` creates all schemas + the `vector` extension, but only on the first init of an empty volume.
+- Dev reset: drop and recreate the service schema, then run `service-roles.sh` (see README). `infra/postgres/init.sql` creates all schemas + the `vector` extension and `service-roles.sql` creates the per-service DB users, but only on the first init of an empty volume.
+- **After restoring a dump** (it carries the old owners): `docker compose exec postgres bash /opt/lexgo/service-roles.sh`, otherwise services get `permission denied`.
 
 ### Seeding
 - `user-svc`: `npm run seed:users`
 - `content-svc`: `npm run seed:taxonomy`, `npm run seed:content -- [--reset] [<json> [<mediaDir>] …]` (defaults to every `data/final_<id>.json` + `data/media/<id>/`; each file becomes one published Full test in the exam pool; additive: already-imported files are skipped, incomplete sources are skipped with the reason; it does **not** build practice/Mini tests from these items, so measurement items never leak into practice; labels, explanations and translations missing from the source come from `src/database/seeds/mock-labels.json`). `--reset` wipes bank + tests but keeps taxonomy/vocabulary/KB; run `scripts/dev/reset-learner-data.sql` first (see README.md), since learner data references question ids. `npm run seed:partial` imports an incomplete source (`data/final_test_1.json`: Parts 1–5 only) split into the draft measurement Mini "Lexgo Mini 2" (exam pool, Part 6/7 left for admin AI fill) and practice sets. New sources: `ai-svc` `scripts/fill_transcripts.py` (listening transcripts from audio), `scripts/fill_bank_labels.py`, `scripts/fill_translations.py`, then `npm run seed:export-labels`. `npm run seed:clean` wipes the whole MinIO bucket and taxonomy. `data/` is gitignored.
 - Sharing content between machines: AI / admin-built content lives only in the DB that created it. `npm run bank:export` (content-svc) writes it to `data/bank/` (UUIDs kept, mock items referenced by `source_ref`, MinIO media copied; `--all-media` also copies media of the mock tests, for handing over a `pg_dump`), `npm run bank:import` merges it (insert-if-missing, recodes clashing display codes). Never restore one developer's dump over another's without exporting first.
 - `ai-svc`: `scripts/seed_rag.py` loads the RAG knowledge base.
+- `practice-svc`: `npm run backfill:answer-facts [-- --all]` fills the question facts stored on `attempt_answers` (Part, skill, topics, pool) from content-svc; `npm run rescore:attempts [-- --apply]` recomputes `attempt_scores` (Mini / partial attempts are scaled on a 100-question basis per skill). Both need content-svc running.
+- `analytics-svc`: `python -m app.consumers.replay_failed [--apply]` lists / replays `attempt.submitted` messages that failed (kept in `attempt.submitted.failed`).
 - Dictation (Luyện Listening → Nghe chép): `docker compose exec ai-consumer python scripts/build_dictation.py` splits Part 1–4 audio of published tests into sentences (silence detection, needs ffmpeg → run in `ai-consumer`), translates missing sentences with the LLM, and writes `content_svc.dictation_tracks`. Re-runnable; `--dry-run` prints the alignment.
 
 ## Architecture
@@ -65,18 +68,24 @@ Python services have no test/lint setup; run with `uvicorn app.main:app --reload
 
 ### Auth
 - user-svc signs **RS256** JWTs with `JWT_PRIVATE_KEY`. Every other service verifies them with `JWT_PUBLIC_KEY`. Payload: `{ sub, username, roles }`.
-- The gateway's global `JwtAuthGuard` reads the `access_token` **cookie** and rewrites it into an `Authorization: Bearer` header for downstream services. Routes opt out with `@Public()`. The whole `content-svc` proxy is `@Public()`, so content-svc enforces its own auth (`JwtAuthGuard`, `OptionalJwtAuthGuard`, `RolesGuard` + `@Roles`, with roles such as `admin` and `content_manager`).
+- Access tokens expire after `JWT_EXPIRES_IN` (15m, same as the cookie); the clients refresh on 401. Admin and learner apps share the same cookie (same host), so one browser holds one session.
+- The gateway's global `JwtAuthGuard` reads the `access_token` **cookie** and rewrites it into an `Authorization: Bearer` header for downstream services. The user-svc proxy refuses `/user-svc/auth/*` (internal; the gateway's own `modules/auth` wraps them). Routes opt out with `@Public()`. The whole `content-svc` proxy is `@Public()`, so content-svc enforces its own auth (`JwtAuthGuard`, `OptionalJwtAuthGuard`, `RolesGuard` + `@Roles`, with roles such as `admin` and `content_manager`).
 - Service-to-service calls (ai-svc → content-svc) bypass the gateway and authenticate with the `x-internal-secret` header (`INTERNAL_SECRET`).
 - Details: `docs/auth/AUTH_DESIGN.md`.
 
 ### Data
-One Postgres (pgvector image), one schema per service. Services never query each other's schema; cross-service data moves over HTTP or events. `?schema=` in `DATABASE_URL` is **ignored by both TypeORM and SQLAlchemy**: NestJS services set `schema` in `DataSourceOptions`, and the Python services strip it and apply `schema_translate_map` (`app/core/database.py`).
+One Postgres (pgvector image), one schema per service, and **one DB user per service** (`user_svc`, `content_svc`, `practice_svc`, `analytics_svc`, `ai_svc`, passwords `*_SVC_DB_PASSWORD`) that owns its schema and has no rights on the others (`infra/postgres/service-roles.sql`): a query into another service's schema fails with `permission denied`. The admin user (`POSTGRES_USER`) stays superuser for backups and admin scripts. Cross-service data moves over HTTP or events:
+- Question data (answer key by revision, Part, skill, topics, pool, practice-pool counts, vocabulary summary) comes from content-svc's internal API (`docs/api-contracts/content-internal.md`). practice-svc fetches grading data **before** saving an attempt (content-svc down → 503, nothing saved) and stores the question facts on `attempt_answers`, so reports and dashboards read only `practice_svc`. The `attempt.submitted` event carries `pool` per answer.
+- `?schema=` in `DATABASE_URL` is **ignored by both TypeORM and SQLAlchemy**: NestJS services set `schema` in `DataSourceOptions`, and the Python services strip it and apply `schema_translate_map` (`app/core/database.py`).
 
 ### Async events (RabbitMQ; queue name = event name)
-- `practice-svc` emits `attempt.submitted` after grading → `analytics-svc` `consumers/attempt_consumer.py` updates the learner analytics tables.
+- `practice-svc` emits `attempt.submitted` after grading → `analytics-svc` `consumers/attempt_consumer.py` updates the learner analytics tables. A message that fails is copied to `attempt.submitted.failed` with the error (replay script above).
 - `user-svc` (exam-goals) emits `exam_goal.created` on `ai_tasks_queue` → `ai-svc` `consumers/goal_consumer.py` (runs inside the API process via lifespan) builds the roadmap.
 - `ai-svc` `/generate/*` creates an `AiGenerationJob` row (`status=queued`) and publishes its id to `ai.generation_jobs` → the separate `ai-consumer` container (`consumers/job_consumer.py`) generates questions, vocabulary, and TTS audio (edge-tts + ffmpeg), then writes results back to content-svc over its internal endpoints. See `docs/AI_GENERATION_FLOW.md`.
 - NestJS producers use `@nestjs/microservices` `ClientProxy.emit`; Python consumers use `aio-pika`.
+
+### LLM (ai-svc)
+All LLM calls go through `app/core/llm_client.py`: Gemini models in rotation, then the backup OpenAI-compatible provider (`COACH_FALLBACK_*`, key `E2_API_KEY`) when Gemini is out of quota / overloaded (`LLM_FALLBACK`, `LLM_BUDGET`); `LLM_PRIMARY=fallback` puts the backup first (e.g. on demo day). Image requests (Part 1 generation) stay on Gemini. AI Coach runs (`POST /coach/runs` + polling) live in Redis, so any ai-svc replica can answer the polling.
 
 ### NestJS module layout
 Services follow `src/modules/<domain>/{controller,service,module,dto/,entities/}` plus `src/common/{guards,decorators}` and `src/config/`. When deciding which module owns a new table, follow `docs/quy-uoc-chia-module-nestjs.md` (aggregate cohesion → authoring lifecycle → hot-path joins → table-prefix rule), which includes the per-service table → module mapping.

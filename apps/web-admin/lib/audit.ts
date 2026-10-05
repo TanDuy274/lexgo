@@ -32,6 +32,7 @@ const review = (what: string) => (d: Record<string, unknown>) =>
 /** Thứ tự quan trọng: luật cụ thể (…/review) đứng trước luật chung (…/:id) */
 const RULES: Rule[] = [
   [/^auth POST \/login$/, "Đăng nhập trang quản trị"],
+  [/^auth POST \/change-password$/, "Đổi mật khẩu của mình"],
   [/^user-svc PATCH \/users\/admin\/:id\/status$/, (d) => (d.status === "locked" || d.status === "banned" ? "Khóa tài khoản" : "Mở khóa tài khoản")],
   [/^user-svc PATCH \/users\/admin\/:id\/role$/, (d) => `Đổi vai trò thành ${ROLE[String(d.role)] ?? d.role}`],
 

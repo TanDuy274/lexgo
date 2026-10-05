@@ -393,6 +393,7 @@ GW → xoá cả 3 cookie (Set-Cookie với Max-Age=0)
 | POST | `/auth/login` | Không | Đăng nhập, set cookie |
 | POST | `/auth/forgot-password` | Không | Gửi link đặt lại mật khẩu (thông báo chung, không lộ email) |
 | POST | `/auth/reset-password` | Không | Đặt mật khẩu mới bằng token, thu hồi mọi phiên |
+| POST | `/auth/change-password` | Cookie `access_token` | `{ currentPassword?, newPassword, confirmPassword }`: đổi mật khẩu khi đang đăng nhập (`userId` lấy từ token, không từ body). Có mật khẩu thì bắt buộc đúng mật khẩu hiện tại (sai trả `400`, không phải `401` để FE không tự đăng xuất; sai 5 lần → khóa 15 phút); tài khoản chỉ Google thì đặt lần đầu không cần. Xong: thu hồi mọi phiên cũ, cấp cặp token mới cho thiết bị đang dùng. Tài khoản quản trị: ghi nhật ký (FR-25) |
 | GET | `/auth/google` | Không | Redirect sang Google |
 | GET | `/auth/google/callback` | Không (Google xử lý) | Callback, set cookie, redirect FE |
 | POST | `/auth/refresh` | Cookie `refresh_token` | Cấp lại cặp token mới |

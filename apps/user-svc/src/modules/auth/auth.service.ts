@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Injectable,
   ConflictException,
   UnauthorizedException,
@@ -21,6 +22,7 @@ import { Role } from './entities/role.entity';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { MailService } from '../mail/mail.service';
 import { LIMITS, RateLimitService } from './rate-limit.service';
 
@@ -332,6 +334,44 @@ export class AuthService {
     await this.rateLimit.reset(`login:fail:${user.username.toLowerCase()}`);
     this.logger.log(`User ${user.id} đã đặt lại mật khẩu`);
     return { message: 'Đã đặt mật khẩu mới. Bạn có thể đăng nhập ngay.' };
+  }
+
+  // ─────────────── ĐỔI MẬT KHẨU (đang đăng nhập) ───────────────
+
+  /**
+   * Đổi mật khẩu khi đang đăng nhập. Có mật khẩu thì phải nhập đúng mật khẩu hiện tại (sai 5 lần → khóa 15 phút,
+   * chống kẻ cầm được phiên dò mật khẩu); tài khoản chỉ đăng nhập Google thì đặt mật khẩu lần đầu, không cần.
+   * Sai mật khẩu hiện tại trả 400 (không phải 401: web-client gặp 401 sẽ làm mới phiên / đăng xuất).
+   * Xong: thu hồi mọi phiên cũ rồi cấp cặp token mới → thiết bị đang dùng vẫn đăng nhập, thiết bị khác bị đăng xuất.
+   */
+  async changePassword(dto: ChangePasswordDto) {
+    const failKey = `pwchange:fail:${dto.userId}`;
+    await this.rateLimit.check(failKey, LIMITS.loginFailPerAccount[0]);
+    if (dto.newPassword !== dto.confirmPassword) {
+      throw new BadRequestException('Mật khẩu nhập lại không khớp');
+    }
+    const user = await this.userRepo.findOne({
+      where: { id: dto.userId },
+      relations: { roles: true },
+    });
+    if (!user || user.status === 'banned') {
+      throw new UnauthorizedException('Tài khoản không tồn tại hoặc đã bị khóa');
+    }
+    if (user.passwordHash) {
+      if (!dto.currentPassword || !(await verify(user.passwordHash, dto.currentPassword))) {
+        await this.rateLimit.consume(failKey, Infinity, LIMITS.loginFailPerAccount[1]);
+        throw new BadRequestException('Mật khẩu hiện tại không đúng');
+      }
+      if (dto.currentPassword === dto.newPassword) {
+        throw new BadRequestException('Mật khẩu mới phải khác mật khẩu hiện tại');
+      }
+    }
+
+    await this.userRepo.update({ id: user.id }, { passwordHash: await hash(dto.newPassword) });
+    await this.refreshRepo.delete({ userId: user.id });
+    await this.rateLimit.reset(failKey);
+    this.logger.log(`User ${user.id} đã ${user.passwordHash ? 'đổi' : 'đặt'} mật khẩu`);
+    return this.issueTokenPair(user, (user.roles ?? []).map((r) => r.name));
   }
 
   // ─────────────── GOOGLE OAUTH ───────────────

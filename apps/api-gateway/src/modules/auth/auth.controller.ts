@@ -22,6 +22,11 @@ const COOKIE_BASE = {
   sameSite: 'lax' as const,
 };
 
+/** Payload access token (JwtAuthGuard gắn vào req.user) */
+type JwtUser = { sub: string; username: string; roles?: string[] };
+/** Cặp token user-svc trả về (login, verify-email, change-password) */
+type AuthTokens = { accessToken: string; rawRefreshToken: string | null; expiresAt: string };
+
 /** IP người dùng gửi kèm sang user-svc để giới hạn tần suất (NFR-9); req.ip đúng nhờ `trust proxy` ở main.ts */
 const clientIp = (req: Request) => ({
   headers: { 'x-client-ip': req.ip ?? 'unknown' },
@@ -144,6 +149,54 @@ export class AuthController {
   @Post('reset-password')
   resetPassword(@Body() body: unknown, @Req() req: Request) {
     return this.postToUserSvc('/auth/reset-password', body, req);
+  }
+
+  /**
+   * POST /api/auth/change-password { currentPassword?, newPassword, confirmPassword }
+   * Cần đăng nhập: userId lấy từ access token (JwtAuthGuard), không nhận từ body. user-svc thu hồi mọi phiên cũ và
+   * trả cặp token mới → đặt lại cookie để thiết bị này vẫn đăng nhập. Tài khoản quản trị: ghi nhật ký (FR-25).
+   */
+  @Post('change-password')
+  async changePassword(
+    @Body() body: unknown,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const user = (req as Request & { user: JwtUser }).user;
+    const b = (body ?? {}) as Record<string, unknown>;
+    let statusCode = 201;
+    try {
+      const data = (await this.postToUserSvc(
+        '/auth/change-password',
+        {
+          userId: user.sub,
+          currentPassword: b.currentPassword,
+          newPassword: b.newPassword,
+          confirmPassword: b.confirmPassword,
+        },
+        req,
+      )) as AuthTokens;
+      this.setAuthCookies(res, data);
+      return { message: 'Đã đổi mật khẩu. Các thiết bị khác đã bị đăng xuất.' };
+    } catch (error) {
+      if (error instanceof HttpException) statusCode = error.getStatus();
+      throw error;
+    } finally {
+      if (user.roles?.some((r) => r === 'admin' || r === 'content_manager')) {
+        const { ip, userAgent } = AuditService.context(req);
+        this.audit.send({
+          actorId: user.sub,
+          actorUsername: user.username,
+          actorRoles: user.roles,
+          service: 'auth',
+          method: 'POST',
+          path: '/change-password',
+          statusCode,
+          ip,
+          userAgent,
+        });
+      }
+    }
   }
 
   /**

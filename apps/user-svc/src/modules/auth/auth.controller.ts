@@ -9,6 +9,7 @@ import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { ForgotPasswordDto, ResetPasswordDto } from './dto/reset-password.dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
 
 /**
  * Endpoint nội bộ (gọi từ api-gateway).
@@ -44,6 +45,12 @@ export class AuthController {
   @Post('forgot-password')
   forgotPassword(@Body() dto: ForgotPasswordDto, @Headers('x-client-ip') ip?: string) {
     return this.authService.forgotPassword(dto.email.trim(), ip);
+  }
+
+  /** Gateway gửi userId từ access token đã xác thực; trả cặp token mới như login (gateway đặt lại cookie) */
+  @Post('change-password')
+  changePassword(@Body() dto: ChangePasswordDto) {
+    return this.authService.changePassword(dto);
   }
 
   @Post('reset-password')

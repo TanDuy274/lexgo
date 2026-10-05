@@ -49,9 +49,10 @@
 
 | Module | Bảng sở hữu | Vì sao |
 |---|---|---|
-| `auth` | `refresh_tokens`, `roles`, `permissions`, `role_permissions`, `user_roles` | Quy tắc 3 — toàn bộ RBAC cần cho mỗi lần authorize request, gộp để tránh cross-module join trên hot-path |
+| `auth` | `refresh_tokens`, `roles`, `permissions`, `role_permissions`, `user_roles`, `oauth_accounts`, `email_verification_tokens`, `password_reset_tokens` | Quy tắc 3 — toàn bộ RBAC cần cho mỗi lần authorize request, gộp để tránh cross-module join trên hot-path; các bảng token / OAuth chỉ do luồng đăng nhập / đăng ký ghi (Quy tắc 2) |
 | `users` | `users` | Chỉ còn hồ sơ thuần túy |
 | `exam-goals` | `user_exam_goals` | Độc lập, không ai khác cần join thường xuyên |
+| `audit-logs` | `audit_logs` | Độc lập (chỉ thêm, gateway ghi, admin đọc), không join với bảng nào; người làm chép lại lúc ghi, không FK |
 
 **Lưu ý:** `user_roles` có tiền tố `user_` nhưng KHÔNG nằm ở module `users` — đây là ngoại lệ có chủ đích (Quy tắc 3 ưu tiên hơn Quy tắc 4), không phải nhầm lẫn.
 
@@ -64,6 +65,7 @@
 | `auth` | `JwtAuthGuard` — verify JWT 1 lần tại gateway trước khi forward |
 | `proxy` | 5 controller forward request nguyên trạng sang từng service (`user`, `content`, `practice`, `analytics`, `ai`) |
 | `bff` | (tùy chọn) endpoint gộp dữ liệu nhiều service cho 1 màn hình FE, vd `GET /bff/dashboard` |
+| `audit` | `AuditInterceptor` ghi nhận thao tác thay đổi dữ liệu của admin / content_manager rồi chuyển sang user-svc `audit-logs` (FR-25); chỉ thu thập + chuyển tiếp, việc chuẩn hóa và lưu ở user-svc |
 
 **Quy tắc riêng cho gateway:** không đặt business logic ở đây — nếu thấy mình viết logic ngoài việc forward/gộp response, chuyển về đúng service sở hữu domain đó.
 

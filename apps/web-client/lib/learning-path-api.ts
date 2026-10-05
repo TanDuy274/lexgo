@@ -11,9 +11,12 @@ export type Difficulty = "easy" | "medium" | "hard";
 export type PathTask = {
   id: string;
   orderIndex: number;
-  taskType: "targeted_practice" | "lesson" | "mini_test" | "full_test" | "vocab_practice";
+  taskType: "targeted_practice" | "dictation" | "lesson" | "mini_test" | "full_test" | "vocab_practice";
   referenceId: string | null;
-  /** Các field dưới chỉ có ở `targeted_practice` (C3/C8) */
+  /**
+   * Các field dưới có ở `targeted_practice` (C3/C8). `dictation` (nghe chép, chặng Part 1–4) dùng dimensionType/Id/Name,
+   * `nQuestions` = mốc số câu nghe chép của Part trong đề (referenceId), `scoreAchieved` = số câu đã làm (C4b)
+   */
   dimensionType?: "part" | "grammar_topic" | null;
   dimensionId?: number | null;
   dimensionName?: string | null;
@@ -52,6 +55,11 @@ export type LearningPath = {
   createdAt: string;
   modules: PathModule[];
 };
+
+/** Task nghe chép: số câu đã làm / mốc cần đạt (tiến độ tính trên cả Part của đề, gồm cả câu làm trước đó) */
+export function dictationProgress(t: PathTask) {
+  return { done: Math.round(t.scoreAchieved ?? 0), target: t.nQuestions ?? 0 };
+}
 
 /** Số tối đa lượt luyện trước khi task tự đóng (C4) */
 export const MAX_TASK_ATTEMPTS = 3;

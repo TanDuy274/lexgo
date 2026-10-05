@@ -34,6 +34,7 @@ export class LearningPathTask {
       'full_test',
       'vocab_practice',
       'targeted_practice',
+      'dictation',
     ],
   })
   taskType!: string;

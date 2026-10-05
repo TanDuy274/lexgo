@@ -13,7 +13,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { LearningPathsService } from './learning-paths.service';
-import type { ProgressPayload } from './learning-paths.service';
+import type { DictationProgressPayload, ProgressPayload } from './learning-paths.service';
 import { InternalSecretGuard } from '../../common/guards/internal-secret.guard';
 
 @Controller('learning-paths')
@@ -41,6 +41,14 @@ export class LearningPathsController {
   @UseGuards(InternalSecretGuard)
   recordProgress(@Body() payload: ProgressPayload) {
     return this.learningPathsService.recordProgress(payload);
+  }
+
+  /** C4b: content-svc báo tiến độ nghe chép sau mỗi câu (task `dictation`). */
+  @Post('internal/dictation-progress')
+  @HttpCode(200)
+  @UseGuards(InternalSecretGuard)
+  recordDictationProgress(@Body() payload: DictationProgressPayload) {
+    return this.learningPathsService.recordDictationProgress(payload);
   }
 
   /** C8: lộ trình `active`, không có thì lộ trình `completed` gần nhất. */

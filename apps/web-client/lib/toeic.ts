@@ -27,3 +27,8 @@ export function targetedPracticeHref(opts: {
   if (opts.difficulty) q.set("difficulty", opts.difficulty);
   return `/practice/targeted?${q}`;
 }
+
+/** Link mở nghe chép một Part của đề (task `dictation` của lộ trình) */
+export function dictationHref(testId: string, partId: number) {
+  return `/practice/dictation/${testId}?part=${partId}`;
+}

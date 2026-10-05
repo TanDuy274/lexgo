@@ -1,6 +1,7 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { UploadService } from './upload.service';
 import { GetPresignedUrlDto } from './dto/get-presigned-url.dto';
+import { UploadAvatarDto } from './dto/upload-avatar.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -30,5 +31,16 @@ export class UploadController {
       dto.contentType,
       dto.folder,
     );
+  }
+
+  /**
+   * POST /api/upload/avatar { image: dataURL } → { url } — ảnh đại diện, mọi tài khoản đã đăng nhập.
+   * Server tự lưu (không cấp URL ký cho học viên): kiểm tra loại ảnh, giới hạn dung lượng, cố định thư mục theo user.
+   * Lưu URL vào hồ sơ là việc của user-svc (PATCH /users/me).
+   */
+  @Post('avatar')
+  @UseGuards(JwtAuthGuard)
+  uploadAvatar(@Body() dto: UploadAvatarDto, @Req() req: { user: { sub: string } }) {
+    return this.uploadService.uploadAvatar(req.user.sub, dto.image);
   }
 }

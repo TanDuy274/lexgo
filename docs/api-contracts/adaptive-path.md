@@ -109,6 +109,15 @@ Giữ nguyên các field đang dùng (`userId`, `goalId`, `ai_model_version`, `m
 - Chạy trong 1 transaction. `replace_active = true` thì mọi path `active` của `userId` chuyển `abandoned` **trước** khi tạo path mới.
 - Module đầu `in_progress`, các module sau `locked` (giữ như hiện tại).
 - `targeted_practice` thiếu field bắt buộc, hoặc loại khác thiếu `reference_id` → `400 {"message": "..."}`, không tạo gì.
+
+**Task `dictation` (nghe chép, thêm 05/10).** Chặng yếu ở Part nghe (1–4) mở đầu bằng 1 task nghe chép, làm trước các lượt trắc nghiệm:
+```jsonc
+{ "task_type": "dictation", "reference_id": "uuid đề", "dimension_type": "part", "dimension_id": 3,
+  "dimension_name": "Part 3", "n_questions": 12, "estimated_duration_minutes": 9 }
+```
+- `n_questions` = **mốc** số câu nghe chép của Part trong đề (tiến độ đã có + 12, tối đa cả Part), không phải số câu cần làm thêm: content-svc báo tổng số câu đã làm (C4b), nên không cần lưu mốc xuất phát. Bắt buộc `reference_id`, `dimension_type = part`, `dimension_id` 1–4, `dimension_name`, `n_questions > 0`.
+- ai-svc chọn đề từ content-svc `GET /internal/dictation/catalog?userId=` (x-internal-secret; cùng dữ liệu `/dictation/catalog`, kèm tiến độ của học viên): đề × Part có bài nghe chép, ưu tiên chưa làm câu nào, rồi làm ít nhất; bỏ đề còn dưới 4 câu chưa làm. Không có đề phù hợp / gọi lỗi → chặng chỉ có các lượt trắc nghiệm.
+- Task `mini_test` / `full_test` vẫn đánh dấu lúc nộp bài theo `reference_id`; task `dictation` **không** (dù `reference_id` cũng là một đề).
 - Response: path vừa tạo, cùng dạng C8.
 
 ## C4. `POST /learning-paths/internal/progress` (practice-svc)
@@ -142,6 +151,16 @@ analytics-svc gọi **sau khi đã commit** cập nhật mastery của một att
 - Không có path `active` / không task nào khớp: `200 {"completedTaskIds": [], "moduleCompleted": false, "pathCompleted": false, "replanRequested": false}`.
 - **Không idempotent tuyệt đối**: analytics-svc chỉ gọi đúng 1 lần mỗi attempt (sau khi claim `processed_attempts`). `/admin/recompute` **không** gọi C4.
 - Phía analytics: timeout 3s, lỗi chỉ log, không ảnh hưởng việc ack message.
+
+## C4b. `POST /learning-paths/internal/dictation-progress` (practice-svc, thêm 05/10)
+content-svc gọi sau mỗi câu nghe chép (`PUT /dictation/progress`), fire-and-forget (timeout 5 s, lỗi mạng / 5xx thử lại 1 lần sau 5 s, lỗi chỉ log). Header `x-internal-secret`.
+```jsonc
+// Request: mỗi đề × Part có chứa bài vừa nghe chép (một bài có thể thuộc nhiều đề)
+{ "userId": "uuid", "tests": [ { "testId": "uuid", "partId": 3, "done": 7, "sentences": 47 } ] }
+// Response 200: cùng dạng C4
+```
+- `done` = số câu học viên đã làm (mọi lúc, mọi kết quả) trong Part đó của đề. Task `dictation` chưa xong của module `in_progress` khớp `(reference_id, dimension_id)`: `score_achieved = done`, `status = in_progress`; `done ≥ n_questions` → `completed`. Sau đó xét đóng chặng như C4 (không gọi C5 với lộ trình thường).
+- Câu làm khi chặng còn khóa không đóng task ngay, nhưng vẫn được tính vào `done` ở lần báo sau khi chặng đã mở.
 
 ## C5. `POST /roadmaps/internal/replan` (ai-svc)
 ```jsonc
@@ -178,7 +197,7 @@ Frontend poll C8 mỗi 2 giây (tối đa 15 lần) đến khi `id` của path �
 Cho task không đo được bằng bài làm (hiện là `vocab_practice`, `lesson`). Body rỗng.
 - `200`: task sau khi cập nhật (dạng phần tử `tasks[]` của C8). Nếu làm module xong thì xử lý giống C4 (mở module kế + gọi C5).
 - `404`: task không thuộc path `active` của user.
-- `422`: task là `targeted_practice` (chỉ hoàn thành qua C4).
+- `422`: task là `targeted_practice` (chỉ hoàn thành qua C4) hoặc `dictation` (chỉ hoàn thành qua C4b).
 
 ## C8. `GET /api/practice-svc/learning-paths/current` (JWT, mở rộng)
 Giữ nguyên dạng hiện tại (entity camelCase, `modules` và `tasks` đã sắp theo `orderIndex`). Field **MỚI** đánh dấu `// MỚI`.

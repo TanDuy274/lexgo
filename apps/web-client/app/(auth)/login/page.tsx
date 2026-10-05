@@ -161,7 +161,12 @@ function LoginForm() {
         )}
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="password-login">Mật khẩu</Label>
+        <div className="flex items-center justify-between">
+          <Label htmlFor="password-login">Mật khẩu</Label>
+          <Link href="/forgot-password" className="text-xs text-muted-foreground hover:text-foreground hover:underline">
+            Quên mật khẩu?
+          </Link>
+        </div>
         <Input
           id="password-login"
           name="password"

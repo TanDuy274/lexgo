@@ -65,7 +65,7 @@ Tài liệu mô tả yêu cầu chức năng và phi chức năng của nền t�
 
 ### A.2.7. Quản trị (Admin)
 - FR-24: Duyệt/từ chối nội dung do AI đề xuất (câu hỏi, chủ đề, từ vựng).
-- FR-25: Ghi log mọi thao tác quản trị quan trọng (audit log) để truy vết. **[Chưa implement — xem B.6]**
+- FR-25: Ghi log mọi thao tác quản trị quan trọng (audit log) để truy vết. Gateway ghi mọi thao tác thay đổi dữ liệu của admin / content_manager và mọi lần đăng nhập cổng quản trị vào `user_svc.audit_logs`; admin xem ở trang "Nhật ký quản trị" (chi tiết: `docs/auth/AUTH_DESIGN.md` §11.1).
 
 ## A.3. Yêu cầu phi chức năng
 
@@ -216,8 +216,9 @@ Xem chi tiết đầy đủ tại `thiet_ke_db_schema_toeic_v4.md`, `DATA_DICTIO
 - Chưa có cơ chế cache/materialized view cho Analytics ở quy mô lớn — dùng aggregate query trực tiếp là đủ cho phạm vi demo.
 - Retry/circuit breaker giữa các service dừng ở mức cơ bản (try/catch + retry 1-2 lần), chưa dùng pattern phức tạp (Hystrix-style) vì vượt phạm vi thời gian khóa luận.
 - Identity Service tách riêng, đa tenant, SSO là hướng phát triển nếu mở rộng thành sản phẩm đa kỳ thi thật sự.
-- **`audit_logs` (FR-25) chưa implement** — không có entity/model nào trong codebase hiện tại ở bất kỳ service nào. Cần quyết định: giữ trong scope khóa luận (và code trước khi báo cáo) hay chính thức dời sang "hướng phát triển".
+- `audit_logs` (FR-25) đã làm ở mức ghi và xem (lọc theo người làm, nhóm, kết quả, khoảng ngày); chưa có xuất file, cảnh báo tự động khi có thao tác bất thường, hay chính sách lưu trữ / xóa nhật ký cũ.
 - **`test_questions`/`vocabulary_set_items` thiếu cột thứ tự (`order_no`)** so với thiết kế gốc — migration thật không có cột này. Cần bổ sung nếu UI yêu cầu hiển thị câu hỏi/từ vựng theo thứ tự cố định.
 - **`learning_roadmaps.exam_id`** trong `ai_svc` đang là `String(20)` thay vì `int` như các bảng khác tham chiếu `exams` — cần xác nhận đây là cố ý (dùng `exams.code`) hay sai sót kiểu dữ liệu, và thống nhất lại cho nhất quán toàn hệ thống.
-- Quên mật khẩu (forgot password) chưa code — thiết kế đã chừa sẵn pattern giống `email_verification_tokens`, chỉ cần thêm bảng `password_reset_tokens` tương tự khi cần.
+- Quên mật khẩu đã làm theo pattern của `email_verification_tokens` (bảng `password_reset_tokens`, link dùng một lần hết hạn 30 phút, đổi xong thu hồi mọi phiên). Trang Tài khoản của web-client có đổi mật khẩu khi đang đăng nhập (thu hồi phiên ở thiết bị khác) và sửa hồ sơ (họ tên, ảnh đại diện lưu MinIO). Chưa có đổi email (cần xác minh lại email mới) và xóa tài khoản.
+- Giới hạn tần suất (NFR-9) đếm trong Redis dùng chung, theo IP và theo tài khoản (5 lần sai → khóa 15 phút). Chưa có CAPTCHA; khóa theo tài khoản có thể bị lợi dụng để khóa tạm tài khoản người khác 15 phút.
 - Tối ưu DB cho Refresh Token Rotation (connection pooling riêng, cache...) không cần thiết ở tải demo khóa luận — `autovacuum` mặc định của Postgres xử lý đủ.

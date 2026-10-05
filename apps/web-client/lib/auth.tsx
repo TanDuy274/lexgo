@@ -15,6 +15,7 @@ export type User = {
   fullName: string;
   email: string;
   roles: string[];
+  avatarUrl?: string | null;
 };
 
 type AuthContextType = {
@@ -23,6 +24,8 @@ type AuthContextType = {
   isLoading: boolean;
   signOut: () => Promise<void>;
   refreshAuth: () => Promise<void>;
+  /** Sau khi sửa hồ sơ: xin access token mới (mang họ tên / ảnh mới) rồi đọc lại phiên */
+  reloadSession: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -48,6 +51,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             fullName: data.fullName,
             email: data.email,
             roles: data.roles || [],
+            avatarUrl: data.avatarUrl ?? null,
           });
         } else {
           setUser(null);
@@ -92,6 +96,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isLoading,
         signOut,
         refreshAuth: fetchUser,
+        reloadSession: async () => {
+          await fetch("/api/auth/refresh", { method: "POST" }).catch(() => undefined);
+          await fetchUser();
+        },
       }}
     >
       {children}

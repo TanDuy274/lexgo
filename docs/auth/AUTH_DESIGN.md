@@ -318,7 +318,12 @@ GW → xoá cả 3 cookie (Set-Cookie với Max-Age=0)
 
 ## 9. Hướng mở rộng (không code trong khóa luận, nhưng thiết kế đã chừa sẵn chỗ)
 
-**Quên mật khẩu:** lặp lại chính xác pattern của `email_verification_tokens` — tạo bảng `password_reset_tokens` (cùng cấu trúc), gửi email chứa link `FE_URL/reset-password?token=...`, endpoint mới verify hash rồi cho phép set password mới. Không cần thiết kế lại gì vì đã có sẵn khuôn mẫu.
+**Quên mật khẩu: đã làm (05/10).** Lặp lại pattern của `email_verification_tokens`:
+- Bảng `password_reset_tokens` (chỉ lưu SHA-256 của token, mỗi user tối đa 1 token, hết hạn `PASSWORD_RESET_EXPIRES_IN_MINUTES`, mặc định 30 phút).
+- `POST /auth/forgot-password { email }`: luôn trả cùng một thông báo dù email có tồn tại hay không (chống dò tài khoản); cooldown `reset-cooldown:<email>` 60 s; gửi mail chứa `APP_PUBLIC_URL/reset-password?token=…` (chưa cấu hình mail thì in link ra log user-svc).
+- `POST /auth/reset-password { token, password, confirmPassword }`: token dùng một lần; đặt mật khẩu mới (Argon2id), **xóa mọi refresh token** của tài khoản (đăng xuất mọi thiết bị), xóa bộ đếm đăng nhập sai; tài khoản đang `pending_verify` được kích hoạt (mở link trong mail đã chứng minh sở hữu email). Không tự đăng nhập.
+- Tài khoản chỉ đăng nhập Google (chưa có mật khẩu) cũng đặt được mật khẩu theo cách này.
+- web-client: trang `/forgot-password`, `/reset-password?token=`; link "Quên mật khẩu?" ở trang đăng nhập của cả web-client và web-admin.
 
 ---
 
@@ -358,8 +363,9 @@ GW → xoá cả 3 cookie (Set-Cookie với Max-Age=0)
 
 | Cơ chế | Vị trí | Cấu hình đề xuất |
 |---|---|---|
-| Rate limit theo IP | `api-gateway`, dùng `@nestjs/throttler` | Global: 100 req/phút. Riêng `/auth/login`, `/auth/register`: 5-10 req/15 phút |
-| Account lockout (tùy chọn, làm nếu còn thời gian) | `user-svc`, dùng Redis (đã có sẵn trong stack, hiện chưa dùng tới) | Đếm `login-fail:<username>` trong Redis, khóa tạm 15 phút sau 5 lần sai liên tiếp — bổ sung cho rate-limit theo IP (chặn được cả trường hợp đổi IP liên tục nhắm vào đúng 1 tài khoản) |
+| Rate limit theo IP (NFR-9, **đã làm 05/10**) | `user-svc` `RateLimitService`, đếm trong Redis (INCR + EXPIRE) nên mọi bản sao dùng chung bộ đếm. Gateway gửi IP người dùng qua header `x-client-ip` (`trust proxy` = 1 sau Traefik; Traefik không tin `X-Forwarded-For` client tự gửi) | Đăng nhập: 30 lần / 15 phút / IP · đăng ký: 5 / giờ / IP · gửi mail (xác minh, quên mật khẩu): 5 / 15 phút / IP · dùng token (xác minh email, đặt lại mật khẩu): 10 / 15 phút / IP. Quá ngưỡng → `429` + `retryAfter` (giây), thông báo tiếng Việt. Redis lỗi thì cho qua (chỉ log). Tắt bằng `AUTH_RATE_LIMIT_ENABLED=false` |
+| Account lockout (**đã làm 05/10**) | `user-svc`, Redis | Đếm `rl:login:fail:<username/email đã nhập>`: 5 lần sai liên tiếp → khóa 15 phút (kể cả nhập đúng), đăng nhập đúng hoặc đặt lại mật khẩu thì xóa đếm. Chặn dò mật khẩu đổi IP liên tục nhắm vào 1 tài khoản. Đánh đổi: kẻ xấu có thể cố tình khóa tạm 1 tài khoản 15 phút |
+| Nhật ký quản trị (FR-25, **đã làm 05/10**) | `api-gateway` `AuditInterceptor` → `user-svc` bảng `audit_logs` | Mục 11.1 |
 | Chống email bombing | `user-svc`, dùng Redis | Key `mail-cooldown:<email>` TTL 60s — từ chối gửi email xác minh (kể cả gửi lại) nếu chưa hết cooldown, trả `429` (mục 4) |
 | Chống race condition khi refresh token | `user-svc` | Grace Period 10s (mục 7) — tránh logout oan khi nhiều request refresh song song |
 | Ký JWT | `user-svc` (ký), tất cả service (verify) | RS256 — private key chỉ ở `user-svc`, public key phân phối qua `.env` (mục 3.1), không dùng JWKS động |
@@ -368,6 +374,13 @@ GW → xoá cả 3 cookie (Set-Cookie với Max-Age=0)
 | Password hashing | `user-svc` | Argon2id (khuyến nghị OWASP hiện tại) |
 | Token bị lộ khi DB rò rỉ | `user-svc` | Chỉ lưu **hash** (SHA-256) của refresh token / verification token, không lưu bản gốc |
 | XSS đánh cắp token | `api-gateway` | Cookie `httpOnly` — JS không đọc được token |
+
+### 11.1. Nhật ký quản trị (FR-25)
+- **Ghi gì:** mọi request `POST/PUT/PATCH/DELETE` của tài khoản có vai trò `admin` / `content_manager` đi qua gateway (mọi service), và mọi lần đăng nhập cổng quản trị (`portal: admin`), kể cả thất bại (ghi tên đăng nhập đã nhập). Bỏ qua các POST không đổi dữ liệu: gợi ý AI (`/ai-svc/assist/*`), AI Coach, lấy URL tải file, kiểm tra bản nháp, lấy đáp án, xem lời giải, tìm kho tri thức.
+- **Cách ghi:** `AuditInterceptor` (global, gateway) lấy người làm từ `req.user` (JwtAuthGuard gắn, kể cả route `@Public` như proxy content-svc), đợi response gửi xong (`res.on('finish')`) để biết mã kết quả, rồi gửi kiểu fire-and-forget `POST user-svc /audit-logs/internal` (header `x-internal-secret`; gateway gỡ header này khỏi request của client nên bên ngoài không ghi giả được). Nhật ký hỏng không làm hỏng thao tác.
+- **Lưu gì** (`user_svc.audit_logs`): người làm (id, username, vai trò chép lại lúc ghi, không FK), `action` chuẩn hóa `"<service> <METHOD> <path, id → :id>"`, `resource_id`, `status_code`, `detail` (chỉ vài trường an toàn của body: status, role, reason, title…; mảng chỉ ghi số phần tử; **không bao giờ** chép mật khẩu / token), `ip`, `user_agent`, `portal` (admin / client).
+- **Xem:** `GET /user-svc/audit-logs?actor=&service=&action=&resourceId=&result=ok|failed&from=&to=&page=&limit=` (chỉ `admin`); web-admin trang **Hệ thống → Nhật ký quản trị** đọc khóa thao tác thành chữ (`lib/audit.ts`).
+- Chỉ thêm, không có API sửa / xóa.
 
 ---
 
@@ -378,11 +391,17 @@ GW → xoá cả 3 cookie (Set-Cookie với Max-Age=0)
 | POST | `/auth/register` | Không | Đăng ký, gửi email xác minh |
 | GET | `/auth/verify-email?token=` | Không | Kích hoạt tài khoản |
 | POST | `/auth/login` | Không | Đăng nhập, set cookie |
+| POST | `/auth/forgot-password` | Không | Gửi link đặt lại mật khẩu (thông báo chung, không lộ email) |
+| POST | `/auth/reset-password` | Không | Đặt mật khẩu mới bằng token, thu hồi mọi phiên |
+| POST | `/auth/change-password` | Cookie `access_token` | `{ currentPassword?, newPassword, confirmPassword }`: đổi mật khẩu khi đang đăng nhập (`userId` lấy từ token, không từ body). Có mật khẩu thì bắt buộc đúng mật khẩu hiện tại (sai trả `400`, không phải `401` để FE không tự đăng xuất; sai 5 lần → khóa 15 phút); tài khoản chỉ Google thì đặt lần đầu không cần. Xong: thu hồi mọi phiên cũ, cấp cặp token mới cho thiết bị đang dùng. Tài khoản quản trị: ghi nhật ký (FR-25) |
 | GET | `/auth/google` | Không | Redirect sang Google |
 | GET | `/auth/google/callback` | Không (Google xử lý) | Callback, set cookie, redirect FE |
 | POST | `/auth/refresh` | Cookie `refresh_token` | Cấp lại cặp token mới |
 | POST | `/auth/logout` | Cookie `access_token` | Xoá refresh token + cookie |
 | GET | `/auth/me` | Cookie `access_token` | Trả thông tin user hiện tại (cho FE khởi tạo state khi F5 trang) |
+| GET | `/user-svc/users/me` | Cookie `access_token` | Hồ sơ của chính mình (họ tên, ảnh, `hasPassword`, tài khoản liên kết) |
+| PATCH | `/user-svc/users/me` | Cookie `access_token` | Sửa họ tên / ảnh đại diện (`avatarUrl` chỉ nhận URL trong `avatars/<id của mình>/`, `null` = bỏ ảnh). Xong FE gọi `/auth/refresh` để token mang tên / ảnh mới (JWT có claim `avatarUrl`) |
+| POST | `/content-svc/upload/avatar` | Cookie `access_token` | `{ image: dataURL }` → `{ url }`: content-svc tự lưu vào MinIO `avatars/<userId>/<uuid>.<ext>`, nhận diện ảnh bằng chữ ký đầu file (PNG / JPEG / WebP), tối đa 256 KB. web-client cắt vuông, thu về 256×256 trước khi gửi |
 
 ---
 

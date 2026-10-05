@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -33,6 +34,8 @@ const TYPE_ORDER: Record<string, number> = {
 
 @Injectable()
 export class DictationService {
+  private readonly logger = new Logger(DictationService.name);
+
   constructor(
     @InjectRepository(DictationTrack)
     private readonly trackRepo: Repository<DictationTrack>,
@@ -191,11 +194,71 @@ export class DictationService {
          RETURNING result`,
         [userId, dto.trackId, dto.segmentIndex, dto.result],
       );
+    void this.notifyLearningPath(userId, dto.trackId);
     return {
       trackId: dto.trackId,
       segmentIndex: dto.segmentIndex,
       result: row.result,
     };
+  }
+
+  /**
+   * Số câu đã nghe chép của học viên trong từng đề × Part có chứa bài `trackId` (một bài có thể thuộc nhiều đề).
+   * Lộ trình (practice-svc) dùng để đóng task `dictation` khi đạt mốc số câu.
+   */
+  async progressByTest(userId: string, trackId: string) {
+    const rows: { testId: string; partId: number; done: number; sentences: number }[] =
+      await this.trackRepo.manager.query(
+        `WITH links AS (${TRACK_LINKS}),
+         mine AS (
+           SELECT track_id, count(*)::int AS done
+           FROM content_svc.dictation_progress WHERE user_id = $1 GROUP BY track_id
+         )
+         SELECT l.test_id AS "testId", l.part_id AS "partId",
+                coalesce(sum(m.done), 0)::int AS done, sum(l.n)::int AS sentences
+         FROM links l
+         JOIN content_svc.tests t ON t.id = l.test_id
+         LEFT JOIN mine m ON m.track_id = l.track_id
+         WHERE ${VISIBLE_TEST}
+           AND (l.test_id, l.part_id) IN (SELECT test_id, part_id FROM links WHERE track_id = $2)
+         GROUP BY l.test_id, l.part_id`,
+        [userId, trackId],
+      );
+    return rows;
+  }
+
+  /**
+   * Báo lộ trình (practice-svc C4b) tiến độ nghe chép sau mỗi câu. Không chờ, không ném lỗi: lộ trình hỏng không
+   * được làm hỏng việc lưu tiến độ; lỗi mạng / 5xx thử lại 1 lần sau 5 giây.
+   */
+  private async notifyLearningPath(userId: string, trackId: string, retriesLeft = 1) {
+    let failure: string;
+    try {
+      const tests = await this.progressByTest(userId, trackId);
+      if (!tests.length) return;
+      const res = await fetch(
+        `${process.env.PRACTICE_SVC_URL ?? 'http://practice-svc:3003'}/learning-paths/internal/dictation-progress`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-internal-secret': process.env.INTERNAL_SECRET ?? '',
+          },
+          body: JSON.stringify({ userId, tests }),
+          signal: AbortSignal.timeout(5000),
+        },
+      );
+      if (res.ok) return;
+      failure = `HTTP ${res.status}`;
+      if (res.status < 500) retriesLeft = 0;
+    } catch (err) {
+      failure = String(err);
+    }
+    if (retriesLeft > 0) {
+      setTimeout(() => void this.notifyLearningPath(userId, trackId, retriesLeft - 1), 5000);
+    } else {
+      this.logger.warn(`Không báo được tiến độ nghe chép cho lộ trình (user ${userId}): ${failure}`);
+    }
   }
 
   /** Làm lại từ đầu: xoá tiến độ của học viên với các bài của Part này trong đề */

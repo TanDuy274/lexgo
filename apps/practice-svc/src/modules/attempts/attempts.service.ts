@@ -22,6 +22,9 @@ import {
   type GradingData,
 } from '../../common/clients/content-svc.client';
 
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 @Injectable()
 export class UattemptsService {
   private readonly logger = new Logger(UattemptsService.name);
@@ -146,11 +149,57 @@ export class UattemptsService {
       );
     }
 
+    // 7. Bài mở từ gợi ý AI Coach → báo ai-svc "đã làm xong" (FR-20); lỗi chỉ log, không ảnh hưởng bài nộp
+    if (dto.recommendationId && UUID_RE.test(dto.recommendationId)) {
+      this.reportRecommendationCompleted(
+        dto.recommendationId,
+        userId,
+        savedAttempt.id,
+      );
+    }
+
     return {
       success: true,
       attemptId: savedAttempt.id,
       scores,
     };
+  }
+
+  /** Fire-and-forget như replan C5: lỗi mạng / 5xx thử lại 1 lần sau 5 giây, 4xx (gợi ý không phải của user) thì bỏ. */
+  private reportRecommendationCompleted(
+    recommendationId: string,
+    userId: string,
+    attemptId: string,
+  ) {
+    const url = `${process.env.AI_SVC_URL ?? 'http://ai-svc:8000'}/coach/internal/recommendations/${recommendationId}/completed`;
+    const send = async (retriesLeft: number) => {
+      let failure: string;
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-internal-secret':
+              process.env.INTERNAL_SECRET ?? 'lexgo-internal-secret-2026',
+          },
+          body: JSON.stringify({ user_id: userId, attempt_id: attemptId }),
+          signal: AbortSignal.timeout(5000),
+        });
+        if (res.ok) return;
+        failure = `HTTP ${res.status}`;
+        if (res.status < 500) retriesLeft = 0;
+      } catch (err) {
+        failure = `lỗi: ${err}`;
+      }
+      if (retriesLeft > 0) {
+        setTimeout(() => void send(retriesLeft - 1), 5000);
+      } else {
+        this.logger.warn(
+          `Không ghi được gợi ý ${recommendationId} đã làm xong (attempt ${attemptId}): ${failure}`,
+        );
+      }
+    };
+    void send(1);
   }
 
   async getAttemptDetails(attemptId: string, userId: string) {

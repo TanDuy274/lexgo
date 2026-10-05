@@ -1,425 +1,378 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useState } from "react";
-import { ChevronRight, Users } from "lucide-react";
-import { fetchApi } from "@/lib/api";
+import { useState, type ComponentType, type ReactNode } from "react";
+import {
+  Bot,
+  CircleCheck,
+  CircleX,
+  GraduationCap,
+  Library,
+  RefreshCw,
+  Sparkles,
+  Target,
+  TriangleAlert,
+  UserPlus,
+  Users,
+  MessageSquareText,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { EmptyState } from "@/components/lexgo/empty-state";
-import { PageHeader } from "@/components/lexgo/page-header";
 import { cn } from "@/lib/utils";
+import { CoachPanel, JobsPanel, LabelPanel } from "./ai-panel";
+import { Delta, Sparkline } from "./charts";
+import { BankPanel, InventoryPanel, TodoPanel } from "./content-panel";
+import { dayLabel, forbidden, nf, useOverview, type Overview, type Source } from "./data";
+import { ActivityPanel, MasteryPanel, PredictionPanel, WeakTopicsPanel } from "./learning";
+import { SectionLabel } from "./panel";
 
 /**
- * Tổng quan admin: chỉ những gì admin cần để ra quyết định.
- * 1. Học viên có đang học không (3 số + bài nộp 14 ngày) · 2. Nội dung có gì cần xử lý (chỉ hiện khi có)
- * · 3. Nên bổ sung câu ở đâu (phần học viên yếu nhất). Số học viên: analytics-svc C10
- * (docs/api-contracts/admin-overview.md); chưa có thì báo, không dùng số mẫu.
+ * Tổng quan admin: nhìn một lần biết hệ thống đang thế nào.
+ * 1. Trạng thái các dịch vụ · 2. Chỉ số chính có so sánh kỳ trước · 3. Hoạt động + việc cần xử lý
+ * · 4. Học viên (năng lực, điểm dự đoán, chủ đề yếu) · 5. Trợ lý AI · 6. Nội dung.
+ * Chỉ số thật, không số mẫu. Nguồn và cách tính: components/admin/overview/data.ts.
  */
 
-type Loadable<T> = T | null | undefined;
-
-type ContentStats = {
-  byPart: { code: string; questions: number }[];
-  total: number;
-  missingLabels: number;
-  missingExplanation: number;
-  pending: number;
-};
-
-type JobsSummary = {
-  failed_7d: number;
-  stuck: number;
-  last_error: string | null;
-};
-
-type Dim = {
-  name: string;
-  avg_mastery_pct: number;
-  learners: number;
-  n_answers: number;
-};
-type LearnerOverview = {
-  learners: number;
-  active_7d: number;
-  attempts_total: number;
-  attempts_7d: number;
-  daily: { date: string; attempts: number }[];
-  prediction: { avg_total: number | null; n_learners: number };
-  parts: (Dim & { part_id: number })[];
-  grammar_topics: (Dim & { topic_id: number })[];
-};
-
-const WEAK = 50;
-/** Số câu mỗi Part trong một đề Full Test (chuẩn đề TOEIC LR) */
-const PER_TEST: Record<number, number> = {
-  1: 6,
-  2: 25,
-  3: 39,
-  4: 30,
-  5: 30,
-  6: 16,
-  7: 54,
-};
-/** Ngân hàng ít hơn 2 đề câu ở một Part thì bài luyện sẽ lặp lại câu học viên đã làm */
-const THIN_TESTS = 2;
-const PART_NAMES: Record<number, string> = {
-  1: "Mô tả tranh",
-  2: "Hỏi – đáp",
-  3: "Hội thoại",
-  4: "Bài nói",
-  5: "Hoàn thành câu",
-  6: "Hoàn thành đoạn văn",
-  7: "Đọc hiểu",
-};
-/** Trang sinh câu bằng AI chỉ làm câu đơn; các Part theo nhóm mở trình soạn */
-const AI_PARTS = [1, 2, 5];
-const MAX_WEAK = 4;
-
-async function load<T>(path: string): Promise<T | null> {
-  try {
-    return (await fetchApi(path, { silent: true })) as T;
-  } catch {
-    return null;
-  }
-}
+const RANGES = [7, 30, 90] as const;
 
 export function AdminOverview() {
-  const [content, setContent] = useState<Loadable<ContentStats>>(undefined);
-  const [jobs, setJobs] = useState<Loadable<JobsSummary>>(undefined);
-  const [learners, setLearners] =
-    useState<Loadable<LearnerOverview>>(undefined);
-
-  useEffect(() => {
-    load<ContentStats>("/content-svc/questions/stats").then(setContent);
-    load<JobsSummary>("/ai-svc/generate/jobs/summary").then(setJobs);
-    load<LearnerOverview>("/analytics-svc/admin/overview").then(setLearners);
-  }, []);
-
-  const description = [
-    content && `Ngân hàng ${content.total.toLocaleString("vi-VN")} câu`,
-    learners && `${learners.learners} học viên`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const [days, setDays] = useState<number>(30);
+  const { data, updatedAt, refreshing, refresh } = useOverview(days);
+  const learners = data?.learners;
+  const showLearners = !forbidden(learners);
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-8">
-      <PageHeader
-        title="Tổng quan"
-        description={
-          description || "Học viên đang học thế nào, việc nào cần xử lý."
-        }
-      />
-
-      <LearnerRow data={learners} />
-
-      <div className="grid items-start gap-8 lg:grid-cols-2">
-        <Todo content={content} jobs={jobs} />
-        <WeakAreas data={learners} />
-      </div>
-    </div>
-  );
-}
-
-// ---------- 1. Học viên có đang học không ----------
-
-function LearnerRow({ data }: { data: Loadable<LearnerOverview> }) {
-  if (data === undefined) return <Skeleton className="h-32 w-full" />;
-  if (data === null) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        Chưa có số liệu học viên: analytics-svc chưa có endpoint tổng quan
-        (C10).
-      </p>
-    );
-  }
-  return (
-    <div className="grid gap-4 md:grid-cols-[1fr_1.6fr_1fr]">
-      <Tile
-        label="Học viên hoạt động"
-        value={`${data.active_7d} / ${data.learners}`}
-        hint="có làm bài trong 7 ngày"
-      />
-      <Card>
-        <CardContent className="flex items-end justify-between gap-6">
-          <div className="flex flex-col gap-1">
-            <span className="text-sm text-muted-foreground">
-              Bài nộp 7 ngày
-            </span>
-            <b className="text-[28px] leading-8">{data.attempts_7d}</b>
-            <span className="text-xs text-muted-foreground">
-              {data.attempts_total} bài từ trước tới nay
-            </span>
-          </div>
-          <DailyBars days={data.daily} />
-        </CardContent>
-      </Card>
-      <Tile
-        label="Điểm dự đoán trung bình"
-        value={data.prediction.avg_total ?? "—"}
-        hint={
-          data.prediction.n_learners
-            ? `trên ${data.prediction.n_learners} học viên đủ dữ liệu`
-            : "chưa ai đủ dữ liệu"
-        }
-      />
-    </div>
-  );
-}
-
-function Tile({
-  label,
-  value,
-  hint,
-}: {
-  label: string;
-  value: number | string;
-  hint?: string;
-}) {
-  return (
-    <Card>
-      <CardContent className="flex flex-col gap-1">
-        <span className="text-sm text-muted-foreground">{label}</span>
-        <b className="text-[28px] leading-8">{value}</b>
-        {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
-      </CardContent>
-    </Card>
-  );
-}
-
-/** Cột bài nộp 14 ngày: một màu, cột hôm nay đậm, chỉ ghi ngày đầu / cuối; số từng ngày khi rê chuột. */
-function DailyBars({ days }: { days: LearnerOverview["daily"] }) {
-  const max = Math.max(1, ...days.map((d) => d.attempts));
-  const label = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
-  return (
-    <figure
-      className="flex w-full max-w-64 flex-col gap-1"
-      aria-label={`Bài nộp 14 ngày: ${days.map((d) => d.attempts).join(", ")}`}
-    >
-      <div className="flex h-14 items-end gap-0.5">
-        {days.map((d, i) => (
-          <span
-            key={d.date}
-            title={`${label(d.date)}: ${d.attempts} bài`}
-            className={cn(
-              "flex-1 rounded-t-sm",
-              d.attempts === 0
-                ? "bg-muted"
-                : i === days.length - 1
-                  ? "bg-primary"
-                  : "bg-primary/40",
-            )}
-            style={{
-              height: d.attempts
-                ? `${Math.max(12, (d.attempts / max) * 100)}%`
-                : "4px",
-            }}
-          />
-        ))}
-      </div>
-      <figcaption className="flex justify-between text-[11px] text-muted-foreground">
-        <span>{days[0] && label(days[0].date)}</span>
-        <span>Hôm nay</span>
-      </figcaption>
-    </figure>
-  );
-}
-
-// ---------- 2. Cần xử lý ----------
-
-type TodoItem = { title: string; detail: string; count: number; href: string };
-
-function Todo({
-  content,
-  jobs,
-}: {
-  content: Loadable<ContentStats>;
-  jobs: Loadable<JobsSummary>;
-}) {
-  const items: TodoItem[] = [];
-  if (content?.pending)
-    items.push({
-      title: "Duyệt câu hỏi",
-      detail: "Câu chờ duyệt chưa được đưa vào đề và bài luyện",
-      count: content.pending,
-      href: "/dashboard/content/questions?status=pending",
-    });
-  if (content?.missingLabels)
-    items.push({
-      title: "Gắn nhãn câu hỏi",
-      detail:
-        "Thiếu chủ đề / độ khó thì bài luyện không chọn đúng mức cho học viên",
-      count: content.missingLabels,
-      href: "/dashboard/content/questions?missing=labels",
-    });
-  if (content?.missingExplanation)
-    items.push({
-      title: "Viết giải thích",
-      detail: "Học viên xem lại câu sai sẽ không có lời giải",
-      count: content.missingExplanation,
-      href: "/dashboard/content/questions?missing=explanation",
-    });
-  if (jobs && jobs.failed_7d + jobs.stuck > 0)
-    items.push({
-      title: "Job AI lỗi hoặc treo",
-      detail: [
-        jobs.failed_7d && `${jobs.failed_7d} lỗi trong 7 ngày`,
-        jobs.stuck && `${jobs.stuck} treo quá 30 phút`,
-      ]
-        .filter(Boolean)
-        .join(" · "),
-      count: jobs.failed_7d + jobs.stuck,
-      href: "/dashboard/content/exam-pool?lots=all",
-    });
-  // Ngân hàng mỏng: gộp thành một việc, chỉ ra Part mỏng nhất so với số câu một đề cần
-  const thin = (content?.byPart ?? [])
-    .map((p) => {
-      const id = Number(p.code.slice(1));
-      return { id, n: p.questions, tests: p.questions / (PER_TEST[id] ?? 1) };
-    })
-    .filter((p) => p.tests < THIN_TESTS)
-    .sort((a, b) => a.tests - b.tests);
-  if (thin.length)
-    items.push({
-      title: "Bổ sung câu cho ngân hàng",
-      detail: `${thin.length}/7 Part chưa đủ ${THIN_TESTS} đề câu, bài luyện sẽ lặp lại câu cũ. Mỏng nhất: Part ${thin[0].id} (${thin[0].n} câu, 1 đề cần ${PER_TEST[thin[0].id]})`,
-      count: thin.length,
-      href: `/dashboard/content/questions?part=P${thin[0].id}`,
-    });
-
-  return (
-    <section className="flex flex-col gap-3" aria-labelledby="todo-title">
-      <h2 id="todo-title" className="text-xl font-bold">
-        Cần xử lý
-      </h2>
-      {content === undefined || jobs === undefined ? (
-        <Skeleton className="h-32 w-full" />
-      ) : items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          Không có việc nào cần xử lý.
-        </p>
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {items.map((it) => (
-            <li key={it.title}>
-              <Link
-                href={it.href}
-                className="grid min-h-16 grid-cols-[minmax(0,1fr)_auto_1.25rem] items-center gap-4 rounded-xl border bg-card px-4 py-3 text-sm hover:bg-muted/40"
+    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h1 className="font-display text-[32px] leading-10 font-bold">Tổng quan</h1>
+          <p className="text-sm text-muted-foreground">
+            {updatedAt
+              ? `Cập nhật lúc ${updatedAt.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })} · tự làm mới mỗi phút`
+              : "Đang tải số liệu…"}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <div role="radiogroup" aria-label="Khoảng thời gian" className="flex rounded-lg bg-muted p-0.5">
+            {RANGES.map((r) => (
+              <button
+                key={r}
+                role="radio"
+                aria-checked={days === r}
+                onClick={() => setDays(r)}
+                className={cn(
+                  "cursor-pointer rounded-md px-3 py-1 text-sm font-semibold text-muted-foreground transition-colors",
+                  days === r ? "bg-card text-foreground shadow-sm" : "hover:text-foreground",
+                )}
               >
-                <span className="flex min-w-0 flex-col gap-0.5">
-                  <b>{it.title}</b>
-                  <span className="text-xs text-muted-foreground">
-                    {it.detail}
-                  </span>
-                </span>
-                <b className="text-lg">{it.count.toLocaleString("vi-VN")}</b>
-                <ChevronRight className="size-4 text-muted-foreground" />
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
+                {r} ngày
+              </button>
+            ))}
+          </div>
+          <Button variant="outline" size="icon" onClick={refresh} aria-label="Làm mới số liệu" disabled={refreshing}>
+            <RefreshCw className={cn(refreshing && "animate-spin")} />
+          </Button>
+        </div>
+      </header>
+
+      <div className={cn("flex flex-col gap-6 transition-opacity", refreshing && "opacity-60")}>
+        <SystemStatus data={data} />
+
+        {showLearners && <Kpis data={data} days={days} />}
+
+        <div className="grid items-stretch gap-6 xl:grid-cols-3">
+          {showLearners ? (
+            <ActivityPanel source={learners} days={days} className="xl:col-span-2" />
+          ) : (
+            <BankPanel all={data?.content} practice={data?.practicePool} className="xl:col-span-2" />
+          )}
+          <TodoPanel data={data} />
+        </div>
+
+        {showLearners && (
+          <>
+            <SectionLabel icon={GraduationCap}>Học viên</SectionLabel>
+            <div className="grid items-start gap-6 lg:grid-cols-2 xl:grid-cols-3">
+              <MasteryPanel source={learners} />
+              <PredictionPanel source={learners} />
+              <WeakTopicsPanel source={learners} />
+            </div>
+          </>
+        )}
+
+        <SectionLabel icon={Sparkles}>Trợ lý AI</SectionLabel>
+        <div className="grid items-start gap-6 lg:grid-cols-2 xl:grid-cols-3">
+          {!forbidden(data?.coach) && <CoachPanel source={data?.coach} />}
+          <LabelPanel labels={data?.labels} content={data?.content} />
+          <JobsPanel jobs={data?.jobs} status={data?.aiStatus} days={days} />
+        </div>
+
+        <SectionLabel icon={Library}>Nội dung</SectionLabel>
+        <div className="grid items-start gap-6 xl:grid-cols-3">
+          {showLearners && <BankPanel all={data?.content} practice={data?.practicePool} className="xl:col-span-2" />}
+          <InventoryPanel data={data} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------- Trạng thái hệ thống ----------
+
+type Health = "loading" | "ok" | "warn" | "down";
+
+function health(s: Source<unknown>): Health {
+  return s === undefined ? "loading" : s.error !== undefined ? "down" : "ok";
+}
+
+function SystemStatus({ data }: { data: Overview | undefined }) {
+  const ai = data?.aiStatus;
+  const jobs = data?.jobs?.data;
+  const checks: { name: string; state: Health; detail: string }[] = [
+    { name: "Nội dung", state: health(data?.content), detail: "content-svc" },
+    ...(forbidden(data?.learners) ? [] : [{ name: "Phân tích", state: health(data?.learners), detail: "analytics-svc" }]),
+    ...(forbidden(data?.users) ? [] : [{ name: "Tài khoản", state: health(data?.users), detail: "user-svc" }]),
+    {
+      name: "Dịch vụ AI",
+      state: ai === undefined ? "loading" : ai.data?.api ? "ok" : "down",
+      detail: "ai-svc",
+    },
+    {
+      name: "Bộ xử lý AI",
+      state: ai === undefined ? "loading" : !ai.data?.queue || !ai.data.worker ? "down" : ai.data.waiting ? "warn" : "ok",
+      detail: !ai?.data
+        ? "ai-consumer"
+        : !ai.data.queue
+          ? "không kết nối hàng đợi"
+          : !ai.data.worker
+            ? `dừng${ai.data.waiting ? ` · ${ai.data.waiting} việc chờ` : ""}`
+            : `${ai.data.consumers} worker · ${ai.data.waiting ?? 0} việc chờ`,
+    },
+    {
+      name: "Job AI",
+      state: data?.jobs === undefined ? "loading" : !jobs ? "down" : jobs.failed_7d + jobs.stuck > 0 ? "warn" : "ok",
+      detail: !jobs
+        ? "ai-svc"
+        : jobs.failed_7d + jobs.stuck > 0
+          ? [jobs.failed_7d && `${jobs.failed_7d} lỗi 7 ngày`, jobs.stuck && `${jobs.stuck} treo`].filter(Boolean).join(" · ")
+          : "0 lỗi / 7 ngày",
+    },
+  ];
+  const down = checks.filter((c) => c.state === "down").length;
+  const warn = checks.filter((c) => c.state === "warn").length;
+  const loading = checks.some((c) => c.state === "loading");
+  const overall: Health = loading ? "loading" : down ? "down" : warn ? "warn" : "ok";
+  const headline = {
+    loading: "Đang kiểm tra hệ thống…",
+    ok: "Hệ thống hoạt động bình thường",
+    warn: `${warn} mục cần chú ý`,
+    down: `${down} thành phần đang lỗi`,
+  }[overall];
+
+  return (
+    <section
+      aria-label="Trạng thái hệ thống"
+      className="flex flex-col gap-4 rounded-2xl bg-card p-4 ring-1 ring-foreground/8 shadow-card lg:flex-row lg:items-center"
+    >
+      <div className="flex shrink-0 items-center gap-3 lg:w-52">
+        <StatusIcon state={overall} large />
+        <div className="flex flex-col">
+          <b className="text-sm">{headline}</b>
+          <span className="text-xs text-muted-foreground">{checks.length} thành phần được theo dõi</span>
+        </div>
+      </div>
+      <ul className="grid flex-1 grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6 lg:border-l lg:pl-4">
+        {checks.map((c) => (
+          <li
+            key={c.name}
+            className={cn(
+              "flex min-w-0 items-start gap-2 rounded-lg px-2.5 py-2",
+              c.state === "down" && "bg-destructive/6",
+              c.state === "warn" && "bg-warning/10",
+            )}
+          >
+            <StatusIcon state={c.state} />
+            <span className="flex min-w-0 flex-col leading-tight">
+              <span className="truncate text-sm font-semibold">{c.name}</span>
+              <span className="text-[11px] text-muted-foreground">
+                {c.state === "down" && c.detail.endsWith("svc") ? `${c.detail} không phản hồi` : c.detail}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
 
-// ---------- 3. Nên bổ sung câu ở đâu ----------
+function StatusIcon({ state, large }: { state: Health; large?: boolean }) {
+  const size = large ? "size-9 p-2" : "size-4 mt-0.5";
+  if (state === "loading") return <Skeleton className={cn("shrink-0 rounded-full", large ? "size-9" : "size-4 mt-0.5")} />;
+  const [Icon, cls, label] = {
+    ok: [CircleCheck, "text-[oklch(0.5_0.13_155)] bg-success/12", "Bình thường"],
+    warn: [TriangleAlert, "text-warning-foreground bg-warning/20", "Cần chú ý"],
+    down: [CircleX, "text-destructive bg-destructive/10", "Lỗi"],
+  }[state] as [ComponentType<{ className?: string; "aria-label"?: string }>, string, string];
+  return <Icon className={cn("shrink-0 rounded-full", size, cls, !large && "bg-transparent")} aria-label={label} />;
+}
 
-type WeakRow = Dim & { key: string; tag: string; href: string };
+// ---------- Chỉ số chính ----------
 
-function WeakAreas({ data }: { data: Loadable<LearnerOverview> }) {
-  const rows: WeakRow[] = data
-    ? [
-        ...data.parts.map((p) => ({
-          ...p,
-          key: `p${p.part_id}`,
-          name: `Part ${p.part_id} · ${PART_NAMES[p.part_id] ?? ""}`,
-          tag: "Part",
-          href: AI_PARTS.includes(p.part_id)
-            ? "/dashboard/content/practice-pool"
-            : `/dashboard/content/questions/new?part=P${p.part_id}`,
-        })),
-        ...data.grammar_topics.map((t) => ({
-          ...t,
-          key: `g${t.topic_id}`,
-          tag: "Chủ đề",
-          // Chủ đề học viên yếu: lấp ở Kho luyện tập (docs/phan_tich_sinh_bang_ai.md §4)
-          href: "/dashboard/content/practice-pool",
-        })),
-      ]
-        .sort((a, b) => a.avg_mastery_pct - b.avg_mastery_pct)
-        .slice(0, MAX_WEAK)
-    : [];
-
+function Kpis({ data, days }: { data: Overview | undefined; days: number }) {
+  const l = data?.learners?.data;
+  const u = data?.users?.data;
+  const c = data?.coach?.data;
+  const prev = `${days} ngày trước`;
+  // Nhãn ngày cho tooltip sparkline: ngày cuối là hôm nay (theo giờ VN, cùng cách chia ngày của API)
+  const dayNames = (dates: string[]) => dates.map((d, i) => (i === dates.length - 1 ? `Hôm nay (${dayLabel(d)})` : dayLabel(d)));
+  const lDays = l && dayNames(l.daily.map((d) => d.date));
   return (
-    <section className="flex flex-col gap-3" aria-labelledby="weak-title">
-      <h2 id="weak-title" className="text-xl font-bold">
-        Học viên yếu ở đâu
-      </h2>
-      {data === undefined ? (
-        <Skeleton className="h-32 w-full" />
-      ) : rows.length === 0 ? (
-        <Card>
-          <CardContent>
-            <EmptyState
-              icon={Users}
-              message={
-                data === null
-                  ? "Chưa có số liệu học viên: analytics-svc chưa có endpoint tổng quan (C10)."
-                  : "Chưa có học viên nào làm bài."
-              }
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <Kpi
+        icon={Users}
+        label="Học viên hoạt động"
+        source={data?.learners}
+        value={l && nf(l.period.active)}
+        delta={l && <Delta current={l.period.active} previous={l.period.previous.active} period={prev} />}
+        hint={l && `${nf(l.learners)} học viên từng làm bài`}
+        trend={
+          l && (
+            <Sparkline
+              values={l.daily.map((d) => d.learners)}
+              labels={lDays}
+              describe={(i) => `${nf(l.daily[i].learners)} học viên · ${nf(l.daily[i].attempts)} bài`}
+              label="Học viên hoạt động mỗi ngày"
             />
-          </CardContent>
-        </Card>
+          )
+        }
+      />
+      <Kpi
+        icon={MessageSquareText}
+        label="Câu trả lời"
+        source={data?.learners}
+        value={l && nf(l.period.answers)}
+        delta={l && <Delta current={l.period.answers} previous={l.period.previous.answers} period={prev} />}
+        hint={l && `${nf(l.answers_total)} câu từ trước tới nay`}
+        trend={
+          l && (
+            <Sparkline
+              values={l.daily.map((d) => d.answers)}
+              labels={lDays}
+              describe={(i) => `${nf(l.daily[i].answers)} câu`}
+              label="Câu trả lời mỗi ngày"
+            />
+          )
+        }
+      />
+      <Kpi
+        icon={Target}
+        label="Tỉ lệ trả lời đúng"
+        source={data?.learners}
+        value={l && (l.period.accuracy_pct == null ? "—" : `${nf(l.period.accuracy_pct, 1)}%`)}
+        delta={l && <Delta current={l.period.accuracy_pct} previous={l.period.previous.accuracy_pct} unit="pp" period={prev} />}
+        hint={l && `trên ${nf(l.period.answers)} câu trong ${days} ngày`}
+        trend={
+          l && (
+            <Sparkline
+              values={l.daily.map((d) => d.accuracy_pct)}
+              labels={lDays}
+              describe={(i) => {
+                const d = l.daily[i];
+                return d.accuracy_pct == null ? "không có câu trả lời" : `${nf(d.accuracy_pct, 1)}% đúng · ${nf(d.answers)} câu`;
+              }}
+              label="Tỉ lệ đúng mỗi ngày"
+            />
+          )
+        }
+      />
+      {!forbidden(data?.users) && (
+        <Kpi
+          icon={UserPlus}
+          label="Tài khoản mới"
+          source={data?.users}
+          value={u && nf(u.newUsers)}
+          delta={u && <Delta current={u.newUsers} previous={u.newUsersPrev} period={prev} />}
+          hint={u && `tổng ${nf(u.total)} tài khoản${u.locked ? ` · ${u.locked} bị khóa` : ""}`}
+          trend={
+            u && (
+              <Sparkline
+                values={u.daily.map((d) => d.users)}
+                labels={dayNames(u.daily.map((d) => d.date))}
+                describe={(i) => `${nf(u.daily[i].users)} tài khoản mới`}
+                label="Tài khoản đăng ký mỗi ngày"
+              />
+            )
+          }
+        />
+      )}
+      {!forbidden(data?.coach) && (
+        <Kpi
+          icon={Bot}
+          label="Làm theo gợi ý AI"
+          source={data?.coach}
+          value={
+            c &&
+            (c.total ? (
+              <span className="flex items-baseline gap-3">
+                <span>
+                  {nf(c.accept_rate, 1)}% <span className="text-xs font-medium text-muted-foreground">bấm theo</span>
+                </span>
+                <span>
+                  {nf(c.complete_rate, 1)}% <span className="text-xs font-medium text-muted-foreground">làm xong</span>
+                </span>
+              </span>
+            ) : (
+              "—"
+            ))
+          }
+          hint={
+            c &&
+            (c.total
+              ? `${nf(c.total)} gợi ý của AI Coach · ${nf(c.completed)} bài đã nộp`
+              : "chưa có gợi ý nào được ghi nhận")
+          }
+        />
+      )}
+    </div>
+  );
+}
+
+function Kpi({
+  icon: Icon,
+  label,
+  source,
+  value,
+  delta,
+  hint,
+  trend,
+}: {
+  icon: ComponentType<{ className?: string }>;
+  label: string;
+  source: Source<unknown>;
+  value?: ReactNode;
+  delta?: ReactNode;
+  hint?: string | false;
+  trend?: ReactNode;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-2 rounded-2xl bg-card p-4 ring-1 ring-foreground/8 shadow-card">
+      <span className="flex items-center gap-2 text-sm text-muted-foreground">
+        <span className="grid size-7 place-items-center rounded-lg bg-primary/6 text-primary">
+          <Icon className="size-4" />
+        </span>
+        {label}
+      </span>
+      {source === undefined ? (
+        <Skeleton className="h-16 w-full" />
+      ) : source.error !== undefined ? (
+        <span className="text-sm text-destructive">Không tải được</span>
       ) : (
         <>
-          <ul className="flex flex-col">
-            {rows.map((r) => {
-              const weak = r.avg_mastery_pct < WEAK;
-              return (
-                <li
-                  key={r.key}
-                  className="grid min-h-14 grid-cols-[minmax(0,12rem)_minmax(0,1fr)_3rem_auto] items-center gap-4 border-b text-sm"
-                >
-                  <span className="flex min-w-0 flex-col">
-                    <b className="truncate">{r.name}</b>
-                    <span className="text-xs text-muted-foreground">
-                      {r.tag} · {r.learners} học viên
-                    </span>
-                  </span>
-                  <span
-                    className="h-2 overflow-hidden rounded-full bg-muted"
-                    role="img"
-                    aria-label={`Trung bình ${Math.round(r.avg_mastery_pct)}%`}
-                  >
-                    <span
-                      className={cn(
-                        "block h-full rounded-full",
-                        weak ? "bg-warning" : "bg-primary",
-                      )}
-                      style={{ width: `${Math.min(100, r.avg_mastery_pct)}%` }}
-                    />
-                  </span>
-                  <b className="text-right">{Math.round(r.avg_mastery_pct)}%</b>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    render={<Link href={r.href} />}
-                    nativeButton={false}
-                  >
-                    Thêm câu
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
-          <p className="text-xs text-muted-foreground">
-            Mức thành thạo trung bình của học viên. Thanh cam: dưới {WEAK}%.
-          </p>
+          <b className="text-[28px] leading-8 font-bold">{value}</b>
+          <div className="min-h-5">{delta}</div>
+          {trend}
+          {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
         </>
       )}
-    </section>
+    </div>
   );
 }

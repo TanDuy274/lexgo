@@ -35,6 +35,12 @@ export class UusersController {
     return this.uusersService.findAll({ search, role, page, limit });
   }
 
+  /** Số người dùng cho trang Tổng quan admin: tổng, theo vai trò / trạng thái, đăng ký mới theo ngày. */
+  @Get('admin/stats')
+  stats(@Query('days') days?: string) {
+    return this.uusersService.stats(Number(days) || 14);
+  }
+
   @Get('admin/list')
   findAdminUsers(
     @Query('search') search?: string,
@@ -68,7 +74,9 @@ export class UusersController {
   /** Admin không tự khóa / tự hạ quyền mình, tránh hệ thống mất admin cuối cùng */
   private assertNotSelf(req: any, id: string) {
     if (req.user?.sub === id) {
-      throw new BadRequestException('Không thể tự đổi trạng thái hoặc vai trò của chính mình');
+      throw new BadRequestException(
+        'Không thể tự đổi trạng thái hoặc vai trò của chính mình',
+      );
     }
   }
 }

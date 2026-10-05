@@ -47,6 +47,9 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-viz-1: var(--viz-1);
+  --color-viz-2: var(--viz-2);
+  --color-viz-grid: var(--viz-grid);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -107,6 +110,10 @@
   --chart-3: oklch(0.62 0.11 195);
   --chart-4: oklch(0.78 0.09 190);
   --chart-5: oklch(0.72 0.14 80);
+  /* Biểu đồ Tổng quan: 2 chuỗi (Nghe / Đọc, kho đề / kho luyện), đã kiểm tra CVD bằng dataviz validator */
+  --viz-1: #007daa;
+  --viz-2: #e48e26;
+  --viz-grid: oklch(0.93 0.01 220);
 
   /* Admin: sidebar sáng (nền card, mục đang chọn pha 8% primary) — khác sidebar navy của web-client */
   --sidebar: var(--card);
@@ -153,6 +160,9 @@
   --sidebar-accent-foreground: oklch(0.96 0.01 220);
   --sidebar-border: oklch(1 0 0 / 8%);
   --sidebar-ring: oklch(0.62 0.11 195);
+  --viz-1: #1f93b8;
+  --viz-2: #cf8020;
+  --viz-grid: oklch(1 0 0 / 8%);
 }
 
 @layer base {

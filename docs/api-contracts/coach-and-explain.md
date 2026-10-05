@@ -49,6 +49,8 @@ Trang Coach dùng dạng **run** để hiện từng bước Coach đang làm (g
   cả hai lỗi → `fallback: true`, `reply` dựng từ số liệu đã lấy (báo cáo bài / lỗi / điểm / nhiệm vụ lộ trình / next-actions).
 - Mọi action (trừ `path_updated`) có `recommendation_id`: một dòng `ai_svc.recommendation_logs` kèm `source`
   (`coach_created` | `path_task` | `next_action` | `attempt_weak`), `dimension_type`, `dimension_id`.
+- (thêm 05/10) `href` mở bài làm (`/exam/…`, `/practice/targeted?…`) có thêm `rec=<recommendation_id>`; link khác
+  (vd. `/journey`) thì không.
 
 **Tools** (gọi bằng bearer token của người dùng):
 
@@ -69,7 +71,18 @@ Trang Coach dùng dạng **run** để hiện từng bước Coach đang làm (g
 ## 2. Gợi ý (FR-20)
 - `POST /api/ai-svc/coach/recommendations/{id}/accept` (JWT): người học bấm thẻ / nút, set `was_accepted = true`. `204`.
 - `GET /api/ai-svc/coach/recommendations/stats` (JWT, admin):
-  `{ total, accepted, accept_rate, by_source: [{ source, total, accepted, accept_rate }] }`.
+  `{ total, accepted, accept_rate, completed, complete_rate, by_source: [{ source, total, accepted, accept_rate, completed, complete_rate }] }`.
+  `completed` / `complete_rate` thêm 05/10.
+
+**Tầng 2: làm xong (thêm 05/10).** "Bấm theo" chỉ cho biết người học có quan tâm; "làm xong" = nộp bài mở từ gợi ý.
+1. web-client: `/practice/targeted` giữ `rec` khi chuyển sang `/exam/{id}`; trang làm bài gửi `recommendationId` trong
+   `POST /practice-svc/attempts/submit` (field tùy chọn).
+2. practice-svc: lưu bài xong thì gọi (fire-and-forget, lỗi mạng / 5xx thử lại 1 lần sau 5 s)
+   `POST ai-svc /coach/internal/recommendations/{id}/completed`, header `x-internal-secret`,
+   body `{ "user_id": "uuid", "attempt_id": "uuid" }`.
+3. ai-svc: gợi ý phải thuộc đúng `user_id` (không thì `404`, sai secret `401`); ghi `completed_at`,
+   `completed_attempt_id` cho lần nộp đầu (nộp lại không đổi) và set `was_accepted = true`. `204`.
+Gợi ý đã làm xong luôn được tính là đã bấm theo, nên `completed ≤ accepted`.
 
 ## 3. `POST /explain-question` (nội bộ, content-svc → ai-svc): thêm field
 ```jsonc

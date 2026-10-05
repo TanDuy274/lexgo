@@ -637,6 +637,47 @@ def get_error_profile(
 # ---------------------------------------------------------------------------
 # 6. GET /me/next-actions
 # ---------------------------------------------------------------------------
+MAX_NEXT_ACTIONS = 3
+
+
+def _weaker_skill(rows: list, user_id: uuid.UUID, db: Session) -> Optional[str]:
+    """Kỹ năng yếu hơn: điểm dự đoán Nghe / Đọc (cùng hàm /me/prediction); chưa đủ dữ liệu dự đoán thì so
+    mastery trung bình các Part của mỗi kỹ năng. Không so được → None."""
+    pred = get_prediction(target=None, user_id=user_id, db=db)
+    if pred.get("listening") and pred.get("reading"):
+        return "listening" if pred["listening"]["point"] < pred["reading"]["point"] else "reading"
+    avg = {}
+    for skill, parts in (("listening", LISTENING_PARTS), ("reading", READING_PARTS)):
+        vals = [
+            mastery.mastery_pct(float(r.theta), compute_mean_b(db, "part", r.dimension_id))
+            for r in rows
+            if r.dimension_type == "part" and r.dimension_id in parts
+        ]
+        if vals:
+            avg[skill] = sum(vals) / len(vals)
+    return min(avg, key=avg.get) if len(avg) == 2 else None
+
+
+def _balance_by_skill(candidates: list[dict], weaker: Optional[str], k: int) -> list[dict]:
+    """Chọn k action, cân bằng Nghe / Đọc. Xếp thuần theo priority thì Đọc luôn thắng: Đọc có thêm ~10 chủ đề ngữ
+    pháp, mỗi chủ đề ít câu nên SE cao (+0.3·SE), còn mỗi Part nghe gom nhiều câu nên SE thấp → Part nghe xếp hạng
+    6–17, lộ trình không bao giờ có chặng nghe (kiểm tra 05/10).
+    1. Mỗi kỹ năng còn yếu (action tốt nhất < ngưỡng điểm mạnh) có ít nhất 1 action — kỹ năng yếu hơn trước.
+    2. Chỗ còn lại: ưu tiên action còn yếu của kỹ năng yếu hơn, rồi theo priority.
+    Kết quả xếp lại theo priority để rank vẫn là "nên làm trước"."""
+    strong = STRENGTH_RULE["min_mastery_pct"]
+    order = [weaker, "reading" if weaker == "listening" else "listening"] if weaker else ["listening", "reading"]
+    picked: list[dict] = []
+    for skill in order:
+        best = next((c for c in candidates if c["action"]["skill"] == skill), None)
+        if best and best["action"]["mastery_pct"] < strong and len(picked) < k:
+            picked.append(best)
+    rest = [c for c in candidates if c not in picked]
+    rest.sort(key=lambda c: not (c["action"]["skill"] == weaker and c["action"]["mastery_pct"] < strong))
+    picked += rest[: k - len(picked)]
+    picked.sort(key=lambda c: (-c["priority"], -c["w_part"], c["action"]["dimension_id"]))
+    return picked
+
 @router.get("/next-actions")
 def get_next_actions(
     user_id: uuid.UUID = Depends(get_current_user_id),
@@ -698,6 +739,7 @@ def get_next_actions(
                 "dimension_id": r.dimension_id,
                 "name": name,
                 "part_id": part_id_for_action,
+                "skill": "listening" if part_id_for_action in LISTENING_PARTS else "reading",
                 "mastery_pct": round(pct, 1),
                 "priority": round(priority, 2),
                 "reasons": reasons,
@@ -706,7 +748,7 @@ def get_next_actions(
         })
 
     candidates.sort(key=lambda c: (-c["priority"], -c["w_part"], c["action"]["dimension_id"]))
-    top3 = candidates[:3]
+    top3 = _balance_by_skill(candidates, _weaker_skill(rows, user_id, db), MAX_NEXT_ACTIONS)
     for i, c in enumerate(top3, start=1):
         c["action"]["rank"] = i
 

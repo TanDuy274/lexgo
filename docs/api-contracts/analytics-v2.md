@@ -126,7 +126,7 @@ Mỗi điểm là 1 snapshot sau 1 attempt, sắp tăng dần theo `t`.
     { "rank": 1,
       "type": "targeted_practice",
       "dimension_type": "grammar_topic", "dimension_id": 12, "name": "Mệnh đề quan hệ",
-      "part_id": 5,
+      "part_id": 5, "skill": "reading",
       "mastery_pct": 38.0, "priority": 0.71,
       "reasons": ["Đúng 38% (24 câu)", "Sai lặp lại 4 lần trong 10 câu gần nhất"],
       "suggested": { "n_questions": 10, "difficulty": "easy", "target_b": -0.4 } }
@@ -135,6 +135,12 @@ Mỗi điểm là 1 snapshot sau 1 attempt, sắp tăng dần theo `t`.
 }
 ```
 - Tối đa 3 action. `type` hiện chỉ có `targeted_practice` (sau này có thể thêm `vocab_review`, `full_test`).
+- `skill` (thêm 05/10): `listening` nếu `part_id` ≤ 4, ngược lại `reading` (chủ đề ngữ pháp lấy Part chiếm đa số của chủ đề).
+- **Cân bằng Nghe / Đọc (05/10).** Xếp thuần theo `priority` thì Đọc luôn thắng (Đọc có thêm ~10 chủ đề ngữ pháp, mỗi chủ đề ít câu nên SE cao; Part nghe gom nhiều câu nên SE thấp): Part 1–4 xếp hạng 6–17, lộ trình không có chặng nghe nào. Cách chọn 3 action:
+  1. Kỹ năng yếu hơn = điểm dự đoán Nghe / Đọc thấp hơn (`/me/prediction`); chưa có dự đoán thì so mastery trung bình các Part.
+  2. Mỗi kỹ năng có action tốt nhất (priority cao nhất) còn dưới ngưỡng điểm mạnh 70% (`STRENGTH_RULE`) được 1 chỗ, kỹ năng yếu hơn trước.
+  3. Chỗ còn lại: action dưới 70% của kỹ năng yếu hơn trước, rồi theo `priority`.
+  4. `rank` xếp lại theo `priority`. Lộ trình (ai-svc) lấy chặng theo đúng thứ tự này nên luôn có chặng nghe khi Nghe còn yếu.
 - `suggested.difficulty` đã được map từ `target_b` sang `easy|medium|hard`, frontend truyền thẳng vào `generate-targeted`.
 - `reasons[]` là câu tiếng Việt sinh từ số liệu thật, **không** do LLM viết.
 

@@ -6,6 +6,7 @@ import { typeOrmConfig } from './config/typeorm.config';
 import { AuthModule } from './modules/auth/auth.module';
 import { UexamUgoalsModule } from './modules/exam-goals/exam-goals.module';
 import { UusersModule } from './modules/users/users.module';
+import { AuditLogsModule } from './modules/audit-logs/audit-logs.module';
 
 @Module({
   imports: [
@@ -13,6 +14,7 @@ import { UusersModule } from './modules/users/users.module';
     AuthModule,
     UexamUgoalsModule,
     UusersModule,
+    AuditLogsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -135,6 +135,10 @@ export default function LoginPage() {
                 >
                   Password
                 </label>
+                {/* Trang quên mật khẩu nằm ở web học viên (cùng host, ngoài basePath /admin) nên dùng <a> thường */}
+                <a href="/forgot-password" className="text-xs text-zinc-400 hover:text-white hover:underline">
+                  Quên mật khẩu?
+                </a>
               </div>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">

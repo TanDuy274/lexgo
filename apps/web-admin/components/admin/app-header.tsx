@@ -20,6 +20,7 @@ const LABELS: Record<string, { label: string; group?: string }> = {
   "/dashboard/knowledge-base": { label: "Kho tri thức", group: "AI" },
   "/dashboard/users": { label: "Người dùng", group: "Hệ thống" },
   "/dashboard/taxonomy": { label: "Phân loại", group: "Hệ thống" },
+  "/dashboard/audit-logs": { label: "Nhật ký quản trị", group: "Hệ thống" },
 };
 
 /** [nhóm menu] › [mục đang ở] › [Chi tiết | Tạo mới] — lấy mục khớp đường dẫn dài nhất. */

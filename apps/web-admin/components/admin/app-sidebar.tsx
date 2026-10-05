@@ -14,6 +14,7 @@ import {
   LogOut,
   Dumbbell,
   Lock,
+  ScrollText,
 } from "lucide-react";
 
 import {
@@ -40,9 +41,11 @@ type Item = {
   icon: ComponentType<{ className?: string }>;
   /** Khóa số lượng chờ duyệt hiện cạnh mục */
   badge?: "questions" | "vocabulary";
+  /** Chỉ hiện với admin (backend cũng chặn vai trò khác) */
+  adminOnly?: boolean;
 };
 
-// Menu 8 mục theo docs/pham_vi_admin.md §2
+// Menu 8 mục theo docs/pham_vi_admin.md §2, thêm "Nhật ký quản trị" (FR-25, chỉ admin)
 const groups: { label?: string; items: Item[] }[] = [
   { items: [{ title: "Tổng quan", url: "/dashboard", icon: LayoutDashboard }] },
   {
@@ -70,6 +73,7 @@ const groups: { label?: string; items: Item[] }[] = [
     items: [
       { title: "Người dùng", url: "/dashboard/users", icon: Users },
       { title: "Phân loại", url: "/dashboard/taxonomy", icon: Tags },
+      { title: "Nhật ký quản trị", url: "/dashboard/audit-logs", icon: ScrollText, adminOnly: true },
     ],
   },
 ];
@@ -138,7 +142,7 @@ export function AppSidebar() {
             {group.label && <SidebarGroupLabel>{group.label}</SidebarGroupLabel>}
             <SidebarGroupContent>
               <SidebarMenu>
-                {group.items.map((item) => {
+                {group.items.filter((item) => !item.adminOnly || user?.roles.includes("admin")).map((item) => {
                   const count = item.badge ? pending[item.badge] : undefined;
                   return (
                     <SidebarMenuItem key={item.url}>

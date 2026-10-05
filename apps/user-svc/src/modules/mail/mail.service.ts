@@ -62,6 +62,38 @@ export class MailService {
     });
     this.logger.log(`Đã gửi mail xác minh tới ${to}`);
   }
+
+  async sendPasswordResetEmail(to: string, fullName: string | null, link: string, minutes: number) {
+    if (!this.transporter) {
+      this.logger.log(`[DEV] Link đặt lại mật khẩu cho ${to}: ${link}`);
+      return;
+    }
+    const name = fullName?.trim() || 'bạn';
+    await this.transporter.sendMail({
+      from: this.from,
+      to,
+      subject: 'Đặt lại mật khẩu tài khoản Lexgo',
+      text:
+        `Chào ${name},\n\nBạn (hoặc ai đó) vừa yêu cầu đặt lại mật khẩu tài khoản Lexgo. Mở link sau để đặt mật khẩu mới:\n${link}\n\n` +
+        `Link có hiệu lực trong ${minutes} phút và chỉ dùng được một lần. Nếu bạn không yêu cầu, hãy bỏ qua email này, mật khẩu cũ vẫn giữ nguyên.`,
+      html: `
+        <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1f2937">
+          <h2 style="margin-bottom:8px">Chào ${escapeHtml(name)},</h2>
+          <p>Bạn (hoặc ai đó) vừa yêu cầu đặt lại mật khẩu tài khoản Lexgo. Bấm nút bên dưới để đặt mật khẩu mới.</p>
+          <p style="margin:28px 0">
+            <a href="${link}" style="background:#2563eb;color:#fff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:bold">
+              Đặt lại mật khẩu
+            </a>
+          </p>
+          <p style="font-size:13px;color:#6b7280">
+            Link có hiệu lực trong ${minutes} phút và chỉ dùng được một lần. Nếu nút không bấm được, mở link này:<br>
+            <a href="${link}">${link}</a>
+          </p>
+          <p style="font-size:13px;color:#6b7280">Nếu bạn không yêu cầu, hãy bỏ qua email này, mật khẩu cũ vẫn giữ nguyên.</p>
+        </div>`,
+    });
+    this.logger.log(`Đã gửi mail đặt lại mật khẩu tới ${to}`);
+  }
 }
 
 function escapeHtml(s: string) {

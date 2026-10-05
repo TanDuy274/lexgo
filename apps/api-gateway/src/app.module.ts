@@ -5,9 +5,10 @@ import { AppService } from './app.service';
 import { ProxyModule } from './modules/proxy/proxy.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { JwtAuthGuard } from './modules/auth/jwt-auth.guard';
+import { AuditModule } from './modules/audit/audit.module';
 
 @Module({
-  imports: [ProxyModule, AuthModule],
+  imports: [ProxyModule, AuthModule, AuditModule],
   controllers: [AppController],
   providers: [
     AppService,

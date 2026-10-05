@@ -16,10 +16,13 @@ import { User } from '../users/entities/user.entity';
 import { OAuthAccount } from './entities/oauth-account.entity';
 import { RefreshToken } from './entities/refresh-token.entity';
 import { EmailVerificationToken } from './entities/email-verification-token.entity';
+import { PasswordResetToken } from './entities/password-reset-token.entity';
 import { Role } from './entities/role.entity';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
 import { MailService } from '../mail/mail.service';
+import { LIMITS, RateLimitService } from './rate-limit.service';
 
 const ADMIN_ROLES = ['admin', 'content_manager'];
 // true: tài khoản mới chờ xác minh email (gửi qua Gmail, cấu hình MAIL_* trong .env).
@@ -43,16 +46,20 @@ export class AuthService {
     private refreshRepo: Repository<RefreshToken>,
     @InjectRepository(EmailVerificationToken)
     private verifyRepo: Repository<EmailVerificationToken>,
+    @InjectRepository(PasswordResetToken)
+    private resetRepo: Repository<PasswordResetToken>,
     @InjectRepository(Role) private roleRepo: Repository<Role>,
     private jwtService: JwtService,
     private mailService: MailService,
+    private rateLimit: RateLimitService,
   ) {
     this.redis = new Redis(process.env.REDIS_URL ?? 'redis://localhost:6379');
   }
 
   // ─────────────── REGISTER ───────────────
 
-  async register(dto: RegisterDto) {
+  async register(dto: RegisterDto, ip = 'unknown') {
+    await this.rateLimit.consume(`register:ip:${ip}`, ...LIMITS.registerPerIp);
     if (dto.password !== dto.confirmPassword) {
       throw new ConflictException('Mật khẩu xác nhận không khớp');
     }
@@ -98,9 +105,10 @@ export class AuthService {
   /**
    * Gửi lại mail xác minh. Luôn trả cùng một thông báo dù email có tồn tại hay không (chống dò tài khoản).
    */
-  async resendVerification(email: string) {
+  async resendVerification(email: string, ip = 'unknown') {
     const message =
       'Nếu email đã đăng ký và chưa xác minh, chúng tôi đã gửi lại link xác minh';
+    await this.rateLimit.consume(`mail:ip:${ip}`, ...LIMITS.mailPerIp);
     if (!EMAIL_VERIFICATION_REQUIRED || !email) return { message };
 
     const cooldownKey = `mail-cooldown:${email}`;
@@ -155,7 +163,8 @@ export class AuthService {
    * vì trình quét link của hộp thư sẽ mở link trước và nhận luôn phiên đăng nhập.
    * Chỉ cấp phiên cho tài khoản đang chờ xác minh; token dùng một lần.
    */
-  async verifyEmail(rawToken: string) {
+  async verifyEmail(rawToken: string, ip = 'unknown') {
+    await this.rateLimit.consume(`token:ip:${ip}`, ...LIMITS.tokenPerIp);
     const record = rawToken
       ? await this.verifyRepo.findOne({
           where: { tokenHash: this.sha256(rawToken) },
@@ -186,7 +195,16 @@ export class AuthService {
 
   // ─────────────── LOGIN ───────────────
 
-  async login(dto: LoginDto) {
+  async login(dto: LoginDto, ip = 'unknown') {
+    // NFR-9: giới hạn theo IP (mọi lần thử) và theo tài khoản (chỉ lần sai, đúng thì xóa đếm)
+    const failKey = `login:fail:${dto.usernameOrEmail.trim().toLowerCase()}`;
+    await this.rateLimit.consume(`login:ip:${ip}`, ...LIMITS.loginPerIp);
+    await this.rateLimit.check(failKey, LIMITS.loginFailPerAccount[0]);
+    const fail = async (message: string): Promise<never> => {
+      await this.rateLimit.consume(failKey, Infinity, LIMITS.loginFailPerAccount[1]);
+      throw new UnauthorizedException(message);
+    };
+
     const isEmail = dto.usernameOrEmail.includes('@');
     const user = await this.userRepo.findOne({
       where: isEmail
@@ -197,7 +215,7 @@ export class AuthService {
 
     // Dùng chung thông báo lỗi → chống user-enumeration
     if (!user || user.status === 'banned') {
-      throw new UnauthorizedException('Sai thông tin đăng nhập');
+      return fail('Sai thông tin đăng nhập');
     }
     if (EMAIL_VERIFICATION_REQUIRED && user.status === 'pending_verify') {
       throw new ForbiddenException(
@@ -212,8 +230,9 @@ export class AuthService {
 
     const passwordOk = await verify(user.passwordHash, dto.password);
     if (!passwordOk) {
-      throw new UnauthorizedException('Sai thông tin đăng nhập');
+      return fail('Sai thông tin đăng nhập');
     }
+    await this.rateLimit.reset(failKey);
 
     const roleNames = user.roles.map((r) => r.name);
 
@@ -228,6 +247,91 @@ export class AuthService {
     }
 
     return this.issueTokenPair(user, roleNames, dto.rememberMe);
+  }
+
+  // ─────────────── QUÊN MẬT KHẨU ───────────────
+
+  /**
+   * Gửi link đặt lại mật khẩu. Luôn trả cùng một thông báo dù email có tồn tại hay không (chống dò tài khoản).
+   * Tài khoản chỉ đăng nhập Google (chưa có mật khẩu) cũng nhận được link: đặt xong thì đăng nhập được bằng mật khẩu.
+   */
+  async forgotPassword(email: string, ip = 'unknown') {
+    const message =
+      'Nếu email đã đăng ký, chúng tôi đã gửi link đặt lại mật khẩu. Hãy kiểm tra hộp thư (cả thư mục Spam).';
+    await this.rateLimit.consume(`mail:ip:${ip}`, ...LIMITS.mailPerIp);
+
+    const cooldownKey = `reset-cooldown:${email}`;
+    if (await this.redis.get(cooldownKey)) {
+      throw new ConflictException(
+        'Vui lòng đợi một chút trước khi yêu cầu gửi lại email',
+      );
+    }
+    const user = await this.userRepo.findOne({ where: { email } });
+    if (!user || user.status === 'banned') return { message };
+
+    const rawToken = crypto.randomBytes(32).toString('hex');
+    const minutes = parseInt(process.env.PASSWORD_RESET_EXPIRES_IN_MINUTES ?? '30', 10);
+    await this.resetRepo.delete({ userId: user.id });
+    await this.resetRepo.save(
+      this.resetRepo.create({
+        userId: user.id,
+        tokenHash: this.sha256(rawToken),
+        expiresAt: new Date(Date.now() + minutes * 60_000),
+      }),
+    );
+    await this.redis.set(
+      cooldownKey,
+      '1',
+      'EX',
+      parseInt(process.env.EMAIL_COOLDOWN_SECONDS ?? '60', 10),
+    );
+
+    const baseUrl = (process.env.APP_PUBLIC_URL ?? 'http://localhost').replace(/\/+$/, '');
+    const link = `${baseUrl}/reset-password?token=${rawToken}`;
+    try {
+      await this.mailService.sendPasswordResetEmail(user.email, user.fullName, link, minutes);
+    } catch (err) {
+      this.logger.error(`Gửi mail đặt lại mật khẩu tới ${user.email} thất bại: ${(err as Error).message}`);
+    }
+    return { message };
+  }
+
+  /**
+   * Đặt mật khẩu mới bằng token trong mail. Token dùng một lần; đổi xong thì thu hồi mọi phiên đăng nhập
+   * (refresh token) của tài khoản, kẻ đang giữ phiên cũ bị đăng xuất. Mở link trong mail cũng chứng minh
+   * sở hữu email, nên tài khoản đang chờ xác minh được kích hoạt luôn.
+   */
+  async resetPassword(dto: ResetPasswordDto, ip = 'unknown') {
+    await this.rateLimit.consume(`token:ip:${ip}`, ...LIMITS.tokenPerIp);
+    if (dto.password !== dto.confirmPassword) {
+      throw new ConflictException('Mật khẩu xác nhận không khớp');
+    }
+    const record = await this.resetRepo.findOne({
+      where: { tokenHash: this.sha256(dto.token) },
+    });
+    if (!record || record.expiresAt < new Date()) {
+      throw new UnauthorizedException(
+        'Link đặt lại mật khẩu không hợp lệ hoặc đã hết hạn',
+      );
+    }
+    const user = await this.userRepo.findOne({ where: { id: record.userId } });
+    if (!user || user.status === 'banned') {
+      throw new UnauthorizedException('Tài khoản không tồn tại hoặc đã bị khóa');
+    }
+
+    await this.resetRepo.delete({ userId: user.id });
+    await this.userRepo.update(
+      { id: user.id },
+      {
+        passwordHash: await hash(dto.password),
+        ...(user.status === 'pending_verify' ? { status: 'active' } : {}),
+      },
+    );
+    await this.refreshRepo.delete({ userId: user.id });
+    await this.rateLimit.reset(`login:fail:${user.email.toLowerCase()}`);
+    await this.rateLimit.reset(`login:fail:${user.username.toLowerCase()}`);
+    this.logger.log(`User ${user.id} đã đặt lại mật khẩu`);
+    return { message: 'Đã đặt mật khẩu mới. Bạn có thể đăng nhập ngay.' };
   }
 
   // ─────────────── GOOGLE OAUTH ───────────────

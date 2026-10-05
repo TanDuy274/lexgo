@@ -8,34 +8,47 @@ import {
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
+import { ForgotPasswordDto, ResetPasswordDto } from './dto/reset-password.dto';
 
 /**
  * Endpoint nội bộ (gọi từ api-gateway).
  * KHÔNG set cookie ở đây — chỉ trả JSON thuần.
  * Cookie được quản lý hoàn toàn tại api-gateway (BFF).
+ * `x-client-ip`: IP người dùng do gateway gửi kèm, để giới hạn tần suất (NFR-9). Gateway chặn /user-svc/auth/*
+ * từ bên ngoài nên người dùng không tự đặt được header này.
  */
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post('register')
-  register(@Body() dto: RegisterDto) {
-    return this.authService.register(dto);
+  register(@Body() dto: RegisterDto, @Headers('x-client-ip') ip?: string) {
+    return this.authService.register(dto, ip);
   }
 
   @Post('verify-email')
-  verifyEmail(@Body('token') token: string) {
-    return this.authService.verifyEmail(String(token ?? ''));
+  verifyEmail(@Body('token') token: string, @Headers('x-client-ip') ip?: string) {
+    return this.authService.verifyEmail(String(token ?? ''), ip);
   }
 
   @Post('resend-verification')
-  resendVerification(@Body('email') email: string) {
-    return this.authService.resendVerification(String(email ?? '').trim());
+  resendVerification(@Body('email') email: string, @Headers('x-client-ip') ip?: string) {
+    return this.authService.resendVerification(String(email ?? '').trim(), ip);
   }
 
   @Post('login')
-  login(@Body() dto: LoginDto) {
-    return this.authService.login(dto);
+  login(@Body() dto: LoginDto, @Headers('x-client-ip') ip?: string) {
+    return this.authService.login(dto, ip);
+  }
+
+  @Post('forgot-password')
+  forgotPassword(@Body() dto: ForgotPasswordDto, @Headers('x-client-ip') ip?: string) {
+    return this.authService.forgotPassword(dto.email.trim(), ip);
+  }
+
+  @Post('reset-password')
+  resetPassword(@Body() dto: ResetPasswordDto, @Headers('x-client-ip') ip?: string) {
+    return this.authService.resetPassword(dto, ip);
   }
 
   /**

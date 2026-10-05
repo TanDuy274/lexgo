@@ -11,7 +11,9 @@ import {
 import { HttpService } from '@nestjs/axios';
 import type { Request, Response } from 'express';
 import { firstValueFrom } from 'rxjs';
+import { isAxiosError } from 'axios';
 import { Public } from './public.decorator';
+import { AuditService } from '../audit/audit.service';
 
 const COOKIE_BASE = {
   httpOnly: true,
@@ -20,9 +22,17 @@ const COOKIE_BASE = {
   sameSite: 'lax' as const,
 };
 
+/** IP người dùng gửi kèm sang user-svc để giới hạn tần suất (NFR-9); req.ip đúng nhờ `trust proxy` ở main.ts */
+const clientIp = (req: Request) => ({
+  headers: { 'x-client-ip': req.ip ?? 'unknown' },
+});
+
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly http: HttpService) {}
+  constructor(
+    private readonly http: HttpService,
+    private readonly audit: AuditService,
+  ) {}
 
   /**
    * POST /api/auth/register
@@ -30,14 +40,19 @@ export class AuthController {
    */
   @Public()
   @Post('register')
-  async register(@Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+  async register(@Body() body: unknown, @Req() req: Request) {
     try {
       const { data } = await firstValueFrom(
-        this.http.post(`${process.env.USER_SVC_URL}/auth/register`, body),
+        this.http.post(
+          `${process.env.USER_SVC_URL}/auth/register`,
+          body,
+          clientIp(req),
+        ),
       );
       return data;
     } catch (error: any) {
-      if (error.response) throw new HttpException(error.response.data, error.response.status);
+      if (error.response)
+        throw new HttpException(error.response.data, error.response.status);
       throw error;
     }
   }
@@ -50,8 +65,14 @@ export class AuthController {
   @Public()
   @Get('verify-email')
   verifyEmailLegacy(@Query('token') token: string, @Res() res: Response) {
-    const feUrl = (process.env.APP_PUBLIC_URL ?? process.env.FE_URL ?? 'http://localhost').replace(/\/+$/, '');
-    return res.redirect(`${feUrl}/verify-email?token=${encodeURIComponent(token ?? '')}`);
+    const feUrl = (
+      process.env.APP_PUBLIC_URL ??
+      process.env.FE_URL ??
+      'http://localhost'
+    ).replace(/\/+$/, '');
+    return res.redirect(
+      `${feUrl}/verify-email?token=${encodeURIComponent(token ?? '')}`,
+    );
   }
 
   /**
@@ -62,16 +83,22 @@ export class AuthController {
   @Post('verify-email')
   async verifyEmail(
     @Body() body: unknown,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
     try {
       const { data } = await firstValueFrom(
-        this.http.post(`${process.env.USER_SVC_URL}/auth/verify-email`, body),
+        this.http.post(
+          `${process.env.USER_SVC_URL}/auth/verify-email`,
+          body,
+          clientIp(req),
+        ),
       );
       this.setAuthCookies(res, data);
       return { user: data.user };
     } catch (error: any) {
-      if (error.response) throw new HttpException(error.response.data, error.response.status);
+      if (error.response)
+        throw new HttpException(error.response.data, error.response.status);
       throw error;
     }
   }
@@ -82,16 +109,41 @@ export class AuthController {
    */
   @Public()
   @Post('resend-verification')
-  async resendVerification(@Body() body: unknown) {
+  async resendVerification(@Body() body: unknown, @Req() req: Request) {
     try {
       const { data } = await firstValueFrom(
-        this.http.post(`${process.env.USER_SVC_URL}/auth/resend-verification`, body),
+        this.http.post(
+          `${process.env.USER_SVC_URL}/auth/resend-verification`,
+          body,
+          clientIp(req),
+        ),
       );
       return data;
     } catch (error: any) {
-      if (error.response) throw new HttpException(error.response.data, error.response.status);
+      if (error.response)
+        throw new HttpException(error.response.data, error.response.status);
       throw error;
     }
+  }
+
+  /**
+   * POST /api/auth/forgot-password { email }
+   * Public: gửi link đặt lại mật khẩu (luôn cùng một thông báo, không lộ email nào đã đăng ký).
+   */
+  @Public()
+  @Post('forgot-password')
+  forgotPassword(@Body() body: unknown, @Req() req: Request) {
+    return this.postToUserSvc('/auth/forgot-password', body, req);
+  }
+
+  /**
+   * POST /api/auth/reset-password { token, password, confirmPassword }
+   * Public: đặt mật khẩu mới bằng token trong mail. Không tự đăng nhập; mọi phiên cũ bị thu hồi.
+   */
+  @Public()
+  @Post('reset-password')
+  resetPassword(@Body() body: unknown, @Req() req: Request) {
+    return this.postToUserSvc('/auth/reset-password', body, req);
   }
 
   /**
@@ -103,16 +155,28 @@ export class AuthController {
   @Post('login')
   async login(
     @Body() body: unknown,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
     try {
       const { data } = await firstValueFrom(
-        this.http.post(`${process.env.USER_SVC_URL}/auth/login`, body),
+        this.http.post(
+          `${process.env.USER_SVC_URL}/auth/login`,
+          body,
+          clientIp(req),
+        ),
       );
       this.setAuthCookies(res, data);
+      this.auditAdminLogin(req, body, 201, data.user);
       return { user: data.user };
-    } catch (error: any) {
-      if (error.response) throw new HttpException(error.response.data, error.response.status);
+    } catch (error) {
+      if (isAxiosError(error) && error.response) {
+        this.auditAdminLogin(req, body, error.response.status);
+        throw new HttpException(
+          error.response.data as Record<string, unknown>,
+          error.response.status,
+        );
+      }
       throw error;
     }
   }
@@ -155,7 +219,8 @@ export class AuthController {
 
       return { user: data.user };
     } catch (error: any) {
-      if (error.response) throw new HttpException(error.response.data, error.response.status);
+      if (error.response)
+        throw new HttpException(error.response.data, error.response.status);
       throw error;
     }
   }
@@ -165,10 +230,7 @@ export class AuthController {
    * Xoá refresh_token ở DB (qua user-svc) và clear tất cả auth cookies.
    */
   @Post('logout')
-  async logout(
-    @Req() req: Request,
-    @Res({ passthrough: true }) res: Response,
-  ) {
+  async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const refreshToken = (req.cookies as Record<string, string>)?.refresh_token;
     try {
       await firstValueFrom(
@@ -201,6 +263,63 @@ export class AuthController {
   }
 
   // ─── Private helpers ───
+
+  /** Chuyển tiếp sang user-svc kèm IP người dùng; lỗi của user-svc trả nguyên mã + nội dung cho client */
+  private async postToUserSvc(
+    path: string,
+    body: unknown,
+    req: Request,
+  ): Promise<unknown> {
+    try {
+      const { data } = await firstValueFrom(
+        this.http.post<unknown>(
+          `${process.env.USER_SVC_URL}${path}`,
+          body,
+          clientIp(req),
+        ),
+      );
+      return data;
+    } catch (error) {
+      if (isAxiosError(error) && error.response) {
+        throw new HttpException(
+          error.response.data as Record<string, unknown>,
+          error.response.status,
+        );
+      }
+      throw error;
+    }
+  }
+
+  /** FR-25: mọi lần đăng nhập cổng quản trị (cả thất bại: dấu hiệu dò mật khẩu tài khoản quản trị) */
+  private auditAdminLogin(
+    req: Request,
+    body: unknown,
+    statusCode: number,
+    user?: { id: string; username: string; roles: string[] },
+  ) {
+    const b = (body ?? {}) as { portal?: string; usernameOrEmail?: string };
+    if (b.portal !== 'admin') return;
+    // Cổng đã biết từ body.portal, không dựa vào header x-admin-request
+    const { ip, userAgent } = AuditService.context(req);
+    this.audit.send({
+      actorId: user?.id,
+      actorUsername: user?.username,
+      actorRoles: user?.roles,
+      service: 'auth',
+      method: 'POST',
+      path: '/login',
+      statusCode,
+      // Lần thất bại: chưa biết là ai, chỉ ghi tên đăng nhập đã nhập
+      detail: {
+        portal: 'admin',
+        ...(user
+          ? {}
+          : { attempted: String(b.usernameOrEmail ?? '').slice(0, 100) }),
+      },
+      ip,
+      userAgent,
+    });
+  }
 
   private setAuthCookies(res: Response, data: any) {
     res.cookie('access_token', data.accessToken, {

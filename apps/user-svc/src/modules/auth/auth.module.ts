@@ -7,6 +7,8 @@ import { User } from '../users/entities/user.entity';
 import { OAuthAccount } from './entities/oauth-account.entity';
 import { RefreshToken } from './entities/refresh-token.entity';
 import { EmailVerificationToken } from './entities/email-verification-token.entity';
+import { PasswordResetToken } from './entities/password-reset-token.entity';
+import { RateLimitService } from './rate-limit.service';
 import { Role } from './entities/role.entity';
 import { MailModule } from '../mail/mail.module';
 
@@ -17,6 +19,7 @@ import { MailModule } from '../mail/mail.module';
       OAuthAccount,
       RefreshToken,
       EmailVerificationToken,
+      PasswordResetToken,
       Role,
     ]),
     MailModule,
@@ -33,7 +36,7 @@ import { MailModule } from '../mail/mail.module';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService],
+  providers: [AuthService, RateLimitService],
   exports: [AuthService, JwtModule],
 })
 export class AuthModule {}

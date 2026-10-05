@@ -398,6 +398,9 @@ GW → xoá cả 3 cookie (Set-Cookie với Max-Age=0)
 | POST | `/auth/refresh` | Cookie `refresh_token` | Cấp lại cặp token mới |
 | POST | `/auth/logout` | Cookie `access_token` | Xoá refresh token + cookie |
 | GET | `/auth/me` | Cookie `access_token` | Trả thông tin user hiện tại (cho FE khởi tạo state khi F5 trang) |
+| GET | `/user-svc/users/me` | Cookie `access_token` | Hồ sơ của chính mình (họ tên, ảnh, `hasPassword`, tài khoản liên kết) |
+| PATCH | `/user-svc/users/me` | Cookie `access_token` | Sửa họ tên / ảnh đại diện (`avatarUrl` chỉ nhận URL trong `avatars/<id của mình>/`, `null` = bỏ ảnh). Xong FE gọi `/auth/refresh` để token mang tên / ảnh mới (JWT có claim `avatarUrl`) |
+| POST | `/content-svc/upload/avatar` | Cookie `access_token` | `{ image: dataURL }` → `{ url }`: content-svc tự lưu vào MinIO `avatars/<userId>/<uuid>.<ext>`, nhận diện ảnh bằng chữ ký đầu file (PNG / JPEG / WebP), tối đa 256 KB. web-client cắt vuông, thu về 256×256 trước khi gửi |
 
 ---
 

@@ -16,7 +16,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuGroup,
 } from "@/components/ui/dropdown-menu";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useAuth } from "@/lib/auth";
 
 export function TopBar() {
@@ -60,6 +60,7 @@ export function TopBar() {
               render={
                 <button className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2 transition-colors hover:bg-muted">
                   <Avatar className="h-8 w-8">
+                    {user.avatarUrl && <AvatarImage src={user.avatarUrl} alt="" />}
                     <AvatarFallback className="bg-primary text-primary-foreground text-xs">
                       {initials || "U"}
                     </AvatarFallback>
@@ -80,7 +81,7 @@ export function TopBar() {
                 </DropdownMenuLabel>
               </DropdownMenuGroup>
               <DropdownMenuSeparator />
-              <DropdownMenuItem>
+              <DropdownMenuItem onClick={() => router.push("/account")}>
                 <UserIcon /> Hồ sơ
               </DropdownMenuItem>
               <DropdownMenuItem

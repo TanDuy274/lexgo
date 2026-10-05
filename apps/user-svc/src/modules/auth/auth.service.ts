@@ -514,6 +514,8 @@ export class AuthService {
       username: user.username,
       email: user.email,
       fullName: user.fullName,
+      // Thanh trên cùng của web-client hiện ảnh đại diện từ payload; sửa hồ sơ xong FE gọi /auth/refresh để lấy token mới
+      avatarUrl: user.avatarUrl ?? null,
       roles: roleNames,
     });
   }

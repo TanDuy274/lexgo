@@ -20,6 +20,7 @@ from typing import Optional
 import aio_pika
 from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.auth import get_current_user
@@ -241,9 +242,27 @@ async def ai_status(_: dict = Depends(require_staff)):
 
 
 @router.get("/jobs/summary")
-def jobs_summary(db: Session = Depends(get_db), _: dict = Depends(require_staff)):
-    """Job lỗi trong 7 ngày và job treo (queued / processing quá 30 phút), cho mục "Cần xử lý" ở Tổng quan admin."""
+def jobs_summary(days: int = Query(7, ge=1, le=90), db: Session = Depends(get_db),
+                 _: dict = Depends(require_staff)):
+    """Job lỗi trong 7 ngày và job treo (queued / processing quá 30 phút), cho mục "Cần xử lý" ở Tổng quan admin.
+    `period`: số job tạo trong `days` ngày gần nhất theo trạng thái và theo loại (khối AI ở Tổng quan)."""
     now = datetime.now(timezone.utc).replace(tzinfo=None)  # cột TIMESTAMP không có múi giờ
+    since = now - timedelta(days=days)
+    by_status = dict(
+        db.query(AiGenerationJob.status, func.count())
+        .filter(AiGenerationJob.created_at >= since)
+        .group_by(AiGenerationJob.status)
+        .all()
+    )
+    by_type = [
+        {"job_type": t or "unknown", "total": n, "failed": f}
+        for t, n, f in db.query(AiGenerationJob.job_type, func.count(),
+                                func.count().filter(AiGenerationJob.status == "failed"))
+        .filter(AiGenerationJob.created_at >= since)
+        .group_by(AiGenerationJob.job_type)
+        .order_by(func.count().desc())
+        .all()
+    ]
     failed = (
         db.query(AiGenerationJob)
         .filter(AiGenerationJob.status == "failed", AiGenerationJob.created_at >= now - timedelta(days=7))
@@ -261,6 +280,15 @@ def jobs_summary(db: Session = Depends(get_db), _: dict = Depends(require_staff)
         "stuck": stuck,
         "last_error": ((failed[0].output_payload or {}).get("error") if failed else None),
         "last_failed_at": failed[0].created_at.isoformat() if failed else None,
+        "period": {
+            "days": days,
+            "total": sum(by_status.values()),
+            "done": by_status.get("done", 0),
+            "failed": by_status.get("failed", 0),
+            "running": by_status.get("queued", 0) + by_status.get("processing", 0),
+            "cancelled": sum(n for st, n in by_status.items() if st not in ("done", "failed", "queued", "processing")),
+            "by_type": by_type,
+        },
     }
 
 

@@ -48,6 +48,9 @@ class RecommendationLog(Base):
     dimension_type = Column(String(20), nullable=True)
     dimension_id = Column(Integer, nullable=True)
     created_at = Column(TIMESTAMP(timezone=False), server_default=func.now())
+    # Học viên nộp bài mở từ gợi ý (practice-svc báo qua /coach/internal/recommendations/{id}/completed)
+    completed_at = Column(TIMESTAMP(timezone=False), nullable=True)
+    completed_attempt_id = Column(UUID(as_uuid=True), nullable=True)
 
 
 class AiLabelFeedback(Base):

@@ -717,6 +717,9 @@ def _log_recommendation(db: Session, user_id: str, action: CoachAction, reason: 
     db.add(rec)
     db.commit()
     action.recommendation_id = str(rec.id)
+    # Link mở bài làm mang theo mã gợi ý: trang làm bài gửi kèm khi nộp → practice-svc báo "làm xong" (FR-20 tầng 2)
+    if action.href.startswith(("/exam/", "/practice/targeted")):
+        action.href += ("&" if "?" in action.href else "?") + urlencode({"rec": action.recommendation_id})
     return action
 
 
@@ -1111,17 +1114,48 @@ def get_run(run_id: str, user: dict = Depends(get_current_user)):
 
 @router.get("/recommendations/stats")
 def recommendation_stats(user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
-    """FR-20: số gợi ý Coach đưa ra và tỉ lệ người học bấm theo, chia theo nguồn gợi ý (cho admin)."""
+    """FR-20: số gợi ý Coach đưa ra, tỉ lệ người học bấm theo và tỉ lệ làm xong (nộp bài mở từ gợi ý),
+    chia theo nguồn gợi ý (cho admin)."""
     if "admin" not in (user.get("roles") or []):
         raise HTTPException(status_code=403, detail="Chỉ admin xem được")
-    rows = (db.query(RecommendationLog.source, func.count(), func.count().filter(RecommendationLog.was_accepted.is_(True)))
+    rows = (db.query(RecommendationLog.source, func.count(),
+                     func.count().filter(RecommendationLog.was_accepted.is_(True)),
+                     func.count().filter(RecommendationLog.completed_at.isnot(None)))
             .group_by(RecommendationLog.source).all())
-    by_source = [{"source": src or "unknown", "total": n, "accepted": acc,
-                  "accept_rate": round(acc / n * 100, 1) if n else 0.0} for src, n, acc in rows]
+
+    def rate(part: int, whole: int) -> float:
+        return round(part / whole * 100, 1) if whole else 0.0
+
+    by_source = [{"source": src or "unknown", "total": n, "accepted": acc, "accept_rate": rate(acc, n),
+                  "completed": done, "complete_rate": rate(done, n)} for src, n, acc, done in rows]
     total = sum(r["total"] for r in by_source)
     accepted = sum(r["accepted"] for r in by_source)
-    return {"total": total, "accepted": accepted,
-            "accept_rate": round(accepted / total * 100, 1) if total else 0.0, "by_source": by_source}
+    completed = sum(r["completed"] for r in by_source)
+    return {"total": total, "accepted": accepted, "accept_rate": rate(accepted, total),
+            "completed": completed, "complete_rate": rate(completed, total), "by_source": by_source}
+
+
+class RecommendationCompleted(BaseModel):
+    user_id: uuid.UUID
+    attempt_id: uuid.UUID
+
+
+@router.post("/internal/recommendations/{rec_id}/completed", status_code=204)
+def complete_recommendation(rec_id: uuid.UUID, body: RecommendationCompleted, db: Session = Depends(get_db),
+                            x_internal_secret: str = Header(None)):
+    """FR-20 tầng 2 (practice-svc gọi sau khi lưu bài): học viên đã nộp bài mở từ gợi ý này.
+    Chỉ nhận gợi ý của đúng học viên đó; lần nộp đầu tiên được ghi, nộp lại không đổi. Nộp bài thì cũng tính là đã bấm theo."""
+    if x_internal_secret != settings.internal_secret:
+        raise HTTPException(status_code=401, detail="Sai hoặc thiếu x-internal-secret")
+    rec = db.query(RecommendationLog).filter(
+        RecommendationLog.id == rec_id, RecommendationLog.user_id == body.user_id).first()
+    if not rec:
+        raise HTTPException(status_code=404, detail="Không tìm thấy gợi ý của học viên này")
+    rec.was_accepted = True
+    if rec.completed_at is None:
+        rec.completed_at = datetime.utcnow()
+        rec.completed_attempt_id = body.attempt_id
+    db.commit()
 
 
 @router.post("/recommendations/{rec_id}/accept", status_code=204)

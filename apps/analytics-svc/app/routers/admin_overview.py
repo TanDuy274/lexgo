@@ -23,7 +23,10 @@ from app.services.toeic_format import part_name
 router = APIRouter()
 
 ACTIVE_DAYS = 7
-DAILY_DAYS = 14
+DAILY_DAYS = 14  # mặc định của `days`
+SCORE_BIN = 100  # độ rộng mỗi cột phân bố điểm dự đoán
+# submitted_at lưu giờ UTC; ngày trên biểu đồ tính theo giờ Việt Nam (UTC+7, không đổi giờ mùa hè)
+LOCAL_OFFSET = timedelta(hours=7)
 MAX_TOPICS = 5
 MIN_TOPIC_ANSWERS = 20  # chủ đề quá ít câu trả lời thì % trung bình chưa đáng tin
 
@@ -37,37 +40,73 @@ def require_admin(payload: dict = Depends(get_current_user)) -> dict:
 @router.get("/admin/overview")
 def admin_overview(
     topics: str = Query("weakest", pattern="^(weakest|all)$"),
+    days: int = Query(DAILY_DAYS, ge=7, le=90),
     db: Session = Depends(get_db),
     _: dict = Depends(require_admin),
 ):
     """`topics=weakest` (mặc định, trang Tổng quan): tối đa 5 chủ đề yếu nhất có ≥ 20 câu trả lời.
-    `topics=all` (trang Kho luyện tập): mọi chủ đề có câu trả lời; bên dùng tự xem `n_answers` để biết độ tin cậy."""
-    since = datetime.utcnow() - timedelta(days=ACTIVE_DAYS)
+    `topics=all` (trang Kho luyện tập): mọi chủ đề có câu trả lời; bên dùng tự xem `n_answers` để biết độ tin cậy.
+    `days` (7–90, mặc định 14): độ dài `daily`, `by_mode` và kỳ so sánh `period` (kỳ này / kỳ trước cùng độ dài).
+    Kỳ = `days` ngày lịch giờ Việt Nam tính cả hôm nay, đúng các ngày trong `daily`, nên tổng và biểu đồ khớp nhau."""
+    now = datetime.utcnow()
+    since = now - timedelta(days=ACTIVE_DAYS)
 
     learners = db.query(func.count(func.distinct(AnswerEvent.user_id))).scalar() or 0
-    active_7d = (
-        db.query(func.count(func.distinct(AnswerEvent.user_id))).filter(AnswerEvent.submitted_at >= since).scalar()
-        or 0
-    )
     attempts_total = db.query(func.count(func.distinct(AnswerEvent.attempt_id))).scalar() or 0
-    attempts_7d = (
-        db.query(func.count(func.distinct(AnswerEvent.attempt_id))).filter(AnswerEvent.submitted_at >= since).scalar()
-        or 0
-    )
     answers_total = db.query(func.count(AnswerEvent.id)).scalar() or 0
+    last_7d = _window(db, since)
 
-    # Bài nộp theo ngày (14 ngày, đủ ngày kể cả ngày không có bài) cho biểu đồ nhỏ ở Tổng quan
-    today = datetime.utcnow().date()
-    start = today - timedelta(days=DAILY_DAYS - 1)
-    by_day = dict(
-        db.query(func.date(AnswerEvent.submitted_at), func.count(func.distinct(AnswerEvent.attempt_id)))
-        .filter(AnswerEvent.submitted_at >= datetime.combine(start, datetime.min.time()))
-        .group_by(func.date(AnswerEvent.submitted_at))
-        .all()
+    # Kỳ đang xem: `days` ngày lịch (giờ VN) tới hôm nay, từ 0h ngày đầu quy ra UTC; kỳ trước: `days` ngày ngay trước đó
+    today = (now + LOCAL_OFFSET).date()
+    start = today - timedelta(days=days - 1)
+    period_start = datetime.combine(start, datetime.min.time()) - LOCAL_OFFSET
+    prev_start = period_start - timedelta(days=days)
+    current = _window(db, period_start)
+    previous = _window(db, prev_start, period_start)
+    first_answer = (
+        db.query(AnswerEvent.user_id, func.min(AnswerEvent.submitted_at).label("first_at"))
+        .group_by(AnswerEvent.user_id)
+        .subquery()
     )
-    daily = [
-        {"date": (start + timedelta(days=i)).isoformat(), "attempts": by_day.get(start + timedelta(days=i), 0)}
-        for i in range(DAILY_DAYS)
+
+    def new_learners(start: datetime, end: datetime | None = None) -> int:
+        return (
+            db.query(func.count())
+            .select_from(first_answer)
+            .filter(first_answer.c.first_at >= start, *([first_answer.c.first_at < end] if end else []))
+            .scalar()
+            or 0
+        )
+
+    # Theo ngày giờ VN (đủ `days` ngày, kể cả ngày không có bài) cho biểu đồ hoạt động ở Tổng quan
+    local_day = func.date(AnswerEvent.submitted_at + LOCAL_OFFSET)
+    by_day = {
+        d: (attempts, users, answers, correct)
+        for d, attempts, users, answers, correct in db.query(
+            local_day,
+            func.count(func.distinct(AnswerEvent.attempt_id)),
+            func.count(func.distinct(AnswerEvent.user_id)),
+            func.count(AnswerEvent.id),
+            func.count(AnswerEvent.id).filter(AnswerEvent.is_correct.is_(True)),
+        )
+        .filter(AnswerEvent.submitted_at >= period_start)
+        .group_by(local_day)
+        .all()
+    }
+    daily = []
+    for i in range(days):
+        d = start + timedelta(days=i)
+        attempts, users, answers, correct = by_day.get(d, (0, 0, 0, 0))
+        daily.append({"date": d.isoformat(), "attempts": attempts, "learners": users, "answers": answers,
+                      "accuracy_pct": _pct(correct, answers)})
+
+    by_mode = [
+        {"mode": mode or "unknown", "attempts": n}
+        for mode, n in db.query(AnswerEvent.mode, func.count(func.distinct(AnswerEvent.attempt_id)))
+        .filter(AnswerEvent.submitted_at >= period_start)
+        .group_by(AnswerEvent.mode)
+        .order_by(func.count(func.distinct(AnswerEvent.attempt_id)).desc())
+        .all()
     ]
 
     # Mastery trung bình theo chiều: mỗi user một giá trị (cùng công thức /me/mastery), rồi lấy trung bình
@@ -107,24 +146,69 @@ def admin_overview(
     ]
 
     # Điểm dự đoán trung bình: đúng hàm /me/prediction cho từng học viên, chỉ tính người có điểm tổng
-    totals = []
+    totals, listening, reading = [], [], []
     for (user_id,) in db.query(AnswerEvent.user_id).distinct():
-        total = me.get_prediction(target=None, user_id=user_id, db=db)["total"]
-        if total:
-            totals.append(total["point"])
+        pred = me.get_prediction(target=None, user_id=user_id, db=db)
+        if pred["total"]:
+            totals.append(pred["total"]["point"])
+        if pred["listening"]:
+            listening.append(pred["listening"]["point"])
+        if pred["reading"]:
+            reading.append(pred["reading"]["point"])
+    distribution = [
+        {"from": lo, "to": lo + SCORE_BIN - 5, "learners": sum(1 for t in totals if lo <= t < lo + SCORE_BIN)}
+        for lo in range(0, 1000, SCORE_BIN)
+    ]
 
     return {
         "learners": learners,
-        "active_7d": active_7d,
+        "active_7d": last_7d["active"],
         "attempts_total": attempts_total,
-        "attempts_7d": attempts_7d,
+        "attempts_7d": last_7d["attempts"],
         "answers_total": answers_total,
         "daily": daily,
+        "period": {
+            "days": days,
+            **current,
+            "new_learners": new_learners(period_start),
+            "previous": {
+                **previous,
+                "new_learners": new_learners(prev_start, period_start),
+            },
+        },
+        "by_mode": by_mode,
         "prediction": {
-            "avg_total": round(sum(totals) / len(totals)) if totals else None,
+            "avg_total": _avg(totals),
             "n_learners": len(totals),
+            "avg_listening": _avg(listening),
+            "avg_reading": _avg(reading),
+            "distribution": distribution,
         },
         "parts": parts,
         "grammar_topics": grammar_topics,
         "generated_at": me._iso_z(datetime.utcnow()),
     }
+
+
+def _pct(part: int, whole: int) -> float | None:
+    return round(part * 100 / whole, 1) if whole else None
+
+
+def _avg(values: list[float]) -> int | None:
+    return round(sum(values) / len(values)) if values else None
+
+
+def _window(db: Session, start: datetime, end: datetime | None = None) -> dict:
+    """Số học viên hoạt động, bài nộp, câu trả lời và tỉ lệ đúng trong [start, end); không có end là tới nay."""
+    active, attempts, answers, correct = (
+        db.query(
+            func.count(func.distinct(AnswerEvent.user_id)),
+            func.count(func.distinct(AnswerEvent.attempt_id)),
+            func.count(AnswerEvent.id),
+            func.count(AnswerEvent.id).filter(AnswerEvent.is_correct.is_(True)),
+        )
+        .filter(AnswerEvent.submitted_at >= start, *([AnswerEvent.submitted_at < end] if end else []))
+        .one()
+    )
+    return {"active": active or 0, "attempts": attempts or 0, "answers": answers or 0,
+            "accuracy_pct": _pct(correct or 0, answers or 0)}

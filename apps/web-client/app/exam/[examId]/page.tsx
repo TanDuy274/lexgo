@@ -62,6 +62,8 @@ export default function ExamRoom({
   const attemptId = searchParams.get("attemptId");
   const sourceAttemptId = searchParams.get("sourceAttemptId");
   const filter = searchParams.get("filter");
+  // Mở từ gợi ý AI Coach (link có rec=<id>): gửi kèm khi nộp để ghi gợi ý đã được làm xong (FR-20)
+  const recommendationId = searchParams.get("rec");
   // Admin bấm "Xem như học viên": làm thử y như học viên nhưng không ghi bài làm (không gọi practice-svc)
   const preview = searchParams.get("preview") === "1";
   const [previewScore, setPreviewScore] = useState<{
@@ -482,6 +484,7 @@ export default function ExamRoom({
         answers: formattedAnswers,
         totalTimeSpent: timeBudget - timeLeft,
         submittedAt: new Date().toISOString(),
+        ...(recommendationId ? { recommendationId } : {}),
       };
 
       // POST to your backend service (replace with actual endpoint when ready)

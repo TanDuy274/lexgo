@@ -34,6 +34,9 @@ ADDED_COLUMNS = [
     ("recommendation_logs", "source", "VARCHAR(20)"),
     ("recommendation_logs", "dimension_type", "VARCHAR(20)"),
     ("recommendation_logs", "dimension_id", "INTEGER"),
+    # FR-20 tầng 2: gợi ý được làm xong (nộp bài mở từ link có rec=<id>)
+    ("recommendation_logs", "completed_at", "TIMESTAMP"),
+    ("recommendation_logs", "completed_attempt_id", "UUID"),
     # Lô sinh (docs/api-contracts/ai-generation.md): ai yêu cầu, vào kho nào, bấm từ đâu, cho đề nào, thuộc đợt nào
     ("ai_generation_jobs", "requested_by", "UUID"),
     ("ai_generation_jobs", "pool", "VARCHAR(10)"),

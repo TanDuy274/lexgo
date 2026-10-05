@@ -51,8 +51,12 @@ function TargetedPracticeContent() {
 
         if (res.ok) {
           const data = await res.json();
-          // Navigate to the exam view with the generated testId
-          router.replace(`/exam/${data.testId}?mode=practice&scope=targeted`);
+          // Navigate to the exam view with the generated testId; giữ mã gợi ý AI Coach (rec) để khi nộp bài
+          // practice-svc ghi gợi ý là đã làm xong (FR-20)
+          const rec = searchParams.get("rec");
+          router.replace(
+            `/exam/${data.testId}?mode=practice&scope=targeted${rec ? `&rec=${encodeURIComponent(rec)}` : ""}`,
+          );
         } else {
           const errData = await res.json();
           setError(errData.message || "Không thể tạo bài luyện tập lúc này.");

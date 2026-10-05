@@ -7,6 +7,7 @@ import {
   ParseIntPipe,
   ParseUUIDPipe,
   Put,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -73,6 +74,12 @@ export class DictationInternalController {
   @Get('sources')
   sources() {
     return this.dictation.sources();
+  }
+
+  /** ai-svc lập lộ trình: danh mục đề × Part kèm tiến độ của một học viên, để chọn bài nghe chép chưa làm */
+  @Get('catalog')
+  catalogFor(@Query('userId', ParseUUIDPipe) userId: string) {
+    return this.dictation.catalog(userId);
   }
 
   @Put('tracks')

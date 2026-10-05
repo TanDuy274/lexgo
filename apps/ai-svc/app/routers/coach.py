@@ -783,6 +783,12 @@ def _path_action(path: dict | None) -> CoachAction | None:
                            href="/practice/targeted?" + urlencode(q),
                            meta={"topic": _task_name(t), "n": n, "difficulty": DIFFICULTY_VI.get(t.get("difficulty") or ""),
                                  "minutes": _minutes(n, listening), "from_path": True})
+    if t["taskType"] == "dictation" and t.get("referenceId") and t.get("dimensionId"):
+        left = max(0, (t.get("nQuestions") or 0) - int(t.get("scoreAchieved") or 0))
+        return CoachAction(type="open_link", label=f"Nghe chép {left or ''} câu {_task_name(t)}".replace("  ", " "),
+                           href=f"/practice/dictation/{t['referenceId']}?part={t['dimensionId']}",
+                           meta={"topic": _task_name(t), "n": left, "minutes": t.get("estimatedDurationMinutes"),
+                                 "from_path": True})
     if t["taskType"] in ("mini_test", "full_test") and t.get("referenceId"):
         label = "Làm bài Mini Test" if t["taskType"] == "mini_test" else "Làm bài Full Test"
         return CoachAction(type="open_link", label=label, href=f"/exam/{t['referenceId']}")

@@ -234,6 +234,8 @@ services:
       REDIS_URL: redis://redis:6379    # cache câu hỏi/đề thi hay truy vấn
       # Secret dùng để xác thực request nội bộ từ ai-svc
       INTERNAL_SECRET: ${INTERNAL_SECRET:-lexgo-internal-secret-2026}
+      # Báo tiến độ nghe chép cho lộ trình (task `dictation`, practice-svc /learning-paths/internal/dictation-progress)
+      PRACTICE_SVC_URL: http://traefik/practice-svc
     # ports:
     #   - "3002:3002"   # CHỈ bật tạm khi cần debug 1 instance trực tiếp
     volumes:

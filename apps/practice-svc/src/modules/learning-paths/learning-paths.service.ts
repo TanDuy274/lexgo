@@ -29,6 +29,9 @@ const TASK_TYPES = [
   'full_test',
   'vocab_practice',
   'targeted_practice',
+  // Nghe chép trong chặng nghe: reference_id = đề, dimension = Part 1–4, n_questions = mốc số câu nghe chép
+  // (tổng tiến độ của Part trong đề, đã cộng sẵn số câu làm trước đó). content-svc báo tiến độ (C4b).
+  'dictation',
 ];
 const DIMENSION_TYPES = ['part', 'grammar_topic'];
 const DIFFICULTIES = ['easy', 'medium', 'hard'];
@@ -62,6 +65,12 @@ export interface ProgressResult {
   moduleCompleted: boolean;
   pathCompleted: boolean;
   replanRequested: boolean;
+}
+
+export interface DictationProgressPayload {
+  userId: string;
+  /** Mỗi đề × Part chứa bài vừa nghe chép: số câu học viên đã làm (mọi lúc) / tổng số câu */
+  tests: { testId: string; partId: number; done: number; sentences?: number }[];
 }
 
 /** Kết quả đóng chặng: chưa đóng / mở chặng kế / xong chặng cuối (lộ trình completed). */
@@ -130,6 +139,7 @@ export class LearningPathsService {
         let taskOrder = 1;
         for (const t of m.tasks) {
           const targeted = t.task_type === 'targeted_practice';
+          const hasDim = targeted || t.task_type === 'dictation';
           await manager.save(
             manager.create(LearningPathTask, {
               moduleId: savedModule.id,
@@ -137,11 +147,11 @@ export class LearningPathsService {
               taskType: t.task_type,
               referenceId: t.reference_id ?? null,
               estimatedDurationMinutes: t.estimated_duration_minutes,
-              dimensionType: targeted ? t.dimension_type : null,
-              dimensionId: targeted ? Number(t.dimension_id) : null,
-              dimensionName: targeted ? t.dimension_name : null,
+              dimensionType: hasDim ? t.dimension_type : null,
+              dimensionId: hasDim ? Number(t.dimension_id) : null,
+              dimensionName: hasDim ? t.dimension_name : null,
               difficulty: targeted ? t.difficulty : null,
-              nQuestions: targeted ? Number(t.n_questions) : null,
+              nQuestions: hasDim ? Number(t.n_questions) : null,
               baselineMasteryPct: targeted
                 ? Number(t.baseline_mastery_pct)
                 : null,
@@ -183,6 +193,15 @@ export class LearningPathsService {
         if (t.task_type !== 'targeted_practice') {
           if (!UUID_RE.test(t.reference_id ?? '')) {
             fail(`${tw}.reference_id (uuid) bắt buộc với ${t.task_type}`);
+          }
+          if (t.task_type === 'dictation') {
+            if (t.dimension_type !== 'part' || ![1, 2, 3, 4].includes(t.dimension_id)) {
+              fail(`${tw}: dictation cần dimension_type = part, dimension_id 1–4`);
+            }
+            if (!t.dimension_name) fail(`${tw}.dimension_name bắt buộc`);
+            if (!Number.isInteger(t.n_questions) || t.n_questions <= 0) {
+              fail(`${tw}.n_questions (mốc số câu nghe chép) bắt buộc`);
+            }
           }
           return;
         }
@@ -268,10 +287,11 @@ export class LearningPathsService {
     );
     if (!inProgressModule) return false;
 
+    // Chỉ task làm đề (mini / full test): task dictation cũng trỏ tới một đề nhưng xong theo số câu nghe chép (C4b)
     const targetTask = inProgressModule.tasks.find(
       (t) =>
         t.status !== 'completed' &&
-        t.taskType !== 'targeted_practice' &&
+        (t.taskType === 'mini_test' || t.taskType === 'full_test') &&
         t.referenceId === testId,
     );
     if (!targetTask) return false;
@@ -358,6 +378,61 @@ export class LearningPathsService {
     return result;
   }
 
+  // ───────────────────────── C4b: tiến độ nghe chép (content-svc gọi) ─────────────────────────
+
+  /**
+   * content-svc báo sau mỗi câu nghe chép: số câu đã làm của học viên trong từng đề × Part chứa bài vừa làm.
+   * Task `dictation` đang mở (chặng in_progress) trùng đề + Part: ghi tiến độ vào score_achieved, đủ mốc
+   * n_questions thì xong, rồi xét đóng chặng như C4.
+   */
+  async recordDictationProgress(payload: DictationProgressPayload): Promise<ProgressResult> {
+    const result: ProgressResult = {
+      completedTaskIds: [],
+      moduleCompleted: false,
+      pathCompleted: false,
+      replanRequested: false,
+    };
+    if (!payload?.userId || !Array.isArray(payload.tests)) return result;
+    const path = await this.getCurrentPath(payload.userId);
+    const module = path?.modules.find((m) => m.status === 'in_progress');
+    if (!path || !module) return result;
+
+    let changed = false;
+    for (const p of payload.tests) {
+      const task = module.tasks.find(
+        (t) =>
+          t.taskType === 'dictation' &&
+          t.status !== 'completed' &&
+          t.referenceId === p.testId &&
+          t.dimensionId === Number(p.partId),
+      );
+      const done = Number(p.done);
+      if (!task || !Number.isFinite(done)) continue;
+      task.scoreAchieved = done;
+      task.startedAt ??= new Date();
+      if (done >= (task.nQuestions ?? 0)) {
+        task.status = 'completed';
+        task.completedAt = new Date();
+        result.completedTaskIds.push(task.id);
+      } else {
+        task.status = 'in_progress';
+      }
+      await this.taskRepo.save(task);
+      changed = true;
+    }
+    if (!changed) return result;
+
+    const advance = await this.advanceIfModuleDone(path, module);
+    result.moduleCompleted = advance !== 'none';
+    result.pathCompleted = advance === 'path_completed';
+    if (result.completedTaskIds.length) {
+      this.logger.log(
+        `C4b nghe chép user ${payload.userId}: task xong ${result.completedTaskIds.length}, đóng chặng: ${advance}`,
+      );
+    }
+    return result;
+  }
+
   // ───────────────────────── C7: người học tự đánh dấu task ─────────────────────────
 
   async completeTaskManually(userId: string, taskId: string) {
@@ -379,6 +454,11 @@ export class LearningPathsService {
     if (task.taskType === 'targeted_practice') {
       throw new UnprocessableEntityException(
         'Task luyện mục tiêu chỉ hoàn thành khi mastery đạt mục tiêu',
+      );
+    }
+    if (task.taskType === 'dictation') {
+      throw new UnprocessableEntityException(
+        'Task nghe chép tự hoàn thành khi nghe chép đủ số câu',
       );
     }
 

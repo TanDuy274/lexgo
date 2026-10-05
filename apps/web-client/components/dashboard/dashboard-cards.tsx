@@ -8,12 +8,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/lexgo/empty-state";
 import type { Mastery, NextAction } from "@/lib/analytics-api";
 import {
+  dictationProgress,
   isDiagnosticPath,
   type LearningPath,
   type PathTask,
 } from "@/lib/learning-path-api";
 import type { StreakInfo } from "@/lib/streak";
-import { partLabel, targetedPracticeHref } from "@/lib/toeic";
+import { dictationHref, partLabel, targetedPracticeHref } from "@/lib/toeic";
 import { cn } from "@/lib/utils";
 
 /** Trạng thái tải của một khối: undefined = đang tải, null = chưa có dữ liệu / lỗi. */
@@ -88,6 +89,16 @@ function todayFrom(
           now != null && task.targetMasteryPct != null
             ? { now, target: task.targetMasteryPct }
             : undefined,
+      };
+    }
+    if (task.taskType === "dictation" && task.referenceId && task.dimensionId != null) {
+      const { done, target } = dictationProgress(task);
+      return {
+        label,
+        title: `Nghe chép ${Math.max(0, target - done)} câu ${dimName(task)}`,
+        reason: "Nghe chép trước để quen giọng đọc, rồi mới làm câu hỏi của chặng.",
+        href: dictationHref(task.referenceId, task.dimensionId),
+        action: "Bắt đầu nghe chép",
       };
     }
     if (

@@ -10,7 +10,7 @@ import {
   type LearningPath,
   type PathTask,
 } from "@/lib/learning-path-api";
-import { partLabel, targetedPracticeHref } from "@/lib/toeic";
+import { dictationHref, partLabel, targetedPracticeHref } from "@/lib/toeic";
 
 /** Xong bài chẩn đoán → ai-svc dựng lộ trình thật nền (tối đa ~20 giây): hỏi lại mỗi 5 giây, tối đa 8 lần. */
 const REPLAN_POLL_MS = 5000;
@@ -220,6 +220,12 @@ export function nextPathTask(
     return {
       label: "Làm nhiệm vụ tiếp theo",
       href: `/exam/${task.referenceId}`,
+    };
+  }
+  if (task.taskType === "dictation" && task.referenceId && task.dimensionId != null) {
+    return {
+      label: "Nghe chép tiếp",
+      href: dictationHref(task.referenceId, task.dimensionId),
     };
   }
   return { label: "Mở lộ trình", href: "/journey" };

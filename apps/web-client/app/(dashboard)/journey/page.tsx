@@ -21,6 +21,7 @@ import {
 } from "@/lib/analytics-api";
 import {
   completeTask,
+  dictationProgress,
   getCurrentPath,
   isDiagnosticPath,
   MAX_TASK_ATTEMPTS,
@@ -30,7 +31,7 @@ import {
   type PathModule,
   type PathTask,
 } from "@/lib/learning-path-api";
-import { partLabel, targetedPracticeHref } from "@/lib/toeic";
+import { dictationHref, partLabel, targetedPracticeHref } from "@/lib/toeic";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -72,6 +73,7 @@ const DIFFICULTY_LABEL: Record<Difficulty, string> = {
 
 const TASK_LABEL: Record<PathTask["taskType"], string> = {
   targeted_practice: "Luyện theo chủ đề",
+  dictation: "Nghe chép",
   mini_test: "Mini Test",
   full_test: "Full Test",
   vocab_practice: "Ôn từ vựng",
@@ -703,7 +705,12 @@ function isTargeted(t: PathTask) {
   return t.taskType === "targeted_practice" && t.dimensionId != null;
 }
 
+function isDictation(t: PathTask) {
+  return t.taskType === "dictation" && t.dimensionId != null && !!t.referenceId;
+}
+
 function taskName(t: PathTask) {
+  if (isDictation(t)) return `Nghe chép ${partLabel(t.dimensionId!)}`;
   if (!isTargeted(t)) return TASK_LABEL[t.taskType];
   return t.dimensionType === "part"
     ? partLabel(t.dimensionId!)
@@ -712,6 +719,12 @@ function taskName(t: PathTask) {
 
 /** Một dòng meta ngắn cho mỗi task. */
 function taskMeta(t: PathTask, isCurrent: boolean) {
+  if (isDictation(t)) {
+    if (t.status === "completed") return "Xong";
+    const { done, target } = dictationProgress(t);
+    const time = t.estimatedDurationMinutes ? ` · khoảng ${t.estimatedDurationMinutes} phút` : "";
+    return `Đã nghe chép ${done}/${target} câu${time}`;
+  }
   if (!isTargeted(t)) {
     if (t.status === "completed") return "Xong";
     return t.estimatedDurationMinutes
@@ -832,6 +845,18 @@ function TaskAction({
         nativeButton={false}
       >
         Làm bài
+      </Button>
+    );
+  }
+  // Nghe chép: tự xong khi đủ số câu (content-svc báo tiến độ, C4b), không có nút đánh dấu tay
+  if (isDictation(t)) {
+    return (
+      <Button
+        size="lg"
+        render={<Link href={dictationHref(t.referenceId!, t.dimensionId!)} />}
+        nativeButton={false}
+      >
+        Nghe chép
       </Button>
     );
   }

@@ -1303,6 +1303,26 @@ export class TestsService {
        FROM content_svc.questions q WHERE ${pool}
        GROUP BY 1, 2, 3`,
     );
+    // Dạng câu riêng của Part 1/2 (question_formats.part_id): câu lẻ, đếm theo độ khó như Part
+    const formats: {
+      id: number;
+      code: string;
+      name: string;
+      partId: number;
+      partCode: string;
+    }[] = await m.query(
+      `SELECT f.id, f.code, f.name, f.part_id AS "partId", p.code AS "partCode"
+       FROM content_svc.question_formats f
+       JOIN content_svc.parts p ON p.id = f.part_id
+       WHERE p.code IN ('P1', 'P2') ORDER BY p.code, f.id`,
+    );
+    const formatRows: Row[] = await m.query(
+      `SELECT f.format_id AS id, q.difficulty, q.review_status AS status, count(DISTINCT q.id)::int AS n
+       FROM content_svc.questions q
+       JOIN content_svc.question_question_formats f ON f.question_id = q.id
+       WHERE ${pool} AND q.passage_id IS NULL
+       GROUP BY 1, 2, 3`,
+    );
     const groupRows: { id: number; status: string }[] = await m.query(
       `SELECT part_id AS id, CASE WHEN bool_and(review_status = 'approved')
                 THEN 'approved' ELSE 'pending' END AS status
@@ -1325,6 +1345,10 @@ export class TestsService {
       topics: topics.map((t) => ({
         ...t,
         byDifficulty: counts(topicRows, t.id),
+      })),
+      formats: formats.map((f) => ({
+        ...f,
+        byDifficulty: counts(formatRows, f.id),
       })),
       parts: parts.map((p) => {
         const groups = groupRows.filter((g) => g.id === p.id);

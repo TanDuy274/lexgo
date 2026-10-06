@@ -68,8 +68,11 @@ class GenerateQuestionRequest(BaseModel):
     source_page: Optional[str] = Field(
         None, max_length=20, description="Nơi bấm sinh: practice_pool | exam_pool | test_builder | bank | overview")
     test_id: Optional[uuid.UUID] = Field(None, description="Đề đang ráp khi sinh từ trình dựng đề")
-    question_format: Optional[Literal["grammar", "vocabulary"]] = Field(
-        None, description="Part 5: câu ngữ pháp hay câu từ vựng")
+    question_format: Optional[Literal[
+        "grammar", "vocabulary",
+        "wh-question", "yes-no-question", "tag-negative-question", "choice-question", "request-suggestion", "statement",
+    ]] = Field(
+        None, description="Part 5: câu ngữ pháp hay từ vựng. Part 2: sinh đúng 1 dạng câu (bỏ trống = trộn các dạng)")
     rag_explanation: bool = Field(True, description="Giải thích qua RAG có nguồn (1 lượt AI mỗi câu lẻ / nhóm)")
     with_graphic: bool = Field(False, description="P3/P4: mỗi nhóm kèm 1 hình (bảng / biểu đồ) và 1 câu 'Look at the graphic'")
 

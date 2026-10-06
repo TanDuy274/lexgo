@@ -41,8 +41,11 @@ Frontend mở bài: `/exam/{testId}?mode=practice&scope=targeted`.
                 "byDifficulty": { "easy": { "approved": 9, "pending": 2 }, "medium": { ... }, "hard": { ... } } } ],
   "parts":  [ { "id": 3, "code": "P3", "name": "...", "skill": "listening",
                 "byDifficulty": { "medium": { "approved": 12, "pending": 0 } },
-                "groups": { "approved": 4, "pending": 0 } } ]
+                "groups": { "approved": 4, "pending": 0 } } ],
+  // thêm 07/10: dạng câu riêng của Part 1/2 (câu lẻ), cùng dạng đếm với topics / parts
+  "formats": [ { "id": 57, "code": "wh-question", "name": "Câu hỏi Wh-", "partId": 2, "partCode": "P2",
+                 "byDifficulty": { "medium": { "approved": 17, "pending": 0 } } } ]
 }
 ```
-- Chỉ đếm câu `pool = 'practice'`, chưa xóa, `approved` / `pending`. Chủ đề = câu lẻ Part 5 (giống `generate-targeted`); `groups` = số đoạn của Part nhóm câu (nhóm "đã duyệt" khi mọi câu đã duyệt). Độ khó không rõ nằm ở khóa `unknown`.
+- Chỉ đếm câu `pool = 'practice'`, chưa xóa, `approved` / `pending`. Chủ đề = câu lẻ Part 5 (giống `generate-targeted`); `groups` = số đoạn của Part nhóm câu (nhóm "đã duyệt" khi mọi câu đã duyệt). Độ khó không rõ nằm ở khóa `unknown`. `formats` đếm câu lẻ theo dạng câu Part 1/2; web-admin để chỉ tiêu 10 câu mỗi dạng (một bài luyện theo dạng) và sinh bù Part 2 qua `question_format` (Part 1 theo tranh nên tải ảnh).
 - Web-admin `/dashboard/content/practice-pool` so với chỉ tiêu (mặc định 30 câu mỗi mục: Dễ 30% · TB 40% · Khó 30%) và gửi phần thiếu tới ai-svc `POST /generate/question` (≤ 20 câu/đoạn mỗi lượt). Câu sinh ra ở trạng thái chờ duyệt, thuộc kho luyện.

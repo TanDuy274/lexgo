@@ -24,6 +24,8 @@ import {
   DIFFICULTY_LABEL,
   estimateCalls,
   GROUP_PARTS,
+  P2_FORMATS,
+  type P2Format,
   type PickedImage,
   type SourcePage,
 } from "@/lib/generate";
@@ -38,6 +40,8 @@ export type GenerateDefaults = {
   difficulty?: Difficulty;
   count?: number;
   format?: "grammar" | "vocabulary";
+  /** P2: sinh đúng 1 dạng câu (bỏ trống: trộn các dạng) */
+  p2Format?: P2Format;
   testId?: string;
   /** P3/P4: kèm hình */
   graphic?: boolean;
@@ -75,6 +79,7 @@ export function GenerateForm({
 
   const [part, setPart] = useState<PartCode>(defaults?.part ?? "P5");
   const [format, setFormat] = useState<"grammar" | "vocabulary">(defaults?.format ?? "grammar");
+  const [p2Format, setP2Format] = useState<P2Format | "">(defaults?.p2Format ?? "");
   const [grammarId, setGrammarId] = useState<number | "">(defaults?.topicId ?? "");
   const [vocabId, setVocabId] = useState<number | "">("");
   const [difficulty, setDifficulty] = useState<Difficulty>(defaults?.difficulty ?? "medium");
@@ -132,7 +137,7 @@ export function GenerateForm({
       difficulty,
       grammar_topic_ids: part === "P5" && format === "grammar" && grammarId ? [grammarId] : [],
       vocab_topic_ids: vocabId ? [vocabId] : [],
-      question_format: part === "P5" ? format : null,
+      question_format: part === "P5" ? format : part === "P2" && p2Format ? p2Format : null,
       // Chỉ nhóm câu mới có "câu mỗi nhóm" (ai-svc nhận 2–5); câu lẻ để ai-svc dùng mặc định
       ...(isGroup ? { questions_per_passage: perGroup } : {}),
       passage_format: part === "P7" ? p7Format : "single",
@@ -197,6 +202,19 @@ export function GenerateForm({
           <Info className="mt-0.5 size-3.5 shrink-0" />
           Nhóm câu đang dùng khuôn cũ; khuôn theo chuẩn đề cho Part 3, 4, 6, 7 làm ở giai đoạn 2.
         </p>
+      )}
+
+      {part === "P2" && (
+        <Field label="Dạng câu" hint="Cả lô cùng một dạng; câu AI viết lệch dạng sẽ bị loại">
+          <select className={selectCls} value={p2Format} onChange={(e) => setP2Format(e.target.value as P2Format | "")}>
+            <option value="">Trộn các dạng</option>
+            {P2_FORMATS.map(([code, label]) => (
+              <option key={code} value={code}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </Field>
       )}
 
       {part === "P5" && (

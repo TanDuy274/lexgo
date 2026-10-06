@@ -33,6 +33,7 @@ import {
 } from './dto/question-embedding.dto';
 import { PassageType } from '../taxonomy/entities/passage-type.entity';
 import { nextItemCode } from './item-code';
+import { part2FormatCodes } from './listening-formats';
 import { paginate } from '../../common/dto/pagination.dto';
 import {
   approvalIssues,
@@ -94,6 +95,12 @@ export class QuestionsService {
     return this.dataSource.transaction(async (em) => {
       const taxonomies = await this._resolveTaxonomies(dto, em);
       this._assertChoices(taxonomies.part?.code, dto.choices);
+      if (taxonomies.part?.code === 'P2')
+        taxonomies.questionFormats = await this._part2Formats(
+          em,
+          dto.content,
+          taxonomies.questionFormats ?? [],
+        );
       // Câu lẻ có mã riêng; câu thuộc nhóm dùng mã của nhóm
       const code =
         !taxonomies.passage && taxonomies.part
@@ -439,7 +446,10 @@ export class QuestionsService {
       }
       question.grammarTopics = grammarTopics;
       question.vocabTopics = vocabTopics;
-      question.questionFormats = questionFormats;
+      question.questionFormats =
+        part.code === 'P2'
+          ? await this._part2Formats(em, item.content, questionFormats)
+          : questionFormats;
       await em.save(question);
 
       await em.save(
@@ -1073,6 +1083,12 @@ export class QuestionsService {
 
       // Update Taxonomies
       const taxonomies = await this._resolveTaxonomies(dto, em);
+      if (taxonomies.questionFormats && question.part?.code === 'P2')
+        taxonomies.questionFormats = await this._part2Formats(
+          em,
+          question.content,
+          taxonomies.questionFormats,
+        );
       Object.assign(question, taxonomies);
 
       await em.save(question);
@@ -1398,6 +1414,8 @@ export class QuestionsService {
     limit?: number;
     /** Lấy cả câu đã đủ nhãn nhưng còn thiếu giải thích */
     withExplanation?: boolean;
+    /** Mã Part (vd. P1): chỉ lấy câu của Part đó chưa có dạng câu riêng của Part (question_formats.part_id) */
+    missingFormat?: string;
   }) {
     const qb = this.questionRepo
       .createQueryBuilder('q')
@@ -1408,6 +1426,14 @@ export class QuestionsService {
       .leftJoinAndSelect('q.vocabTopics', 'vocabTopics')
       .leftJoinAndSelect('q.questionFormats', 'questionFormats');
     if (opts.ids?.length) qb.where('q.id IN (:...ids)', { ids: opts.ids });
+    else if (opts.missingFormat)
+      qb.where('part.code = :partCode', { partCode: opts.missingFormat })
+        .andWhere('q.deleted_at IS NULL')
+        .andWhere(
+          `NOT EXISTS (SELECT 1 FROM content_svc.question_question_formats x
+             JOIN content_svc.question_formats f ON f.id = x.format_id
+            WHERE x.question_id = q.id AND f.part_id = q.part_id)`,
+        );
     else
       qb.where(
         opts.withExplanation
@@ -1429,6 +1455,7 @@ export class QuestionsService {
       sourceRef: q.sourceRef ?? null,
       content: q.content,
       passage: q.passage?.content ? q.passage.content.slice(0, 6000) : null,
+      imageUrl: q.imageUrl ?? null,
       explanation: q.explanation ?? null,
       choices: (q.choices ?? [])
         .map((c: any) => ({
@@ -1544,6 +1571,22 @@ export class QuestionsService {
     }
 
     return taxonomies;
+  }
+
+  /** Câu Part 2: dạng câu theo câu chữ khi người soạn / AI chưa chọn dạng Part 2 (listening-formats.ts) */
+  private async _part2Formats(
+    em: EntityManager,
+    content: string,
+    formats: QuestionFormat[],
+  ): Promise<QuestionFormat[]> {
+    const codes = part2FormatCodes(
+      content ?? '',
+      formats.map((f) => f.code),
+    );
+    const kept = formats.filter((f) => codes.includes(f.code));
+    return kept.length === codes.length
+      ? kept
+      : em.findBy(QuestionFormat, { code: In(codes) });
   }
 
   private async _syncChoices(question: Question, choicesDto: any[], em: any) {

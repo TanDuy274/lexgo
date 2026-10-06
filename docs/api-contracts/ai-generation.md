@@ -15,7 +15,7 @@ Mọi endpoint dưới đây yêu cầu JWT có vai trò `admin` hoặc `content
   "pool": "practice",          // MỚI: practice | exam. Thiếu = practice (trang Kho luyện tập hiện chưa gửi)
   "source_page": "practice_pool", // MỚI, tùy chọn: practice_pool | exam_pool | test_builder | bank | overview
   "test_id": null,             // MỚI, tùy chọn: đề đang ráp (sinh từ trình dựng đề)
-  "question_format": "grammar",// MỚI, tùy chọn, P5: grammar | vocabulary
+  "question_format": "grammar",// MỚI, tùy chọn. P5: grammar | vocabulary. P2 (07/10): wh-question | yes-no-question | tag-negative-question | choice-question | request-suggestion | statement = sinh đúng 1 dạng (câu viết lệch dạng bị loại, cùng luật gắn nhãn của content-svc); bỏ trống = trộn dạng
   "rag_explanation": true      // MỚI: giải thích qua RAG có nguồn (mặc định bật)
 }
 // → { "job_id": "uuid", "status": "queued" }

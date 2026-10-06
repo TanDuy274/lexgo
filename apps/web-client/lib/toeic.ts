@@ -14,9 +14,19 @@ export function partLabel(partId: number) {
   return name ? `Part ${partId} · ${name}` : `Part ${partId}`;
 }
 
+/** Chiều năng lực của analytics: Part, chủ đề ngữ pháp, dạng câu Listening (Part 1–4; Part 3 + 4 dùng chung dạng câu) */
+export type DimensionType = "part" | "grammar_topic" | "listening_format";
+
+/** Loại chiều → topicType của bài luyện (content-svc generate-targeted) */
+export function targetType(dim: DimensionType | string | null | undefined): "grammar" | "part" | "format" {
+  if (dim === "grammar_topic") return "grammar";
+  if (dim === "listening_format") return "format";
+  return "part";
+}
+
 /** Link mở bài luyện theo chủ đề (trang /practice/targeted tự gọi generate-targeted). */
 export function targetedPracticeHref(opts: {
-  type: "grammar" | "part";
+  type: "grammar" | "part" | "format";
   id: number;
   name: string;
   n?: number;

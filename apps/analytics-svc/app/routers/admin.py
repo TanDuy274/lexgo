@@ -26,6 +26,7 @@ from app.models.mastery import (
     QuestionCalibration,
 )
 from app.services import mastery
+from app.services.aggregates import LISTENING_FORMAT, listening_format_ids
 from app.services.content_client import ContentUnavailable, exam_pool_ids
 
 router = APIRouter()
@@ -75,7 +76,13 @@ def recompute(
         skill_mastery_q.delete(synchronize_session=False)
         history_q.delete(synchronize_session=False)
 
-        events = db.query(AnswerEvent).order_by(AnswerEvent.submitted_at.asc()).all()
+        # Câu trong cùng 1 bài có cùng submitted_at: thêm khóa phụ cố định, nếu không Postgres trả thứ tự tùy ý
+        # và mỗi lần tính lại cho kết quả khác (b cập nhật theo thứ tự câu) — phát hiện 06/10.
+        events = (
+            db.query(AnswerEvent)
+            .order_by(AnswerEvent.submitted_at.asc(), AnswerEvent.attempt_id, AnswerEvent.created_at, AnswerEvent.id)
+            .all()
+        )
         # Chỉ tính lần đầu gặp câu đề đo (cùng quy tắc consumer, aggregates.repeated_exam_items):
         # (user, câu kho đề) → thời điểm nộp lượt đầu tiên có câu đó. exam_ids lấy ở đầu hàm.
         first_seen: dict = {}
@@ -138,6 +145,7 @@ def recompute(
                     "n_correct": 0,
                     "part_id": e.part_id,
                     "grammar_topic_ids": list(e.grammar_topic_ids or []),
+                    "listening_format_ids": listening_format_ids(e.part_id, e.format_ids),
                 }
             calib = calib_cache[e.question_id]
             b_before = calib["b"]
@@ -175,6 +183,18 @@ def recompute(
                 topic_state["n_answers"] += 1
                 if in_scope:
                     touched_this_attempt.add(("grammar_topic", gid))
+
+            for fid in listening_format_ids(e.part_id, e.format_ids):
+                fmt_state = get_mastery_state(e.user_id, LISTENING_FORMAT, fid)
+                fmt_key = (LISTENING_FORMAT, fid)
+                fmt_state["theta"], fmt_state["se"] = mastery.update_theta_se(
+                    fmt_state["theta"], fmt_state["se"], y, b_before, c,
+                    mastery.attempt_drift(answers_in_attempt.get(fmt_key, 0)),
+                )
+                answers_in_attempt[fmt_key] = answers_in_attempt.get(fmt_key, 0) + 1
+                fmt_state["n_answers"] += 1
+                if in_scope:
+                    touched_this_attempt.add(fmt_key)
 
         flush_history(current_attempt_id, current_attempt_user, current_attempt_submitted_at, touched_this_attempt)
 
@@ -216,5 +236,7 @@ def _mean_b_from_cache(calib_cache: dict, dim_type: str, dim_id: int, events) ->
         if dim_type == "part" and c["part_id"] == dim_id:
             b_values.append(c["b"])
         elif dim_type == "grammar_topic" and dim_id in (c["grammar_topic_ids"] or []):
+            b_values.append(c["b"])
+        elif dim_type == LISTENING_FORMAT and dim_id in c["listening_format_ids"]:
             b_values.append(c["b"])
     return sum(b_values) / len(b_values) if b_values else 0.0

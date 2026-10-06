@@ -10,6 +10,7 @@ import logging
 from datetime import datetime, timezone
 
 import aio_pika
+from pydantic import ValidationError
 
 from app.core.config import settings
 from app.core.database import SessionLocal
@@ -39,6 +40,10 @@ EMBED_BACKFILL_PER_JOB = 20
 
 def friendly_error(exc: Exception) -> str:
     """Lỗi kỹ thuật → câu người soạn hiểu được và biết làm gì tiếp."""
+    if isinstance(exc, ValidationError):
+        # Yêu cầu của lô sai dữ liệu (vd. dạng câu không hợp lệ cho Part): nêu trường sai, không đưa nguyên văn lỗi pydantic
+        fields = ", ".join(sorted({".".join(str(x) for x in e["loc"]) or "?" for e in exc.errors()}))
+        return f"Yêu cầu sinh câu không hợp lệ (trường: {fields}). Kiểm tra lại Part, dạng câu, độ khó của lô rồi đặt lại."
     msg = str(exc).lower()
     if any(k in msg for k in ("429", "quota", "rate limit", "resource_exhausted")):
         return "AI đang hết lượt hoặc quá tải. Thử lại sau ít phút (bấm Sinh bù)."

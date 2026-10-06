@@ -39,6 +39,8 @@ type Coverage = {
     byDifficulty: Counts;
     groups: { approved: number; pending: number };
   }[];
+  /** Dạng câu riêng của Part 1 (theo tranh) và Part 2 (theo câu hỏi) */
+  formats?: { id: number; code: string; name: string; partId: number; partCode: string; byDifficulty: Counts }[];
 };
 type Mastery = { avg_mastery_pct: number; learners: number; n_answers: number };
 type LearnerOverview = {
@@ -55,6 +57,8 @@ const DIFF_LABEL: Record<Diff, string> = { easy: "Dễ", medium: "Trung bình", 
 const DIFF_SHARE: Record<Diff, number> = { easy: 0.3, medium: 0.4, hard: 0.3 };
 /** 30 câu ≈ một chặng 3 task × 10 câu mà người học không gặp lại câu cũ */
 const DEFAULT_TARGET = 30;
+/** Một bài luyện theo dạng câu lấy 10 câu lẻ (Part 1/2) → chỉ tiêu mỗi dạng bằng một bài */
+const FORMAT_TARGET = 10;
 const MAX_PER_JOB = 20;
 const WEAK = 50;
 /** Dưới số câu trả lời này thì % trung bình chưa đáng tin (cùng ngưỡng với Tổng quan) */
@@ -102,6 +106,29 @@ function planTopic(t: Coverage["topics"][number], p5Id: number, target: number):
         difficulty: d,
         grammar_topic_ids: [t.id],
         question_format: "grammar",
+        style_notes: ONE_ANSWER,
+        ...LOT_TARGET,
+      },
+    })),
+  );
+}
+
+/** Sinh bù một dạng câu Part 2 (Part 1 theo tranh nên tải ảnh ở form Part 1, không sinh được theo dạng) */
+function planFormat(f: NonNullable<Coverage["formats"]>[number], target: number): PlanItem[] {
+  const cfg = PART_GEN[f.partCode];
+  if (f.partCode !== "P2" || !cfg) return [];
+  return DIFFS.flatMap((d) =>
+    chunks(needFor(f.byDifficulty, target, d)).map((n) => ({
+      label: `${f.name} · ${DIFF_LABEL[d]}`,
+      questions: n,
+      body: {
+        exam_id: 1,
+        part_id: f.partId,
+        part_code: f.partCode,
+        count: n,
+        difficulty: d,
+        question_format: f.code,
+        audio_config: { enabled: cfg.audio },
         style_notes: ONE_ANSWER,
         ...LOT_TARGET,
       },
@@ -177,7 +204,11 @@ export function PracticePool() {
       (coverage?.parts ?? []).map((p) => ({ p, plan: planPart(p, target), mastery: partMastery.get(p.id) })),
     [coverage, target, partMastery],
   );
-  const allPlan = [...topicRows, ...partRows].flatMap((r) => r.plan);
+  const formatRows = useMemo(
+    () => (coverage?.formats ?? []).map((f) => ({ f, plan: planFormat(f, FORMAT_TARGET) })),
+    [coverage],
+  );
+  const allPlan = [...topicRows, ...partRows, ...formatRows].flatMap((r) => r.plan);
   const pending = coverage
     ? coverage.parts.reduce((s, p) => s + DIFFS.reduce((x, d) => x + (p.byDifficulty[d]?.pending ?? 0), 0), 0)
     : 0;
@@ -318,6 +349,25 @@ export function PracticePool() {
               />
             ))}
           </Section>
+          {formatRows.length > 0 && (
+            <Section
+              title="Dạng câu Nghe · Part 1 và 2"
+              hint={`Học viên luyện theo dạng câu (Năng lực → Nghe theo dạng câu); dạng dưới 3 câu thì không được gợi ý. Chỉ tiêu mỗi dạng ${FORMAT_TARGET} câu. Part 2 sinh theo dạng; Part 1 theo tranh nên tải ảnh ở bảng Part.`}
+            >
+              {formatRows.map(({ f, plan }) => (
+                <CoverageRow
+                  key={f.id}
+                  name={`Part ${f.partCode.slice(1)} · ${f.name}`}
+                  counts={f.byDifficulty}
+                  target={FORMAT_TARGET}
+                  plan={plan}
+                  disabled={sending}
+                  onGenerate={() => ask(`Sinh bù dạng ${f.name}`, plan)}
+                  note={f.partCode === "P1" ? { text: "Tải ảnh và sinh", onClick: () => setP1Open(true) } : undefined}
+                />
+              ))}
+            </Section>
+          )}
         </>
       )}
 

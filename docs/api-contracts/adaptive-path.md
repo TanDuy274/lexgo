@@ -109,6 +109,7 @@ Giữ nguyên các field đang dùng (`userId`, `goalId`, `ai_model_version`, `m
 - Chạy trong 1 transaction. `replace_active = true` thì mọi path `active` của `userId` chuyển `abandoned` **trước** khi tạo path mới.
 - Module đầu `in_progress`, các module sau `locked` (giữ như hiện tại).
 - `targeted_practice` thiếu field bắt buộc, hoặc loại khác thiếu `reference_id` → `400 {"message": "..."}`, không tạo gì.
+- `dimension_type` nhận thêm `listening_format` (06/10: dạng câu Listening, Part 3 + 4 gộp; 07/10 thêm dạng câu Part 1/2, analytics-v2.md §10). Chặng dạng câu cũng mở đầu bằng task `dictation`, Part = `part_id` của next-action (Part có nhiều câu của dạng đó nhất). Frontend mở bài luyện với `type=format`.
 
 **Task `dictation` (nghe chép, thêm 05/10).** Chặng yếu ở Part nghe (1–4) mở đầu bằng 1 task nghe chép, làm trước các lượt trắc nghiệm:
 ```jsonc
@@ -140,7 +141,7 @@ analytics-svc gọi **sau khi đã commit** cập nhật mastery của một att
 - `mastery[]` = mọi chiều (Part + chủ đề) mà attempt tác động. `masteryPct` là giá trị **sau** cập nhật (bằng `after_pct` trong báo cáo sau bài). `nAnswers` là số câu **của bài này** thuộc chiều đó.
 - Với mỗi chiều trong `mastery[]`, chỉ xét **task đang làm** của chiều đó: task `targeted_practice` chưa xong có `orderIndex` nhỏ nhất của module `in_progress` trong path `active`, khớp `(dimensionType, dimensionId)`:
   - **Đạt mục tiêu** (bất kể `scope`): `masteryPct ≥ target_mastery_pct` → `completed`, `score_achieved = masteryPct`, `completed_at = now`.
-  - **Tính lượt** chỉ khi `scope = "targeted"` **và** `nAnswers ≥ min(5, n_questions của task)`: khi đó `attempts_count += 1`. Ngưỡng hạ theo `n_questions` vì next-actions vẫn gợi ý chủ đề chỉ có 3–4 câu trong ngân hàng (khi đó `n_questions` = số câu có sẵn). Full Test, Mini Test, luyện theo Part hay bài có ít câu thuộc chiều này **không** được tính lượt, để task không bị đóng khi người học chưa luyện đúng chỗ yếu.
+  - **Tính lượt** chỉ khi `scope = "targeted"` **và** `nAnswers ≥ min(5, n_questions của task)` (chiều `listening_format`: `nAnswers ≥ 1`, vì bài luyện lấy trọn nhóm hội thoại nên mỗi bài thường chỉ 2–4 câu đúng dạng): khi đó `attempts_count += 1`. Ngưỡng hạ theo `n_questions` vì next-actions vẫn gợi ý chủ đề chỉ có 3–4 câu trong ngân hàng (khi đó `n_questions` = số câu có sẵn). Full Test, Mini Test, luyện theo Part hay bài có ít câu thuộc chiều này **không** được tính lượt, để task không bị đóng khi người học chưa luyện đúng chỗ yếu.
   - `attempts_count ≥ 3` mà chưa đạt → vẫn `completed` (ghi `masteryPct` thật) để chặng không kẹt.
   - Một chặng có nhiều task cùng chiều (mục tiêu tăng dần): mỗi bài đóng **tối đa 1 task** của mỗi chiều, kể cả khi `masteryPct` đã vượt mục tiêu của các task sau. Chặng 3 task cùng chiều cần ít nhất 3 bài, để một bài điểm cao không đóng cả chặng.
 - Task `mini_test` / `full_test` được đánh dấu lúc nộp bài (khớp `reference_id`), nhưng việc **đóng chặng + gọi C5** chỉ làm ở C4, sau khi mastery đã commit, để lộ trình mới được lập từ năng lực đã tính cả bài đó (quan trọng với chặng "Làm bài chẩn đoán"). Vì vậy analytics gọi C4 cho **mọi** attempt, kể cả khi `mastery[]` rỗng.

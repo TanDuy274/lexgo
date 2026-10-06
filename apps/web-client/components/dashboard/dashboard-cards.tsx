@@ -14,7 +14,7 @@ import {
   type PathTask,
 } from "@/lib/learning-path-api";
 import type { StreakInfo } from "@/lib/streak";
-import { dictationHref, partLabel, targetedPracticeHref } from "@/lib/toeic";
+import { dictationHref, partLabel, targetedPracticeHref, targetType } from "@/lib/toeic";
 import { cn } from "@/lib/utils";
 
 /** Trạng thái tải của một khối: undefined = đang tải, null = chưa có dữ liệu / lỗi. */
@@ -23,7 +23,7 @@ export type Loadable<T> = T | null | undefined;
 /** Link mở bài luyện theo gợi ý next-actions. */
 export function nextActionHref(a: NextAction) {
   return targetedPracticeHref({
-    type: a.dimension_type === "grammar_topic" ? "grammar" : "part",
+    type: targetType(a.dimension_type),
     id: a.dimension_id,
     name: a.name,
     n: a.suggested.n_questions,
@@ -78,7 +78,7 @@ function todayFrom(
             ? `Đạt ${pct(task.targetMasteryPct)} là xong nhiệm vụ này.`
             : undefined,
         href: targetedPracticeHref({
-          type: task.dimensionType === "grammar_topic" ? "grammar" : "part",
+          type: targetType(task.dimensionType),
           id: task.dimensionId,
           name: task.dimensionName ?? "",
           n,

@@ -35,6 +35,7 @@ from app.services.content_client import content_client
 from app.services.explainer import explain_group_with_rag, explain_with_rag, with_sources
 from app.services.graphics import graphic_cells, graphic_issues, graphic_text, render_svg, upload_svg
 from app.services.layouts import LAYOUT_KINDS, SLOT_CODE_RE, Layout, layout_issues, plan_layout
+from app.services.part2_formats import P2_FORMAT_RULES, part2_format
 from app.services.tts_service import generate_audio_from_text, generate_audio_with_pauses, generate_dialogue_audio
 
 logger = logging.getLogger(__name__)
@@ -82,6 +83,8 @@ _SCENARIOS = [
 _GRAPHIC_KINDS = {"table": 3, "bar_chart": 1, "line_chart": 1, "pie_chart": 1, "area_row": 1, "room_plan": 1,
                   "street_map": 1}
 _LISTENING_FORMATS = {"main-idea", "detail", "inference", "implied-meaning", "graphic"}
+# Dạng câu Part 1 theo tranh (Part 2 do content-svc tự gắn theo câu chữ khi lưu câu)
+_P1_FORMATS = {"photo-one-person", "photo-people", "photo-scene"}
 _TURN_LABEL_RE = re.compile(r"^\s*([MW]2?)\s*:", re.MULTILINE)
 _BLANK_RE = re.compile(r"-{4,}|_{4,}")
 _MARK_RE = re.compile(r"\{\{\d+\}\}|[*#>]")
@@ -115,7 +118,7 @@ QUY TẮC CHUNG:
 - grammar_topic_codes CHỈ dùng các mã: {grammar_codes}.
 - vocab_topic_codes CHỈ dùng các mã: {vocab_codes}.
 - question_format_codes CHỈ dùng các mã: grammar, vocabulary, main-idea, detail, inference, vocabulary-in-context, \
-not-true, implied-meaning, sentence-insertion, cross-reference, graphic.
+not-true, implied-meaning, sentence-insertion, cross-reference, graphic, photo-one-person, photo-people, photo-scene.
 - translation: tiếng Việt. explanation: {explanation_rule}
 - Số lượng cần sinh: {count}.
 
@@ -151,7 +154,8 @@ KHUÔN PART 1 · Photographs:
 - Nhiễu: sai hành động, sai vật, sai vị trí, dùng từ có trong ảnh nhưng mô tả sai.
 - Câu mô tả người thường dùng hiện tại tiếp diễn; mô tả vật dùng bị động / there is.
 - Ảnh hiện ĐEN TRẮNG như đề thật: KHÔNG mô tả màu sắc (red, blue, colorful…) ở bất kỳ phương án nào.
-- question_format_codes để trống. translation = bản dịch câu mô tả đúng.""",
+- question_format_codes = ĐÚNG 1 mã theo nội dung ảnh: photo-one-person (đúng 1 người) | photo-people (từ 2 người)
+  | photo-scene (không có người: đồ vật, phong cảnh). translation = bản dịch câu mô tả đúng.""",
     "P6": """\
 KHUÔN PART 6 · Text Completion:
 - Mỗi item là 1 văn bản công việc hoàn chỉnh, 120–170 từ, có tiêu đề / dòng To-From-Subject / lời chào hợp loại văn bản.
@@ -291,6 +295,43 @@ _EXEMPLARS: dict[str, list[str]] = {
         'content: "Would you like me to book the conference room?"\n'
         '  choices: Yes, that would be helpful. ✓ | It has twenty seats. | I booked it last week, didn\'t I?',
     ],
+    # Sinh đúng 1 dạng Part 2: mẫu cùng dạng (mẫu trộn dạng của "P2" làm LLM lẫn sang dạng khác)
+    "P2:wh-question": [
+        'content: "When will the new printer be delivered?"\n'
+        '  choices: Sometime on Thursday. ✓ | It prints in color. | To the second floor.',
+        'content: "Who is in charge of the budget report?"\n'
+        '  choices: Let me check the schedule. ✓ | Around five thousand dollars. | Yes, it was reported.',
+    ],
+    "P2:yes-no-question": [
+        'content: "Did you receive the shipment from the supplier?"\n'
+        '  choices: Yes, it arrived this morning. ✓ | The supplier is on Main Street. | I ship it every Friday.',
+        'content: "Is the conference room available this afternoon?"\n'
+        '  choices: I\'ll check the calendar. ✓ | Yes, a conference in May. | It was very afternoon.',
+    ],
+    "P2:tag-negative-question": [
+        'content: "The new employee starts on Monday, doesn\'t she?"\n'
+        '  choices: Actually, it\'s been moved to Tuesday. ✓ | She works on the monitor. | No, I started the new job.',
+        'content: "Haven\'t you finished the sales report yet?"\n'
+        '  choices: I\'m almost done. ✓ | It sold very well. | Yes, the finish is nice.',
+    ],
+    "P2:choice-question": [
+        'content: "Would you prefer to meet in the morning or in the afternoon?"\n'
+        '  choices: Mornings are better for me. ✓ | Yes, I prefer meeting. | In the main lobby.',
+        'content: "Should I print the contract or send it by email?"\n'
+        '  choices: Whichever is faster. ✓ | I signed it yesterday. | A new printing machine.',
+    ],
+    "P2:request-suggestion": [
+        'content: "Could you help me carry these boxes to the storage room?"\n'
+        '  choices: Sure, I\'ll be right there. ✓ | They\'re in room 204. | I carried it last week.',
+        'content: "Why don\'t we order lunch for the training session?"\n'
+        '  choices: That\'s a great idea. ✓ | The session is on Friday. | Training lasts two hours.',
+    ],
+    "P2:statement": [
+        'content: "The projector in the meeting room isn\'t working."\n'
+        '  choices: I\'ll call the IT department. ✓ | Yes, a meeting at noon. | The room is on the left.',
+        'content: "I\'m going to the bank during my lunch break."\n'
+        '  choices: Could you deposit this check for me? ✓ | A lunch special. | The bank closes at five.',
+    ],
     "P1": [
         'content: "Look at the picture."\n'
         '  choices: A woman is typing on a laptop. ✓ | A woman is closing a window. | Some chairs are stacked. | '
@@ -313,11 +354,12 @@ _EXEMPLARS: dict[str, list[str]] = {
 
 
 def _exemplar_text(part_code: str, fmt: Optional[str], db_examples: list[dict]) -> str:
-    key = f"P5:{fmt or 'grammar'}" if part_code == "P5" else part_code
+    key = f"P5:{fmt or 'grammar'}" if part_code == "P5" else (f"P2:{fmt}" if part_code == "P2" and fmt else part_code)
     lines = list(_EXEMPLARS.get(key, []))
     if part_code == "P5" and fmt is None:
         lines += _EXEMPLARS["P5:vocabulary"]
-    for q in ([] if part_code in PASSAGE_PARTS else db_examples):  # câu lẻ soạn tay đã duyệt (source=manual)
+    # Part 2 sinh theo dạng: không đưa câu mẫu soạn tay (trộn đủ dạng) để LLM không lẫn sang dạng khác
+    for q in ([] if part_code in PASSAGE_PARTS or key.startswith("P2:") else db_examples):  # câu lẻ soạn tay đã duyệt (source=manual)
         choices = " | ".join(
             f"{c.get('content', '')}{' ✓' if c.get('isCorrect', c.get('is_correct')) else ''}" for c in q.get("choices", [])
         )
@@ -407,6 +449,9 @@ def question_issues(q: QuestionLLM, part_code: str, fmt: Optional[str], grammar_
     if part_code == "P5":
         if (q.content or "").count("-------") != 1:
             issues.append("Câu Part 5 cần đúng 1 chỗ trống (-------).")
+    if part_code == "P2" and fmt and part2_format(q.content) != fmt:
+        # Cùng luật với content-svc (listening-formats.ts) sẽ gắn nhãn khi lưu: câu sai dạng yêu cầu thì loại
+        issues.append(f"Câu không thuộc dạng yêu cầu ({fmt}): nhận ra là {part2_format(q.content)}.")
         is_grammar = "grammar" in q.question_format_codes or (fmt == "grammar")
         if is_grammar and not any(c in grammar_codes for c in q.grammar_topic_codes):
             issues.append("Câu ngữ pháp chưa gắn được chủ điểm ngữ pháp hợp lệ.")
@@ -699,7 +744,9 @@ async def generate_questions(
     db_examples = await content_client.get_few_shot_questions(part_id=request.part_id, difficulty=request.difficulty,
                                                               limit=2)
     schema_json = json.dumps(GenerationOutputLLM.model_json_schema(), ensure_ascii=False)
-    fmt = request.question_format if part_code == "P5" else None
+    fmt = request.question_format if part_code in ("P5", "P2") else None
+    if part_code == "P2" and fmt not in P2_FORMAT_RULES:
+        fmt = None  # chỉ nhận dạng Part 2 (trộn các dạng nếu bỏ trống)
     use_rag = request.rag_explanation
     group_size = group_size_for(request)
 
@@ -713,6 +760,9 @@ async def generate_questions(
     part_hint = _PART_HINTS.get(part_code, "")
     if part_code == "P5":
         part_hint = part_hint.format(format_rule=_P5_FORMAT_RULE[fmt])
+    if part_code == "P2" and fmt:
+        part_hint += (f"\n- CHỈ viết MỘT dạng cho mọi câu trong lô này: {P2_FORMAT_RULES[fmt]} "
+                      "Các câu trong lô khác nhau về chủ đề và cách hỏi.")
     n_docs = _P7_DOCS.get(request.passage_format, 1) if part_code == "P7" else 1
     if n_docs > 1:
         part_hint = _P7_MULTI_HINT.format(
@@ -863,7 +913,9 @@ async def _label_ids(q: QuestionLLM, part_code: str, fmt: Optional[str],
             grammar_ids = []
     if part_code in ("P1", "P2"):  # Part nghe câu lẻ không kiểm tra ngữ pháp: chỉ giữ chủ đề bối cảnh
         grammar_ids = []
-        format_codes = []
+        # Part 1: dạng theo tranh do AI gắn; Part 2: theo câu chữ (cùng luật content-svc, kiểm ở question_issues)
+        format_codes = ([c for c in format_codes if c in _P1_FORMATS][:1] if part_code == "P1"
+                        else [part2_format(q.content)])
     if part_code == "P7":
         format_codes = [c for c in format_codes if c in _P7_FORMATS]
         grammar_ids = []

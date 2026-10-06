@@ -132,6 +132,25 @@ async function seed() {
         ('vocabulary-in-context',  'Từ đồng nghĩa trong ngữ cảnh')
       ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name
     `);
+    // Dạng câu riêng của Part 1 (theo tranh) và Part 2 (theo câu hỏi), cho năng lực Listening theo dạng câu.
+    // Part 2 tự gắn khi lưu câu (modules/questions/listening-formats.ts), Part 1 do AI gắn (fill_bank_labels.py).
+    await q.query(`
+      INSERT INTO ${DB_SCHEMA}.question_formats (code, name, part_id)
+      SELECT v.code, v.name, p.id
+        FROM (VALUES
+          ('photo-one-person',      'Tranh một người',            'P1'),
+          ('photo-people',          'Tranh nhiều người',          'P1'),
+          ('photo-scene',           'Tranh cảnh vật, đồ vật',     'P1'),
+          ('wh-question',           'Câu hỏi Wh-',                'P2'),
+          ('yes-no-question',       'Câu hỏi Yes/No',             'P2'),
+          ('tag-negative-question', 'Câu hỏi đuôi / phủ định',    'P2'),
+          ('choice-question',       'Câu hỏi lựa chọn (A or B)',  'P2'),
+          ('request-suggestion',    'Đề nghị / yêu cầu / gợi ý',  'P2'),
+          ('statement',             'Câu trần thuật',             'P2')
+        ) AS v(code, name, part)
+        JOIN ${DB_SCHEMA}.parts p ON p.code = v.part
+      ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, part_id = EXCLUDED.part_id
+    `);
 
     // ─── GrammarTopics ────────────────────────────────────────
     await q.query(`

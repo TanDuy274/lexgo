@@ -76,7 +76,7 @@ export class QuestionsController {
 
   /**
    * GET /api/questions/internal/for-tagging?ids=a,b&limit=200&withExplanation=1 — câu cần gắn nhãn (ai-svc).
-   * Không có ids thì trả các câu đang thiếu nhãn.
+   * Không có ids thì trả các câu đang thiếu nhãn; `missingFormat=P1`: các câu Part đó chưa có dạng câu riêng của Part.
    */
   @Get('internal/for-tagging')
   findForTagging(
@@ -84,12 +84,14 @@ export class QuestionsController {
     @Query('ids') ids?: string,
     @Query('limit') limit?: string,
     @Query('withExplanation') withExplanation?: string,
+    @Query('missingFormat') missingFormat?: string,
   ) {
     this.assertInternal(secret);
     return this.questionsService.findForTagging({
       ids: ids ? ids.split(',').filter(Boolean) : undefined,
       limit: limit ? Number(limit) : undefined,
       withExplanation: withExplanation === '1',
+      missingFormat: missingFormat || undefined,
     });
   }
 

@@ -38,6 +38,8 @@ Base = declarative_base()
 # cột thêm vào model sau khi bảng đã có thì khai báo ở đây, lệnh idempotent chạy lúc khởi động.
 ADDED_COLUMNS = [
     ("skill_mastery_history", "se", "NUMERIC(6, 3)"),
+    # Chiều listening_format: dạng câu của từng câu trả lời (backfill: python -m app.scripts.backfill_format_ids)
+    ("answer_events", "format_ids", "INTEGER[] NOT NULL DEFAULT '{}'"),
 ]
 
 

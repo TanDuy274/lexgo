@@ -1303,6 +1303,26 @@ export class TestsService {
        FROM content_svc.questions q WHERE ${pool}
        GROUP BY 1, 2, 3`,
     );
+    // Dạng câu riêng của Part 1/2 (question_formats.part_id): câu lẻ, đếm theo độ khó như Part
+    const formats: {
+      id: number;
+      code: string;
+      name: string;
+      partId: number;
+      partCode: string;
+    }[] = await m.query(
+      `SELECT f.id, f.code, f.name, f.part_id AS "partId", p.code AS "partCode"
+       FROM content_svc.question_formats f
+       JOIN content_svc.parts p ON p.id = f.part_id
+       WHERE p.code IN ('P1', 'P2') ORDER BY p.code, f.id`,
+    );
+    const formatRows: Row[] = await m.query(
+      `SELECT f.format_id AS id, q.difficulty, q.review_status AS status, count(DISTINCT q.id)::int AS n
+       FROM content_svc.questions q
+       JOIN content_svc.question_question_formats f ON f.question_id = q.id
+       WHERE ${pool} AND q.passage_id IS NULL
+       GROUP BY 1, 2, 3`,
+    );
     const groupRows: { id: number; status: string }[] = await m.query(
       `SELECT part_id AS id, CASE WHEN bool_and(review_status = 'approved')
                 THEN 'approved' ELSE 'pending' END AS status
@@ -1325,6 +1345,10 @@ export class TestsService {
       topics: topics.map((t) => ({
         ...t,
         byDifficulty: counts(topicRows, t.id),
+      })),
+      formats: formats.map((f) => ({
+        ...f,
+        byDifficulty: counts(formatRows, f.id),
       })),
       parts: parts.map((p) => {
         const groups = groupRows.filter((g) => g.id === p.id);
@@ -1362,9 +1386,22 @@ export class TestsService {
         WHERE v.question_id = q.id AND v.topic_id = $1)`);
     } else if (dto.topicType === 'part' && dto.topicId) {
       where.push(`q.part_id = $1`);
+    } else if (dto.topicType === 'format' && dto.topicId) {
+      // Listening theo dạng câu (analytics chiều listening_format): Part 1/2 lấy câu lẻ đúng dạng; Part 3/4 lấy TRỌN
+      // nhóm có ít nhất 1 câu đúng dạng, không cắt đoạn hội thoại. Số câu có sẵn: practicePoolCounts.byListeningFormat
+      where.push(
+        `(q.passage_id IN (SELECT q2.passage_id FROM content_svc.questions q2
+            JOIN content_svc.parts p2 ON p2.id = q2.part_id
+            JOIN content_svc.question_question_formats f ON f.question_id = q2.id
+           WHERE f.format_id = $1 AND p2.code IN ('P3', 'P4') AND q2.passage_id IS NOT NULL)
+          OR (q.passage_id IS NULL
+            AND q.part_id IN (SELECT id FROM content_svc.parts WHERE code IN ('P1', 'P2'))
+            AND EXISTS (SELECT 1 FROM content_svc.question_question_formats f
+                         WHERE f.question_id = q.id AND f.format_id = $1)))`,
+      );
     } else {
       throw new BadRequestException(
-        'topicId and topicType (grammar/vocab/part) are required',
+        'topicId and topicType (grammar/vocab/part/format) are required',
       );
     }
     const rows: TargetedCandidate[] = await this.testRepo.manager.query(

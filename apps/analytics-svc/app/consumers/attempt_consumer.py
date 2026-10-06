@@ -37,7 +37,7 @@ from app.models.mastery import (
     ProcessedAttempt,
 )
 from app.services import mastery
-from app.services.aggregates import compute_mean_b, repeated_exam_items
+from app.services.aggregates import LISTENING_FORMAT, compute_mean_b, listening_format_ids, repeated_exam_items
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("attempt_consumer")
@@ -228,6 +228,7 @@ async def _handle(message: aio_pika.IncomingMessage):
                 continue
 
             grammar_ids = _normalize_grammar_ids(ans)
+            format_ids = sorted({int(f) for f in (ans.get("formatIds") or []) if isinstance(f, int) or str(f).isdigit()})
             vocab_id = ans.get("vocabTopicId")
             difficulty = ans.get("difficulty")
             is_correct = bool(ans.get("isCorrect", False))
@@ -269,6 +270,7 @@ async def _handle(message: aio_pika.IncomingMessage):
                     question_id=question_id,
                     part_id=part_id,
                     grammar_topic_ids=grammar_ids,
+                    format_ids=format_ids,
                     difficulty=difficulty,
                     is_correct=is_correct,
                     time_spent_seconds=time_spent,
@@ -368,6 +370,30 @@ async def _handle(message: aio_pika.IncomingMessage):
                 topic_row.n_answers += 1
                 touched_dimensions.add(("grammar_topic", gid))
                 answers_per_dim[("grammar_topic", gid)] = answers_per_dim.get(("grammar_topic", gid), 0) + 1
+
+            # Năng lực Listening theo dạng câu (Part 1–4): cùng cách cập nhật như chủ đề, khóa theo id tăng dần
+            for fid in listening_format_ids(part_id, format_ids):
+                key = (LISTENING_FORMAT, fid)
+                fmt_row = (
+                    db.query(SkillMastery)
+                    .filter_by(user_id=user_id, dimension_type=LISTENING_FORMAT, dimension_id=fid)
+                    .with_for_update()
+                    .first()
+                )
+                if fmt_row is None:
+                    fmt_row = SkillMastery(
+                        user_id=user_id, dimension_type=LISTENING_FORMAT, dimension_id=fid,
+                        theta=0, se=None, n_answers=0,
+                    )
+                    db.add(fmt_row)
+                    db.flush()
+                fmt_row.theta, fmt_row.se = mastery.update_theta_se(
+                    float(fmt_row.theta), float(fmt_row.se) if fmt_row.se is not None else None, y, b_before, c,
+                    mastery.attempt_drift(answers_per_dim.get(key, 0)),
+                )
+                fmt_row.n_answers += 1
+                touched_dimensions.add(key)
+                answers_per_dim[key] = answers_per_dim.get(key, 0) + 1
 
         # -- Ghi UserSkillStat (dashboard cũ), không đổi hành vi ngoài việc grammar giờ
         # lặp qua mảng thay vì chỉ 1 topic --

@@ -4,25 +4,42 @@ from datetime import datetime, timedelta
 from typing import Optional
 
 from sqlalchemy.orm import Session
-from sqlalchemy import func, select, text
+from sqlalchemy import and_, func, select, text
 
 from app.models.mastery import AnswerEvent, QuestionCalibration, SkillMasteryHistory
-from app.services.content_client import exam_pool_ids, grammar_topic_names, practice_pool_counts
+from app.services.content_client import exam_pool_ids, grammar_topic_names, practice_pool_counts, question_format_names
+
+
+# Chiều năng lực theo dạng câu cho Listening: dimension_id = question_formats.id, tính câu Part 1–4. Part 3 + 4 dùng
+# chung bộ dạng câu (chi tiết, suy luận…, gộp hai Part để đủ dữ liệu); Part 1 (theo tranh) và Part 2 (theo câu hỏi)
+# có bộ dạng câu riêng.
+LISTENING_FORMAT = "listening_format"
+LISTENING_FORMAT_PARTS = (1, 2, 3, 4)
+# Part có câu hỏi theo nhóm (bài luyện theo dạng câu lấy trọn nhóm 3 câu)
+GROUPED_LISTENING_PARTS = (3, 4)
+
+
+def dimension_filter(dimension_type: str, dimension_id: int):
+    """Điều kiện lọc answer_events thuộc 1 chiều năng lực (part / grammar_topic / listening_format)."""
+    if dimension_type == "part":
+        return AnswerEvent.part_id == dimension_id
+    if dimension_type == LISTENING_FORMAT:
+        return and_(AnswerEvent.format_ids.any(dimension_id), AnswerEvent.part_id.in_(LISTENING_FORMAT_PARTS))
+    return AnswerEvent.grammar_topic_ids.any(dimension_id)
+
+
+def listening_format_ids(part_id: int | None, format_ids) -> list[int]:
+    """Các chiều listening_format mà 1 câu trả lời đóng góp (rỗng nếu không phải Part 1–4)."""
+    return sorted(set(format_ids or [])) if part_id in LISTENING_FORMAT_PARTS else []
 
 
 def compute_mean_b(db: Session, dimension_type: str, dimension_id: int) -> float:
     """Độ khó trung bình (b) của các câu hỏi đã từng xuất hiện trong 1 chiều năng lực
     (part hoặc grammar_topic), dùng làm mốc so sánh cho mastery_pct. 0.0 nếu chưa có
     dữ liệu (chưa ai trả lời câu nào thuộc chiều này)."""
-    question_ids_query = select(AnswerEvent.question_id).distinct()
-    if dimension_type == "part":
-        question_ids_query = question_ids_query.where(
-            AnswerEvent.part_id == dimension_id
-        )
-    else:
-        question_ids_query = question_ids_query.where(
-            AnswerEvent.grammar_topic_ids.any(dimension_id)
-        )
+    question_ids_query = select(AnswerEvent.question_id).distinct().where(
+        dimension_filter(dimension_type, dimension_id)
+    )
 
     mean_b = db.query(func.avg(QuestionCalibration.b)).filter(
         QuestionCalibration.question_id.in_(question_ids_query)
@@ -34,13 +51,9 @@ def compute_mean_b(db: Session, dimension_type: str, dimension_id: int) -> float
 def question_b_values(db: Session, dimension_type: str, dimension_id: int) -> list[float]:
     """Độ khó (b) của từng câu hỏi đã xuất hiện trong 1 chiều năng lực — cùng tập câu với
     compute_mean_b, dùng để tính điểm kỳ vọng = trung bình p qua các câu (app/services/prediction.py)."""
-    question_ids_query = select(AnswerEvent.question_id).distinct()
-    if dimension_type == "part":
-        question_ids_query = question_ids_query.where(AnswerEvent.part_id == dimension_id)
-    else:
-        question_ids_query = question_ids_query.where(
-            AnswerEvent.grammar_topic_ids.any(dimension_id)
-        )
+    question_ids_query = select(AnswerEvent.question_id).distinct().where(
+        dimension_filter(dimension_type, dimension_id)
+    )
     rows = db.query(QuestionCalibration.b).filter(
         QuestionCalibration.question_id.in_(question_ids_query)
     ).all()
@@ -103,11 +116,9 @@ def wrong_in_last_n(
 ) -> int:
     """Số câu sai trong N câu gần nhất (theo submitted_at) thuộc 1 chiều năng lực — dùng
     phát hiện "lỗi lặp lại" (recurring) ở report/error-profile/next-actions."""
-    query = db.query(AnswerEvent.is_correct).filter(AnswerEvent.user_id == user_id)
-    if dimension_type == "part":
-        query = query.filter(AnswerEvent.part_id == dimension_id)
-    else:
-        query = query.filter(AnswerEvent.grammar_topic_ids.any(dimension_id))
+    query = db.query(AnswerEvent.is_correct).filter(
+        AnswerEvent.user_id == user_id, dimension_filter(dimension_type, dimension_id)
+    )
     rows = query.order_by(AnswerEvent.submitted_at.desc()).limit(n).all()
     return sum(1 for (is_correct,) in rows if not is_correct)
 
@@ -117,12 +128,10 @@ def practiced_in_last_hours(
 ) -> bool:
     cutoff = datetime.utcnow() - timedelta(hours=hours)
     query = db.query(AnswerEvent.id).filter(
-        AnswerEvent.user_id == user_id, AnswerEvent.submitted_at >= cutoff
+        AnswerEvent.user_id == user_id,
+        AnswerEvent.submitted_at >= cutoff,
+        dimension_filter(dimension_type, dimension_id),
     )
-    if dimension_type == "part":
-        query = query.filter(AnswerEvent.part_id == dimension_id)
-    else:
-        query = query.filter(AnswerEvent.grammar_topic_ids.any(dimension_id))
     return db.query(query.exists()).scalar()
 
 
@@ -151,8 +160,29 @@ def available_question_count(dimension_type: str, dimension_id: int) -> int | No
     counts = practice_pool_counts()
     if counts is None:
         return None
-    key = "byPart" if dimension_type == "part" else "byGrammarTopic"
+    key = {"part": "byPart", LISTENING_FORMAT: "byListeningFormat"}.get(dimension_type, "byGrammarTopic")
     return int((counts.get(key) or {}).get(str(dimension_id), 0))
+
+
+def dominant_listening_part(db: Session, format_id: int) -> int:
+    """Part (1–4) có nhiều câu trả lời nhất của 1 dạng câu Listening — chọn trọng số w_part ở next-actions."""
+    row = (
+        db.query(AnswerEvent.part_id, func.count().label("cnt"))
+        .filter(dimension_filter(LISTENING_FORMAT, format_id))
+        .group_by(AnswerEvent.part_id)
+        .order_by(text("cnt DESC"))
+        .first()
+    )
+    return row[0] if row else GROUPED_LISTENING_PARTS[0]
+
+
+def get_format_names(format_ids: list[int]) -> dict[int, str]:
+    """Tên hiển thị của chiều listening_format (taxonomy content-svc, nhớ 5 phút), kèm Part để phân biệt trong
+    danh sách chung: "Câu hỏi Wh- (Part 2)", "Chi tiết (Part 3–4)" (dạng không riêng Part nào là dạng Part 3 + 4)."""
+    return {
+        fid: f"{name} (Part {part_id})" if part_id in LISTENING_FORMAT_PARTS else f"{name} (Part 3–4)"
+        for fid, (name, part_id) in question_format_names(format_ids).items()
+    }
 
 
 def get_grammar_topic_names(topic_ids: list[int]) -> dict[int, str]:

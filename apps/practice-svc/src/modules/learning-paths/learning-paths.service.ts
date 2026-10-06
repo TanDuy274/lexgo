@@ -33,7 +33,8 @@ const TASK_TYPES = [
   // (tổng tiến độ của Part trong đề, đã cộng sẵn số câu làm trước đó). content-svc báo tiến độ (C4b).
   'dictation',
 ];
-const DIMENSION_TYPES = ['part', 'grammar_topic'];
+// listening_format: dạng câu Listening (Part 1–4, Part 3 + 4 dùng chung dạng câu; analytics-v2.md §10)
+const DIMENSION_TYPES = ['part', 'grammar_topic', 'listening_format'];
 const DIFFICULTIES = ['easy', 'medium', 'hard'];
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -206,7 +207,7 @@ export class LearningPathsService {
           return;
         }
         if (!DIMENSION_TYPES.includes(t.dimension_type)) {
-          fail(`${tw}.dimension_type phải là part | grammar_topic`);
+          fail(`${tw}.dimension_type phải là ${DIMENSION_TYPES.join(' | ')}`);
         }
         if (!Number.isInteger(t.dimension_id)) {
           fail(`${tw}.dimension_id (số nguyên) bắt buộc`);
@@ -348,11 +349,7 @@ export class LearningPathsService {
         complete();
       } else if (
         countsAsAttempt &&
-        Number(m.nAnswers) >=
-          Math.min(
-            MIN_ANSWERS_PER_ATTEMPT,
-            current.nQuestions ?? MIN_ANSWERS_PER_ATTEMPT,
-          )
+        Number(m.nAnswers) >= this.minAnswersForAttempt(current)
       ) {
         current.attemptsCount = (current.attemptsCount ?? 0) + 1;
         if (current.attemptsCount >= MAX_ATTEMPTS_PER_TASK) complete();
@@ -376,6 +373,19 @@ export class LearningPathsService {
       );
     }
     return result;
+  }
+
+  /**
+   * Số câu thuộc chiều cần có trong 1 bài để tính là 1 lượt luyện. Dạng câu Nghe: bài luyện Part 3/4 lấy trọn nhóm
+   * hội thoại có câu đúng dạng, mỗi nhóm thường chỉ 1–2 câu đúng dạng → chỉ cần 1 câu (bài vốn dựng cho dạng này;
+   * bài Part 1/2 thì mọi câu đều đúng dạng).
+   */
+  private minAnswersForAttempt(task: LearningPathTask) {
+    if (task.dimensionType === 'listening_format') return 1;
+    return Math.min(
+      MIN_ANSWERS_PER_ATTEMPT,
+      task.nQuestions ?? MIN_ANSWERS_PER_ATTEMPT,
+    );
   }
 
   // ───────────────────────── C4b: tiến độ nghe chép (content-svc gọi) ─────────────────────────

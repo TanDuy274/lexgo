@@ -2,6 +2,17 @@
 import { fetchApi } from "@/lib/api";
 import type { PartCode, QuestionPool } from "@/lib/content";
 
+/** Dạng câu Part 2 (question_formats, docs/chuan_de_toeic_lr.md §3): sinh đúng 1 dạng cho cả lô */
+export const P2_FORMATS = [
+  ["wh-question", "Câu hỏi Wh-"],
+  ["yes-no-question", "Câu hỏi Yes/No"],
+  ["tag-negative-question", "Câu hỏi đuôi / phủ định"],
+  ["choice-question", "Câu hỏi lựa chọn (A or B)"],
+  ["request-suggestion", "Đề nghị / yêu cầu / gợi ý"],
+  ["statement", "Câu trần thuật"],
+] as const;
+export type P2Format = (typeof P2_FORMATS)[number][0];
+
 export type JobStatus = "queued" | "processing" | "done" | "failed" | "cancelled";
 export type SourcePage = "practice_pool" | "exam_pool" | "test_builder" | "bank" | "overview";
 
@@ -12,7 +23,7 @@ export type LotRequest = {
   difficulty: "easy" | "medium" | "hard";
   grammar_topic_ids: number[];
   vocab_topic_ids: number[];
-  question_format: "grammar" | "vocabulary" | null;
+  question_format: "grammar" | "vocabulary" | P2Format | null;
   questions_per_passage: number;
   passage_format: "single" | "double" | "triple";
   passage_type_id: number | null;

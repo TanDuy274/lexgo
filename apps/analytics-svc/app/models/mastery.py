@@ -29,6 +29,8 @@ class AnswerEvent(Base):
     question_id = Column(UUID(as_uuid=True), nullable=False, index=True)
     part_id = Column(Integer, nullable=False, index=True)
     grammar_topic_ids = Column(ARRAY(Integer), nullable=False, server_default="{}")
+    # Dạng câu (content_svc.question_formats), cho chiều listening_format (thêm sau: ADDED_COLUMNS)
+    format_ids = Column(ARRAY(Integer), nullable=False, server_default="{}")
     difficulty = Column(String(20), nullable=True)  # easy | medium | hard
     is_correct = Column(Boolean, nullable=False)
     time_spent_seconds = Column(Integer, nullable=False, default=0)

@@ -48,8 +48,12 @@ export class TaxonomyService {
     return this.questionTypeRepo.find({ order: { id: 'ASC' } });
   }
 
+  /** Kèm Part (dạng câu riêng của 1 Part, vd. Part 1/2; null: dùng chung nhiều Part) */
   findAllQuestionFormats() {
-    return this.questionFormatRepo.find({ order: { id: 'ASC' } });
+    return this.questionFormatRepo.find({
+      relations: { part: true },
+      order: { id: 'ASC' },
+    });
   }
 
   findAllPassageTypes() {

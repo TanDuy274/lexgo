@@ -748,6 +748,15 @@ def _current_task(path: dict | None) -> dict | None:
     return next((t for t in (stage or {}).get("tasks", []) if t["status"] != "completed"), None)
 
 
+# Loại chiều năng lực → topicType của trang /practice/targeted (content-svc generate-targeted)
+TARGET_TYPE = {"part": "part", "grammar_topic": "grammar", "listening_format": "format"}
+
+
+def _is_listening(dim_type: str | None, dim_id: int | None) -> bool:
+    """Chiều thuộc phần Nghe: Part 1–4, hoặc dạng câu Nghe (Part 1–4)."""
+    return dim_type == "listening_format" or (dim_type == "part" and (dim_id or 0) <= 4)
+
+
 def _task_name(t: dict) -> str:
     if t.get("dimensionType") == "part" and t.get("dimensionId") is not None:
         return f"Part {t['dimensionId']} · {PART_NAMES.get(t['dimensionId'], '')}"
@@ -774,11 +783,11 @@ def _path_action(path: dict | None) -> CoachAction | None:
         return None
     if t["taskType"] == "targeted_practice" and t.get("dimensionId") is not None:
         n = t.get("nQuestions") or 10
-        q = {"type": "grammar" if t.get("dimensionType") == "grammar_topic" else "part", "id": t["dimensionId"],
+        q = {"type": TARGET_TYPE.get(t.get("dimensionType"), "part"), "id": t["dimensionId"],
              "name": t.get("dimensionName") or "", "n": n}
         if t.get("difficulty"):
             q["difficulty"] = t["difficulty"]
-        listening = t.get("dimensionType") == "part" and t["dimensionId"] <= 4
+        listening = _is_listening(t.get("dimensionType"), t["dimensionId"])
         return CoachAction(type="open_link", label=f"Luyện {n} câu {_task_name(t)}",
                            href="/practice/targeted?" + urlencode(q),
                            meta={"topic": _task_name(t), "n": n, "difficulty": DIFFICULTY_VI.get(t.get("difficulty") or ""),
@@ -803,14 +812,14 @@ def _display_name(top: dict) -> str:
 
 def _link_action(top: dict) -> CoachAction:
     """Nút mở trang luyện theo chủ đề (trang này tự tạo bài) cho một gợi ý của next-actions."""
-    kind = "part" if top["dimension_type"] == "part" else "grammar"
+    kind = TARGET_TYPE.get(top["dimension_type"], "grammar")
     n = top.get("n_questions") or 10
     href = "/practice/targeted?" + urlencode({"type": kind, "id": top["id"], "name": top["name"],
                                               "n": n, "difficulty": top["suggested_difficulty"]})
     return CoachAction(type="open_link", label=f"Luyện {n} câu {_display_name(top)}", href=href,
                        meta={"topic": _display_name(top), "n": n,
                              "difficulty": DIFFICULTY_VI.get(top["suggested_difficulty"] or ""),
-                             "minutes": _minutes(n, kind == "part" and top["id"] <= 4)})
+                             "minutes": _minutes(n, _is_listening(top["dimension_type"], top["id"]))})
 
 
 def _log_link(db: Session, user_id: str, action: CoachAction | None, reply: str, source: str,

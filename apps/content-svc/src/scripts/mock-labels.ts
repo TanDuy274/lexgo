@@ -14,6 +14,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
+import { part2FormatCodes } from '../modules/questions/listening-formats';
 import { EntityManager } from 'typeorm';
 
 export const LABELS_PATH = path.join(
@@ -168,10 +169,13 @@ export async function applyMockLabels(
     source_ref: string;
     passage_id: string | null;
     group_order: number | null;
+    part_code: string | null;
+    content: string;
   }[] = await em.query(
-    `SELECT id, source_ref, passage_id, group_order FROM content_svc.questions
-     WHERE source = 'mock' AND source_ref IS NOT NULL
-       ${onlyIds ? 'AND id = ANY($1)' : ''}`,
+    `SELECT q.id, q.source_ref, q.passage_id, q.group_order, p.code AS part_code, q.content
+       FROM content_svc.questions q LEFT JOIN content_svc.parts p ON p.id = q.part_id
+     WHERE q.source = 'mock' AND q.source_ref IS NOT NULL
+       ${onlyIds ? 'AND q.id = ANY($1)' : ''}`,
     onlyIds ? [onlyIds] : [],
   );
 
@@ -239,7 +243,13 @@ export async function applyMockLabels(
     };
     await link('question_grammar_topics', 'topic_id', l.grammar, grammar);
     await link('question_vocab_topics', 'topic_id', l.vocab, vocab);
-    await link('question_question_formats', 'format_id', l.formats, formats);
+    await link(
+      'question_question_formats',
+      'format_id',
+      // Part 2: file nhãn cũ chưa có dạng câu Part 2 → gắn theo câu chữ như lúc seed
+      q.part_code === 'P2' ? part2FormatCodes(q.content, l.formats) : l.formats,
+      formats,
+    );
     applied++;
   }
   return applied;

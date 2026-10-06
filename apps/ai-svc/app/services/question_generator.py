@@ -82,6 +82,8 @@ _SCENARIOS = [
 _GRAPHIC_KINDS = {"table": 3, "bar_chart": 1, "line_chart": 1, "pie_chart": 1, "area_row": 1, "room_plan": 1,
                   "street_map": 1}
 _LISTENING_FORMATS = {"main-idea", "detail", "inference", "implied-meaning", "graphic"}
+# Dạng câu Part 1 theo tranh (Part 2 do content-svc tự gắn theo câu chữ khi lưu câu)
+_P1_FORMATS = {"photo-one-person", "photo-people", "photo-scene"}
 _TURN_LABEL_RE = re.compile(r"^\s*([MW]2?)\s*:", re.MULTILINE)
 _BLANK_RE = re.compile(r"-{4,}|_{4,}")
 _MARK_RE = re.compile(r"\{\{\d+\}\}|[*#>]")
@@ -115,7 +117,7 @@ QUY TẮC CHUNG:
 - grammar_topic_codes CHỈ dùng các mã: {grammar_codes}.
 - vocab_topic_codes CHỈ dùng các mã: {vocab_codes}.
 - question_format_codes CHỈ dùng các mã: grammar, vocabulary, main-idea, detail, inference, vocabulary-in-context, \
-not-true, implied-meaning, sentence-insertion, cross-reference, graphic.
+not-true, implied-meaning, sentence-insertion, cross-reference, graphic, photo-one-person, photo-people, photo-scene.
 - translation: tiếng Việt. explanation: {explanation_rule}
 - Số lượng cần sinh: {count}.
 
@@ -151,7 +153,8 @@ KHUÔN PART 1 · Photographs:
 - Nhiễu: sai hành động, sai vật, sai vị trí, dùng từ có trong ảnh nhưng mô tả sai.
 - Câu mô tả người thường dùng hiện tại tiếp diễn; mô tả vật dùng bị động / there is.
 - Ảnh hiện ĐEN TRẮNG như đề thật: KHÔNG mô tả màu sắc (red, blue, colorful…) ở bất kỳ phương án nào.
-- question_format_codes để trống. translation = bản dịch câu mô tả đúng.""",
+- question_format_codes = ĐÚNG 1 mã theo nội dung ảnh: photo-one-person (đúng 1 người) | photo-people (từ 2 người)
+  | photo-scene (không có người: đồ vật, phong cảnh). translation = bản dịch câu mô tả đúng.""",
     "P6": """\
 KHUÔN PART 6 · Text Completion:
 - Mỗi item là 1 văn bản công việc hoàn chỉnh, 120–170 từ, có tiêu đề / dòng To-From-Subject / lời chào hợp loại văn bản.
@@ -863,7 +866,7 @@ async def _label_ids(q: QuestionLLM, part_code: str, fmt: Optional[str],
             grammar_ids = []
     if part_code in ("P1", "P2"):  # Part nghe câu lẻ không kiểm tra ngữ pháp: chỉ giữ chủ đề bối cảnh
         grammar_ids = []
-        format_codes = []
+        format_codes = [c for c in format_codes if c in _P1_FORMATS][:1] if part_code == "P1" else []
     if part_code == "P7":
         format_codes = [c for c in format_codes if c in _P7_FORMATS]
         grammar_ids = []

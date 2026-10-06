@@ -11,6 +11,12 @@ Nhãn đã có (vd. dạng câu nhận ra lúc seed) được giữ, AI chỉ b�
 
     docker compose exec ai-svc python scripts/fill_bank_labels.py --dry-run --limit 10
     docker compose exec ai-svc python scripts/fill_bank_labels.py
+
+Dạng câu Part 1 (theo tranh) cho câu đã có nhãn khác: --formats P1 (AI suy tranh từ đáp án + giải thích, gom nhiều câu
+một lần gọi); thêm --image để AI nhìn tranh (mỗi câu một lần gọi, chính xác hơn, tốn hạn mức Gemini hơn).
+Part 2 không cần: content-svc tự gắn theo câu chữ (npm run label:p2-formats).
+
+    docker compose exec ai-svc python scripts/fill_bank_labels.py --formats P1 --dry-run
 """
 import argparse
 import json
@@ -29,8 +35,9 @@ HEADERS = {"X-Internal-Secret": settings.internal_secret}
 
 # Dạng câu hợp lệ theo Part (docs/chuan_de_toeic_lr.md §3), giống FORMATS_BY_PART ở web-admin
 FORMATS_BY_PART = {
-    "P1": [],
-    "P2": [],
+    "P1": ["photo-one-person", "photo-people", "photo-scene"],
+    "P2": ["wh-question", "yes-no-question", "tag-negative-question", "choice-question", "request-suggestion",
+           "statement"],
     "P3": ["graphic", "implied-meaning", "not-true", "main-idea", "detail", "inference"],
     "P4": ["graphic", "implied-meaning", "not-true", "main-idea", "detail", "inference"],
     "P5": ["grammar", "vocabulary"],
@@ -51,6 +58,11 @@ Quy tắc:
 - Part 5/6: mỗi câu có ít nhất 1 chủ đề ngữ pháp hoặc từ vựng; dạng câu "grammar" hoặc
   "vocabulary" (câu chèn câu Part 6 là "sentence-insertion").
 - Part 1-4 và 7: chủ đề từ vựng theo bối cảnh (công sở, du lịch…); ngữ pháp thường để rỗng.
+- Part 1: ĐÚNG 1 dạng câu theo nội dung tranh: photo-one-person (đúng 1 người), photo-people (từ 2 người trở lên),
+  photo-scene (không có người: đồ vật, phong cảnh). Suy ra tranh từ ảnh (nếu có), đáp án đúng và "pictureNote"
+  (giải thích có sẵn); phương án SAI thường nhắc tới người / vật KHÔNG có trong tranh, đừng dựa vào chúng.
+- Part 2: ĐÚNG 1 dạng câu theo câu hỏi: wh-question, yes-no-question, tag-negative-question (câu hỏi đuôi / phủ định),
+  choice-question (A or B), request-suggestion (đề nghị / yêu cầu / gợi ý), statement (câu trần thuật).
 - Part 7 bộ nhiều văn bản (ngăn bằng ---): câu cần ghép thông tin từ 2 văn bản là "cross-reference".
 - "explanation": chỉ viết cho câu có "needExplanation": true. Tiếng Việt, 2-4 câu: vì sao đáp án
   đúng, vì sao phương án khác sai / bẫy gì. Không nhắc số thứ tự câu trong đề."""
@@ -113,6 +125,7 @@ def prompt(batch: list[list[dict]], grammar, vocab, format_ids: dict) -> str:
                 for c in q["choices"]
             ],
             "needExplanation": not (q.get("explanation") or "").strip(),
+            **({"pictureNote": (q.get("explanation") or "")[:600]} if part == "P1" and q.get("explanation") else {}),
         }
 
     blocks = []
@@ -127,11 +140,12 @@ def prompt(batch: list[list[dict]], grammar, vocab, format_ids: dict) -> str:
     )
 
 
-def call_llm(user: str, retries: int = 4) -> dict:
+def call_llm(user: str, image_url: str | None = None, retries: int = 4) -> dict:
     wait = 30
     for attempt in range(retries):
         try:
-            return json.loads(llm_client.generate_json(SYSTEM, user))
+            # Part 1: ảnh đen trắng như học viên thấy
+            return json.loads(llm_client.generate_json(SYSTEM, user, image_url, bool(image_url)))
         except Exception as e:  # 429 / hết hạn mức / JSON hỏng
             msg = str(e)
             if "PerDay" in msg or "per day" in msg.lower():
@@ -144,7 +158,7 @@ def call_llm(user: str, retries: int = 4) -> dict:
     return {}
 
 
-def merge(q: dict, s: dict, grammar_ids: set, vocab_ids: set, allowed_formats: set) -> dict:
+def merge(q: dict, s: dict, grammar_ids: set, vocab_ids: set, allowed_formats: set, single_format: bool) -> dict:
     """Giữ nhãn đã có, chỉ bổ sung phần thiếu; bỏ id ngoài danh mục."""
     ids = lambda xs, ok: [int(x) for x in (xs or []) if str(x).isdigit() and int(x) in ok]  # noqa: E731
     body: dict = {}
@@ -154,6 +168,8 @@ def merge(q: dict, s: dict, grammar_ids: set, vocab_ids: set, allowed_formats: s
         body["grammarTopicIds"] = ids(s.get("grammarTopicIds"), grammar_ids)
         body["vocabTopicIds"] = ids(s.get("vocabTopicIds"), vocab_ids)
     extra = [f for f in ids(s.get("questionFormatIds"), allowed_formats) if f not in q["questionFormatIds"]]
+    if single_format:  # Part 1/2: mỗi câu đúng 1 dạng
+        extra = [] if any(f in allowed_formats for f in q["questionFormatIds"]) else extra[:1]
     if extra:
         body["questionFormatIds"] = q["questionFormatIds"] + extra
     expl = (s.get("explanation") or "").strip()
@@ -170,13 +186,19 @@ def main():
     ap.add_argument("--max-chars", type=int, default=15000, help="Tổng độ dài đoạn văn tối đa mỗi lần gọi")
     ap.add_argument("--sleep", type=float, default=15.0, help="Giây nghỉ giữa hai lần gọi")
     ap.add_argument("--model", help="Model khác model mặc định (hạn mức free tính riêng theo model)")
+    ap.add_argument("--formats", metavar="PART", help="Chỉ lấy câu của Part này chưa có dạng câu riêng (vd. P1)")
+    ap.add_argument("--image", action="store_true", help="Part 1: gửi kèm tranh, mỗi câu một lần gọi")
     args = ap.parse_args()
     if args.model:
         llm_client.use_model(args.model)
 
     grammar, vocab, format_ids = taxonomy()
-    questions = get("/questions/internal/for-tagging", limit=args.limit, withExplanation=1)
-    todo = list(batches(questions, args.max_questions, args.max_chars))
+    if args.formats:
+        questions = get("/questions/internal/for-tagging", limit=args.limit, missingFormat=args.formats)
+    else:
+        questions = get("/questions/internal/for-tagging", limit=args.limit, withExplanation=1)
+    per_image = args.image and args.formats == "P1"
+    todo = list(batches(questions, 1 if per_image else args.max_questions, args.max_chars))
     print(f"{len(questions)} câu cần bổ sung → {len(todo)} lần gọi LLM ({llm_client.model})")
 
     done = skipped = 0
@@ -185,14 +207,14 @@ def main():
         part = batch[0]["partCode"]
         label = f"{batch[0]['code'] or part} … {batch[-1]['code'] or part}"
         allowed = {format_ids[c] for c in FORMATS_BY_PART.get(part, []) if c in format_ids}
-        raw = call_llm(prompt(units, grammar, vocab, format_ids))
+        raw = call_llm(prompt(units, grammar, vocab, format_ids), batch[0].get("imageUrl") if per_image else None)
         by_id = {str(it.get("id")): it for it in raw.get("items", [])}
         for q in batch:
             s = by_id.get(q["id"])
             if not s:
                 skipped += 1
                 continue
-            body = merge(q, s, {g["id"] for g in grammar}, {v["id"] for v in vocab}, allowed)
+            body = merge(q, s, {g["id"] for g in grammar}, {v["id"] for v in vocab}, allowed, part in ("P1", "P2"))
             if not body:
                 continue
             if args.dry_run:

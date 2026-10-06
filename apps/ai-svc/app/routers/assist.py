@@ -96,7 +96,9 @@ Chỉ chọn id có trong danh mục; không chắc thì để trống. Trả JS
 {"difficulty": "easy|medium|hard", "grammarTopicIds": [id], "vocabTopicIds": [id],
  "questionFormatIds": [id], "confidence": 0-100, "reason": "1-2 câu tiếng Việt vì sao"}
 Độ khó theo thang TOEIC: easy ~ mục tiêu dưới 500, medium ~ 500-750, hard ~ trên 750.
-Part 5/6 phải có ít nhất 1 chủ đề ngữ pháp hoặc từ vựng."""
+Part 5/6 phải có ít nhất 1 chủ đề ngữ pháp hoặc từ vựng.
+Part 1: đúng 1 dạng câu theo tranh (1 người / nhiều người / cảnh vật), suy từ câu mô tả đúng chứ không từ phương án sai.
+Part 2: đúng 1 dạng câu theo loại câu hỏi / câu nói."""
 
 
 @router.post("/labels", response_model=LabelSuggestion)

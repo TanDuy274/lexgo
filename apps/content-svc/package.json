@@ -28,6 +28,7 @@
     "bank:import": "ts-node src/scripts/bank-import.ts",
     "seed:media": "ts-node src/scripts/seed-media.ts",
     "seed:export-labels": "ts-node src/scripts/export-mock-labels.ts",
+    "label:p2-formats": "ts-node src/scripts/label-part2-formats.ts",
     "seed:knowledge": "ts-node src/scripts/seed-knowledge.ts",
     "seed:vocab": "ts-node src/scripts/seed-vocabulary.ts"
   },

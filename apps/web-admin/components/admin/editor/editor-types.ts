@@ -88,8 +88,15 @@ export const GROUP_SIZE_RANGE: Partial<Record<PartCode, [number, number]>> = {
 
 /** Dạng câu nên hiện theo Part (docs/chuan_de_toeic_lr.md §3) */
 export const FORMATS_BY_PART: Record<PartCode, string[]> = {
-  P1: [],
-  P2: [],
+  P1: ["photo-one-person", "photo-people", "photo-scene"],
+  P2: [
+    "wh-question",
+    "yes-no-question",
+    "tag-negative-question",
+    "choice-question",
+    "request-suggestion",
+    "statement",
+  ],
   P3: [
     "graphic",
     "implied-meaning",

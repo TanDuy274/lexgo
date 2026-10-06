@@ -73,6 +73,11 @@
 | `not-true` | Câu NOT / điều không đúng | 3, 4, 7 |
 | `grammar` | Ngữ pháp | 5, 6 |
 | `vocabulary` | Từ vựng | 5, 6 |
+| `main-idea`, `detail`, `inference` | Ý chính / mục đích, Chi tiết, Suy luận | 3, 4, 7 |
+| `photo-one-person`, `photo-people`, `photo-scene` | Tranh một người, Tranh nhiều người, Tranh cảnh vật / đồ vật | 1 |
+| `wh-question`, `yes-no-question`, `tag-negative-question`, `choice-question`, `request-suggestion`, `statement` | Câu hỏi Wh-, Yes/No, đuôi / phủ định, lựa chọn (A or B), Đề nghị / yêu cầu / gợi ý, Câu trần thuật | 2 |
+
+Dạng câu Part 1/2 có `part_id` trong danh mục. Part 2 tự gắn theo câu chữ khi lưu câu (content-svc `modules/questions/listening-formats.ts`; câu cũ: `npm run label:p2-formats`); Part 1 do AI gắn theo tranh (lúc sinh câu, hoặc `ai-svc` `scripts/fill_bank_labels.py --formats P1 [--image]`).
 
 Chủ đề ngữ pháp và chủ đề từ vựng giữ như hiện có; chúng dùng cho analytics và cho phần luyện điểm yếu.
 

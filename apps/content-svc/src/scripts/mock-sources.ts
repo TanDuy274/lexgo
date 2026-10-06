@@ -5,6 +5,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { explanationOf, type SourceTexts } from './mock-labels';
+import { part2Format } from '../modules/questions/listening-formats';
 
 export const DATA_DIR = path.join(__dirname, '../../../../data');
 
@@ -155,6 +156,7 @@ export function detectFormats(
   isInsertion: boolean,
 ): string[] {
   const c = q.content;
+  if (part === 'P2') return [part2Format(c)];
   const out: string[] = [];
   if (/^Look at the graphic/i.test(c)) out.push('graphic');
   // Câu hàm ý luôn trích nguyên lời nói: …mean / imply when she says, "…" · Why does he say, "…"

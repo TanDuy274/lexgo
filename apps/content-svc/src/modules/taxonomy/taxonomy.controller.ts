@@ -47,6 +47,14 @@ export class TaxonomyController {
     return this.taxonomyService.findAllVocabTopics();
   }
 
+  /** Số câu / đoạn đang dùng mỗi nhãn, câu thiếu nhãn theo Part (trang Phân loại) */
+  @Get('usage')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'content_manager')
+  getUsage() {
+    return this.taxonomyService.usage();
+  }
+
   @Post('vocab-topics')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'content_manager')

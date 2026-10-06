@@ -685,7 +685,12 @@ def get_next_actions(
 ):
     rows = (
         db.query(SkillMastery)
-        .filter(SkillMastery.user_id == user_id, SkillMastery.n_answers > 0)
+        .filter(
+            SkillMastery.user_id == user_id,
+            SkillMastery.n_answers > 0,
+            # listening_format (dạng câu Nghe) chưa vào gợi ý: cần kho luyện + bài luyện theo dạng câu
+            SkillMastery.dimension_type.in_(("part", "grammar_topic")),
+        )
         .all()
     )
     topic_rows = [r for r in rows if r.dimension_type == "grammar_topic"]

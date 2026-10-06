@@ -12,6 +12,8 @@ export type GradingQuestion = {
   /** Chủ đề từ vựng đầu tiên (giữ cho event attempt.submitted) */
   vocabTopicId: number | null;
   vocabTopicIds: number[];
+  /** Dạng câu (question_formats: chi tiết, suy luận…), cho năng lực theo dạng câu của Listening */
+  formatIds: number[];
   /** Phiên bản câu hỏi đang dùng để chấm (null với câu nạp thẳng từ đề mẫu, chưa có revision) */
   revisionId: string | null;
   /** Nhãn đáp án đúng theo phiên bản đang dùng (null: câu chưa có đáp án → không chấm) */
@@ -54,6 +56,7 @@ export class QuestionFactsService {
         difficulty: string | null;
         grammar_topic_ids: number[];
         vocab_topic_ids: number[];
+        format_ids: number[];
         revision_id: string | null;
         choices_snapshot: { label?: string; isCorrect?: boolean }[] | null;
       }[] = await this.dataSource.query(
@@ -62,6 +65,8 @@ export class QuestionFactsService {
                             FROM content_svc.question_grammar_topics g WHERE g.question_id = q.id), '{}') AS grammar_topic_ids,
                 COALESCE((SELECT array_agg(DISTINCT v.topic_id ORDER BY v.topic_id)
                             FROM content_svc.question_vocab_topics v WHERE v.question_id = q.id), '{}') AS vocab_topic_ids,
+                COALESCE((SELECT array_agg(DISTINCT f.format_id ORDER BY f.format_id)
+                            FROM content_svc.question_question_formats f WHERE f.question_id = q.id), '{}') AS format_ids,
                 qr.id AS revision_id, qr.choices_snapshot
            FROM content_svc.questions q
            JOIN content_svc.parts p ON p.id = q.part_id
@@ -94,6 +99,7 @@ export class QuestionFactsService {
           grammarTopicIds: r.grammar_topic_ids ?? [],
           vocabTopicId: r.vocab_topic_ids?.[0] ?? null,
           vocabTopicIds: r.vocab_topic_ids ?? [],
+          formatIds: r.format_ids ?? [],
           revisionId: r.revision_id,
           correctLabel:
             snapshotCorrect ?? own.find((c) => c.is_correct)?.label ?? null,

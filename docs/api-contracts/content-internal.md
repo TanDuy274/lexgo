@@ -28,6 +28,7 @@
     "<questionId>": {
       "part": 5, "skill": "reading", "pool": "exam", "difficulty": "medium",
       "grammarTopicIds": [3, 7], "vocabTopicIds": [2, 5],
+      "formatIds": [3],                // thêm 06/10: dạng câu (question_formats), cho năng lực Listening theo dạng câu
       "vocabTopicId": 2,               // = vocabTopicIds[0], giữ cho event attempt.submitted
       "revisionId": "uuid | null",     // phiên bản dùng để chấm (null: câu nạp từ đề mẫu, chưa có revision)
       "correctLabel": "B",             // null: câu chưa có đáp án → không chấm

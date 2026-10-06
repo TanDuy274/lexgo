@@ -81,3 +81,15 @@ def practice_pool_counts() -> dict | None:
         return _pool_counts[1] if _pool_counts else None
     _pool_counts = (time.monotonic(), data)
     return data
+
+
+def question_format_ids(question_ids) -> dict[str, list[int]]:
+    """Dạng câu (question_formats) của từng câu, qua POST /internal/grading (câu đã xóa vẫn trả).
+    Lỗi → ContentUnavailable (script backfill dừng, không ghi gì)."""
+    ids = [str(q) for q in question_ids]
+    out: dict[str, list[int]] = {}
+    for i in range(0, len(ids), 500):
+        data = _call("POST", "/internal/grading", {"questionIds": ids[i:i + 500]})
+        for qid, q in ((data or {}).get("questions") or {}).items():
+            out[qid] = list(q.get("formatIds") or [])
+    return out

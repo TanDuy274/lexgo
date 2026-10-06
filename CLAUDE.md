@@ -58,6 +58,7 @@ Python services have no test/lint setup; run with `uvicorn app.main:app --reload
 - `ai-svc`: `scripts/seed_rag.py` loads the RAG knowledge base.
 - `practice-svc`: `npm run backfill:answer-facts [-- --all]` fills the question facts stored on `attempt_answers` (Part, skill, topics, pool) from content-svc; `npm run rescore:attempts [-- --apply]` recomputes `attempt_scores` (Mini / partial attempts are scaled on a 100-question basis per skill). Both need content-svc running.
 - `analytics-svc`: `python -m app.consumers.replay_failed [--apply]` lists / replays `attempt.submitted` messages that failed (kept in `attempt.submitted.failed`).
+- `analytics-svc`: `python -m app.scripts.backfill_format_ids [--apply [--recompute]]` fills `answer_events.format_ids` (question formats from content-svc) for answers recorded before events carried `formatIds`, then optionally recomputes mastery so the `listening_format` dimensions (Listening by question format, Part 3+4) exist.
 - Dictation (Luyện Listening → Nghe chép): `docker compose exec ai-consumer python scripts/build_dictation.py` splits Part 1–4 audio of published tests into sentences (silence detection, needs ffmpeg → run in `ai-consumer`), translates missing sentences with the LLM, and writes `content_svc.dictation_tracks`. Re-runnable; `--dry-run` prints the alignment.
 
 ## Architecture

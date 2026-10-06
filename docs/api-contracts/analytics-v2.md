@@ -161,3 +161,10 @@ Mỗi điểm là 1 snapshot sau 1 attempt, sắp tăng dần theo `t`.
 - "Câu đề đo" = `content_svc.questions.pool = 'exam'` (chỉ nằm trong đề đo). "Đã gặp" = user đã có câu trả lời cho câu đó ở một lượt nộp trước.
 - Tính theo câu, không theo lượt: lượt đầu chỉ làm Listening rồi làm lại cả đề thì phần Reading (lần đầu gặp) vẫn được tính.
 - Consumer `attempt.submitted` và `/admin/recompute` dùng cùng quy tắc (`app/services/aggregates.py: repeated_exam_items`).
+
+## 10. Chiều năng lực `listening_format`: Listening theo dạng câu (thêm 06/10)
+- `skill_mastery.dimension_type = "listening_format"`, `dimension_id` = `content_svc.question_formats.id` (Chi tiết, Suy luận, Ý chính, Mục đích / Ý định, Câu có graphic, Câu hàm ý…). **Gộp Part 3 + 4**: chỉ câu trả lời Part 3/4 có nhãn dạng câu mới đóng góp (Part 1/2 chưa có nhãn dạng câu).
+- Cập nhật cùng cách với `grammar_topic` (θ/SE riêng, cùng b của câu), ở consumer và `/admin/recompute`; `compute_mean_b`, `wrong_in_last_n`… lọc qua `aggregates.dimension_filter`.
+- Nguồn: `answer_events.format_ids` (event `formatIds`). Dữ liệu cũ: `python -m app.scripts.backfill_format_ids --apply --recompute`.
+- **Chưa** vào `/me/next-actions`, `/me/mastery` (bước tiếp theo: gợi ý + bài luyện theo dạng câu).
+- `/admin/recompute` sắp xếp câu trả lời theo `(submitted_at, attempt_id, created_at, id)`: trước 06/10 chỉ theo `submitted_at` nên câu cùng bài ra thứ tự tùy ý, mỗi lần tính lại cho kết quả khác.

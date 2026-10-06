@@ -15,6 +15,8 @@ import { dictationHref, partLabel, targetedPracticeHref, targetType } from "@/li
 /** Xong bài chẩn đoán → ai-svc dựng lộ trình thật nền (tối đa ~20 giây): hỏi lại mỗi 5 giây, tối đa 8 lần. */
 const REPLAN_POLL_MS = 5000;
 const REPLAN_POLL_TRIES = 8;
+/** Lộ trình lập trong khoảng này sau lúc nộp bài mới tính là do bài đó dựng lại. */
+const REPLAN_WINDOW_MS = 10 * 60_000;
 
 const DIFFICULTY_LABEL = { easy: "Dễ", medium: "Vừa", hard: "Khó" } as const;
 const pct = (v: number) => `${Math.round(v)}%`;
@@ -46,8 +48,10 @@ function taskName(t: PathTask) {
 /** Bài vừa nộp tác động tới lộ trình thế nào; không liên quan thì null. */
 function viewOf(path: LearningPath, report: AttemptReport): PathView | null {
   const submitted = new Date(report.submitted_at).getTime();
-  // Lộ trình lập sau khi nộp bài = bài này làm xong bài chẩn đoán (C4 → C5)
-  if (new Date(path.createdAt).getTime() > submitted && path.planReason) {
+  // Lộ trình lập ngay sau khi nộp bài = bài này làm xong bài chẩn đoán / chặng (C4 → C5).
+  // Lập muộn hơn (bấm cập nhật, đổi mục tiêu) thì không phải do bài này: bài cũ không báo "đã dựng".
+  const plannedAfter = new Date(path.createdAt).getTime() - submitted;
+  if (plannedAfter > 0 && plannedAfter <= REPLAN_WINDOW_MS && path.planReason) {
     return { kind: "replanned", path };
   }
   const tasks = path.modules.flatMap((m) => m.tasks.map((t) => ({ t, m })));
@@ -55,7 +59,8 @@ function viewOf(path: LearningPath, report: AttemptReport): PathView | null {
     ({ t }) =>
       t.status === "completed" &&
       t.completedAt &&
-      new Date(t.completedAt).getTime() >= submitted,
+      new Date(t.completedAt).getTime() >= submitted &&
+      new Date(t.completedAt).getTime() - submitted <= REPLAN_WINDOW_MS,
   );
   if (justDone.length) {
     const stageDone = justDone.some(({ m }) => m.status === "completed");

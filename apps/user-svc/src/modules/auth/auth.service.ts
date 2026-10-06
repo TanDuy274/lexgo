@@ -460,6 +460,13 @@ export class AuthService {
       throw new UnauthorizedException('Refresh token không hợp lệ');
     }
 
+    // Bị admin khoá sau khi đăng nhập: không cấp access token mới, bỏ mọi phiên còn lại
+    // (trước đây refresh không xem trạng thái → tài khoản bị khoá vẫn dùng tiếp được)
+    if (record.user.status === 'banned') {
+      await this.refreshRepo.delete({ userId: record.userId });
+      throw new UnauthorizedException('Tài khoản đã bị khóa');
+    }
+
     // Trong grace period — request trùng lặp (concurrent tabs)
     if (record.usedAt) {
       const secondsSinceUsed = (Date.now() - record.usedAt.getTime()) / 1000;

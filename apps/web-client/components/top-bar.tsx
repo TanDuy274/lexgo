@@ -27,7 +27,7 @@ export function TopBar() {
     .split(/\s+/)
     .map((s) => s[0])
     .filter(Boolean)
-    .slice(0, 2)
+    .slice(-2) // tên Việt: lấy đệm + tên ("Nguyễn Thị Lan" → TL), khớp trang Tài khoản
     .join("")
     .toUpperCase();
 

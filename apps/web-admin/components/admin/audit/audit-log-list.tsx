@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { CircleCheck, CircleX, ScrollText, Search, X } from "lucide-react";
 import { fetchApi } from "@/lib/api";
 import { actionLabel, resourceHref, SERVICE_OPTIONS, type AuditLog } from "@/lib/audit";
@@ -47,9 +48,11 @@ const dayEnd = (d: string) => new Date(new Date(`${d}T00:00:00`).getTime() + 86_
 
 /** FR-25: nhật ký thao tác quản trị (chỉ admin) */
 export function AuditLogList() {
+  // ?actor=username: mở từ trang Người dùng ("Xem thao tác quản trị")
+  const initialActor = useSearchParams().get("actor") ?? "";
   const [page, setPage] = useState(1);
-  const [actorInput, setActorInput] = useState("");
-  const [actor, setActor] = useState("");
+  const [actorInput, setActorInput] = useState(initialActor);
+  const [actor, setActor] = useState(initialActor);
   const [service, setService] = useState("");
   const [result, setResult] = useState("");
   const [from, setFrom] = useState("");

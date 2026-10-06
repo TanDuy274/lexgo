@@ -40,6 +40,7 @@ Mỗi microservice quản lý một Schema độc lập trong cùng một Databa
   ```bash
   docker compose exec postgres bash /opt/lexgo/service-roles.sh
   ```
+  Git Bash trên Windows đổi `/opt/...` thành đường dẫn Windows: thêm `MSYS_NO_PATHCONV=1` trước lệnh (PowerShell không cần).
 
 Các lệnh migration (user-svc, content-svc, practice-svc) chạy bên trong thư mục của từng service.
 

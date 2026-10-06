@@ -1363,13 +1363,17 @@ export class TestsService {
     } else if (dto.topicType === 'part' && dto.topicId) {
       where.push(`q.part_id = $1`);
     } else if (dto.topicType === 'format' && dto.topicId) {
-      // Listening theo dạng câu (analytics chiều listening_format, Part 3 + 4 gộp): lấy TRỌN nhóm có ít nhất
-      // 1 câu đúng dạng, không cắt đoạn hội thoại. Số câu có sẵn: question-facts practicePoolCounts.byListeningFormat
+      // Listening theo dạng câu (analytics chiều listening_format): Part 1/2 lấy câu lẻ đúng dạng; Part 3/4 lấy TRỌN
+      // nhóm có ít nhất 1 câu đúng dạng, không cắt đoạn hội thoại. Số câu có sẵn: practicePoolCounts.byListeningFormat
       where.push(
-        `q.passage_id IN (SELECT q2.passage_id FROM content_svc.questions q2
-           JOIN content_svc.parts p2 ON p2.id = q2.part_id
-           JOIN content_svc.question_question_formats f ON f.question_id = q2.id
-          WHERE f.format_id = $1 AND p2.code IN ('P3', 'P4') AND q2.passage_id IS NOT NULL)`,
+        `(q.passage_id IN (SELECT q2.passage_id FROM content_svc.questions q2
+            JOIN content_svc.parts p2 ON p2.id = q2.part_id
+            JOIN content_svc.question_question_formats f ON f.question_id = q2.id
+           WHERE f.format_id = $1 AND p2.code IN ('P3', 'P4') AND q2.passage_id IS NOT NULL)
+          OR (q.passage_id IS NULL
+            AND q.part_id IN (SELECT id FROM content_svc.parts WHERE code IN ('P1', 'P2'))
+            AND EXISTS (SELECT 1 FROM content_svc.question_question_formats f
+                         WHERE f.question_id = q.id AND f.format_id = $1)))`,
       );
     } else {
       throw new BadRequestException(

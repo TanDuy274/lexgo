@@ -28,7 +28,7 @@ export type Mastery = {
   overall: { theta: number; se: number; mastery_pct: number; n_answers: number } | null;
   parts: MasteryDim[];
   grammar_topics: MasteryDim[];
-  /** Listening theo dạng câu (Part 3 + 4 gộp), yếu trước; API cũ không có */
+  /** Listening theo dạng câu (Part 1–4, tên kèm Part), yếu trước; API cũ không có */
   listening_formats?: MasteryDim[];
   updated_at: string | null;
 };

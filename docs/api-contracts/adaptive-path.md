@@ -109,7 +109,7 @@ Giữ nguyên các field đang dùng (`userId`, `goalId`, `ai_model_version`, `m
 - Chạy trong 1 transaction. `replace_active = true` thì mọi path `active` của `userId` chuyển `abandoned` **trước** khi tạo path mới.
 - Module đầu `in_progress`, các module sau `locked` (giữ như hiện tại).
 - `targeted_practice` thiếu field bắt buộc, hoặc loại khác thiếu `reference_id` → `400 {"message": "..."}`, không tạo gì.
-- `dimension_type` nhận thêm `listening_format` (06/10: dạng câu Listening, Part 3 + 4 gộp, analytics-v2.md §10). Chặng dạng câu cũng mở đầu bằng task `dictation`, Part = `part_id` của next-action (Part có nhiều câu của dạng đó nhất). Frontend mở bài luyện với `type=format`.
+- `dimension_type` nhận thêm `listening_format` (06/10: dạng câu Listening, Part 3 + 4 gộp; 07/10 thêm dạng câu Part 1/2, analytics-v2.md §10). Chặng dạng câu cũng mở đầu bằng task `dictation`, Part = `part_id` của next-action (Part có nhiều câu của dạng đó nhất). Frontend mở bài luyện với `type=format`.
 
 **Task `dictation` (nghe chép, thêm 05/10).** Chặng yếu ở Part nghe (1–4) mở đầu bằng 1 task nghe chép, làm trước các lượt trắc nghiệm:
 ```jsonc

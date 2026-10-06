@@ -323,7 +323,7 @@ export function SkillsSection({ mastery }: { mastery: Loadable<Mastery> }) {
             ? "Chưa có dữ liệu theo Part."
             : dim === "grammar_topic"
               ? "Chưa có câu nào được gắn chủ đề ngữ pháp."
-              : "Chưa có câu Part 3/4 nào được gắn dạng câu."}
+              : "Chưa có câu nghe (Part 1–4) nào được gắn dạng câu."}
         </p>
       ) : (
         <>

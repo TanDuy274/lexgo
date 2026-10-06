@@ -10,7 +10,7 @@ export class GenerateTargetedDto {
   topicId?: number;
 
   @IsOptional()
-  // format: dạng câu Listening (question_formats.id), Part 3 + 4, lấy trọn nhóm hội thoại / bài nói có câu đúng dạng
+  // format: dạng câu Listening (question_formats.id), Part 1–4: câu lẻ Part 1/2 đúng dạng, hoặc trọn nhóm Part 3/4 có câu đúng dạng
   @IsIn(['grammar', 'vocab', 'part', 'format'])
   topicType?: string;
 

@@ -10,10 +10,13 @@ from app.models.mastery import AnswerEvent, QuestionCalibration, SkillMasteryHis
 from app.services.content_client import exam_pool_ids, grammar_topic_names, practice_pool_counts, question_format_names
 
 
-# Chiều năng lực theo dạng câu cho Listening: dimension_id = question_formats.id, chỉ tính câu Part 3 + 4 (gộp,
-# đủ dữ liệu hơn tách từng Part). Part 1/2 chưa có nhãn dạng câu.
+# Chiều năng lực theo dạng câu cho Listening: dimension_id = question_formats.id, tính câu Part 1–4. Part 3 + 4 dùng
+# chung bộ dạng câu (chi tiết, suy luận…, gộp hai Part để đủ dữ liệu); Part 1 (theo tranh) và Part 2 (theo câu hỏi)
+# có bộ dạng câu riêng.
 LISTENING_FORMAT = "listening_format"
-LISTENING_FORMAT_PARTS = (3, 4)
+LISTENING_FORMAT_PARTS = (1, 2, 3, 4)
+# Part có câu hỏi theo nhóm (bài luyện theo dạng câu lấy trọn nhóm 3 câu)
+GROUPED_LISTENING_PARTS = (3, 4)
 
 
 def dimension_filter(dimension_type: str, dimension_id: int):
@@ -26,7 +29,7 @@ def dimension_filter(dimension_type: str, dimension_id: int):
 
 
 def listening_format_ids(part_id: int | None, format_ids) -> list[int]:
-    """Các chiều listening_format mà 1 câu trả lời đóng góp (rỗng nếu không phải Part 3/4)."""
+    """Các chiều listening_format mà 1 câu trả lời đóng góp (rỗng nếu không phải Part 1–4)."""
     return sorted(set(format_ids or [])) if part_id in LISTENING_FORMAT_PARTS else []
 
 
@@ -162,7 +165,7 @@ def available_question_count(dimension_type: str, dimension_id: int) -> int | No
 
 
 def dominant_listening_part(db: Session, format_id: int) -> int:
-    """Part (3 hoặc 4) có nhiều câu trả lời nhất của 1 dạng câu Listening — chọn trọng số w_part ở next-actions."""
+    """Part (1–4) có nhiều câu trả lời nhất của 1 dạng câu Listening — chọn trọng số w_part ở next-actions."""
     row = (
         db.query(AnswerEvent.part_id, func.count().label("cnt"))
         .filter(dimension_filter(LISTENING_FORMAT, format_id))
@@ -170,12 +173,16 @@ def dominant_listening_part(db: Session, format_id: int) -> int:
         .order_by(text("cnt DESC"))
         .first()
     )
-    return row[0] if row else LISTENING_FORMAT_PARTS[0]
+    return row[0] if row else GROUPED_LISTENING_PARTS[0]
 
 
 def get_format_names(format_ids: list[int]) -> dict[int, str]:
-    """Tên dạng câu (taxonomy content-svc, nhớ 5 phút)."""
-    return question_format_names(format_ids)
+    """Tên hiển thị của chiều listening_format (taxonomy content-svc, nhớ 5 phút), kèm Part để phân biệt trong
+    danh sách chung: "Câu hỏi Wh- (Part 2)", "Chi tiết (Part 3–4)" (dạng không riêng Part nào là dạng Part 3 + 4)."""
+    return {
+        fid: f"{name} (Part {part_id})" if part_id in LISTENING_FORMAT_PARTS else f"{name} (Part 3–4)"
+        for fid, (name, part_id) in question_format_names(format_ids).items()
+    }
 
 
 def get_grammar_topic_names(topic_ids: list[int]) -> dict[int, str]:

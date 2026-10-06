@@ -35,6 +35,7 @@ from app.services.aggregates import (
     practiced_in_last_hours,
     dominant_part_for_topic,
     dominant_listening_part,
+    GROUPED_LISTENING_PARTS,
     get_format_names,
     get_grammar_topic_names,
     LISTENING_FORMAT,
@@ -75,7 +76,7 @@ def _dimension_name(dimension_type: str, dimension_id: int, topic_names: dict, f
     if dimension_type == "part":
         return part_name(dimension_id)
     if dimension_type == LISTENING_FORMAT:
-        return f"{(format_names or {}).get(dimension_id, f'Dạng {dimension_id}')} (Nghe)"
+        return (format_names or {}).get(dimension_id, f"Dạng {dimension_id} (Nghe)")
     return topic_names.get(dimension_id, f"Topic {dimension_id}")
 
 
@@ -124,7 +125,7 @@ def get_mastery(
     grammar_topics = sorted(
         (build(r) for r in topic_rows), key=lambda d: d["dimension_id"]
     )
-    # Listening theo dạng câu (Part 3 + 4 gộp), yếu trước
+    # Listening theo dạng câu (Part 1–4; Part 3 + 4 dùng chung dạng câu), yếu trước
     listening_formats = sorted((build(r) for r in format_rows), key=lambda d: d["mastery_pct"])
 
     total_n = sum(r.n_answers for r in part_rows)
@@ -651,7 +652,8 @@ def get_error_profile(
 MAX_NEXT_ACTIONS = 3
 # Dạng câu Nghe: ít câu trả lời thì SE cao nên dễ lên đầu dù chưa đủ bằng chứng → cần tối thiểu ngần này câu
 MIN_FORMAT_ANSWERS = 5
-# Bài luyện theo dạng câu lấy trọn nhóm 3 câu (content-svc generate-targeted format) → 3 đoạn hội thoại / bài nói
+# Bài luyện theo dạng câu Part 3/4 lấy trọn nhóm 3 câu (content-svc generate-targeted format) → 3 đoạn hội thoại /
+# bài nói; dạng câu Part 1/2 là câu lẻ → tối đa 10 câu như các chiều khác
 FORMAT_PRACTICE_QUESTIONS = 9
 
 
@@ -723,7 +725,7 @@ def get_next_actions(
         elif r.dimension_type == LISTENING_FORMAT:
             if r.n_answers < MIN_FORMAT_ANSWERS:
                 continue
-            # Dạng câu Nghe (Part 3 + 4 gộp): trọng số theo Part có nhiều câu của dạng này nhất
+            # Dạng câu Nghe: trọng số theo Part có nhiều câu của dạng này nhất (Part 3 + 4 dùng chung dạng câu)
             part_id_for_action = dominant_listening_part(db, r.dimension_id)
             w_part = PART_QUESTION_COUNTS.get(part_id_for_action, 20) / 100.0
         else:
@@ -769,8 +771,9 @@ def get_next_actions(
                 "priority": round(priority, 2),
                 "reasons": reasons,
                 "suggested": {
-                    "n_questions": FORMAT_PRACTICE_QUESTIONS if r.dimension_type == LISTENING_FORMAT
-                    else min(10, n_available),
+                    "n_questions": FORMAT_PRACTICE_QUESTIONS
+                    if r.dimension_type == LISTENING_FORMAT and part_id_for_action in GROUPED_LISTENING_PARTS
+                    else min(10, n_available if n_available is not None else 10),
                     "difficulty": difficulty, "target_b": round(target_b, 2),
                 },
             },

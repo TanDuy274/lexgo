@@ -24,7 +24,7 @@
 - **Đổi kho** `PATCH /questions/pool {questionIds, pool}` (admin, content_manager; câu trong nhóm thì cả nhóm đổi cùng): sang `practice` khi câu không còn trong đề đo chưa lưu trữ; sang `exam` khi câu chưa từng nằm trong đề luyện (học viên có thể đã thấy).
 - **Nhóm câu** (P3, P4, P6, P7) lấy trọn nhóm, giữ thứ tự, không vượt `limit` (vd. `limit = 10` với P3 → 9 câu = 3 hội thoại). Nhóm chỉ được lấy khi mọi câu của nhóm đã duyệt. Có câu trong `excludeQuestionIds` thì bỏ cả nhóm.
 - `topicType = grammar` chỉ lấy câu lẻ (Part 5): một chỗ trống Part 6 kéo theo cả đoạn văn với các câu chủ đề khác.
-- `topicType = format` (thêm 06/10): `topicId` = `question_formats.id`, Listening theo dạng câu (analytics chiều `listening_format`). Lấy **trọn nhóm** hội thoại / bài nói Part 3–4 có ít nhất 1 câu đúng dạng (không cắt đoạn), nên bài 9 câu = 3 nhóm, thường 2–4 câu đúng dạng.
+- `topicType = format` (thêm 06/10): `topicId` = `question_formats.id`, Listening theo dạng câu (analytics chiều `listening_format`). Dạng Part 3/4: lấy **trọn nhóm** hội thoại / bài nói có ít nhất 1 câu đúng dạng (không cắt đoạn), nên bài 9 câu = 3 nhóm, thường 2–4 câu đúng dạng. Dạng Part 1/2 (thêm 07/10): câu lẻ đúng dạng.
 - Có `difficulty`: ưu tiên câu đúng độ khó. Thiếu thì bù độ khó lân cận (easy ↔ medium ↔ hard).
 - `tests.difficulty` = `difficulty` được yêu cầu (hiện luôn là `medium`).
 - Không đủ câu (kể cả sau khi bù): trả những câu có. `0` câu thì `404 {"message": "Chưa có câu hỏi cho chủ đề này"}`.

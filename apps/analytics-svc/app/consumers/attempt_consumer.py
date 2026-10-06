@@ -371,7 +371,7 @@ async def _handle(message: aio_pika.IncomingMessage):
                 touched_dimensions.add(("grammar_topic", gid))
                 answers_per_dim[("grammar_topic", gid)] = answers_per_dim.get(("grammar_topic", gid), 0) + 1
 
-            # Năng lực Listening theo dạng câu (Part 3/4 gộp): cùng cách cập nhật như chủ đề, khóa theo id tăng dần
+            # Năng lực Listening theo dạng câu (Part 1–4): cùng cách cập nhật như chủ đề, khóa theo id tăng dần
             for fid in listening_format_ids(part_id, format_ids):
                 key = (LISTENING_FORMAT, fid)
                 fmt_row = (

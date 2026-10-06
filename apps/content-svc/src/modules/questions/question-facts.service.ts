@@ -161,20 +161,22 @@ export class QuestionFactsService {
           WHERE q.passage_id IS NULL AND ${practicePoolSql('q')}
           GROUP BY g.topic_id ORDER BY 1`,
       );
-    // Listening theo dạng câu (Part 3 + 4): số câu đúng dạng trong kho luyện (bài luyện lấy trọn nhóm của các câu này)
+    // Listening theo dạng câu (Part 1–4): số câu đúng dạng trong kho luyện (Part 3/4: bài luyện lấy trọn nhóm của các câu này)
     const byFormat: { format_id: number; n: number }[] =
       await this.dataSource.query(
         `SELECT f.format_id, COUNT(DISTINCT q.id)::int AS n
            FROM content_svc.questions q
            JOIN content_svc.parts p ON p.id = q.part_id
            JOIN content_svc.question_question_formats f ON f.question_id = q.id
-          WHERE p.code IN ('P3', 'P4') AND ${practicePoolSql('q')}
+          WHERE p.code IN ('P1', 'P2', 'P3', 'P4') AND ${practicePoolSql('q')}
           GROUP BY f.format_id ORDER BY 1`,
       );
     return {
       byPart: Object.fromEntries(byPart.map((r) => [r.part, r.n])),
       byGrammarTopic: Object.fromEntries(byTopic.map((r) => [r.topic_id, r.n])),
-      byListeningFormat: Object.fromEntries(byFormat.map((r) => [r.format_id, r.n])),
+      byListeningFormat: Object.fromEntries(
+        byFormat.map((r) => [r.format_id, r.n]),
+      ),
     };
   }
 }

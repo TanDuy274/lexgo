@@ -753,7 +753,7 @@ TARGET_TYPE = {"part": "part", "grammar_topic": "grammar", "listening_format": "
 
 
 def _is_listening(dim_type: str | None, dim_id: int | None) -> bool:
-    """Chiều thuộc phần Nghe: Part 1–4, hoặc dạng câu Nghe (Part 3 + 4)."""
+    """Chiều thuộc phần Nghe: Part 1–4, hoặc dạng câu Nghe (Part 1–4)."""
     return dim_type == "listening_format" or (dim_type == "part" and (dim_id or 0) <= 4)
 
 

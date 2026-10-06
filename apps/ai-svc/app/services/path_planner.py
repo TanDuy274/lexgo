@@ -260,7 +260,7 @@ def _listening_part(stage: dict) -> int | None:
     dim = stage.get("dim") or {}
     if dim.get("dimension_type") == "part" and dim.get("dimension_id") in (1, 2, 3, 4):
         return dim["dimension_id"]
-    if dim.get("dimension_type") == "listening_format" and dim.get("part_id") in (3, 4):
+    if dim.get("dimension_type") == "listening_format" and dim.get("part_id") in (1, 2, 3, 4):
         return dim["part_id"]
     return None
 

@@ -14,7 +14,7 @@ export function partLabel(partId: number) {
   return name ? `Part ${partId} · ${name}` : `Part ${partId}`;
 }
 
-/** Chiều năng lực của analytics: Part, chủ đề ngữ pháp, dạng câu Listening (Part 3 + 4 gộp) */
+/** Chiều năng lực của analytics: Part, chủ đề ngữ pháp, dạng câu Listening (Part 1–4; Part 3 + 4 dùng chung dạng câu) */
 export type DimensionType = "part" | "grammar_topic" | "listening_format";
 
 /** Loại chiều → topicType của bài luyện (content-svc generate-targeted) */

@@ -155,7 +155,7 @@ export class UscoringService {
         grammarTopicId: q.grammarTopicIds[0],
         grammarTopicIds: q.grammarTopicIds,
         vocabTopicId: q.vocabTopicId,
-        // Dạng câu → analytics tính năng lực Listening theo dạng câu (Part 3/4)
+        // Dạng câu → analytics tính năng lực Listening theo dạng câu (Part 1–4)
         formatIds: q.formatIds ?? [],
         difficulty: q.difficulty,
         pool: q.pool,

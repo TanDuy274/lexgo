@@ -59,7 +59,7 @@ import {
 const MISSING_TOPIC_SQL = `part.code IN ('P5', 'P6')
   AND NOT EXISTS (SELECT 1 FROM content_svc.question_grammar_topics g WHERE g.question_id = q.id)
   AND NOT EXISTS (SELECT 1 FROM content_svc.question_vocab_topics v WHERE v.question_id = q.id)`;
-const MISSING_LABELS_SQL = `(q.difficulty IS NULL OR (${MISSING_TOPIC_SQL}))`;
+export const MISSING_LABELS_SQL = `(q.difficulty IS NULL OR (${MISSING_TOPIC_SQL}))`;
 const MISSING_EXPLANATION_SQL = `COALESCE(q.explanation, '') = ''`;
 
 @Injectable()

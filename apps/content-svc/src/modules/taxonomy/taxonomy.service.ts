@@ -12,6 +12,7 @@ import { QuestionFormat } from './entities/question-format.entity';
 import { PassageType } from './entities/passage-type.entity';
 import { GrammarTopic } from './entities/grammar-topic.entity';
 import { VocabTopic } from './entities/vocab-topic.entity';
+import { MISSING_LABELS_SQL } from '../questions/questions.service';
 
 @Injectable()
 export class TaxonomyService {
@@ -69,6 +70,81 @@ export class TaxonomyService {
 
   findAllVocabTopics() {
     return this.vocabTopicRepo.find({ order: { id: 'ASC' } });
+  }
+
+  /**
+   * Mỗi nhãn đang dùng cho bao nhiêu câu / đoạn (trang Phân loại của admin). Chỉ đếm câu chưa xóa.
+   * `missingLabels` cùng quy tắc với Ngân hàng (MISSING_LABELS_SQL) để hai trang ra cùng số.
+   */
+  async usage() {
+    const q = <T>(sql: string): Promise<T[]> =>
+      this.partRepo.manager.query(sql);
+    const [parts, grammar, formats, passageTypes] = await Promise.all([
+      q<{
+        part_id: number;
+        exam: number;
+        practice: number;
+        missing_labels: number;
+        missing_format: number;
+      }>(
+        `SELECT part.id AS part_id,
+           count(q.id) FILTER (WHERE q.pool = 'exam')::int AS exam,
+           count(q.id) FILTER (WHERE q.pool = 'practice')::int AS practice,
+           count(q.id) FILTER (WHERE ${MISSING_LABELS_SQL})::int AS missing_labels,
+           count(q.id) FILTER (WHERE NOT EXISTS (
+             SELECT 1 FROM content_svc.question_question_formats f WHERE f.question_id = q.id))::int AS missing_format
+         FROM content_svc.parts part
+         LEFT JOIN content_svc.questions q ON q.part_id = part.id AND q.deleted_at IS NULL
+         GROUP BY part.id`,
+      ),
+      q<{ topic_id: number; questions: number }>(
+        `SELECT g.topic_id, count(*)::int AS questions
+         FROM content_svc.question_grammar_topics g
+         JOIN content_svc.questions q ON q.id = g.question_id AND q.deleted_at IS NULL
+         GROUP BY g.topic_id`,
+      ),
+      q<{ format_id: number; part_code: string; questions: number }>(
+        `SELECT f.format_id, part.code AS part_code, count(*)::int AS questions
+         FROM content_svc.question_question_formats f
+         JOIN content_svc.questions q ON q.id = f.question_id AND q.deleted_at IS NULL
+         JOIN content_svc.parts part ON part.id = q.part_id
+         GROUP BY f.format_id, part.code`,
+      ),
+      q<{ type_id: number; passages: number }>(
+        `SELECT type_id, count(*)::int AS passages
+         FROM content_svc.passages
+         WHERE deleted_at IS NULL AND type_id IS NOT NULL
+         GROUP BY type_id`,
+      ),
+    ]);
+    const byFormat = new Map<
+      number,
+      { questions: number; byPart: Record<string, number> }
+    >();
+    for (const r of formats) {
+      const f = byFormat.get(r.format_id) ?? { questions: 0, byPart: {} };
+      f.questions += r.questions;
+      f.byPart[r.part_code] = r.questions;
+      byFormat.set(r.format_id, f);
+    }
+    return {
+      parts: parts.map((r) => ({
+        partId: r.part_id,
+        exam: r.exam,
+        practice: r.practice,
+        missingLabels: r.missing_labels,
+        missingFormat: r.missing_format,
+      })),
+      grammarTopics: grammar.map((r) => ({
+        topicId: r.topic_id,
+        questions: r.questions,
+      })),
+      formats: [...byFormat].map(([formatId, f]) => ({ formatId, ...f })),
+      passageTypes: passageTypes.map((r) => ({
+        typeId: r.type_id,
+        passages: r.passages,
+      })),
+    };
   }
 
   async createVocabTopic(data: {

@@ -31,7 +31,7 @@ import {
   type PathModule,
   type PathTask,
 } from "@/lib/learning-path-api";
-import { dictationHref, partLabel, targetedPracticeHref } from "@/lib/toeic";
+import { dictationHref, partLabel, targetedPracticeHref, targetType } from "@/lib/toeic";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -820,7 +820,7 @@ function TaskAction({
         render={
           <Link
             href={targetedPracticeHref({
-              type: t.dimensionType === "grammar_topic" ? "grammar" : "part",
+              type: targetType(t.dimensionType),
               id: t.dimensionId!,
               name: t.dimensionName ?? "",
               n,

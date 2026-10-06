@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import and_, func, select, text
 
 from app.models.mastery import AnswerEvent, QuestionCalibration, SkillMasteryHistory
-from app.services.content_client import exam_pool_ids, grammar_topic_names, practice_pool_counts
+from app.services.content_client import exam_pool_ids, grammar_topic_names, practice_pool_counts, question_format_names
 
 
 # Chiều năng lực theo dạng câu cho Listening: dimension_id = question_formats.id, chỉ tính câu Part 3 + 4 (gộp,
@@ -157,8 +157,25 @@ def available_question_count(dimension_type: str, dimension_id: int) -> int | No
     counts = practice_pool_counts()
     if counts is None:
         return None
-    key = "byPart" if dimension_type == "part" else "byGrammarTopic"
+    key = {"part": "byPart", LISTENING_FORMAT: "byListeningFormat"}.get(dimension_type, "byGrammarTopic")
     return int((counts.get(key) or {}).get(str(dimension_id), 0))
+
+
+def dominant_listening_part(db: Session, format_id: int) -> int:
+    """Part (3 hoặc 4) có nhiều câu trả lời nhất của 1 dạng câu Listening — chọn trọng số w_part ở next-actions."""
+    row = (
+        db.query(AnswerEvent.part_id, func.count().label("cnt"))
+        .filter(dimension_filter(LISTENING_FORMAT, format_id))
+        .group_by(AnswerEvent.part_id)
+        .order_by(text("cnt DESC"))
+        .first()
+    )
+    return row[0] if row else LISTENING_FORMAT_PARTS[0]
+
+
+def get_format_names(format_ids: list[int]) -> dict[int, str]:
+    """Tên dạng câu (taxonomy content-svc, nhớ 5 phút)."""
+    return question_format_names(format_ids)
 
 
 def get_grammar_topic_names(topic_ids: list[int]) -> dict[int, str]:

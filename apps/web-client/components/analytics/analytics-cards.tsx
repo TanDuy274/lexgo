@@ -29,7 +29,7 @@ import type {
   PredictionHistory,
 } from "@/lib/analytics-api";
 import type { LearningPath } from "@/lib/learning-path-api";
-import { partLabel, targetedPracticeHref } from "@/lib/toeic";
+import { partLabel, targetedPracticeHref, targetType } from "@/lib/toeic";
 import { cn } from "@/lib/utils";
 
 /**
@@ -280,7 +280,7 @@ function ScoreChart({
 
 // ---------- Kỹ năng ----------
 
-type Dim = "part" | "grammar_topic";
+type Dim = "part" | "grammar_topic" | "listening_format";
 /** Chủ đề ít câu thì % chưa đáng tin → ghi chú thay vì để người học đọc như số chắc chắn */
 const FEW_ANSWERS = 10;
 
@@ -291,9 +291,11 @@ export function SkillsSection({ mastery }: { mastery: Loadable<Mastery> }) {
       ? [...(mastery?.parts ?? [])].sort(
           (a, b) => a.dimension_id - b.dimension_id,
         )
-      : [...(mastery?.grammar_topics ?? [])].sort(
-          (a, b) => a.mastery_pct - b.mastery_pct,
-        );
+      : [
+          ...((dim === "grammar_topic"
+            ? mastery?.grammar_topics
+            : mastery?.listening_formats) ?? []),
+        ].sort((a, b) => a.mastery_pct - b.mastery_pct);
 
   return (
     <section className="flex flex-col gap-4" aria-labelledby="skills-title">
@@ -307,6 +309,9 @@ export function SkillsSection({ mastery }: { mastery: Loadable<Mastery> }) {
             <TabsTrigger value="grammar_topic">
               Theo chủ đề ngữ pháp
             </TabsTrigger>
+            <TabsTrigger value="listening_format">
+              Nghe theo dạng câu
+            </TabsTrigger>
           </TabsList>
         </Tabs>
       </div>
@@ -316,7 +321,9 @@ export function SkillsSection({ mastery }: { mastery: Loadable<Mastery> }) {
         <p className="text-sm text-muted-foreground">
           {dim === "part"
             ? "Chưa có dữ liệu theo Part."
-            : "Chưa có câu nào được gắn chủ đề ngữ pháp."}
+            : dim === "grammar_topic"
+              ? "Chưa có câu nào được gắn chủ đề ngữ pháp."
+              : "Chưa có câu Part 3/4 nào được gắn dạng câu."}
         </p>
       ) : (
         <>
@@ -328,7 +335,7 @@ export function SkillsSection({ mastery }: { mastery: Loadable<Mastery> }) {
                 <li key={r.dimension_id}>
                   <Link
                     href={targetedPracticeHref({
-                      type: dim === "part" ? "part" : "grammar",
+                      type: targetType(dim),
                       id: r.dimension_id,
                       name: dim === "part" ? `Part ${r.dimension_id}` : r.name,
                     })}

@@ -34,7 +34,10 @@ from app.services.aggregates import (
     wrong_in_last_n,
     practiced_in_last_hours,
     dominant_part_for_topic,
+    dominant_listening_part,
+    get_format_names,
     get_grammar_topic_names,
+    LISTENING_FORMAT,
     available_question_count,
     MIN_QUESTIONS_FOR_RECOMMENDATION,
 )
@@ -68,9 +71,11 @@ def get_current_user_id(payload: dict = Depends(get_current_user)) -> uuid.UUID:
         )
 
 
-def _dimension_name(dimension_type: str, dimension_id: int, topic_names: dict) -> str:
+def _dimension_name(dimension_type: str, dimension_id: int, topic_names: dict, format_names: dict | None = None) -> str:
     if dimension_type == "part":
         return part_name(dimension_id)
+    if dimension_type == LISTENING_FORMAT:
+        return f"{(format_names or {}).get(dimension_id, f'Dạng {dimension_id}')} (Nghe)"
     return topic_names.get(dimension_id, f"Topic {dimension_id}")
 
 
@@ -88,12 +93,15 @@ def get_mastery(
             "overall": None,
             "parts": [],
             "grammar_topics": [],
+            "listening_formats": [],
             "updated_at": _iso_z(datetime.utcnow()),
         }
 
     part_rows = [r for r in rows if r.dimension_type == "part"]
     topic_rows = [r for r in rows if r.dimension_type == "grammar_topic"]
+    format_rows = [r for r in rows if r.dimension_type == LISTENING_FORMAT]
     topic_names = get_grammar_topic_names([r.dimension_id for r in topic_rows])
+    format_names = get_format_names([r.dimension_id for r in format_rows])
 
     def build(r) -> dict:
         theta = float(r.theta)
@@ -102,7 +110,7 @@ def get_mastery(
         pct = mastery.mastery_pct(theta, mean_b)
         return {
             "dimension_id": r.dimension_id,
-            "name": _dimension_name(r.dimension_type, r.dimension_id, topic_names),
+            "name": _dimension_name(r.dimension_type, r.dimension_id, topic_names, format_names),
             "theta": round(theta, 2),
             "se": round(se, 2) if se is not None else None,
             "mastery_pct": round(pct, 1),
@@ -116,6 +124,8 @@ def get_mastery(
     grammar_topics = sorted(
         (build(r) for r in topic_rows), key=lambda d: d["dimension_id"]
     )
+    # Listening theo dạng câu (Part 3 + 4 gộp), yếu trước
+    listening_formats = sorted((build(r) for r in format_rows), key=lambda d: d["mastery_pct"])
 
     total_n = sum(r.n_answers for r in part_rows)
     overall = None
@@ -135,6 +145,7 @@ def get_mastery(
         "overall": overall,
         "parts": parts,
         "grammar_topics": grammar_topics,
+        "listening_formats": listening_formats,
         "updated_at": _iso_z(datetime.utcnow()),
     }
 
@@ -638,6 +649,10 @@ def get_error_profile(
 # 6. GET /me/next-actions
 # ---------------------------------------------------------------------------
 MAX_NEXT_ACTIONS = 3
+# Dạng câu Nghe: ít câu trả lời thì SE cao nên dễ lên đầu dù chưa đủ bằng chứng → cần tối thiểu ngần này câu
+MIN_FORMAT_ANSWERS = 5
+# Bài luyện theo dạng câu lấy trọn nhóm 3 câu (content-svc generate-targeted format) → 3 đoạn hội thoại / bài nói
+FORMAT_PRACTICE_QUESTIONS = 9
 
 
 def _weaker_skill(rows: list, user_id: uuid.UUID, db: Session) -> Optional[str]:
@@ -688,13 +703,12 @@ def get_next_actions(
         .filter(
             SkillMastery.user_id == user_id,
             SkillMastery.n_answers > 0,
-            # listening_format (dạng câu Nghe) chưa vào gợi ý: cần kho luyện + bài luyện theo dạng câu
-            SkillMastery.dimension_type.in_(("part", "grammar_topic")),
         )
         .all()
     )
     topic_rows = [r for r in rows if r.dimension_type == "grammar_topic"]
     topic_names = get_grammar_topic_names([r.dimension_id for r in topic_rows])
+    format_names = get_format_names([r.dimension_id for r in rows if r.dimension_type == LISTENING_FORMAT])
 
     candidates = []
     for r in rows:
@@ -706,6 +720,12 @@ def get_next_actions(
         if r.dimension_type == "part":
             w_part = PART_QUESTION_COUNTS.get(r.dimension_id, 20) / 100.0
             part_id_for_action = r.dimension_id
+        elif r.dimension_type == LISTENING_FORMAT:
+            if r.n_answers < MIN_FORMAT_ANSWERS:
+                continue
+            # Dạng câu Nghe (Part 3 + 4 gộp): trọng số theo Part có nhiều câu của dạng này nhất
+            part_id_for_action = dominant_listening_part(db, r.dimension_id)
+            w_part = PART_QUESTION_COUNTS.get(part_id_for_action, 20) / 100.0
         else:
             dominant_part = dominant_part_for_topic(db, r.dimension_id) or 5
             w_part = PART_QUESTION_COUNTS.get(dominant_part, 20) / 100.0
@@ -730,7 +750,7 @@ def get_next_actions(
         target_b = max(mastery.THETA_MIN, min(mastery.THETA_MAX, theta - 0.85))
         difficulty = "easy" if target_b <= -0.5 else ("hard" if target_b > 0.5 else "medium")
 
-        name = _dimension_name(r.dimension_type, r.dimension_id, topic_names)
+        name = _dimension_name(r.dimension_type, r.dimension_id, topic_names, format_names)
         reasons = [f"Đúng {round(pct)}% ({r.n_answers} câu)"]
         if recurring_flag:
             reasons.append(f"Sai lặp lại {wrong_in_last_n(db, user_id, r.dimension_type, r.dimension_id)} lần trong 10 câu gần nhất")
@@ -748,7 +768,11 @@ def get_next_actions(
                 "mastery_pct": round(pct, 1),
                 "priority": round(priority, 2),
                 "reasons": reasons,
-                "suggested": {"n_questions": min(10, n_available), "difficulty": difficulty, "target_b": round(target_b, 2)},
+                "suggested": {
+                    "n_questions": FORMAT_PRACTICE_QUESTIONS if r.dimension_type == LISTENING_FORMAT
+                    else min(10, n_available),
+                    "difficulty": difficulty, "target_b": round(target_b, 2),
+                },
             },
         })
 

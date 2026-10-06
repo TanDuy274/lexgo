@@ -235,10 +235,11 @@ def add_dictation_tasks(stages: list[dict], catalog: list[dict]) -> None:
     n_questions = MỐC số câu (tiến độ hiện có + DICTATION_SENTENCES, tối đa cả Part), vì content-svc báo tổng số câu
     đã làm của Part trong đề (practice-svc C4b). Không có bài phù hợp thì chặng giữ nguyên."""
     for s in stages:
-        dim = s.get("dim") or {}
-        if s["kind"] != "weak" or dim.get("dimension_type") != "part" or dim.get("dimension_id") not in (1, 2, 3, 4):
+        part = _listening_part(s)
+        if s["kind"] != "weak" or part is None:
             continue
-        pick = pick_dictation(catalog, dim["dimension_id"])
+        dim = s["dim"]
+        pick = pick_dictation(catalog, part)
         if not pick:
             continue
         target = min(pick["sentences"], pick["done"] + DICTATION_SENTENCES)
@@ -246,12 +247,22 @@ def add_dictation_tasks(stages: list[dict], catalog: list[dict]) -> None:
             "task_type": "dictation",
             "reference_id": pick["test_id"],
             "dimension_type": "part",
-            "dimension_id": dim["dimension_id"],
-            "dimension_name": dim["name"],
+            "dimension_id": part,
+            "dimension_name": f"Part {part}" if dim.get("dimension_type") != "part" else dim["name"],
             "n_questions": target,
             "estimated_duration_minutes": max(5, round((target - pick["done"]) * MINUTES_PER_SENTENCE)),
         })
         s["facts"]["dictation_sentences"] = target - pick["done"]
+
+
+def _listening_part(stage: dict) -> int | None:
+    """Part nghe của chặng: Part 1–4, hoặc Part chiếm đa số của dạng câu Nghe (next-actions part_id)."""
+    dim = stage.get("dim") or {}
+    if dim.get("dimension_type") == "part" and dim.get("dimension_id") in (1, 2, 3, 4):
+        return dim["dimension_id"]
+    if dim.get("dimension_type") == "listening_format" and dim.get("part_id") in (3, 4):
+        return dim["part_id"]
+    return None
 
 
 async def _dictation_catalog(client: httpx.AsyncClient, user_id: str) -> list[dict]:
@@ -280,8 +291,7 @@ async def build_and_save_plan(user_id: str, goal_id: str, goal: dict, reason: st
             return None
 
         stages = select_stages(profile, daily)
-        if any((s.get("dim") or {}).get("dimension_type") == "part" and (s.get("dim") or {}).get("dimension_id") in (1, 2, 3, 4)
-               for s in stages):
+        if any(_listening_part(s) for s in stages):
             add_dictation_tasks(stages, await _dictation_catalog(client, user_id))
         if not stages:
             test_id = await _diagnostic_test_id(client)

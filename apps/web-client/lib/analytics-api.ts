@@ -28,6 +28,8 @@ export type Mastery = {
   overall: { theta: number; se: number; mastery_pct: number; n_answers: number } | null;
   parts: MasteryDim[];
   grammar_topics: MasteryDim[];
+  /** Listening theo dạng câu (Part 3 + 4 gộp), yếu trước; API cũ không có */
+  listening_formats?: MasteryDim[];
   updated_at: string | null;
 };
 
@@ -123,10 +125,11 @@ export type ErrorProfile = {
 export type NextAction = {
   rank: number;
   type: "targeted_practice";
-  dimension_type: "part" | "grammar_topic";
+  dimension_type: "part" | "grammar_topic" | "listening_format";
   dimension_id: number;
   name: string;
   part_id: number | null;
+  skill?: "listening" | "reading";
   mastery_pct: number;
   priority: number;
   reasons: string[];

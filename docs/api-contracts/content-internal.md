@@ -53,7 +53,8 @@
 ```jsonc
 // 200
 { "byPart": { "1": 14, "5": 168, … },          // khóa: số Part 1–7
-  "byGrammarTopic": { "3": 25, … } }            // khóa: grammar_topic_id; chỉ đếm câu lẻ (Part 5)
+  "byGrammarTopic": { "3": 25, … },             // khóa: grammar_topic_id; chỉ đếm câu lẻ (Part 5)
+  "byListeningFormat": { "3": 17, … } }         // thêm 06/10, khóa: format_id; số câu Part 3–4 đúng dạng trong kho luyện
 ```
 Cùng điều kiện "kho luyện" với bài luyện sinh riêng (`practicePoolSql` trong `tests/question-pool.ts`): câu `practice` đã duyệt, chưa xóa; câu thuộc đoạn văn chỉ tính khi cả nhóm đã duyệt.
 

@@ -17,7 +17,7 @@ export type PathTask = {
    * Các field dưới có ở `targeted_practice` (C3/C8). `dictation` (nghe chép, chặng Part 1–4) dùng dimensionType/Id/Name,
    * `nQuestions` = mốc số câu nghe chép của Part trong đề (referenceId), `scoreAchieved` = số câu đã làm (C4b)
    */
-  dimensionType?: "part" | "grammar_topic" | null;
+  dimensionType?: "part" | "grammar_topic" | "listening_format" | null;
   dimensionId?: number | null;
   dimensionName?: string | null;
   difficulty?: Difficulty | null;

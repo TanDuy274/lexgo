@@ -1362,9 +1362,18 @@ export class TestsService {
         WHERE v.question_id = q.id AND v.topic_id = $1)`);
     } else if (dto.topicType === 'part' && dto.topicId) {
       where.push(`q.part_id = $1`);
+    } else if (dto.topicType === 'format' && dto.topicId) {
+      // Listening theo dạng câu (analytics chiều listening_format, Part 3 + 4 gộp): lấy TRỌN nhóm có ít nhất
+      // 1 câu đúng dạng, không cắt đoạn hội thoại. Số câu có sẵn: question-facts practicePoolCounts.byListeningFormat
+      where.push(
+        `q.passage_id IN (SELECT q2.passage_id FROM content_svc.questions q2
+           JOIN content_svc.parts p2 ON p2.id = q2.part_id
+           JOIN content_svc.question_question_formats f ON f.question_id = q2.id
+          WHERE f.format_id = $1 AND p2.code IN ('P3', 'P4') AND q2.passage_id IS NOT NULL)`,
+      );
     } else {
       throw new BadRequestException(
-        'topicId and topicType (grammar/vocab/part) are required',
+        'topicId and topicType (grammar/vocab/part/format) are required',
       );
     }
     const rows: TargetedCandidate[] = await this.testRepo.manager.query(

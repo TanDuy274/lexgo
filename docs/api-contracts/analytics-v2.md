@@ -166,5 +166,6 @@ Mỗi điểm là 1 snapshot sau 1 attempt, sắp tăng dần theo `t`.
 - `skill_mastery.dimension_type = "listening_format"`, `dimension_id` = `content_svc.question_formats.id` (Chi tiết, Suy luận, Ý chính, Mục đích / Ý định, Câu có graphic, Câu hàm ý…). **Gộp Part 3 + 4**: chỉ câu trả lời Part 3/4 có nhãn dạng câu mới đóng góp (Part 1/2 chưa có nhãn dạng câu).
 - Cập nhật cùng cách với `grammar_topic` (θ/SE riêng, cùng b của câu), ở consumer và `/admin/recompute`; `compute_mean_b`, `wrong_in_last_n`… lọc qua `aggregates.dimension_filter`.
 - Nguồn: `answer_events.format_ids` (event `formatIds`). Dữ liệu cũ: `python -m app.scripts.backfill_format_ids --apply --recompute`.
-- **Chưa** vào `/me/next-actions`, `/me/mastery` (bước tiếp theo: gợi ý + bài luyện theo dạng câu).
+- `/me/mastery` có thêm `listening_formats[]` (cùng dạng phần tử `parts`, tên "Suy luận (Nghe)", xếp yếu trước).
+- `/me/next-actions`: là ứng viên `skill = listening` như Part 1–4. `part_id` / trọng số `w_part` = Part (3 hoặc 4) có nhiều câu trả lời nhất của dạng đó; chỉ xét khi đã có **≥ 5 câu trả lời** (ít hơn thì SE cao đẩy lên đầu dù chưa đủ bằng chứng); số câu kho luyện lấy `byListeningFormat`; `suggested.n_questions = 9` (bài luyện lấy trọn 3 nhóm, xem targeted-practice.md `topicType = format`).
 - `/admin/recompute` sắp xếp câu trả lời theo `(submitted_at, attempt_id, created_at, id)`: trước 06/10 chỉ theo `submitted_at` nên câu cùng bài ra thứ tự tùy ý, mỗi lần tính lại cho kết quả khác.

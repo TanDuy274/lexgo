@@ -93,3 +93,23 @@ def question_format_ids(question_ids) -> dict[str, list[int]]:
         for qid, q in ((data or {}).get("questions") or {}).items():
             out[qid] = list(q.get("formatIds") or [])
     return out
+
+
+_formats: tuple[float, dict[int, str]] | None = None
+
+
+def question_format_names(format_ids) -> dict[int, str]:
+    """Tên dạng câu (taxonomy question_formats). Lỗi → {} (nơi gọi hiện "Dạng N")."""
+    global _formats
+    if not format_ids:
+        return {}
+    if _formats is None or time.monotonic() - _formats[0] > TOPIC_TTL:
+        try:
+            rows = _call("GET", "/taxonomy/question-formats")
+            _formats = (time.monotonic(), {int(r["id"]): r["name"] for r in rows})
+        except ContentUnavailable as e:
+            logger.warning("Không lấy được tên dạng câu: %s", e)
+            if _formats is None:
+                return {}
+    names = _formats[1]
+    return {int(i): names[int(i)] for i in set(format_ids) if int(i) in names}

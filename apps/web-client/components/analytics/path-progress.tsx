@@ -10,7 +10,7 @@ import {
   type LearningPath,
   type PathTask,
 } from "@/lib/learning-path-api";
-import { dictationHref, partLabel, targetedPracticeHref } from "@/lib/toeic";
+import { dictationHref, partLabel, targetedPracticeHref, targetType } from "@/lib/toeic";
 
 /** Xong bài chẩn đoán → ai-svc dựng lộ trình thật nền (tối đa ~20 giây): hỏi lại mỗi 5 giây, tối đa 8 lần. */
 const REPLAN_POLL_MS = 5000;
@@ -205,7 +205,7 @@ export function nextPathTask(
     return {
       label: "Làm nhiệm vụ tiếp theo",
       href: targetedPracticeHref({
-        type: task.dimensionType === "grammar_topic" ? "grammar" : "part",
+        type: targetType(task.dimensionType),
         id: task.dimensionId,
         name: task.dimensionName ?? "",
         n: task.nQuestions ?? 10,

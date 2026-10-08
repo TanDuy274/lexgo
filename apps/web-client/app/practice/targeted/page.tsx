@@ -22,8 +22,9 @@ function TargetedPracticeContent() {
   useEffect(() => {
     async function generateTest() {
       const topicIdStr = searchParams.get("id");
-      const topicType = searchParams.get("type"); // "grammar" or "vocab" or "part"
+      const topicType = searchParams.get("type"); // "grammar" | "vocab" | "part" | "format" | "speakers"
       const topicName = searchParams.get("name");
+      const partCode = searchParams.get("part") ?? undefined; // P1–P4: giới hạn dạng câu Listening trong 1 Part
 
       if (!topicIdStr || !topicType) {
         setError("Thiếu thông tin chủ đề để tạo bài luyện tập.");
@@ -44,6 +45,7 @@ function TargetedPracticeContent() {
             topicId,
             topicType,
             topicName,
+            partCode,
             limit,
             difficulty, // content-svc chưa hỗ trợ thì bỏ qua (whitelist)
           }),

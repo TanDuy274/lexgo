@@ -71,8 +71,12 @@ class GenerateQuestionRequest(BaseModel):
     question_format: Optional[Literal[
         "grammar", "vocabulary",
         "wh-question", "yes-no-question", "tag-negative-question", "choice-question", "request-suggestion", "statement",
+        "main-idea", "detail", "inference", "implied-meaning",
     ]] = Field(
-        None, description="Part 5: câu ngữ pháp hay từ vựng. Part 2: sinh đúng 1 dạng câu (bỏ trống = trộn các dạng)")
+        None, description="Part 5: câu ngữ pháp hay từ vựng. Part 2: sinh đúng 1 dạng câu (bỏ trống = trộn các dạng). "
+                          "Part 3/4: mỗi nhóm có ít nhất 1 câu dạng này (dạng graphic đi qua with_graphic)")
+    speaker_count: Optional[Literal[2, 3]] = Field(
+        None, description="Part 3: số người nói của hội thoại (bỏ trống = 2 hoặc 3 tùy AI)")
     rag_explanation: bool = Field(True, description="Giải thích qua RAG có nguồn (1 lượt AI mỗi câu lẻ / nhóm)")
     with_graphic: bool = Field(False, description="P3/P4: mỗi nhóm kèm 1 hình (bảng / biểu đồ) và 1 câu 'Look at the graphic'")
 

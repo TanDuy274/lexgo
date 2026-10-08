@@ -39,7 +39,7 @@ type Coverage = {
     byDifficulty: Counts;
     groups: { approved: number; pending: number };
   }[];
-  /** Dạng câu riêng của Part 1 (theo tranh) và Part 2 (theo câu hỏi) */
+  /** Dạng câu Nghe: Part 1 (theo tranh), Part 2 (theo câu hỏi), Part 3/4 (dạng dùng chung, mỗi Part một dòng) và hội thoại nhiều người nói (Part 3) */
   formats?: { id: number; code: string; name: string; partId: number; partCode: string; byDifficulty: Counts }[];
 };
 type Mastery = { avg_mastery_pct: number; learners: number; n_answers: number };
@@ -57,9 +57,11 @@ const DIFF_LABEL: Record<Diff, string> = { easy: "Dễ", medium: "Trung bình", 
 const DIFF_SHARE: Record<Diff, number> = { easy: 0.3, medium: 0.4, hard: 0.3 };
 /** 30 câu ≈ một chặng 3 task × 10 câu mà người học không gặp lại câu cũ */
 const DEFAULT_TARGET = 30;
-/** Một bài luyện theo dạng câu lấy 10 câu lẻ (Part 1/2) → chỉ tiêu mỗi dạng bằng một bài */
+/** Một bài luyện theo dạng câu lấy 10 câu lẻ (Part 1/2) → chỉ tiêu mỗi dạng bằng một bài; Part 3/4 tính theo câu của dạng đó */
 const FORMAT_TARGET = 10;
 const MAX_PER_JOB = 20;
+/** Mã "dạng" hội thoại nhiều người nói của Part 3 (content-svc practice-coverage): không phải question_format */
+const MULTI_SPEAKER = "multi-speaker";
 const WEAK = 50;
 /** Dưới số câu trả lời này thì % trung bình chưa đáng tin (cùng ngưỡng với Tổng quan) */
 const MIN_ANSWERS = 20;
@@ -113,21 +115,32 @@ function planTopic(t: Coverage["topics"][number], p5Id: number, target: number):
   );
 }
 
-/** Sinh bù một dạng câu Part 2 (Part 1 theo tranh nên tải ảnh ở form Part 1, không sinh được theo dạng) */
+/**
+ * Sinh bù một dạng câu Nghe. Part 2 sinh theo dạng; Part 1 theo tranh nên tải ảnh ở form Part 1 (không sinh được theo dạng).
+ * Part 3/4 sinh theo nhóm: mỗi nhóm có ít nhất 1 câu đúng dạng (graphic: nhóm kèm hình; hội thoại nhiều người: nhóm
+ * có đúng 3 người nói, cả 3 câu của nhóm đều tính vào dạng này).
+ */
 function planFormat(f: NonNullable<Coverage["formats"]>[number], target: number): PlanItem[] {
   const cfg = PART_GEN[f.partCode];
-  if (f.partCode !== "P2" || !cfg) return [];
+  if (!cfg || f.partCode === "P1") return [];
+  const grouped = f.partCode === "P3" || f.partCode === "P4";
+  const multiSpeaker = f.code === MULTI_SPEAKER;
+  const perUnit = multiSpeaker ? cfg.perGroup : 1;
   return DIFFS.flatMap((d) =>
-    chunks(needFor(f.byDifficulty, target, d)).map((n) => ({
+    chunks(Math.ceil(needFor(f.byDifficulty, target, d) / perUnit)).map((n) => ({
       label: `${f.name} · ${DIFF_LABEL[d]}`,
-      questions: n,
+      questions: n * (grouped ? cfg.perGroup : 1),
       body: {
         exam_id: 1,
         part_id: f.partId,
         part_code: f.partCode,
         count: n,
         difficulty: d,
-        question_format: f.code,
+        ...(multiSpeaker
+          ? { speaker_count: 3 }
+          : f.code === "graphic"
+            ? { with_graphic: true }
+            : { question_format: f.code }),
         audio_config: { enabled: cfg.audio },
         style_notes: ONE_ANSWER,
         ...LOT_TARGET,
@@ -208,6 +221,8 @@ export function PracticePool() {
     () => (coverage?.formats ?? []).map((f) => ({ f, plan: planFormat(f, FORMAT_TARGET) })),
     [coverage],
   );
+  const shortFormatRows = formatRows.filter(({ f }) => f.partCode === "P1" || f.partCode === "P2");
+  const longFormatRows = formatRows.filter(({ f }) => f.partCode === "P3" || f.partCode === "P4");
   const allPlan = [...topicRows, ...partRows, ...formatRows].flatMap((r) => r.plan);
   const pending = coverage
     ? coverage.parts.reduce((s, p) => s + DIFFS.reduce((x, d) => x + (p.byDifficulty[d]?.pending ?? 0), 0), 0)
@@ -349,14 +364,14 @@ export function PracticePool() {
               />
             ))}
           </Section>
-          {formatRows.length > 0 && (
+          {shortFormatRows.length > 0 && (
             <Section
               title="Dạng câu Nghe · Part 1 và 2"
-              hint={`Học viên luyện theo dạng câu (Năng lực → Nghe theo dạng câu); dạng dưới 3 câu thì không được gợi ý. Chỉ tiêu mỗi dạng ${FORMAT_TARGET} câu. Part 2 sinh theo dạng; Part 1 theo tranh nên tải ảnh ở bảng Part.`}
+              hint={`Học viên luyện theo dạng câu (Luyện tập → Listening, hoặc Năng lực → Nghe theo dạng câu); dạng dưới 3 câu thì không được gợi ý. Chỉ tiêu mỗi dạng ${FORMAT_TARGET} câu. Part 2 sinh theo dạng; Part 1 theo tranh nên tải ảnh ở bảng Part.`}
             >
-              {formatRows.map(({ f, plan }) => (
+              {shortFormatRows.map(({ f, plan }) => (
                 <CoverageRow
-                  key={f.id}
+                  key={`${f.partCode}-${f.id}`}
                   name={`Part ${f.partCode.slice(1)} · ${f.name}`}
                   counts={f.byDifficulty}
                   target={FORMAT_TARGET}
@@ -364,6 +379,24 @@ export function PracticePool() {
                   disabled={sending}
                   onGenerate={() => ask(`Sinh bù dạng ${f.name}`, plan)}
                   note={f.partCode === "P1" ? { text: "Tải ảnh và sinh", onClick: () => setP1Open(true) } : undefined}
+                />
+              ))}
+            </Section>
+          )}
+          {longFormatRows.length > 0 && (
+            <Section
+              title="Dạng câu Nghe · Part 3 và 4"
+              hint={`Part 3 và 4 dùng chung bộ dạng câu, mỗi Part một dòng; bài luyện lấy trọn nhóm 3 câu có câu đúng dạng. Chỉ tiêu mỗi dạng ${FORMAT_TARGET} câu. Sinh theo nhóm: mỗi nhóm có ít nhất 1 câu đúng dạng (Graphic: nhóm kèm hình; Hội thoại 3 người: cả 3 câu của nhóm tính vào dòng này).`}
+            >
+              {longFormatRows.map(({ f, plan }) => (
+                <CoverageRow
+                  key={`${f.partCode}-${f.id}`}
+                  name={`Part ${f.partCode.slice(1)} · ${f.name}`}
+                  counts={f.byDifficulty}
+                  target={FORMAT_TARGET}
+                  plan={plan}
+                  disabled={sending}
+                  onGenerate={() => ask(`Sinh bù Part ${f.partCode.slice(1)} · ${f.name}`, plan)}
                 />
               ))}
             </Section>

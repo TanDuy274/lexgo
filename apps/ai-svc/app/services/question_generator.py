@@ -83,6 +83,13 @@ _SCENARIOS = [
 _GRAPHIC_KINDS = {"table": 3, "bar_chart": 1, "line_chart": 1, "pie_chart": 1, "area_row": 1, "room_plan": 1,
                   "street_map": 1}
 _LISTENING_FORMATS = {"main-idea", "detail", "inference", "implied-meaning", "graphic"}
+# Hướng dẫn khi yêu cầu sinh Part 3/4 theo dạng câu (dạng graphic đi qua with_graphic): mỗi nhóm có ít nhất 1 câu dạng này
+_P34_FORMAT_RULES = {
+    "main-idea": "câu hỏi chủ đề / mục đích chính ('What are the speakers mainly discussing?', 'Why is the speaker calling?').",
+    "detail": "câu hỏi chi tiết cụ thể nêu trong bài (ai, cái gì, khi nào, ở đâu, bao nhiêu).",
+    "inference": "câu hỏi suy luận điều không nói thẳng ('What will the man probably do next?', 'Who most likely is the speaker?').",
+    "implied-meaning": "câu hàm ý trích lời nói ('What does the woman mean when she says, \"…\"?'); câu trích có nguyên văn trong bài.",
+}
 # Dạng câu Part 1 theo tranh (Part 2 do content-svc tự gắn theo câu chữ khi lưu câu)
 _P1_FORMATS = {"photo-one-person", "photo-people", "photo-scene"}
 _TURN_LABEL_RE = re.compile(r"^\s*([MW]2?)\s*:", re.MULTILINE)
@@ -479,7 +486,8 @@ def item_text(item: PassageWithQuestionsLLM) -> str:
 
 def group_issues(item: PassageWithQuestionsLLM, part_code: str, size: int, n_docs: int = 1,
                  type_codes: Optional[set[str]] = None, with_graphic: bool = False,
-                 layout: Optional[Layout] = None) -> list[str]:
+                 layout: Optional[Layout] = None, want_format: Optional[str] = None,
+                 want_speakers: Optional[int] = None) -> list[str]:
     """Cấu trúc cả nhóm (cỡ nhóm, chỗ trống P6, văn bản P7, transcript P3/P4…).
     content-svc kiểm lại bằng groupStructureIssues khi lưu."""
     issues: list[str] = []
@@ -488,7 +496,7 @@ def group_issues(item: PassageWithQuestionsLLM, part_code: str, size: int, n_doc
     if part_code == "P7":
         issues += _p7_issues(item, n_docs, type_codes or set())
     if part_code in ("P3", "P4"):
-        issues += _listening_issues(item, part_code, type_codes or set(), with_graphic, layout)
+        issues += _listening_issues(item, part_code, type_codes or set(), with_graphic, layout, want_format, want_speakers)
     if part_code == "P6":
         text = item.passage_content or ""
         for n in range(1, size + 1):
@@ -507,7 +515,8 @@ def group_issues(item: PassageWithQuestionsLLM, part_code: str, size: int, n_doc
 
 
 def _listening_issues(item: PassageWithQuestionsLLM, part_code: str, type_codes: set[str],
-                      with_graphic: bool, layout: Optional[Layout] = None) -> list[str]:
+                      with_graphic: bool, layout: Optional[Layout] = None, want_format: Optional[str] = None,
+                      want_speakers: Optional[int] = None) -> list[str]:
     issues: list[str] = []
     transcript = (item.transcript or "").strip()
     if not transcript:
@@ -520,6 +529,8 @@ def _listening_issues(item: PassageWithQuestionsLLM, part_code: str, type_codes:
         speakers = {m.group(1) for m in labels if m}
         if not 2 <= len(speakers) <= 3:
             issues.append(f"Hội thoại cần 2–3 người nói (có {len(speakers)}).")
+        if want_speakers and len(speakers) != want_speakers:
+            issues.append(f"Yêu cầu hội thoại {want_speakers} người nói (có {len(speakers)}).")
         if len(lines) < 6:
             issues.append(f"Hội thoại quá ngắn ({len(lines)} lượt).")
     else:
@@ -539,6 +550,8 @@ def _listening_issues(item: PassageWithQuestionsLLM, part_code: str, type_codes:
         kinds.append(own[0] if own else None)
         if not (q.content or "").strip():
             issues.append(f"Câu {k}: chưa có câu hỏi.")
+    if want_format and want_format not in kinds:
+        issues.append(f"Yêu cầu có ít nhất 1 câu dạng {want_format} trong nhóm.")
     for q, c in zip(item.questions, kinds):
         if c == "implied-meaning":
             quote = _QUOTED_RE.search(q.content or "")
@@ -769,6 +782,12 @@ async def generate_questions(
             n_docs=n_docs, third=" + phiếu xác nhận" if n_docs == 3 else "")
     if part_code in ("P3", "P4"):
         part_hint += "\n" + (_GRAPHIC_HINT if request.with_graphic else _NO_GRAPHIC_HINT)
+        if request.question_format in _P34_FORMAT_RULES:
+            part_hint += (f"\n- YÊU CẦU DẠNG CÂU: mỗi nhóm có ÍT NHẤT 1 câu dạng {request.question_format}: "
+                          f"{_P34_FORMAT_RULES[request.question_format]} Các nhóm khác nhau về chủ đề và cách hỏi.")
+        if part_code == "P3" and request.speaker_count:
+            part_hint += (f"\n- YÊU CẦU NGƯỜI NÓI: hội thoại có ĐÚNG {request.speaker_count} người nói "
+                          f"({'M, W và M2 hoặc W2' if request.speaker_count == 3 else 'M và W'}).")
 
     passage_types = await content_client.get_taxonomy("passage-types")
     part_no = int(part_code[1:])
@@ -1026,7 +1045,10 @@ async def _build_group(
 
     # 1. Cấu trúc nhóm + từng câu; sai một chỗ là loại cả nhóm
     with_graphic = request.with_graphic and part_code in ("P3", "P4")
-    reasons = group_issues(item, part_code, group_size, n_docs, type_codes, with_graphic, layout) + [
+    want_format = request.question_format if part_code in ("P3", "P4") and request.question_format in _P34_FORMAT_RULES else None
+    want_speakers = request.speaker_count if part_code == "P3" else None
+    reasons = group_issues(item, part_code, group_size, n_docs, type_codes, with_graphic, layout, want_format,
+                           want_speakers) + [
         f"Câu {k + 1}: {m}" for k, q in enumerate(item.questions)
         for m in question_issues(q, part_code, None, grammar_codes)]
     if reasons:

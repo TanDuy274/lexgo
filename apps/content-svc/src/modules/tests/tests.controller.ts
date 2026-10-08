@@ -68,6 +68,17 @@ export class TestsController {
   }
 
   /**
+   * GET /tests/listening-practice-options
+   * Các cách luyện Listening theo từng Part (dạng câu, hội thoại nhiều người nói) kèm số câu có sẵn trong kho luyện —
+   * trang Luyện tập Listening của học viên. Khai báo trước `:id`.
+   */
+  @Get('listening-practice-options')
+  @UseGuards(JwtAuthGuard)
+  listeningPracticeOptions() {
+    return this.testsService.listeningPracticeOptions();
+  }
+
+  /**
    * GET /tests/exam-coverage
    * Độ phủ kho đề theo khung Full test: còn ráp được bao nhiêu đề đo không trùng câu với đề đo đã có,
    * thiếu gì theo từng Part (trang "Kho đề thi"). Khai báo trước `:id`.

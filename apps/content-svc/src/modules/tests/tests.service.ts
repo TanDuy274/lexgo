@@ -38,6 +38,7 @@ import {
 import { pickTargeted, type TargetedCandidate } from './targeted-pick';
 import { examCoverage, type CoverageUnit } from './exam-coverage';
 import { testShortage } from './test-shortage';
+import { MULTI_SPEAKER_MIN, P34_FORMATS } from '../questions/listening-formats';
 
 @Injectable()
 export class TestsService {
@@ -1303,7 +1304,8 @@ export class TestsService {
        FROM content_svc.questions q WHERE ${pool}
        GROUP BY 1, 2, 3`,
     );
-    // Dạng câu riêng của Part 1/2 (question_formats.part_id): câu lẻ, đếm theo độ khó như Part
+    // Dạng câu Listening theo Part: Part 1/2 có dạng riêng (question_formats.part_id), Part 3/4 dùng chung bộ dạng
+    // (P34_FORMATS, mỗi Part một dòng). Đếm câu theo (dạng, Part), cùng điều kiện độ khó × duyệt như Part.
     const formats: {
       id: number;
       code: string;
@@ -1311,17 +1313,29 @@ export class TestsService {
       partId: number;
       partCode: string;
     }[] = await m.query(
-      `SELECT f.id, f.code, f.name, f.part_id AS "partId", p.code AS "partCode"
+      `SELECT f.id, f.code, f.name, p.id AS "partId", p.code AS "partCode"
        FROM content_svc.question_formats f
-       JOIN content_svc.parts p ON p.id = f.part_id
-       WHERE p.code IN ('P1', 'P2') ORDER BY p.code, f.id`,
+       JOIN content_svc.parts p
+         ON (p.code IN ('P1', 'P2') AND f.part_id = p.id)
+         OR (p.code IN ('P3', 'P4') AND f.code = ANY($1))
+       ORDER BY p.code, f.id`,
+      [P34_FORMATS],
     );
-    const formatRows: Row[] = await m.query(
-      `SELECT f.format_id AS id, q.difficulty, q.review_status AS status, count(DISTINCT q.id)::int AS n
+    const formatRows: (Row & { partId: number })[] = await m.query(
+      `SELECT f.format_id AS id, q.part_id AS "partId", q.difficulty, q.review_status AS status,
+              count(DISTINCT q.id)::int AS n
        FROM content_svc.questions q
        JOIN content_svc.question_question_formats f ON f.question_id = q.id
-       WHERE ${pool} AND q.passage_id IS NULL
-       GROUP BY 1, 2, 3`,
+       WHERE ${pool}
+       GROUP BY 1, 2, 3, 4`,
+    );
+    // Hội thoại nhiều người nói (Part 3): câu thuộc hội thoại có từ MULTI_SPEAKER_MIN người nói
+    const speakerRows: Row[] = await m.query(
+      `SELECT 0 AS id, q.difficulty, q.review_status AS status, count(*)::int AS n
+       FROM content_svc.questions q
+       JOIN content_svc.passages ps ON ps.id = q.passage_id
+       WHERE ${pool} AND ps.speaker_count >= ${MULTI_SPEAKER_MIN}
+       GROUP BY 2, 3`,
     );
     const groupRows: { id: number; status: string }[] = await m.query(
       `SELECT part_id AS id, CASE WHEN bool_and(review_status = 'approved')
@@ -1346,10 +1360,32 @@ export class TestsService {
         ...t,
         byDifficulty: counts(topicRows, t.id),
       })),
-      formats: formats.map((f) => ({
-        ...f,
-        byDifficulty: counts(formatRows, f.id),
-      })),
+      formats: [
+        ...formats
+          .map((f) => ({
+            ...f,
+            byDifficulty: counts(
+              formatRows.filter((r) => r.partId === f.partId),
+              f.id,
+            ),
+          }))
+          // 'purpose' trùng nghĩa với main-idea: chỉ hiện khi kho đã có câu gắn dạng này
+          .filter(
+            (f) => f.code !== 'purpose' || Object.keys(f.byDifficulty).length,
+          ),
+        ...(parts.find((p) => p.code === 'P3')
+          ? [
+              {
+                id: 0,
+                code: 'multi-speaker',
+                name: `Hội thoại ${MULTI_SPEAKER_MIN} người nói`,
+                partId: parts.find((p) => p.code === 'P3')!.id,
+                partCode: 'P3',
+                byDifficulty: counts(speakerRows, 0),
+              },
+            ]
+          : []),
+      ],
       parts: parts.map((p) => {
         const groups = groupRows.filter((g) => g.id === p.id);
         return {
@@ -1364,6 +1400,118 @@ export class TestsService {
     };
   }
 
+  /**
+   * Các cách luyện Listening theo từng Part cho trang Luyện tập của học viên, kèm số câu / số bài đang có trong kho
+   * luyện (đếm theo đúng điều kiện generateTargeted): Part 1 / 2 theo dạng câu riêng (câu lẻ); Part 3 / 4 theo dạng câu
+   * dùng chung (lấy trọn nhóm 3 câu, đếm số bài); Part 3 thêm hội thoại 3 người nói. Mỗi mục mang sẵn topicType / topicId
+   * / partCode để gửi nguyên cho POST /tests/generate-targeted.
+   */
+  async listeningPracticeOptions() {
+    const m = this.testRepo.manager;
+    const pool = practicePoolSql('q');
+    const formats: {
+      id: number;
+      code: string;
+      name: string;
+      part: string | null;
+    }[] = await m.query(
+      `SELECT f.id, f.code, f.name, p.code AS part
+         FROM content_svc.question_formats f
+         LEFT JOIN content_svc.parts p ON p.id = f.part_id
+        WHERE p.code IN ('P1', 'P2') OR f.code = ANY($1)
+        ORDER BY f.id`,
+      [P34_FORMATS],
+    );
+    // Part 1 / 2: câu lẻ đúng dạng
+    const single: { id: number; n: number }[] = await m.query(
+      `SELECT f.format_id AS id, count(DISTINCT q.id)::int AS n
+         FROM content_svc.questions q
+         JOIN content_svc.parts p ON p.id = q.part_id
+         JOIN content_svc.question_question_formats f ON f.question_id = q.id
+        WHERE p.code IN ('P1', 'P2') AND q.passage_id IS NULL AND ${pool}
+        GROUP BY 1`,
+    );
+    // Part 3 / 4: nhóm có ít nhất 1 câu đúng dạng, kèm số câu của các nhóm đó
+    const grouped: {
+      part: string;
+      id: number;
+      groups: number;
+      questions: number;
+    }[] = await m.query(
+      `WITH hit AS (
+         SELECT DISTINCT p.code AS part, f.format_id AS id, q.passage_id
+           FROM content_svc.questions q
+           JOIN content_svc.parts p ON p.id = q.part_id
+           JOIN content_svc.question_question_formats f ON f.question_id = q.id
+          WHERE p.code IN ('P3', 'P4') AND q.passage_id IS NOT NULL AND ${pool}
+       ), size AS (
+         SELECT passage_id, count(*)::int AS n FROM content_svc.questions
+          WHERE deleted_at IS NULL GROUP BY passage_id
+       )
+       SELECT h.part, h.id, count(*)::int AS groups, sum(s.n)::int AS questions
+         FROM hit h JOIN size s ON s.passage_id = h.passage_id
+        GROUP BY 1, 2`,
+    );
+    const [speakers]: { groups: number; questions: number }[] = await m.query(
+      `SELECT count(DISTINCT q.passage_id)::int AS groups, count(*)::int AS questions
+         FROM content_svc.questions q
+         JOIN content_svc.passages ps ON ps.id = q.passage_id
+        WHERE ps.speaker_count >= ${MULTI_SPEAKER_MIN} AND ps.deleted_at IS NULL AND ${pool}`,
+    );
+
+    const singleN = new Map(single.map((r) => [r.id, r.n]));
+    const option = (
+      f: { id: number; code: string; name: string },
+      part: PartCode,
+      questions: number,
+      groups: number | null,
+    ) => ({
+      kind: 'format' as const,
+      code: f.code,
+      name: f.name,
+      topicType: 'format' as const,
+      topicId: f.id,
+      partCode: part,
+      questions,
+      groups,
+    });
+
+    const out: Record<string, ReturnType<typeof option>[]> = {
+      P1: [],
+      P2: [],
+      P3: [],
+      P4: [],
+    };
+    for (const f of formats.filter((x) => x.part)) {
+      out[f.part!].push(
+        option(f, f.part as PartCode, singleN.get(f.id) ?? 0, null),
+      );
+    }
+    for (const part of ['P3', 'P4'] as const) {
+      for (const code of P34_FORMATS) {
+        const f = formats.find((x) => x.code === code);
+        if (!f) continue;
+        const g = grouped.find((r) => r.part === part && r.id === f.id);
+        // 'purpose' trùng nghĩa với main-idea: chỉ hiện khi kho đã có câu gắn dạng này
+        if (!g && code === 'purpose') continue;
+        out[part].push(option(f, part, g?.questions ?? 0, g?.groups ?? 0));
+      }
+    }
+    return {
+      ...out,
+      speakers: {
+        kind: 'speakers' as const,
+        code: 'multi-speaker',
+        name: `Hội thoại ${MULTI_SPEAKER_MIN} người nói`,
+        topicType: 'speakers' as const,
+        topicId: MULTI_SPEAKER_MIN,
+        partCode: 'P3' as const,
+        questions: speakers?.questions ?? 0,
+        groups: speakers?.groups ?? 0,
+      },
+    };
+  }
+
   // ──────────────────────────────────────────────
   // TARGETED PRACTICE GENERATION
   // ──────────────────────────────────────────────
@@ -1373,6 +1521,7 @@ export class TestsService {
 
     // Kho luyện (question-pool.ts): câu `practice` đã duyệt, nhóm câu đoạn văn phải duyệt trọn nhóm
     const where = [practicePoolSql('q')];
+    const params: unknown[] = [dto.topicId];
     if (dto.topicType === 'grammar' && dto.topicId) {
       // Chủ đề ngữ pháp luyện bằng câu lẻ (Part 5): 1 chỗ trống của Part 6 kéo theo cả đoạn văn
       // với các câu chủ đề khác. analytics-svc đếm số câu có sẵn theo cùng điều kiện.
@@ -1399,15 +1548,28 @@ export class TestsService {
             AND EXISTS (SELECT 1 FROM content_svc.question_question_formats f
                          WHERE f.question_id = q.id AND f.format_id = $1)))`,
       );
+      // Part 3 và 4 dùng chung dạng câu: trang Luyện tập tách theo Part
+      if (dto.partCode) {
+        params.push(dto.partCode);
+        where.push(
+          `q.part_id = (SELECT id FROM content_svc.parts WHERE code = $2)`,
+        );
+      }
+    } else if (dto.topicType === 'speakers' && dto.topicId) {
+      // Hội thoại có từ topicId người nói trở lên (Part 3 có 3 người): lấy trọn nhóm. Số bài có sẵn: listeningPracticeOptions
+      where.push(
+        `q.passage_id IN (SELECT ps.id FROM content_svc.passages ps
+           WHERE ps.speaker_count >= $1 AND ps.deleted_at IS NULL)`,
+      );
     } else {
       throw new BadRequestException(
-        'topicId and topicType (grammar/vocab/part/format) are required',
+        'topicId and topicType (grammar/vocab/part/format/speakers) are required',
       );
     }
     const rows: TargetedCandidate[] = await this.testRepo.manager.query(
       `SELECT q.id, q.passage_id AS "passageId", q.group_order AS "groupOrder", q.difficulty
        FROM content_svc.questions q WHERE ${where.join(' AND ')}`,
-      [dto.topicId],
+      params,
     );
 
     // MỚI (N): bỏ qua câu vừa làm (vd. đã luyện trong 24h qua) — với nhóm câu thì bỏ cả nhóm.

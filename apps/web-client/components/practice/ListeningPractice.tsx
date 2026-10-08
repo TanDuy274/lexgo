@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronRight, Headphones, Loader2, PenLine, Search } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
@@ -8,7 +8,13 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TestCard } from "@/components/practice/full-test/TestCard";
 import { DictationCatalog } from "@/components/dictation/DictationCatalog";
+import { ListeningFormatCards } from "@/components/practice/ListeningFormatCards";
 import { usePracticeTests } from "@/hooks/use-practice-tests";
+import {
+  fetchListeningPracticeOptions,
+  type ListeningPracticeOption,
+  type ListeningPracticeOptions,
+} from "@/lib/listening-practice-api";
 import { partLabel } from "@/lib/toeic";
 import type { Test } from "@/types/practice";
 
@@ -32,6 +38,13 @@ export function ListeningPractice() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { tests, miniTests, loading } = usePracticeTests("listening");
+  // Cách luyện theo dạng câu từng Part; lỗi thì chỉ ẩn mục này, các bộ đề bên dưới vẫn dùng được
+  const [options, setOptions] = useState<ListeningPracticeOptions | null>(null);
+  useEffect(() => {
+    fetchListeningPracticeOptions()
+      .then(setOptions)
+      .catch((error) => console.error("Failed to fetch listening practice options:", error));
+  }, []);
 
   // Giữ tab trên URL để quay lại từ bài làm vẫn đúng tab
   const tabParam = searchParams.get("tab") as Tab | null;
@@ -88,6 +101,7 @@ export function ListeningPractice() {
                 loading={loading}
                 tests={tests.filter((t) => t.parts?.includes(p))}
                 miniTests={miniTests.filter((t) => t.parts?.includes(p))}
+                formatOptions={options ? [...options[`P${p}` as const], ...(p === 3 ? [options.speakers] : [])] : []}
                 onOpen={open}
               />
             </TabsContent>
@@ -103,12 +117,14 @@ function PartPanel({
   loading,
   tests,
   miniTests,
+  formatOptions,
   onOpen,
 }: {
   part: number;
   loading: boolean;
   tests: Test[];
   miniTests: Test[];
+  formatOptions: ListeningPracticeOption[];
   onOpen: (t: Test) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -134,12 +150,16 @@ function PartPanel({
         </div>
       </div>
 
+      {/* Ẩn khi đang tìm theo tên bộ đề: ô tìm kiếm chỉ lọc các bộ đề */}
+      {query === "" && <ListeningFormatCards options={formatOptions} />}
+
       {loading ? (
         <div className="flex h-40 items-center justify-center">
           <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
         </div>
       ) : (
         <>
+          <h3 className="font-display text-base font-bold">Bộ đề luyện {partLabel(part)}</h3>
           {shown.length === 0 ? (
             <div className="flex h-32 items-center justify-center rounded-2xl border border-dashed text-sm text-muted-foreground">
               {tests.length === 0

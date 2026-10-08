@@ -11,8 +11,14 @@ export class GenerateTargetedDto {
 
   @IsOptional()
   // format: dạng câu Listening (question_formats.id), Part 1–4: câu lẻ Part 1/2 đúng dạng, hoặc trọn nhóm Part 3/4 có câu đúng dạng
-  @IsIn(['grammar', 'vocab', 'part', 'format'])
+  // speakers: hội thoại Part 3 có từ `topicId` người nói trở lên (trang Luyện tập Listening, Part 3: hội thoại 3 người)
+  @IsIn(['grammar', 'vocab', 'part', 'format', 'speakers'])
   topicType?: string;
+
+  // Chỉ với topicType=format: giới hạn trong 1 Part (Part 3 và 4 dùng chung dạng câu, trang Luyện tập tách theo Part)
+  @IsOptional()
+  @IsIn(['P1', 'P2', 'P3', 'P4'])
+  partCode?: string;
 
   @IsOptional()
   @IsString()

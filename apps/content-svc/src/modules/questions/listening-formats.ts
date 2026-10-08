@@ -12,6 +12,17 @@ export const P2_FORMATS = [
   'request-suggestion',
   'statement',
 ];
+// Dạng câu dùng chung cho Part 3 và 4 (thứ tự hiện ở trang Luyện tập); 'purpose' chỉ hiện khi kho đã có câu gắn dạng này
+export const P34_FORMATS = [
+  'graphic',
+  'implied-meaning',
+  'main-idea',
+  'purpose',
+  'detail',
+  'inference',
+];
+// Hội thoại Part 3 "with three speakers": từ số người nói này trở lên tính là hội thoại nhiều người
+export const MULTI_SPEAKER_MIN = 3;
 
 const AUX =
   'am|is|are|was|were|do|does|did|have|has|had|will|would|can|could|shall|should|may|might|must';

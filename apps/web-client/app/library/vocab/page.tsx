@@ -21,9 +21,12 @@ export default function LibraryVocabPage() {
 }
 
 function LibraryVocab() {
-  // ?deck=<id>: mở thẳng một bộ (vd. "Học từ vựng của đề này" ở trang kết quả)
-  const deck = useSearchParams().get("deck");
-  const [view, setView] = useState<View>(deck ? { kind: "deck", id: deck } : { kind: "browse" });
+  // ?deck=<id>: mở thẳng một bộ (vd. "Học từ vựng của đề này" ở trang kết quả); ?review=1: ôn từ đến hạn (AI Coach)
+  const params = useSearchParams();
+  const deck = params.get("deck");
+  const [view, setView] = useState<View>(
+    deck ? { kind: "deck", id: deck } : params.get("review") ? { kind: "review" } : { kind: "browse" },
+  );
   // Tăng sau mỗi lần học / sửa bộ để trang danh sách tải lại số liệu khi quay về
   const [refreshKey, setRefreshKey] = useState(0);
   const bump = useCallback(() => setRefreshKey((k) => k + 1), []);

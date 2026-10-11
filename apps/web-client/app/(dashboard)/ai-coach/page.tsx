@@ -1,14 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import ReactMarkdown from "react-markdown";
 import {
   ArrowUp,
   Check,
   ChevronDown,
   Circle,
+  History,
   Loader2,
   Newspaper,
   Plus,
@@ -22,14 +23,23 @@ import {
   STEP_LABEL,
   TOOL_LABEL,
   acceptRecommendation,
+  deleteConversation,
+  getConversation,
+  getTodayBrief,
+  importConversation,
+  listConversations,
+  renameConversation,
   runCoach,
   type CoachAction,
   type CoachContext,
-  type CoachMessage,
   type CoachReply,
   type CoachStep,
+  type ConversationSummary,
+  type StoredMessage,
 } from "@/lib/coach-api";
 import { CraneIcon } from "@/components/lexgo/crane-icon";
+import { ConversationList } from "@/components/coach/ConversationList";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -42,8 +52,10 @@ const SUGGESTIONS = [
   "Bài gần nhất tôi sai những câu nào?",
   "Làm sao nghe Part 3 tốt hơn?",
 ];
-/** Giữ tối đa bấy nhiêu lượt trong bộ nhớ trình duyệt */
-const MAX_SAVED = 40;
+/** Hội thoại cũ (trước khi lưu server) nằm ở localStorage dưới khóa này; lần đầu mở trang thì chuyển lên server */
+const legacyKey = (userId: string) => `lexgo.coach.${userId}`;
+/** Server nhận tối đa bấy nhiêu lượt khi chuyển hội thoại cũ */
+const MAX_IMPORT = 40;
 
 type Turn =
   { role: "user"; content: string } | ({ role: "assistant" } & CoachReply);
@@ -67,17 +79,28 @@ export default function AiCoachPage() {
   );
 }
 
+const toTurn = (m: StoredMessage): Turn =>
+  m.role === "user" || !m.reply
+    ? m.role === "user"
+      ? { role: "user", content: m.content }
+      : { role: "assistant", reply: m.content, tool_trace: [], actions: [], fallback: false }
+    : { role: "assistant", ...m.reply };
+
 /**
  * AI Coach: huấn luyện viên làm việc theo từng bước trên số liệu thật của người học (lộ trình, câu sai,
  * kho tri thức…). Khi đang chạy hiện từng bước Coach làm; trả lời kèm thẻ hành động (bài luyện, lộ trình).
- * Mở trang là có bản tin hôm nay; từ trang kết quả mở với ?attempt= để hỏi về đúng bài đó.
- * Hội thoại lưu trong trình duyệt theo từng tài khoản; "Cuộc trò chuyện mới" để xóa.
+ * Hội thoại lưu phía server (ai-svc): danh sách cuộc trò chuyện, mở lại ở máy khác; `?c=<id>` mở đúng một cuộc.
+ * Từ trang kết quả mở với ?attempt= (và ?q=) để hỏi về đúng bài đó → thành một cuộc mới.
  */
 function CoachChat() {
   const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
   const { user } = useAuth();
-  const storageKey = user ? `lexgo.coach.${user.id}` : null;
   const [turns, setTurns] = useState<Turn[]>([]);
+  const [conversations, setConversations] = useState<ConversationSummary[] | null>(null);
+  const [currentId, setCurrentId] = useState<string | null>(params.get("c"));
+  /** Đã tải xong cuộc đang mở (để cuộn xuống tin mới nhất một lần) */
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [input, setInput] = useState("");
   const [pending, setPending] = useState(false);
@@ -87,6 +110,8 @@ function CoachChat() {
     params.get("attempt"),
   );
   const [brief, setBrief] = useState<Brief>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [saveError, setSaveError] = useState(false);
   const lastTurnRef = useRef<HTMLDivElement>(null);
   const asked = useRef(false);
   const [briefOpen, setBriefOpen] = useState(false);
@@ -103,47 +128,95 @@ function CoachChat() {
       .catch(() => setGoal({}));
   }, []);
 
-  // Khôi phục hội thoại đã lưu của tài khoản này (chỉ một lần khi biết người dùng)
-  if (storageKey && loadedKey !== storageKey) {
-    setLoadedKey(storageKey);
-    try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) setTurns(JSON.parse(saved) as Turn[]);
-      setBriefOpen(
-        localStorage.getItem(`lexgo.coach.briefOpen.${user?.id}`) === "1",
-      );
-    } catch {
-      // trình duyệt chặn bộ nhớ → vẫn chat bình thường, chỉ không lưu
-    }
-  }
+  /** Ghi id cuộc đang mở lên URL (giữ khi tải lại / gửi link), bỏ ?q= ?attempt= đã dùng */
+  const showConversation = useCallback(
+    (id: string | null) => {
+      setCurrentId(id);
+      router.replace(id ? `${pathname}?c=${id}` : pathname, { scroll: false });
+    },
+    [router, pathname],
+  );
 
+  const refreshList = useCallback(
+    () =>
+      listConversations()
+        .then(setConversations)
+        .catch(() => setConversations((c) => c ?? [])),
+    [],
+  );
+
+  // Lần đầu (biết người dùng): tải danh sách; chưa có cuộc nào mà trình duyệt còn hội thoại cũ → chuyển lên
+  // server rồi xoá bản trong trình duyệt. Không có ?c= / ?q= thì mở cuộc gần nhất (như trước: mở trang là thấy
+  // hội thoại đang dở).
+  const started = useRef(false);
   useEffect(() => {
-    if (!storageKey || loadedKey !== storageKey) return;
-    try {
-      if (turns.length)
-        localStorage.setItem(
-          storageKey,
-          JSON.stringify(turns.slice(-MAX_SAVED)),
-        );
-      else localStorage.removeItem(storageKey);
-    } catch {
-      // bỏ qua
-    }
-  }, [turns, storageKey, loadedKey]);
+    if (!user || started.current) return;
+    started.current = true;
+    (async () => {
+      let list: ConversationSummary[] = [];
+      try {
+        list = await listConversations();
+        const raw = list.length ? null : localStorage.getItem(legacyKey(user.id));
+        const old = raw ? (JSON.parse(raw) as Turn[]) : [];
+        if (old.length) {
+          await importConversation(
+            old.slice(-MAX_IMPORT).map((t) =>
+              t.role === "user"
+                ? { role: "user" as const, content: t.content }
+                : { role: "assistant" as const, content: t.reply, reply: t },
+            ),
+          );
+          localStorage.removeItem(legacyKey(user.id));
+          list = await listConversations();
+        }
+      } catch {
+        // server lỗi → vẫn chat được (tin mới không lưu), hoặc localStorage bị chặn
+      }
+      setConversations(list);
+      if (!params.get("c") && !params.get("q") && !params.get("attempt") && list[0]) {
+        showConversation(list[0].id);
+      }
+      setBriefOpen(localStorage.getItem(`lexgo.coach.briefOpen.${user.id}`) === "1");
+    })();
+  }, [user, params, showConversation]);
 
-  /** Gửi câu hỏi; `fresh` = hỏi lại câu cuối, bỏ qua câu trả lời đã lưu tạm ở server */
+  // Mở một cuộc: tải các tin đã lưu (đang chạy một lượt thì để yên, tin mới tự thêm vào)
+  useEffect(() => {
+    if (!currentId || loadedKey === currentId || pending) return;
+    let alive = true;
+    getConversation(currentId)
+      .then((c) => {
+        if (!alive) return;
+        setTurns(c.messages.map(toTurn));
+        setAttemptId(c.attempt_id ?? null);
+        setLoadedKey(c.id);
+      })
+      .catch(() => {
+        if (!alive) return;
+        // Cuộc đã xoá / không phải của mình → về cuộc mới
+        setTurns([]);
+        setLoadedKey(null);
+        showConversation(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [currentId, loadedKey, pending, showConversation]);
+
+  const newConversation = () => {
+    setTurns([]);
+    setAttemptId(null);
+    setLoadedKey("new");
+    setSaveError(false);
+    showConversation(null);
+    setHistoryOpen(false);
+  };
+
+  /** Gửi câu hỏi; `fresh` = hỏi lại câu cuối (server thay câu trả lời cuối của cuộc) */
   const send = async (text: string, fresh = false) => {
     const q = text.trim();
     if (!q || pending) return;
-    // Hỏi lại: bỏ câu trả lời cũ của câu hỏi cuối
     const base = fresh ? turns.slice(0, -2) : turns;
-    const history: CoachMessage[] = [
-      ...base.map((t) => ({
-        role: t.role,
-        content: t.role === "user" ? t.content : t.reply,
-      })),
-      { role: "user", content: q },
-    ];
     setTurns([...base, { role: "user", content: q }]);
     setInput("");
     setSteps([]);
@@ -151,69 +224,60 @@ function CoachChat() {
     try {
       const reply = await runCoach(
         {
-          messages: history,
+          messages: [{ role: "user", content: q }],
           context: { ...goal, attempt_id: attemptId },
           fresh,
+          conversation_id: currentId,
         },
         setSteps,
+        (id) => {
+          if (id !== currentId) {
+            setLoadedKey(id); // cuộc vừa tạo: tin đã có sẵn trên màn hình, không tải lại
+            showConversation(id);
+          }
+          refreshList();
+        },
       );
       setTurns((t) => [...t, { role: "assistant", ...reply }]);
+      setSaveError(false);
     } catch {
       setTurns((t) => [...t, { role: "assistant", ...FAILED }]);
+      setSaveError(true);
     } finally {
       setPending(false);
+      refreshList();
     }
   };
 
-  // Mở từ nút "Vì sao là chủ đề này?" / "Hỏi Coach về bài này" → tự hỏi câu truyền qua ?q=
+  // Mở từ nút "Vì sao là chủ đề này?" / "Hỏi Coach về bài này" → tự hỏi câu truyền qua ?q= (cuộc mới)
   const q = params.get("q");
   useEffect(() => {
-    if (q && goal && !asked.current) {
+    if (q && goal && user && !asked.current) {
       asked.current = true;
+      setLoadedKey("new");
       send(q);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, goal]);
+  }, [q, goal, user]);
 
-  // Bản tin hôm nay: chỉ chạy khi người học mở (nút "Bản tin"); đã có bản tin trong ngày thì dùng lại, không
-  // chạy lại mỗi lần vào trang. Trạng thái mở / ẩn được nhớ theo tài khoản.
-  const loadBrief = (force = false) => {
+  // Bản tin hôm nay: lưu phía server theo ngày (máy nào mở trước thì máy sau dùng lại, không gọi LLM lại);
+  // "kể từ lần trước" server tự lấy từ bản tin hôm trước. Trạng thái mở / ẩn nhớ trong trình duyệt.
+  const loadBrief = async (force = false) => {
     if (!user) return;
-    const cacheKey = `lexgo.coach.brief.${user.id}`;
-    const seenKey = `lexgo.coach.seen.${user.id}`;
-    const today = new Date().toDateString();
-    let lastSeen: string | null = null;
+    setBrief({ status: "loading", steps: [] });
     try {
-      const cached = JSON.parse(localStorage.getItem(cacheKey) ?? "null") as {
-        date: string;
-        reply: CoachReply;
-      } | null;
-      if (!force && cached?.date === today) {
-        setBrief({ status: "done", reply: cached.reply });
+      const saved = force ? null : await getTodayBrief().catch(() => null);
+      if (saved) {
+        setBrief({ status: "done", reply: saved });
         return;
       }
-      lastSeen = localStorage.getItem(seenKey);
+      const reply = await runCoach({ brief: true, fresh: force, context: { ...goal } }, (st) =>
+        setBrief({ status: "loading", steps: st }),
+      );
+      setBrief({ status: "done", reply });
     } catch {
-      // trình duyệt chặn bộ nhớ → vẫn chạy bình thường
+      setBrief(null);
     }
-    setBrief({ status: "loading", steps: [] });
-    runCoach({ brief: true, context: { ...goal, last_seen: lastSeen } }, (st) =>
-      setBrief({ status: "loading", steps: st }),
-    )
-      .then((reply) => {
-        setBrief({ status: "done", reply });
-        try {
-          if (!reply.fallback)
-            localStorage.setItem(
-              cacheKey,
-              JSON.stringify({ date: today, reply }),
-            );
-          localStorage.setItem(seenKey, new Date().toISOString());
-        } catch {
-          // bỏ qua
-        }
-      })
-      .catch(() => setBrief(null));
   };
   const toggleBrief = (open: boolean) => {
     setBriefOpen(open);
@@ -233,6 +297,34 @@ function CoachChat() {
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [briefOpen, user, goal]);
+
+  const list = (
+    <ConversationList
+      items={conversations}
+      activeId={currentId}
+      disabled={pending}
+      onOpen={(id) => {
+        setHistoryOpen(false);
+        if (id !== currentId) {
+          setLoadedKey(null);
+          showConversation(id);
+        }
+      }}
+      onNew={newConversation}
+      onRename={(id, title) => {
+        setConversations((cs) => cs?.map((c) => (c.id === id ? { ...c, title } : c)) ?? cs);
+        renameConversation(id, title).catch(() => refreshList());
+      }}
+      onDelete={(id) => {
+        setConversations((cs) => cs?.filter((c) => c.id !== id) ?? cs);
+        deleteConversation(id)
+          .catch(() => {})
+          .finally(() => refreshList());
+        if (id === currentId) newConversation();
+      }}
+      className="h-full"
+    />
+  );
 
   // Khung chat: chỉ vùng tin nhắn cuộn, ô nhập luôn ở đáy. Mở trang → nhảy thẳng tới tin mới nhất; tin mới
   // về thì bám đáy nếu người học đang ở cuối (đang kéo lên đọc tin cũ thì để yên).
@@ -282,6 +374,17 @@ function CoachChat() {
   return (
     // Cao đúng phần màn hình dưới thanh trên (h-16); màn hình rộng: bản tin ở cột riêng bên phải
     <div className="flex h-[calc(100dvh-4rem)]">
+      <aside className="hidden w-64 shrink-0 flex-col border-r p-3 lg:flex" aria-label="Các cuộc trò chuyện">
+        {list}
+      </aside>
+      <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
+        <SheetContent side="left" className="w-80 p-4">
+          <SheetHeader className="p-0">
+            <SheetTitle>Cuộc trò chuyện</SheetTitle>
+          </SheetHeader>
+          {list}
+        </SheetContent>
+      </Sheet>
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Thanh tiêu đề cố định: nút bản tin / cuộc trò chuyện mới luôn trong tầm tay khi chat dài */}
         <div className="border-b">
@@ -304,19 +407,25 @@ function CoachChat() {
               <span className="hidden sm:inline">Bản tin hôm nay</span>
               <span className="sm:hidden">Bản tin</span>
             </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="lg:hidden"
+              onClick={() => setHistoryOpen(true)}
+              aria-label="Các cuộc trò chuyện"
+            >
+              <History />
+            </Button>
             {turns.length > 0 && (
               <Button
                 size="sm"
                 variant="outline"
                 disabled={pending}
-                onClick={() => {
-                  setTurns([]);
-                  setAttemptId(null);
-                }}
+                onClick={newConversation}
                 aria-label="Cuộc trò chuyện mới"
+                className="lg:hidden"
               >
                 <Plus />
-                <span className="hidden sm:inline">Cuộc trò chuyện mới</span>
               </Button>
             )}
           </div>
@@ -433,8 +542,9 @@ function CoachChat() {
             </Button>
           </form>
           <p className="text-center text-xs text-muted-foreground">
-            Số liệu là ước lượng từ bài làm của bạn, không phải điểm chính thức
-            của ETS.
+            {saveError
+              ? "Chưa lưu được câu trả lời vừa rồi (AI Coach tạm lỗi). Bạn thử hỏi lại sau ít phút."
+              : "Số liệu là ước lượng từ bài làm của bạn, không phải điểm chính thức của ETS."}
           </p>
         </div>
       </div>

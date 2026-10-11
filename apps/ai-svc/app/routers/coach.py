@@ -23,6 +23,7 @@ Tiết kiệm lượt LLM và giữ chất lượng:
   `fresh: true` (nút "Hỏi lại") bỏ qua cache.
 Tool gọi các service bằng chính bearer token của người dùng, không truyền user_id tùy ý.
 """
+import hashlib
 import asyncio
 import json
 import logging
@@ -47,7 +48,8 @@ from app.core.auth import get_current_user
 from app.core.config import settings
 from app.core.database import SessionLocal, get_db
 from app.core.llm_client import llm_client
-from app.models.ai import RecommendationLog
+from app.models.ai import CoachBrief, CoachConversation, CoachMessage, RecommendationLog
+from app.services import coach_loop
 from app.services.path_planner import build_and_save_plan, claim_manual_replan
 
 logger = logging.getLogger(__name__)
@@ -55,7 +57,6 @@ router = APIRouter()
 
 CONTENT_SVC_URL = os.getenv("CONTENT_SVC_URL", "http://content-svc:3002")
 # 4 vòng tool + 1 vòng trả lời
-MAX_ROUNDS = 5
 CACHE_TTL = 600
 # Bản tin chỉ đổi khi có bài nộp mới (khóa cache gồm phiên bản số liệu) → giữ cả ngày
 BRIEF_TTL = 12 * 3600
@@ -97,6 +98,10 @@ class ChatRequest(BaseModel):
     fresh: bool = False
     # Bản tin hôm nay (không cần câu hỏi)
     brief: bool = False
+    # Cuộc trò chuyện đã lưu: server lấy lịch sử từ DB và ghi câu hỏi / câu trả lời. Không gửi (và không phải
+    # bản tin) thì server tạo cuộc mới. Gửi `messages` mà không cần lưu (script đánh giá): `save=False`.
+    conversation_id: Optional[uuid.UUID] = None
+    save: bool = True
 
     @model_validator(mode="after")
     def _need_question(self):
@@ -138,6 +143,7 @@ class RunState(BaseModel):
     status: Literal["running", "done"]
     steps: list[ToolTrace] = []
     result: Optional[ChatResponse] = None
+    conversation_id: Optional[str] = None
 
 
 # ─── Tools ───────────────────────────────────────────────────
@@ -153,7 +159,7 @@ TOOLS = [
         "parameters": {"type": "object", "properties": {}}}},
     {"type": "function", "function": {
         "name": "get_skill_mastery",
-        "description": "Mức thành thạo (%) của người học theo 7 Part TOEIC và theo chủ đề ngữ pháp, kèm thay đổi 7 ngày.",
+        "description": "Mức thành thạo (%) của người học theo 7 Part TOEIC, theo chủ đề ngữ pháp và theo dạng câu nghe (Part 1–4, vd. câu có graphic, câu hàm ý, câu hỏi đuôi), kèm thay đổi 7 ngày.",
         "parameters": {"type": "object", "properties": {}}}},
     {"type": "function", "function": {
         "name": "get_error_profile",
@@ -179,6 +185,7 @@ TOOLS = [
         "parameters": {"type": "object", "properties": {
             "part": {"type": "integer", "description": "Chỉ lấy câu của Part này (1-7)"},
             "topic_id": {"type": "integer", "description": "Chỉ lấy câu thuộc chủ đề ngữ pháp này (id từ lộ trình / mức thành thạo)"},
+            "format_id": {"type": "integer", "description": "Chỉ lấy câu thuộc dạng câu nghe này (id trong listening_formats của mức thành thạo / lộ trình)"},
             "limit": {"type": "integer", "description": "Số câu, mặc định 6"}}}}},
     {"type": "function", "function": {
         "name": "get_attempt_report",
@@ -193,15 +200,25 @@ TOOLS = [
             "required": ["query"]}}},
     {"type": "function", "function": {
         "name": "create_targeted_practice",
-        "description": "Tạo NGAY bài luyện 10 câu cho một Part hoặc chủ đề ngữ pháp (id từ get_next_actions / get_skill_mastery). Chỉ gọi khi người học nói rõ muốn luyện bây giờ.",
+        "description": "Tạo NGAY bài luyện 10 câu cho một Part, chủ đề ngữ pháp hoặc dạng câu nghe (id từ get_next_actions / get_skill_mastery). Chỉ gọi khi người học nói rõ muốn luyện bây giờ.",
         "parameters": {"type": "object", "properties": {
-            "topic_type": {"type": "string", "enum": ["part", "grammar"]},
+            "topic_type": {"type": "string", "enum": ["part", "grammar", "format"],
+                           "description": "format = dạng câu nghe (id trong listening_formats)"},
             "topic_id": {"type": "integer"},
             "topic_name": {"type": "string"},
             "difficulty": {"type": "string", "enum": ["easy", "medium", "hard"]},
             "n": {"type": "integer", "description": "Số câu, mặc định 10"},
         }, "required": ["topic_type", "topic_id", "topic_name"]}}},
+    {"type": "function", "function": {
+        "name": "get_vocabulary_status",
+        "description": "Tình trạng học từ vựng: số từ đang học / đã thuộc, số từ đến hạn ôn hôm nay kèm vài từ đầu, bộ từ của bài đang hỏi (nếu có). Dùng khi người học hỏi về từ vựng, ôn từ, học từ.",
+        "parameters": {"type": "object", "properties": {}}}},
 ]
+
+
+def _test_id_of(attempt: dict) -> str | None:
+    """testId của một bài làm: danh sách /attempts trả phẳng, chi tiết /attempts/{id} bọc trong "attempt"."""
+    return attempt.get("testId") or (attempt.get("attempt") or {}).get("testId")
 
 
 class Tools:
@@ -216,6 +233,7 @@ class Tools:
         self.created: list[dict] = []  # bài luyện đã tạo trong lượt này
         self.replanned: dict | None = None  # kết quả update_learning_path
         self.memo: dict[str, object] = {}
+        self.vocab: dict | None = None  # kết quả get_vocabulary_status (để dựng nút ôn từ)
 
     def data_version(self) -> str:
         """Số câu đã trả lời: đổi khi có bài nộp mới (dùng làm khóa cache). updated_at của /me/mastery là
@@ -235,7 +253,9 @@ class Tools:
         slim = lambda d: {"id": d["dimension_id"], "name": d["name"], "mastery_pct": round(d["mastery_pct"]),  # noqa: E731
                           "n_answers": d["n_answers"], "trend_7d": d.get("trend_7d")}
         return {"overall": m.get("overall"), "parts": [slim(p) for p in m.get("parts", [])],
-                "grammar_topics": [slim(g) for g in m.get("grammar_topics", [])]}
+                "grammar_topics": [slim(g) for g in m.get("grammar_topics", [])],
+                # Dạng câu nghe (Part 1–4); Part 3 và 4 dùng chung một bộ dạng câu
+                "listening_formats": [slim(f) for f in m.get("listening_formats", [])]}
 
     def get_error_profile(self, days: int = 30, **_):
         e = self._get("/error-profile", {"days": days})
@@ -297,12 +317,12 @@ class Tools:
             if mastery is None:
                 mastery = self.memo["get_skill_mastery{}"] = self.get_skill_mastery()
             if isinstance(mastery, dict):
-                key = "parts" if task.get("dimensionType") == "part" else "grammar_topics"
+                key = MASTERY_KEY.get(task.get("dimensionType"), "grammar_topics")
                 now = next((d["mastery_pct"] for d in mastery.get(key, []) if d["id"] == task["dimensionId"]), None)
         summary = _task_summary(task, now) if task else None
         hint = None
         if summary and summary["type"] == "targeted_practice":
-            arg = f"part={summary['part']}" if "part" in summary else f"topic_id={summary['topic_id']}"
+            arg = next(f"{k}={summary[k]}" for k in ("part", "format_id", "topic_id") if k in summary)
             hint = (f"Muốn biết vì sao người học còn yếu ở nhiệm vụ này: get_recent_mistakes({arg}), "
                     "rồi search_study_tips đúng lỗi thấy được.")
         completed = p.get("status") == "completed"
@@ -367,7 +387,7 @@ class Tools:
         rep_ = self._report(attempt_id)
         if rep_.get("status") != "ready":
             return {"note": "Bài này đang được chấm, thử lại sau vài giây."}
-        test_id = (attempt or self._attempt_detail(attempt_id)).get("testId")
+        test_id = _test_id_of(attempt or self._attempt_detail(attempt_id))
         # Yếu nhất = sai nhiều câu nhất (tỉ lệ trên 2–3 câu dễ gây hiểu nhầm), hòa thì tỉ lệ đúng thấp hơn
         topics = sorted((t for t in rep_["by_grammar_topic"] if t["total"] - t["correct"] > 0),
                         key=lambda t: (-(t["total"] - t["correct"]), t["correct"] / t["total"]))
@@ -414,16 +434,18 @@ class Tools:
                 out[-1]["new_since_last_visit"] = (a.get("submittedAt") or "") > self.context.last_seen
         return out
 
-    def get_recent_mistakes(self, part: int | None = None, topic_id: int | None = None, limit: int = 5, **_):
+    def get_recent_mistakes(self, part: int | None = None, topic_id: int | None = None, format_id: int | None = None,
+                            limit: int = 5, **_):
         limit = min(max(limit, 1), 10)
         wrong: list[tuple[dict, dict]] = []  # (bài làm, câu trả lời sai)
-        # Lọc theo Part / chủ đề thì duyệt nhiều bài hơn mới đủ câu
-        n_attempts = 5 if not (part or topic_id) else 10
+        filtered = bool(part or topic_id or format_id)
+        # Lọc theo Part / chủ đề / dạng câu thì duyệt nhiều bài hơn mới đủ câu
+        n_attempts = 10 if filtered else 5
         for a in self._attempts()[:n_attempts]:
             for ans in self._attempt_detail(a["id"]).get("answers", []):
                 if ans.get("isCorrect") is False:
                     wrong.append((a, ans))
-            if len(wrong) >= limit * (4 if not (part or topic_id) else 12):
+            if len(wrong) >= limit * (12 if filtered else 4):
                 break
         if not wrong:
             return []
@@ -444,6 +466,8 @@ class Tools:
             if not q or (part and q.get("partCode") != f"P{part}"):
                 continue
             if topic_id and topic_id not in reasons.get(ans["questionId"], {}).get("grammar_topic_ids", []):
+                continue
+            if format_id and format_id not in (q.get("questionFormatIds") or []):
                 continue
             right = next((c for c in q["choices"] if c["isCorrect"]), None)
             chosen = next((c for c in q["choices"] if c["label"] == ans.get("answerText")), None)
@@ -482,6 +506,44 @@ class Tools:
         self.created.append({"test_id": test_id, "name": topic_name, "difficulty": difficulty, "n": body["limit"],
                              "topic_type": topic_type, "topic_id": topic_id})
         return {"test_id": test_id, "created": True}
+
+    def get_vocabulary_status(self, **_):
+        """content-svc bằng token của người học (cùng số với trang Từ vựng)."""
+        stats = httpx.get(f"{CONTENT_SVC_URL}/vocabulary/my-stats", headers=self.headers, timeout=10)
+        stats.raise_for_status()
+        due = httpx.get(f"{CONTENT_SVC_URL}/vocabulary/due", headers=self.headers, timeout=10)
+        due.raise_for_status()
+        st = stats.json() or {}
+        out = {
+            "words_learning": st.get("total", 0), "mastered": st.get("mastered", 0),
+            "reviewing": st.get("reviewing", 0), "due_today": st.get("dueCount", 0),
+            "reviewed_today": st.get("reviewedToday", 0),
+            "due_words": [{"word": w.get("word"), "meaning": w.get("meaningVi")} for w in (due.json() or [])[:5]],
+        }
+        # Các bộ người học thấy (khóa = bộ của đề đo chưa làm): bộ đang học, bộ của bài đang hỏi, bộ nên bắt đầu
+        r = httpx.get(f"{CONTENT_SVC_URL}/vocabulary-sets", headers=self.headers, timeout=10)
+        sets = r.json() if r.status_code == 200 else []
+        sets = [x for x in (sets if isinstance(sets, list) else sets.get("data", [])) if not x.get("locked")]
+        deck = lambda x: {"id": x["id"], "name": x.get("name"), "words": x.get("wordCount"),  # noqa: E731
+                          "learned": x.get("learnedCount"), "due": x.get("dueCount")}
+        started = sorted((x for x in sets if x.get("learnedCount")), key=lambda x: -(x.get("dueCount") or 0))
+        out["decks_in_progress"] = [deck(x) for x in started[:3]]
+        if self.context.attempt_id:
+            try:
+                test_id = _test_id_of(self._attempt_detail(self.context.attempt_id))
+                mine = next((x for x in sets if x.get("sourceTestId") == test_id), None)
+                if mine:
+                    out["test_deck"] = deck(mine)
+            except Exception as e:
+                logger.info("Không lấy được bộ từ của bài: %s", e)
+        if not started:
+            # Chưa học bộ nào: ưu tiên bộ của đề đã làm (đã mở khóa), rồi bộ hệ thống
+            fresh = [x for x in sets if not x.get("learnedCount") and not x.get("createdBy")]
+            pick = next((x for x in fresh if x.get("sourceTestId")), None) or (fresh[0] if fresh else None)
+            if pick:
+                out["suggested_deck"] = {**deck(pick), "from_test": pick.get("sourceTestTitle")}
+        self.vocab = out
+        return out
 
     def run(self, name: str, args: dict, trace: list[ToolTrace]):
         self._trace = trace
@@ -547,7 +609,8 @@ def _summarize(name: str, args: dict, r) -> str:
             a = r[0]
             return f"{len(r)} bài, gần nhất {a['test'] or 'bài luyện'} {a['correct']}/{a['total']}"
         if name == "get_recent_mistakes":
-            scope = f" Part {args['part']}" if args.get("part") else (" của chủ đề" if args.get("topic_id") else "")
+            scope = (f" Part {args['part']}" if args.get("part") else " của dạng câu" if args.get("format_id")
+                     else " của chủ đề" if args.get("topic_id") else "")
             return f"{len(r)} câu sai{scope}" if r else f"không có câu sai{scope}"
         if name == "get_attempt_report":
             if "correct" not in r:
@@ -558,6 +621,9 @@ def _summarize(name: str, args: dict, r) -> str:
             return f"{len(r)} mục" + (f": {r[0]['title']}" if r else "")
         if name == "create_targeted_practice":
             return f"đã tạo bài {args.get('n') or 10} câu {args.get('topic_name', '')}".strip()
+        if name == "get_vocabulary_status":
+            return (f"{r['due_today']} từ đến hạn ôn, đang học {r['words_learning']} từ" if r.get("words_learning")
+                    else "chưa học từ nào")
     except Exception:
         pass
     return ""
@@ -583,6 +649,10 @@ Cách làm việc (như một huấn luyện viên, từng bước):
   Ví dụ "hôm nay nên học gì": get_learning_path → get_recent_mistakes(topic_id / part của nhiệm vụ đang
   làm) để xem người học sai kiểu gì → search_study_tips đúng lỗi đó → trả lời.
   Ví dụ "hay mắc lỗi gì": get_error_profile → get_recent_mistakes để lấy ví dụ thật → trả lời.
+  Ví dụ hỏi về MỘT dạng câu nghe ("câu có graphic", "câu hàm ý", "câu hỏi đuôi"): get_skill_mastery (lấy id
+  trong listening_formats) → get_recent_mistakes(format_id) → search_study_tips đúng dạng câu đó → trả lời.
+  Dạng câu Part 1–4 chỉ thuộc phần Nghe (graphic / hàm ý: Part 3–4); không suy sang Part đọc.
+  Hỏi về từ vựng / ôn từ: get_vocabulary_status (kèm từ đến hạn) → trả lời.
 - Việc nên làm là nhiệm vụ đang làm của lộ trình (get_learning_path); chỉ dùng get_next_actions khi chưa
   có lộ trình. Hỏi về điểm → get_score_prediction; về bài đã làm → get_recent_attempts / get_attempt_report;
   cách làm, cách học, vì sao → search_study_tips (kèm số liệu nếu hữu ích).
@@ -675,31 +745,18 @@ _gemini_down_until = 0.0
 
 
 def _agent_loop(call, base_messages: list[dict], tools: "Tools", trace: list[ToolTrace]) -> tuple[str | None, str | None]:
-    """Tối đa MAX_ROUNDS vòng; vòng 1 bắt buộc gọi tool, vòng cuối bắt buộc trả lời. Trả (câu trả lời, model)."""
-    messages = list(base_messages)
-    model = None
-    for round_no in range(MAX_ROUNDS):
-        last = round_no == MAX_ROUNDS - 1
-        # Vòng cuối không gửi tool để model buộc phải viết câu trả lời (tool_choice="none" có khi
-        # vẫn trả nội dung rỗng)
-        tool_args = {} if last else {"tools": TOOLS, "tool_choice": "required" if round_no == 0 else "auto"}
-        res, _ = call(round_no, messages, tool_args)
-        model = getattr(res, "model", None) or model
-        msg = res.choices[0].message
-        if not msg.tool_calls:
-            return (msg.content or "").strip() or None, model
-        # Gửi lại nguyên message (kể cả trường ẩn extra_content.google.thought_signature):
-        # model Gemini "thinking" từ chối vòng sau nếu thiếu chữ ký của lần gọi tool
-        messages.append(msg.model_dump(exclude_none=True))
-        for tc in msg.tool_calls:
-            try:
-                args = json.loads(tc.function.arguments or "{}")
-            except ValueError:
-                args = {}
-            result = tools.run(tc.function.name, args, trace)
-            messages.append({"role": "tool", "tool_call_id": tc.id, "name": tc.function.name,
-                             "content": json.dumps(result, ensure_ascii=False)})
-    return None, model
+    """Tối đa MAX_ROUNDS vòng / MAX_TOOL_CALLS lần gọi tool (app/services/coach_loop.py). Trả (câu trả lời, model)."""
+    return coach_loop.agent_loop(call, base_messages, lambda name, args: tools.run(name, args, trace), TOOLS)
+
+
+def _rewrite(call, reply: str, limit: int) -> str:
+    """Câu trả lời quá dài / có bảng: nhờ cùng provider viết gọn lại một lần (không tool); lỗi thì giữ bản cũ."""
+    try:
+        res, _ = call(0, coach_loop.rewrite_messages(reply, limit), {})
+        return (res.choices[0].message.content or "").strip() or reply
+    except Exception as e:
+        logger.info("Không viết gọn được câu trả lời Coach: %s", e)
+        return reply
 
 
 def _cache_key(user_id: str, req: ChatRequest, version: str) -> str:
@@ -732,12 +789,12 @@ def _practice_actions(tools: Tools, db: Session, user_id: str, reply: str) -> li
     actions = []
     for c in tools.created:
         label = f"Luyện {c['n']} câu {c['name']}" + (f" · {DIFFICULTY_VI[c['difficulty']]}" if c.get("difficulty") else "")
-        dim_type = "part" if c["topic_type"] == "part" else "grammar_topic"
+        dim_type = DIM_OF_TOPIC.get(c["topic_type"], "grammar_topic")
         action = CoachAction(
             type="open_practice", label=label, test_id=c["test_id"],
             href=f"/exam/{c['test_id']}?mode=practice&scope=targeted",
             meta={"topic": c["name"], "n": c["n"], "difficulty": DIFFICULTY_VI.get(c.get("difficulty") or ""),
-                  "minutes": _minutes(c["n"], dim_type == "part" and c["topic_id"] <= 4)})
+                  "minutes": _minutes(c["n"], _is_listening(dim_type, c["topic_id"]))})
         actions.append(_log_recommendation(db, user_id, action, reply, "coach_created", (dim_type, c["topic_id"])))
     return actions
 
@@ -750,6 +807,9 @@ def _current_task(path: dict | None) -> dict | None:
 
 # Loại chiều năng lực → topicType của trang /practice/targeted (content-svc generate-targeted)
 TARGET_TYPE = {"part": "part", "grammar_topic": "grammar", "listening_format": "format"}
+DIM_OF_TOPIC = {v: k for k, v in TARGET_TYPE.items()}
+# Loại chiều → khóa trong kết quả get_skill_mastery
+MASTERY_KEY = {"part": "parts", "grammar_topic": "grammar_topics", "listening_format": "listening_formats"}
 
 
 def _is_listening(dim_type: str | None, dim_id: int | None) -> bool:
@@ -766,14 +826,24 @@ def _task_name(t: dict) -> str:
 def _task_summary(t: dict, now: float | None) -> dict:
     if t["taskType"] == "targeted_practice":
         # id để bước sau đào sâu đúng chủ đề (get_recent_mistakes / create_targeted_practice)
-        dim = {"part": t["dimensionId"]} if t.get("dimensionType") == "part" else {"topic_id": t.get("dimensionId")}
+        key = {"part": "part", "listening_format": "format_id"}.get(t.get("dimensionType"), "topic_id")
+        dim = {key: t.get("dimensionId")}
         return {"type": "targeted_practice", "topic": _task_name(t), **dim,
                 "difficulty": DIFFICULTY_VI.get(t.get("difficulty") or "", t.get("difficulty")),
                 "n_questions": t.get("nQuestions"),
                 "mastery_now": round(now) if now is not None else None,
                 "mastery_target": round(t["targetMasteryPct"]) if t.get("targetMasteryPct") is not None else None,
                 "attempts": f"{t.get('attemptsCount') or 0}/3"}
-    return {"type": t["taskType"], "minutes": t.get("estimatedDurationMinutes")}
+    return {"type": t["taskType"], "topic": _task_name(t), "minutes": t.get("estimatedDurationMinutes")}
+
+
+def _task_phrase(task: dict, stage: str | None) -> str:
+    """Việc của nhiệm vụ không phải luyện chủ đề, cho câu trả lời dự phòng."""
+    if task.get("type") == "dictation":
+        mins = f" (khoảng {task['minutes']} phút)" if task.get("minutes") else ""
+        topic = f" **{task['topic']}**" if task.get("topic") else ""
+        return f"nghe chép{topic}{mins}"
+    return f"làm bài kiểm tra của chặng **{stage or ''}**"
 
 
 def _path_action(path: dict | None) -> CoachAction | None:
@@ -814,12 +884,60 @@ def _link_action(top: dict) -> CoachAction:
     """Nút mở trang luyện theo chủ đề (trang này tự tạo bài) cho một gợi ý của next-actions."""
     kind = TARGET_TYPE.get(top["dimension_type"], "grammar")
     n = top.get("n_questions") or 10
-    href = "/practice/targeted?" + urlencode({"type": kind, "id": top["id"], "name": top["name"],
-                                              "n": n, "difficulty": top["suggested_difficulty"]})
+    q = {"type": kind, "id": top["id"], "name": top["name"], "n": n}
+    if top.get("suggested_difficulty"):
+        q["difficulty"] = top["suggested_difficulty"]
+    href = "/practice/targeted?" + urlencode(q)
     return CoachAction(type="open_link", label=f"Luyện {n} câu {_display_name(top)}", href=href,
                        meta={"topic": _display_name(top), "n": n,
-                             "difficulty": DIFFICULTY_VI.get(top["suggested_difficulty"] or ""),
+                             "difficulty": DIFFICULTY_VI.get(top.get("suggested_difficulty") or ""),
                              "minutes": _minutes(n, _is_listening(top["dimension_type"], top["id"]))})
+
+
+def _focus_action(tools: "Tools") -> tuple[CoachAction, tuple[str, int]] | None:
+    """Nút luyện đúng chủ đề lượt này vừa đào sâu (câu sai theo Part / chủ đề / dạng câu), để thẻ không lệch
+    sang gợi ý chung. Tên + độ khó lấy từ next-actions nếu có, không thì từ mức thành thạo."""
+    for key in reversed(list(tools.memo)):
+        if not key.startswith("get_recent_mistakes"):
+            continue
+        args = json.loads(key[len("get_recent_mistakes"):])
+        dim = (("listening_format", args["format_id"]) if args.get("format_id")
+               else ("grammar_topic", args["topic_id"]) if args.get("topic_id")
+               else ("part", args["part"]) if args.get("part") else None)
+        if not dim:
+            continue
+        top = next((x for x in tools.memo.get("get_next_actions{}") or []
+                    if (x["dimension_type"], x["id"]) == dim), None)
+        if not top:
+            mastery = tools.memo.get("get_skill_mastery{}")
+            if not isinstance(mastery, dict):
+                try:
+                    mastery = tools.memo["get_skill_mastery{}"] = tools.get_skill_mastery()
+                except Exception:
+                    mastery = {}
+            row = next((d for d in mastery.get(MASTERY_KEY[dim[0]], []) if d["id"] == dim[1]), None)
+            name = row["name"] if row else (f"Part {dim[1]}" if dim[0] == "part" else None)
+            if not name:
+                continue
+            top = {"dimension_type": dim[0], "id": dim[1], "name": name, "n_questions": 10}
+        return _link_action(top), dim
+    return None
+
+
+def _vocab_action(tools: "Tools") -> CoachAction | None:
+    v = tools.vocab
+    if not v:
+        return None
+    deck = v.get("test_deck") or (None if v.get("due_today") else v.get("suggested_deck"))
+    if deck:
+        name = (deck.get("name") or "").removeprefix("Từ vựng · ")  # bộ của đề tên dạng "Từ vựng · Lexgo Test 1 · Nghe"
+        return CoachAction(type="open_link", label=f"Học bộ từ {name}", href=f"/library/vocab?deck={deck['id']}",
+                           meta={"topic": name, "n": deck.get("words")})
+    if v.get("due_today"):
+        n = v["due_today"]
+        return CoachAction(type="open_link", label=f"Ôn {n} từ đến hạn", href="/library/vocab?review=1",
+                           meta={"topic": "Từ vựng", "n": n, "minutes": max(3, round(n * 10 / 60))})
+    return CoachAction(type="open_link", label="Mở Từ vựng", href="/library/vocab")
 
 
 def _log_link(db: Session, user_id: str, action: CoachAction | None, reply: str, source: str,
@@ -863,7 +981,7 @@ def _fallback_brief(tools: Tools, trace: list[ToolTrace], db: Session, user_id: 
             what += f" (đang {task['mastery_now']}%, mục tiêu {task['mastery_target']}%)"
         lines.append(f"- **Hôm nay**: {what}.")
     elif task:
-        lines.append(f"- **Hôm nay**: làm bài kiểm tra của chặng **{path.get('current_stage')}**.")
+        lines.append(f"- **Hôm nay**: {_task_phrase(task, path.get('current_stage'))}.")
     elif isinstance(path, dict) and not path.get("has_path"):
         lines.append("- **Hôm nay**: đặt mục tiêu điểm để Lexgo lập lộ trình cho bạn.")
     elif isinstance(path, dict) and path.get("status") == "completed":
@@ -906,6 +1024,22 @@ def _fallback(tools: Tools, trace: list[ToolTrace], question: str, db: Session, 
             reply=head + f"Trong {errors['days']} ngày qua có {errors['total_errors']} câu sai hoặc chậm:\n"
             + "\n".join(lines) + more,
             tool_trace=trace, fallback=True)
+    # Đã xem câu sai của một chủ đề / dạng câu → tóm câu sai, nút luyện đúng chủ đề đó
+    focus = _focus_action(tools)
+    if focus:
+        key = next(k for k in reversed(list(tools.memo)) if k.startswith("get_recent_mistakes"))
+        wrong = tools.memo[key] if isinstance(tools.memo[key], list) else []
+        kinds = sorted({w["error_type"] for w in wrong if w.get("error_type")})
+        reply = (head + f"**{focus[0].meta.get('topic')}**: {len(wrong)} câu sai gần đây"
+                 + (f" (kiểu lỗi: {', '.join(kinds)})" if kinds else "") + ".")
+        return ChatResponse(reply=reply, tool_trace=trace, fallback=True,
+                            actions=_log_link(db, user_id, focus[0], reply, "focus_topic", focus[1]))
+    if tools.vocab is not None:
+        v = tools.vocab
+        reply = head + (f"Bạn đang học {v['words_learning']} từ, {v['due_today']} từ đến hạn ôn hôm nay."
+                        if v.get("words_learning") else "Bạn chưa bắt đầu học bộ từ nào.")
+        return ChatResponse(reply=reply, tool_trace=trace, fallback=True,
+                            actions=_log_link(db, user_id, _vocab_action(tools), reply, "vocab", (None, None)))
     pred = tools.memo.get("get_score_prediction{}")
     if isinstance(pred, dict) and pred.get("total"):
         t = pred["total"]
@@ -921,7 +1055,7 @@ def _fallback(tools: Tools, trace: list[ToolTrace], question: str, db: Session, 
             if task.get("mastery_now") is not None and task.get("mastery_target") is not None:
                 what += f" (đang {round(task['mastery_now'])}%, mục tiêu {round(task['mastery_target'])}%)"
         else:
-            what = "làm bài kiểm tra của chặng"
+            what = _task_phrase(task, None) if task.get("type") == "dictation" else "làm bài kiểm tra của chặng"
         reply = head + f"Nhiệm vụ đang làm trong lộ trình (chặng **{path['current_stage']}**): {what}."
         return ChatResponse(reply=reply, tool_trace=trace, fallback=True,
                             actions=_log_link(db, user_id, _path_action(tools.path), reply, "path_task",
@@ -943,11 +1077,11 @@ def _answer(req: ChatRequest, user_id: str, authorization: str, db: Session,
     """Một lượt Coach. `trace` do nơi gọi truyền vào để thấy từng bước khi đang chạy (run)."""
     tools = Tools(authorization, req.context, user_id)
     key = _cache_key(user_id, req, tools.data_version())
-    hit = _cache.get(key)
-    if hit and not req.fresh and time.time() - hit[0] < (BRIEF_TTL if req.brief else CACHE_TTL):
+    hit = None if req.fresh else _cache_get(key, BRIEF_TTL if req.brief else CACHE_TTL)
+    if hit:
         if trace is not None:
-            trace.extend(hit[1].tool_trace)
-        return hit[1]
+            trace.extend(hit.tool_trace)
+        return hit
 
     trace = trace if trace is not None else []
     messages: list[dict] = [{"role": "system", "content": system_prompt(req.context, req.brief)}]
@@ -966,6 +1100,7 @@ def _answer(req: ChatRequest, user_id: str, authorization: str, db: Session,
                 raise RuntimeError("LLM_PRIMARY=fallback, dùng provider dự phòng")
             if FALLBACK_CLIENT is not None and time.time() < _gemini_down_until:
                 raise RuntimeError("Gemini vừa lỗi, tạm bỏ qua")
+            used_call = _gemini_call
             reply, model_used = _agent_loop(_gemini_call, messages, tools, trace)
             if not reply and not tools.created:
                 raise RuntimeError("Gemini không trả lời sau khi gọi tool")
@@ -977,6 +1112,7 @@ def _answer(req: ChatRequest, user_id: str, authorization: str, db: Session,
             # Chạy lại CẢ lượt bằng provider dự phòng (không trộn provider giữa các vòng); tool đã gọi
             # được ghi nhớ nên không gọi lại service
             logger.warning("Coach chuyển sang provider dự phòng (%s): %s", settings.coach_fallback_model, e)
+            used_call = _fallback_call
             reply, model_used = _agent_loop(_fallback_call, messages, tools, trace)
         if not reply and tools.created:
             # Model đã tạo bài nhưng không viết lời: ghép câu trả lời từ bài vừa tạo (không phí lượt đã gọi)
@@ -984,7 +1120,10 @@ def _answer(req: ChatRequest, user_id: str, authorization: str, db: Session,
             reply = f"Mình đã tạo bài luyện **{c['name']}** ({c['n']} câu) cho bạn."
         if not reply:
             raise RuntimeError("LLM không trả lời sau khi gọi tool")
-        reply = _strip_tool_names(reply)
+        limit = coach_loop.word_limit(question, req.brief)
+        if coach_loop.needs_rewrite(reply, limit):
+            reply = _rewrite(used_call, reply, limit)
+        reply = coach_loop.tidy(_strip_tool_names(reply))
         actions = _practice_actions(tools, db, user_id, reply)
         if tools.replanned and tools.replanned.get("started"):
             actions.append(CoachAction(type="path_updated", label="Xem lộ trình mới", href="/journey",
@@ -999,9 +1138,17 @@ def _answer(req: ChatRequest, user_id: str, authorization: str, db: Session,
                                                                          "name": w["name"], "n": 10}),
                                  meta={"topic": w["name"], "n": 10, "minutes": _minutes(10, False)})
             actions = _log_link(db, user_id, action, reply, "attempt_weak", ("grammar_topic", w["id"]))
+        # Hỏi về từ vựng → nút ôn từ / bộ từ của bài
+        if not actions and tools.vocab is not None:
+            actions = _log_link(db, user_id, _vocab_action(tools), reply, "vocab", (None, None))
         # Đã xem lộ trình → nút mặc định là nhiệm vụ đang làm (cùng đích với Tổng quan / Lộ trình)
         if not actions and "get_learning_path{}" in tools.memo:
             actions = _log_link(db, user_id, _path_action(tools.path), reply, "path_task", _path_dim(tools.path))
+        # Đã đào sâu một chủ đề (câu sai theo Part / chủ đề / dạng câu) → nút luyện đúng chủ đề đó
+        if not actions:
+            focus = _focus_action(tools)
+            if focus:
+                actions = _log_link(db, user_id, focus[0], reply, "focus_topic", focus[1])
         # Model không tự tạo bài luyện → gắn nút luyện cho gợi ý số 1 (đã lấy ở vòng tool, không tốn lượt)
         suggested = tools.memo.get("get_next_actions{}")
         if not actions and isinstance(suggested, list) and suggested:
@@ -1028,8 +1175,28 @@ def _answer(req: ChatRequest, user_id: str, authorization: str, db: Session,
             response.actions = _practice_actions(tools, db, user_id, response.reply)
 
     if not response.fallback:  # fallback không cache để lần sau vẫn thử LLM
-        _cache[key] = (time.time(), response)
+        _cache_set(key, response, BRIEF_TTL if req.brief else CACHE_TTL)
     return response
+
+
+def _cache_redis_key(key: str) -> str:
+    return "coach:cache:" + hashlib.sha256(key.encode()).hexdigest()
+
+
+def _cache_get(key: str, ttl: int) -> ChatResponse | None:
+    try:
+        raw = _redis.get(_cache_redis_key(key))
+        return ChatResponse.model_validate_json(raw) if raw else None
+    except redis.RedisError:
+        hit = _cache.get(key)
+        return hit[1] if hit and time.time() - hit[0] < ttl else None
+
+
+def _cache_set(key: str, response: ChatResponse, ttl: int) -> None:
+    try:
+        _redis.set(_cache_redis_key(key), response.model_dump_json(), ex=ttl)
+    except redis.RedisError:
+        _cache[key] = (time.time(), response)
 
 
 @router.post("/chat", response_model=ChatResponse)
@@ -1053,23 +1220,23 @@ def _run_key(run_id: str) -> str:
 
 
 def _save_run(run_id: str, user_id: str, status: str, steps: list[ToolTrace],
-              result: ChatResponse | None = None) -> None:
+              result: ChatResponse | None = None, conversation_id: str | None = None) -> None:
     _redis.set(_run_key(run_id), json.dumps({
         "user": user_id, "status": status, "steps": [s.model_dump() for s in steps],
-        "result": result.model_dump() if result else None,
+        "result": result.model_dump() if result else None, "conversation": conversation_id,
     }), ex=RUN_TTL)
 
 
 class _RunSteps(list):
     """Các bước của một run: thêm bước / bước xong thì ghi lại vào Redis để trang Coach thấy tiến độ."""
 
-    def __init__(self, run_id: str, user_id: str):
+    def __init__(self, run_id: str, user_id: str, conversation_id: str | None = None):
         super().__init__()
-        self.run_id, self.user_id = run_id, user_id
+        self.run_id, self.user_id, self.conversation_id = run_id, user_id, conversation_id
 
     def flush(self) -> None:
         try:
-            _save_run(self.run_id, self.user_id, "running", self)
+            _save_run(self.run_id, self.user_id, "running", self, conversation_id=self.conversation_id)
         except redis.RedisError as e:  # chỉ mất phần hiện tiến độ, lượt hỏi vẫn chạy tiếp
             logger.warning("Không ghi được tiến độ Coach run %s: %s", self.run_id, e)
 
@@ -1090,11 +1257,19 @@ def _run_worker(steps: _RunSteps, req: ChatRequest, user_id: str, authorization:
         logger.exception("Coach run lỗi: %s", e)
         result = ChatResponse(reply="AI Coach đang gặp sự cố. Bạn thử lại sau ít phút nhé.",
                               tool_trace=list(steps), fallback=True)
+    try:
+        if steps.conversation_id:
+            _store_reply(db, uuid.UUID(steps.conversation_id), result)
+        elif req.brief and req.save and not result.fallback:
+            _store_brief(db, user_id, result)
+    except Exception as e:  # không lưu được thì người học vẫn nhận câu trả lời
+        db.rollback()
+        logger.warning("Không lưu được câu trả lời Coach: %s", e)
     finally:
         db.close()
     for attempt in range(3):  # Redis chập chờn: thử lại, nếu không trang Coach chờ tới hết thời gian
         try:
-            _save_run(steps.run_id, user_id, "done", steps, result)
+            _save_run(steps.run_id, user_id, "done", steps, result, steps.conversation_id)
             return
         except redis.RedisError as e:
             logger.warning("Không ghi được kết quả Coach run %s (lần %d): %s", steps.run_id, attempt + 1, e)
@@ -1102,16 +1277,34 @@ def _run_worker(steps: _RunSteps, req: ChatRequest, user_id: str, authorization:
 
 
 @router.post("/runs", response_model=RunState, status_code=202)
-def start_run(req: ChatRequest, user: dict = Depends(get_current_user), authorization: str = Header(None)):
-    """Bắt đầu một lượt Coach chạy nền; trang Coach thăm dò GET /runs/{id} để hiện từng bước."""
-    steps = _RunSteps(uuid.uuid4().hex, user["sub"])
+def start_run(req: ChatRequest, user: dict = Depends(get_current_user), authorization: str = Header(None),
+              db: Session = Depends(get_db)):
+    """Bắt đầu một lượt Coach chạy nền; trang Coach thăm dò GET /runs/{id} để hiện từng bước.
+    Hỏi trong cuộc trò chuyện: ghi câu hỏi ngay, câu trả lời ghi khi xong (người học tải lại trang vẫn thấy)."""
+    conversation_id = None
+    if req.brief and req.save:
+        today = _today_brief(db, user["sub"])
+        if today and not req.fresh:
+            # Đã có bản tin hôm nay (máy khác / lần mở trước): trả luôn, không gọi LLM
+            run_id = uuid.uuid4().hex
+            result = ChatResponse.model_validate(today.reply)
+            try:
+                _save_run(run_id, user["sub"], "done", result.tool_trace, result)
+            except redis.RedisError:
+                raise HTTPException(status_code=503, detail="AI Coach tạm thời không khả dụng, bạn thử lại sau ít phút.")
+            return RunState(id=run_id, status="done", steps=result.tool_trace, result=result)
+        if not req.context.last_seen:
+            req.context.last_seen = _last_brief_time(db, user["sub"])
+    elif not req.brief and req.save:
+        conversation_id = str(_prepare_conversation(db, req, user["sub"], authorization))
+    steps = _RunSteps(uuid.uuid4().hex, user["sub"], conversation_id)
     try:
-        _save_run(steps.run_id, user["sub"], "running", steps)
+        _save_run(steps.run_id, user["sub"], "running", steps, conversation_id=conversation_id)
     except redis.RedisError as e:
         logger.error("Redis không dùng được cho Coach run: %s", e)
         raise HTTPException(status_code=503, detail="AI Coach tạm thời không khả dụng, bạn thử lại sau ít phút.")
     threading.Thread(target=_run_worker, args=(steps, req, user["sub"], authorization), daemon=True).start()
-    return RunState(id=steps.run_id, status="running")
+    return RunState(id=steps.run_id, status="running", conversation_id=conversation_id)
 
 
 @router.get("/runs/{run_id}", response_model=RunState)
@@ -1124,7 +1317,219 @@ def get_run(run_id: str, user: dict = Depends(get_current_user)):
     run = json.loads(raw) if raw else None
     if not run or run["user"] != user["sub"]:
         raise HTTPException(status_code=404, detail="Không tìm thấy lượt hỏi (có thể đã hết hạn)")
-    return RunState(id=run_id, status=run["status"], steps=run["steps"], result=run["result"])
+    return RunState(id=run_id, status=run["status"], steps=run["steps"], result=run["result"],
+                    conversation_id=run.get("conversation"))
+
+
+# ─── Lưu hội thoại (ai_svc.coach_conversations / coach_messages / coach_briefs) ─────────
+
+HISTORY = 6  # số tin gần nhất gửi kèm cho LLM (giống trước khi lưu server)
+MAX_IMPORT = 40
+
+
+def _title_of(question: str) -> str:
+    q = re.sub(r"\s+", " ", question).strip()
+    return q if len(q) <= 60 else q[:57].rstrip() + "…"
+
+
+def _attempt_title(attempt_id: str, authorization: str) -> str | None:
+    """Tên đề của một bài làm, cho cuộc mở từ "Hỏi Coach về bài này"."""
+    try:
+        r = httpx.get(f"{settings.practice_svc_url}/attempts/{attempt_id}", headers={"Authorization": authorization},
+                      timeout=10)
+        test_id = _test_id_of(r.json()) if r.status_code == 200 else None
+        if not test_id:
+            return None
+        t = httpx.get(f"{CONTENT_SVC_URL}/tests/{test_id}", timeout=10)
+        return t.json().get("title") if t.status_code == 200 else None
+    except Exception:
+        return None
+
+
+def _own_conversation(db: Session, user_id: str, conversation_id) -> CoachConversation:
+    conv = db.get(CoachConversation, conversation_id)
+    if not conv or conv.deleted_at is not None or str(conv.user_id) != user_id:
+        raise HTTPException(status_code=404, detail="Không tìm thấy cuộc trò chuyện")
+    return conv
+
+
+def _messages_of(db: Session, conversation_id) -> list[CoachMessage]:
+    return (db.query(CoachMessage).filter(CoachMessage.conversation_id == conversation_id)
+            .order_by(CoachMessage.created_at, CoachMessage.id).all())
+
+
+def _prepare_conversation(db: Session, req: ChatRequest, user_id: str, authorization: str) -> uuid.UUID:
+    """Ghi câu hỏi vào cuộc trò chuyện (tạo cuộc mới nếu chưa có) rồi thay `req.messages` bằng lịch sử lấy từ DB.
+    "Hỏi lại" (`fresh`): bỏ câu trả lời cuối, không ghi lại câu hỏi."""
+    question = req.messages[-1].content
+    if req.conversation_id:
+        conv = _own_conversation(db, user_id, req.conversation_id)
+    else:
+        attempt = req.context.attempt_id
+        title = None
+        if attempt:
+            name = _attempt_title(attempt, authorization)
+            title = f"Về bài {name}" if name else None
+        conv = CoachConversation(user_id=uuid.UUID(user_id), title=title or _title_of(question),
+                                 attempt_id=uuid.UUID(attempt) if attempt else None)
+        db.add(conv)
+        db.flush()
+    msgs = _messages_of(db, conv.id)
+    if req.fresh and len(msgs) >= 2 and msgs[-1].role == "assistant" and msgs[-2].content == question:
+        db.delete(msgs[-1])
+        msgs = msgs[:-1]
+    else:
+        msgs.append(CoachMessage(conversation_id=conv.id, role="user", content=question, created_at=func.clock_timestamp()))
+        db.add(msgs[-1])
+    conv.updated_at = func.now()
+    db.commit()
+    # Cuộc mở từ một bài: các lượt sau vẫn hỏi về bài đó
+    if conv.attempt_id and not req.context.attempt_id:
+        req.context.attempt_id = str(conv.attempt_id)
+    req.messages = [ChatMessage(role=x.role, content=x.content[:2000]) for x in msgs[-HISTORY:]]
+    return conv.id
+
+
+def _store_reply(db: Session, conversation_id: uuid.UUID, result: ChatResponse) -> None:
+    db.add(CoachMessage(conversation_id=conversation_id, role="assistant", content=result.reply,
+                        reply=result.model_dump(), created_at=func.clock_timestamp()))
+    db.query(CoachConversation).filter(CoachConversation.id == conversation_id).update({"updated_at": func.now()})
+    db.commit()
+
+
+def _today_brief(db: Session, user_id: str) -> CoachBrief | None:
+    return (db.query(CoachBrief).filter(CoachBrief.user_id == uuid.UUID(user_id), CoachBrief.day == date.today())
+            .one_or_none())
+
+
+def _last_brief_time(db: Session, user_id: str) -> str | None:
+    """"Kể từ lần trước" của bản tin = lúc có bản tin gần nhất trước hôm nay (thay cho localStorage)."""
+    prev = (db.query(CoachBrief).filter(CoachBrief.user_id == uuid.UUID(user_id), CoachBrief.day < date.today())
+            .order_by(CoachBrief.day.desc()).first())
+    return prev.created_at.isoformat() if prev and prev.created_at else None
+
+
+def _store_brief(db: Session, user_id: str, result: ChatResponse) -> None:
+    row = _today_brief(db, user_id)
+    if row:
+        row.reply = result.model_dump()
+    else:
+        db.add(CoachBrief(user_id=uuid.UUID(user_id), day=date.today(), reply=result.model_dump()))
+    db.commit()
+
+
+class ConversationSummary(BaseModel):
+    id: str
+    title: str
+    updated_at: datetime
+    n_messages: int
+    last_message: Optional[str] = None
+
+
+class StoredMessage(BaseModel):
+    id: str
+    role: Literal["user", "assistant"]
+    content: str
+    reply: Optional[ChatResponse] = None
+    created_at: datetime
+
+
+class ConversationDetail(BaseModel):
+    id: str
+    title: str
+    attempt_id: Optional[str] = None
+    messages: list[StoredMessage]
+
+
+class RenameBody(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+
+
+class ImportTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(max_length=4000)
+    reply: Optional[ChatResponse] = None
+
+
+class ImportBody(BaseModel):
+    turns: list[ImportTurn] = Field(min_length=1, max_length=MAX_IMPORT)
+
+
+@router.get("/conversations", response_model=list[ConversationSummary])
+def list_conversations(limit: int = 30, user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
+    convs = (db.query(CoachConversation)
+             .filter(CoachConversation.user_id == uuid.UUID(user["sub"]), CoachConversation.deleted_at.is_(None))
+             .order_by(CoachConversation.updated_at.desc()).limit(min(max(limit, 1), 100)).all())
+    if not convs:
+        return []
+    ids = [c.id for c in convs]
+    counts = dict(db.query(CoachMessage.conversation_id, func.count(CoachMessage.id))
+                  .filter(CoachMessage.conversation_id.in_(ids)).group_by(CoachMessage.conversation_id).all())
+    last: dict = {}
+    for mid, content in (db.query(CoachMessage.conversation_id, CoachMessage.content)
+                         .filter(CoachMessage.conversation_id.in_(ids))
+                         .order_by(CoachMessage.conversation_id, CoachMessage.created_at.desc())
+                         .distinct(CoachMessage.conversation_id).all()):
+        # Dòng xem trước: bỏ dấu Markdown và gạch đầu dòng
+        last[mid] = re.sub(r"\s+", " ", re.sub(r"(?m)^\s*[-•]\s+|[*_`#>]", "", content)).strip()[:120]
+    return [ConversationSummary(id=str(c.id), title=c.title, updated_at=c.updated_at, n_messages=counts.get(c.id, 0),
+                                last_message=last.get(c.id)) for c in convs]
+
+
+@router.get("/conversations/{conversation_id}", response_model=ConversationDetail)
+def get_conversation(conversation_id: uuid.UUID, user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
+    conv = _own_conversation(db, user["sub"], conversation_id)
+    return ConversationDetail(
+        id=str(conv.id), title=conv.title, attempt_id=str(conv.attempt_id) if conv.attempt_id else None,
+        messages=[StoredMessage(id=str(x.id), role=x.role, content=x.content, reply=x.reply, created_at=x.created_at)
+                  for x in _messages_of(db, conv.id)])
+
+
+@router.patch("/conversations/{conversation_id}", response_model=ConversationSummary)
+def rename_conversation(conversation_id: uuid.UUID, body: RenameBody, user: dict = Depends(get_current_user),
+                        db: Session = Depends(get_db)):
+    conv = _own_conversation(db, user["sub"], conversation_id)
+    conv.title = body.title.strip()[:120] or conv.title
+    db.commit()
+    return ConversationSummary(id=str(conv.id), title=conv.title, updated_at=conv.updated_at,
+                               n_messages=len(_messages_of(db, conv.id)))
+
+
+@router.delete("/conversations/{conversation_id}", status_code=204)
+def delete_conversation(conversation_id: uuid.UUID, user: dict = Depends(get_current_user),
+                        db: Session = Depends(get_db)):
+    conv = _own_conversation(db, user["sub"], conversation_id)
+    conv.deleted_at = func.now()
+    db.commit()
+
+
+@router.post("/conversations/import", status_code=201)
+def import_conversation(body: ImportBody, user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Hội thoại cũ lưu trong trình duyệt (trước khi lưu server) → một cuộc trò chuyện. Chỉ nhận khi người học
+    chưa có cuộc nào, để mở trang ở nhiều máy không nhập trùng."""
+    uid = uuid.UUID(user["sub"])
+    if db.query(CoachConversation.id).filter(CoachConversation.user_id == uid).first():
+        raise HTTPException(status_code=409, detail="Đã có cuộc trò chuyện trên server, không nhập lại")
+    first_q = next((t.content for t in body.turns if t.role == "user"), "Cuộc trò chuyện cũ")
+    conv = CoachConversation(user_id=uid, title=_title_of(first_q))
+    db.add(conv)
+    db.flush()
+    for t in body.turns:
+        db.add(CoachMessage(conversation_id=conv.id, role=t.role,
+                            content=(t.reply.reply if t.reply else t.content)[:4000],
+                            reply=t.reply.model_dump() if t.reply else None,
+                            # now() giống nhau trong cả transaction → clock_timestamp() để giữ đúng thứ tự tin
+                            created_at=func.clock_timestamp()))
+        db.flush()
+    db.commit()
+    return {"id": str(conv.id)}
+
+
+@router.get("/brief/today")
+def today_brief(user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Bản tin hôm nay đã có (máy khác / lần mở trước); chưa có thì `reply: null` (trang Coach chạy run brief)."""
+    row = _today_brief(db, user["sub"])
+    return {"reply": row.reply if row else None}
 
 
 @router.get("/recommendations/stats")

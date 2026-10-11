@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import Column, String, Text, TIMESTAMP, Boolean, Integer, func
+from sqlalchemy import Column, Date, ForeignKey, String, Text, TIMESTAMP, Boolean, Integer, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import UUID, JSONB, ARRAY
 
 from app.core.database import Base
@@ -85,3 +85,42 @@ class AiGenerationJob(Base):
     source_page = Column(String(20), nullable=True)   # practice_pool | exam_pool | test_builder | bank | overview
     test_id = Column(UUID(as_uuid=True), nullable=True)
     batch_id = Column(UUID(as_uuid=True), nullable=True)  # đợt nhiều lô (tạo đề bằng AI)
+
+
+class CoachConversation(Base):
+    """Một cuộc trò chuyện với AI Coach (lưu phía server: mở lại ở máy khác vẫn thấy)."""
+    __tablename__ = "coach_conversations"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), nullable=False, index=True)
+    title = Column(String(120), nullable=False)
+    # Cuộc mở từ "Hỏi Coach về bài này": các lượt sau vẫn hỏi về đúng bài đó
+    attempt_id = Column(UUID(as_uuid=True), nullable=True)
+    created_at = Column(TIMESTAMP(timezone=False), server_default=func.now())
+    updated_at = Column(TIMESTAMP(timezone=False), server_default=func.now())
+    deleted_at = Column(TIMESTAMP(timezone=False), nullable=True)
+
+
+class CoachMessage(Base):
+    __tablename__ = "coach_messages"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    conversation_id = Column(UUID(as_uuid=True), ForeignKey("coach_conversations.id", ondelete="CASCADE"),
+                             nullable=False, index=True)
+    role = Column(String(10), nullable=False)  # user | assistant
+    content = Column(Text, nullable=False)
+    # Câu trả lời đầy đủ (tool_trace, actions, fallback, model_used) để vẽ lại thẻ hành động / các bước
+    reply = Column(JSONB, nullable=True)
+    created_at = Column(TIMESTAMP(timezone=False), server_default=func.now())
+
+
+class CoachBrief(Base):
+    """Bản tin hôm nay của một người học (mọi thiết bị dùng chung; lần mở trước = bản tin ngày trước)."""
+    __tablename__ = "coach_briefs"
+    __table_args__ = (UniqueConstraint("user_id", "day", name="uq_coach_briefs_user_day"),)
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), nullable=False, index=True)
+    day = Column(Date, nullable=False)
+    reply = Column(JSONB, nullable=False)
+    created_at = Column(TIMESTAMP(timezone=False), server_default=func.now())

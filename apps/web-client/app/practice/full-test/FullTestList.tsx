@@ -15,6 +15,11 @@ export default function FullTestList() {
   const [tests, setTests] = useState<Test[]>([]);
   const [loading, setLoading] = useState(true);
   const [openTest, setOpenTest] = useState<Test | null>(null);
+  const [openMode, setOpenMode] = useState<"exam" | "practice">("exam");
+  const openDialog = (t: Test, mode: "exam" | "practice" = "exam") => {
+    setOpenMode(mode);
+    setOpenTest(t);
+  };
   const [query, setQuery] = useState("");
   const [testType, setTestType] = useState<string>("all");
 
@@ -50,6 +55,7 @@ export default function FullTestList() {
           durationMinutes: t.durationMinutes,
           myAttempts: myStats[t.id]?.count,
           bestResult: myStats[t.id]?.best ?? undefined,
+          lastAttempt: myStats[t.id]?.last ?? null,
           isNew: isRecentlyCreated(t.createdAt),
           type: t.type,
           partCounts: t.partCounts,
@@ -133,13 +139,13 @@ export default function FullTestList() {
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {filtered.map((t) => (
-              <TestCard key={t.id} test={t} onClick={() => setOpenTest(t)} />
+              <TestCard key={t.id} test={t} onClick={() => openDialog(t)} onStart={(mode) => openDialog(t, mode)} />
             ))}
           </div>
         )}
       </div>
 
-      <StartTestDialog test={openTest} onClose={() => setOpenTest(null)} />
+      <StartTestDialog key={openTest ? `${openTest.id}:${openMode}` : "closed"} test={openTest} initialMode={openMode} onClose={() => setOpenTest(null)} />
     </AppShell>
   );
 }

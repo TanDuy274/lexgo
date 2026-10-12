@@ -45,9 +45,18 @@ type Mode = "exam" | "practice";
 type ExamScope = "full" | "listening" | "reading" | "part";
 type PracticeScope = "all" | "part";
 
-export function StartTestDialog({ test, onClose }: { test: Test | null; onClose: () => void }) {
+export function StartTestDialog({
+  test,
+  initialMode = "exam",
+  onClose,
+}: {
+  test: Test | null;
+  /** Chế độ mở sẵn khi hộp thoại hiện (bấm "Thi thử" / "Luyện tập" ở card); đổi qua `key` ở nơi dùng để mở lại đúng chế độ */
+  initialMode?: Mode;
+  onClose: () => void;
+}) {
   const router = useRouter();
-  const [mode, setMode] = useState<Mode>("exam");
+  const [mode, setMode] = useState<Mode>(initialMode);
   const [examScope, setExamScope] = useState<ExamScope>("full");
   const [practiceScope, setPracticeScope] = useState<PracticeScope>("all");
   const [selectedParts, setSelectedParts] = useState<string[]>([]);

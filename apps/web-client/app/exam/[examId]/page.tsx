@@ -894,6 +894,8 @@ export default function ExamRoom({
             )}
 
             <PassagePane
+              // Mỗi nhóm câu một bản riêng: công tắc dịch / transcript của nhóm trước không sang nhóm sau
+              key={g.id}
               g={g}
               isPractice={isPractice}
               answers={answers}

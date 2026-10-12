@@ -4,7 +4,7 @@ import { quickSaveWord } from "@/lib/vocab-api";
 import { CraneIcon } from "@/components/lexgo/crane-icon";
 import { cn } from "@/lib/utils";
 import { QuestionGroup, QuestionData } from "@/types/exam";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Switch } from "@/components/ui/switch";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -30,6 +30,12 @@ export function QuestionListPane({
   /** Đề thuộc mục Full test (Full / Mini): không có công tắc dịch câu hỏi / đáp án / giải thích */
   hideAssist?: boolean;
 }) {
+  // Chuyển sang câu / nhóm khác thì cuộn khung đáp án về đầu (khung này cuộn riêng khi nhóm có nhiều câu)
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, [g.id]);
+
   const [showQTrans, setShowQTrans] = useState<Record<string, boolean>>({});
   const [showOTrans, setShowOTrans] = useState<Record<string, boolean>>({});
   const [showExp, setShowExp] = useState<Record<string, boolean>>({});
@@ -166,7 +172,7 @@ export function QuestionListPane({
   };
 
   return (
-    <div className="flex-1 space-y-8 overflow-y-auto pr-2">
+    <div ref={scrollRef} className="flex-1 space-y-8 overflow-y-auto pr-2">
       {g.questions.map((qd) => {
         const revealed = isPractice && (isReview || answers[qd.n] != null);
         return (

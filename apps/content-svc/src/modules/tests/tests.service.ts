@@ -218,9 +218,32 @@ export class TestsService {
       .skip((page - 1) * limit)
       .take(limit);
 
-    const [data, total] = await qb.getManyAndCount();
-    if (!isPrivileged || data.length === 0)
-      return paginate(data, total, page, limit);
+    const [tests, total] = await qb.getManyAndCount();
+    if (tests.length === 0) return paginate(tests, total, page, limit);
+
+    // Số câu thật theo Part của từng đề (dialog bắt đầu làm bài hiện đúng số câu / thời gian)
+    const partRows: { test_id: string; part: string; n: number }[] =
+      await this.testRepo.manager.query(
+        `SELECT tq.test_id, p.code AS part, count(*)::int AS n
+         FROM content_svc.test_questions tq
+         JOIN content_svc.questions q ON q.id = tq.question_id
+         JOIN content_svc.parts p ON p.id = q.part_id
+         WHERE tq.test_id = ANY($1)
+         GROUP BY tq.test_id, p.code`,
+        [tests.map((t) => t.id)],
+      );
+    const partCounts = new Map<string, Record<string, number>>();
+    for (const r of partRows) {
+      const m = partCounts.get(r.test_id) ?? {};
+      m[r.part] = r.n;
+      partCounts.set(r.test_id, m);
+    }
+    const data = tests.map((t) => ({
+      ...t,
+      partCounts: partCounts.get(t.id) ?? {},
+    }));
+
+    if (!isPrivileged) return paginate(data, total, page, limit);
     const rows: { test_id: string; n: number }[] =
       await this.testRepo.manager.query(
         `SELECT tq.test_id, count(*)::int AS n

@@ -52,6 +52,7 @@ export default function FullTestList() {
           bestResult: myStats[t.id]?.best ?? undefined,
           isNew: isRecentlyCreated(t.createdAt),
           type: t.type,
+          partCounts: t.partCounts,
         }));
         setTests(mappedTests);
       } catch (error) {

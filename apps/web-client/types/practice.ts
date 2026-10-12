@@ -14,4 +14,6 @@ export type Test = {
   isNew?: boolean;
   isHot?: boolean;
   type?: string;
+  /** Số câu thật theo Part ("P1"…"P7") */
+  partCounts?: Record<string, number>;
 };

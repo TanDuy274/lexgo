@@ -37,6 +37,7 @@ import { AudioPlayerUI } from "../../../components/exam/AudioPlayerUI";
 import { TextSelectionSave } from "../../../components/vocab/TextSelectionSave";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
+import { skillMinutes } from "@/lib/toeic";
 
 /** Bài làm dang dở lưu trên máy (localStorage), để F5 / mất mạng / nộp lỗi không làm mất bài */
 type ExamDraft = {
@@ -285,12 +286,13 @@ export default function ExamRoom({
             type: testData.type,
             durationMinutes: testData.durationMinutes ?? null,
           });
+          const skillCount = { listening: 0, reading: 0 };
+          for (const q of testData.questions ?? [])
+            skillCount[q.part?.skill === "listening" ? "listening" : "reading"]++;
           const budgetMinutes =
-            scope === "listening"
-              ? 45
-              : scope === "reading"
-                ? 75
-                : (testData.durationMinutes ?? 120);
+            scope === "listening" || scope === "reading"
+              ? skillMinutes(scope, testData, skillCount)
+              : (testData.durationMinutes ?? 120);
           setTimeBudget(budgetMinutes * 60);
           setTimeLeft(budgetMinutes * 60);
           if (testData.exam) {
@@ -658,8 +660,8 @@ export default function ExamRoom({
         .filter(Boolean)
         .join(" · ");
     }
-    if (scope === "listening") return "Listening · 100 câu · 45 phút";
-    if (scope === "reading") return "Reading · 100 câu · 75 phút";
+    if (scope === "listening" || scope === "reading")
+      return `${scope === "listening" ? "Listening" : "Reading"} · ${total} câu · ${Math.round(timeBudget / 60)} phút`;
     if (scope === "all") return "Luyện tập toàn bộ đề";
     if (scope === "targeted") return "Luyện tập Mục tiêu";
     if (scope.startsWith("parts-"))
@@ -880,6 +882,7 @@ export default function ExamRoom({
               select={select}
               isReview={isReview}
               showTranslation={showTranslation}
+              hideAssist={testMeta?.type === "full_test" || testMeta?.type === "mini_test"}
             />
 
             <div className="mt-5 flex items-center justify-between gap-2 border-t pt-4">

@@ -19,6 +19,7 @@ export function QuestionListPane({
   select,
   isReview,
   showTranslation,
+  hideAssist,
 }: {
   g: QuestionGroup;
   isPractice: boolean;
@@ -26,6 +27,8 @@ export function QuestionListPane({
   select: (qd: QuestionData) => (k: string) => void;
   isReview?: boolean;
   showTranslation?: boolean;
+  /** Đề thuộc mục Full test (Full / Mini): không có công tắc dịch câu hỏi / đáp án / giải thích */
+  hideAssist?: boolean;
 }) {
   const [showQTrans, setShowQTrans] = useState<Record<string, boolean>>({});
   const [showOTrans, setShowOTrans] = useState<Record<string, boolean>>({});
@@ -204,53 +207,55 @@ export function QuestionListPane({
             </div>
 
             {/* Toggle Switches */}
-            <div className="mt-4 flex flex-wrap items-center gap-6 border-t pt-4">
-              <div className="flex items-center space-x-2">
-                <Switch
-                  id={`qtrans-${qd.id}`}
-                  checked={showQTrans[qd.id] || false}
-                  onCheckedChange={() => toggleQTrans(qd.id)}
-                  disabled={!isGroupCompleted}
-                />
-                <label
-                  htmlFor={`qtrans-${qd.id}`}
-                  className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
-                >
-                  Dịch câu hỏi
-                </label>
-              </div>
+            {!hideAssist && (
+              <div className="mt-4 flex flex-wrap items-center gap-6 border-t pt-4">
+                <div className="flex items-center space-x-2">
+                  <Switch
+                    id={`qtrans-${qd.id}`}
+                    checked={showQTrans[qd.id] || false}
+                    onCheckedChange={() => toggleQTrans(qd.id)}
+                    disabled={!isGroupCompleted}
+                  />
+                  <label
+                    htmlFor={`qtrans-${qd.id}`}
+                    className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                  >
+                    Dịch câu hỏi
+                  </label>
+                </div>
 
-              <div className="flex items-center space-x-2">
-                <Switch
-                  id={`otrans-${qd.id}`}
-                  checked={showOTrans[qd.id] || false}
-                  onCheckedChange={() => toggleOTrans(qd.id)}
-                  disabled={!isGroupCompleted}
-                />
-                <label
-                  htmlFor={`otrans-${qd.id}`}
-                  className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
-                >
-                  Dịch đáp án
-                </label>
-              </div>
+                <div className="flex items-center space-x-2">
+                  <Switch
+                    id={`otrans-${qd.id}`}
+                    checked={showOTrans[qd.id] || false}
+                    onCheckedChange={() => toggleOTrans(qd.id)}
+                    disabled={!isGroupCompleted}
+                  />
+                  <label
+                    htmlFor={`otrans-${qd.id}`}
+                    className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                  >
+                    Dịch đáp án
+                  </label>
+                </div>
 
-              {/* Luôn hiện nút AI Giải thích nếu đã làm xong câu */}
-              <div className="flex items-center space-x-2">
-                <Switch
-                  id={`exp-${qd.id}`}
-                  checked={showExp[qd.id] || false}
-                  onCheckedChange={() => toggleExp(qd.id)}
-                  disabled={!isGroupCompleted || loadingAi[qd.id]}
-                />
-                <label
-                  htmlFor={`exp-${qd.id}`}
-                  className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer flex items-center gap-1.5"
-                >
-                  Giải thích
-                </label>
+                {/* Luôn hiện nút AI Giải thích nếu đã làm xong câu */}
+                <div className="flex items-center space-x-2">
+                  <Switch
+                    id={`exp-${qd.id}`}
+                    checked={showExp[qd.id] || false}
+                    onCheckedChange={() => toggleExp(qd.id)}
+                    disabled={!isGroupCompleted || loadingAi[qd.id]}
+                  />
+                  <label
+                    htmlFor={`exp-${qd.id}`}
+                    className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer flex items-center gap-1.5"
+                  >
+                    Giải thích
+                  </label>
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Toggled Contents */}
             <div className="space-y-4">

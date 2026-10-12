@@ -30,6 +30,10 @@ export class Vocabulary {
   @Column({ length: 100, nullable: true })
   pronunciation!: string;
 
+  /** Phiên âm theo giọng: { us, uk } (tiếng Anh). `pronunciation` = phiên âm chính (giọng Mỹ). */
+  @Column({ name: 'pronunciation_variants', type: 'jsonb', default: () => "'{}'" })
+  pronunciationVariants!: Record<string, string>;
+
   @Column({ name: 'audio_url', type: 'text', nullable: true })
   audioUrl!: string;
 

@@ -11,7 +11,6 @@ import {
   Play,
   Pause,
   X,
-  Bookmark,
   Menu,
   Headphones,
   BookOpen,
@@ -37,16 +36,8 @@ import { AudioPlayerUI } from "../../../components/exam/AudioPlayerUI";
 import { TextSelectionSave } from "../../../components/vocab/TextSelectionSave";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
-
-/** Bài làm dang dở lưu trên máy (localStorage), để F5 / mất mạng / nộp lỗi không làm mất bài */
-type ExamDraft = {
-  answers: Record<number, string>;
-  flagged: number[];
-  timeLeft: number;
-  questionTime: Record<string, number>;
-  savedAt: number;
-};
-const DRAFT_TTL_MS = 3 * 24 * 60 * 60 * 1000;
+import { skillMinutes } from "@/lib/toeic";
+import { DRAFT_TTL_MS, draftKeyOf, type ExamDraft } from "@/lib/exam-draft";
 
 export default function ExamRoom({
   params,
@@ -84,6 +75,7 @@ export default function ExamRoom({
     "main_intro" | "part_direction" | "question"
   >(mode === "review" || mode === "practice" ? "question" : "main_intro");
   const [playing, setPlaying] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState(1);
 
   // Dialog states
   const [confirmExit, setConfirmExit] = useState(false);
@@ -100,6 +92,7 @@ export default function ExamRoom({
   const [timeLeft, setTimeLeft] = useState(120 * 60);
   const [testMeta, setTestMeta] = useState<{
     type: string;
+    skill?: string | null;
     durationMinutes: number | null;
   } | null>(null);
   const [questionTime, setQuestionTime] = useState<Record<string, number>>({});
@@ -108,7 +101,7 @@ export default function ExamRoom({
   // Xem lại / xem trước không lưu nháp; khoá theo tài khoản để máy dùng chung không lẫn bài
   const draftKey =
     user?.id && !preview && mode !== "review" && !attemptId
-      ? `lexgo.examDraft.${user.id}.${examId}.${mode}.${scope}${filter ? `.${filter}` : ""}`
+      ? draftKeyOf(user.id, examId, mode, scope, filter)
       : null;
   const draftRestored = useRef(false);
   const submitted = useRef(false);
@@ -117,6 +110,22 @@ export default function ExamRoom({
   const isDev = process.env.NODE_ENV === "development";
   // Người soạn xem trước được tự do chuyển câu cả ở phần Nghe
   const freeNav = isDev || preview;
+  // Thoát bài đang làm: quay lại đúng nơi đã vào (trang đề, luyện Nghe / Đọc, luyện mục tiêu, lộ trình…).
+  // Mở thẳng bằng đường link (không có trang trước) thì về danh sách theo loại đề.
+  const exitExam = () => {
+    if (window.history.length > 1) {
+      router.back();
+      return;
+    }
+    const skill = testMeta?.skill;
+    router.push(
+      testMeta?.type === "full_test" || testMeta?.type === "mini_test"
+        ? "/practice/full-test"
+        : skill === "listening" || skill === "reading"
+          ? `/practice/${skill}`
+          : "/practice/full-test",
+    );
+  };
   const leavePreview = () => {
     window.close();
     // Tab mở bằng liên kết có thể không cho script đóng → về trang đề trong admin
@@ -283,14 +292,16 @@ export default function ExamRoom({
           if (testData.title) setTestTitle(testData.title);
           setTestMeta({
             type: testData.type,
+            skill: testData.skill,
             durationMinutes: testData.durationMinutes ?? null,
           });
+          const skillCount = { listening: 0, reading: 0 };
+          for (const q of testData.questions ?? [])
+            skillCount[q.part?.skill === "listening" ? "listening" : "reading"]++;
           const budgetMinutes =
-            scope === "listening"
-              ? 45
-              : scope === "reading"
-                ? 75
-                : (testData.durationMinutes ?? 120);
+            scope === "listening" || scope === "reading"
+              ? skillMinutes(scope, testData, skillCount)
+              : (testData.durationMinutes ?? 120);
           setTimeBudget(budgetMinutes * 60);
           setTimeLeft(budgetMinutes * 60);
           if (testData.exam) {
@@ -589,12 +600,13 @@ export default function ExamRoom({
         timeLeft,
         questionTime,
         savedAt: Date.now(),
+        total,
       };
       localStorage.setItem(draftKey, JSON.stringify(draft));
     } catch {
       // bỏ qua: không lưu được nháp thì vẫn làm bài bình thường
     }
-  }, [draftKey, answers, flagged, timeLeft, questionTime, isReview]);
+  }, [draftKey, answers, flagged, timeLeft, questionTime, isReview, total]);
 
   // Thi tính giờ: hỏi lại trước khi đóng tab / tải lại trang
   const warnOnLeave =
@@ -620,6 +632,10 @@ export default function ExamRoom({
 
   const answeredCount = Object.keys(answers).length;
   const isPractice = mode === "practice" || mode === "review";
+  // Đề thuộc mục Full test (Full / Mini): ẩn các công tắc dịch / transcript / giải thích khi đang thi tính giờ (lúc đó
+  // chúng bị khóa, chỉ gây rối). Luyện tập và xem lại vẫn có đủ công tắc để học từ bài làm.
+  const hideAssist =
+    mode === "exam" && (testMeta?.type === "full_test" || testMeta?.type === "mini_test");
 
   const formatTime = (time: number) => {
     if (isNaN(time)) return "0:00";
@@ -658,8 +674,8 @@ export default function ExamRoom({
         .filter(Boolean)
         .join(" · ");
     }
-    if (scope === "listening") return "Listening · 100 câu · 45 phút";
-    if (scope === "reading") return "Reading · 100 câu · 75 phút";
+    if (scope === "listening" || scope === "reading")
+      return `${scope === "listening" ? "Listening" : "Reading"} · ${total} câu · ${Math.round(timeBudget / 60)} phút`;
     if (scope === "all") return "Luyện tập toàn bộ đề";
     if (scope === "targeted") return "Luyện tập Mục tiêu";
     if (scope.startsWith("parts-"))
@@ -782,6 +798,8 @@ export default function ExamRoom({
             timeRef.current.textContent = `${formatTime(target.currentTime)} / ${durationStr}`;
         }}
         onLoadedMetadata={(e) => {
+          // Tải file mới thì trình duyệt đặt lại tốc độ về 1x: áp lại tốc độ học viên đã chọn
+          e.currentTarget.playbackRate = playbackRate;
           const dur = formatTime(e.currentTarget.duration);
           setDurationStr(dur);
           if (timeRef.current) timeRef.current.textContent = `0:00 / ${dur}`;
@@ -831,13 +849,7 @@ export default function ExamRoom({
               >
                 <Flag className="h-3.5 w-3.5" />
               </button>
-              <button
-                type="button"
-                className="grid h-8 w-8 place-items-center rounded-lg border border-border text-muted-foreground transition hover:text-primary"
-                title="Lưu"
-              >
-                <Bookmark className="h-3.5 w-3.5" />
-              </button>
+              {/* Nút "Lưu" (dấu trang) tạm ẩn: chưa nối vào chức năng nào */}
             </div>
 
             {currentAudioSrc && mode !== "exam" && (
@@ -849,6 +861,19 @@ export default function ExamRoom({
                 timeRef={timeRef}
                 progressRef={progressRef}
                 showSkipButton={false}
+                onSkip={(seconds) => {
+                  const a = audioRef.current;
+                  if (a)
+                    a.currentTime = Math.max(
+                      0,
+                      Math.min(a.duration || 0, a.currentTime + seconds),
+                    );
+                }}
+                rate={playbackRate}
+                onRateChange={(r) => {
+                  setPlaybackRate(r);
+                  if (audioRef.current) audioRef.current.playbackRate = r;
+                }}
                 onSeek={
                   mode !== "exam"
                     ? (percent) => {
@@ -863,11 +888,14 @@ export default function ExamRoom({
             )}
 
             <PassagePane
+              // Mỗi nhóm câu một bản riêng: công tắc dịch / transcript của nhóm trước không sang nhóm sau
+              key={g.id}
               g={g}
               isPractice={isPractice}
               answers={answers}
               isReview={isReview}
               showTranslation={showTranslation}
+              hideAssist={hideAssist}
             />
           </section>
 
@@ -880,6 +908,7 @@ export default function ExamRoom({
               select={select}
               isReview={isReview}
               showTranslation={showTranslation}
+              hideAssist={hideAssist}
             />
 
             <div className="mt-5 flex items-center justify-between gap-2 border-t pt-4">
@@ -914,6 +943,7 @@ export default function ExamRoom({
         <ExamDialogs
           confirmExit={confirmExit}
           setConfirmExit={setConfirmExit}
+          onExit={exitExam}
           confirmSubmit={confirmSubmit}
           setConfirmSubmit={setConfirmSubmit}
           answeredCount={answeredCount}

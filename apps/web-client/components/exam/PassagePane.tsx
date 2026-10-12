@@ -11,12 +11,15 @@ export function PassagePane({
   answers,
   isReview,
   showTranslation,
+  hideAssist,
 }: {
   g: QuestionGroup;
   isPractice: boolean;
   answers: Record<number, string>;
   isReview?: boolean;
   showTranslation?: boolean;
+  /** Đề thuộc mục Full test (Full / Mini): không có công tắc dịch bài đọc / transcript */
+  hideAssist?: boolean;
 }) {
   const [showPassageTrans, setShowPassageTrans] = useState(false);
   const [showTranscript, setShowTranscript] = useState(false);
@@ -27,7 +30,11 @@ export function PassagePane({
         g.questions.map((q) => q.n),
       )
     : null;
-  const isGroupCompleted = isReview || (isPractice && g.questions.length > 0 && g.questions.every(q => answers[q.n] != null));
+  const isGroupCompleted =
+    isReview ||
+    (isPractice &&
+      g.questions.length > 0 &&
+      g.questions.every((q) => answers[q.n] != null));
   // Ảnh Part 1 in đen trắng như đề thật (ảnh màu từ kho ảnh vẫn giữ nguyên URL, chỉ đổi cách hiển thị)
   const isPhotoPart = g.partCode === "part_1" || g.partCode === "P1";
 
@@ -44,16 +51,29 @@ export function PassagePane({
           <img
             src={g.imageUrl}
             alt="Question image"
-            className={cn("max-h-[65vh] w-auto max-w-full object-contain", isPhotoPart && "grayscale")}
+            className={cn(
+              "max-h-[65vh] w-auto max-w-full object-contain",
+              isPhotoPart && "grayscale",
+            )}
           />
           {g.imageCredit && (
             <figcaption className="text-xs text-muted-foreground">
               Ảnh:{" "}
-              <a href={g.imageCredit.profileUrl} target="_blank" rel="noreferrer" className="underline">
+              <a
+                href={g.imageCredit.profileUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="underline"
+              >
                 {g.imageCredit.name}
               </a>{" "}
               /{" "}
-              <a href={g.imageCredit.sourceUrl} target="_blank" rel="noreferrer" className="underline">
+              <a
+                href={g.imageCredit.sourceUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="underline"
+              >
                 Unsplash
               </a>
             </figcaption>
@@ -106,64 +126,66 @@ export function PassagePane({
                     {qd.translation}
                   </div>
                 )}
-
               </div>
             );
           })}
       </div>
 
       {/* Toggle Switches */}
-      <div className="mt-8 pt-4 border-t flex flex-wrap items-center gap-6">
-        {g.passageTranslation && (
-          <div className="flex items-center space-x-2">
-            <Switch
-              id="passage-trans"
-              checked={showPassageTrans}
-              onCheckedChange={setShowPassageTrans}
-              disabled={!isGroupCompleted}
-            />
-            <label
-              htmlFor="passage-trans"
-              className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
-            >
-              Dịch bài đọc
-            </label>
-          </div>
-        )}
-        
-        {g.transcript && (
-          <div className="flex items-center space-x-2">
-            <Switch
-              id="passage-transcript"
-              checked={showTranscript}
-              onCheckedChange={setShowTranscript}
-              disabled={!isGroupCompleted}
-            />
-            <label
-              htmlFor="passage-transcript"
-              className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
-            >
-              Hiển thị transcript
-            </label>
-          </div>
-        )}
-      </div>
+      {!hideAssist && (
+        <div className="mt-8 pt-4 border-t flex flex-wrap items-center gap-6">
+          {g.passageTranslation && (
+            <div className="flex items-center space-x-2">
+              <Switch
+                id="passage-trans"
+                checked={showPassageTrans}
+                onCheckedChange={setShowPassageTrans}
+                disabled={!isGroupCompleted}
+              />
+              <label
+                htmlFor="passage-trans"
+                className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+              >
+                Dịch bài đọc
+              </label>
+            </div>
+          )}
+
+          {g.transcript && (
+            <div className="flex items-center space-x-2">
+              <Switch
+                id="passage-transcript"
+                checked={showTranscript}
+                onCheckedChange={setShowTranscript}
+                disabled={!isGroupCompleted}
+              />
+              <label
+                htmlFor="passage-transcript"
+                className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+              >
+                Hiển thị transcript
+              </label>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Toggled Contents */}
       <div className="space-y-4 mt-4">
-        {(showTranslation || showPassageTrans) && g.passageTranslation && (
-          <div className="rounded-xl bg-muted/50 p-4 border border-border/50">
-            <div className="text-sm font-semibold mb-2 text-primary">
-              Bản dịch:
+        {(showTranslation || (showPassageTrans && isGroupCompleted)) &&
+          g.passageTranslation && (
+            <div className="rounded-xl bg-muted/50 p-4 border border-border/50">
+              <div className="text-sm font-semibold mb-2 text-primary">
+                Bản dịch:
+              </div>
+              <RichText
+                className="text-foreground/80"
+                text={g.passageTranslation}
+              />
             </div>
-            <RichText
-              className="text-foreground/80"
-              text={g.passageTranslation}
-            />
-          </div>
-        )}
+          )}
 
-        {showTranscript && g.transcript && (
+        {showTranscript && isGroupCompleted && g.transcript && (
           <div className="rounded-xl bg-muted/50 p-4 border border-border/50">
             <div className="text-sm font-semibold mb-2 text-primary">
               Transcript:

@@ -72,7 +72,10 @@ export function VocabularyForm({
   const [isLookingUp, setIsLookingUp] = useState(false);
   const [inlineError, setInlineError] = useState<string | null>(null);
   const [suggestion, setSuggestion] = useState<string | null>(null);
-  const [showIPA, setShowIPA] = useState(false);
+  // Bàn phím IPA đang mở cho ô nào (tiếng Anh có hai ô: Mỹ / Anh; ngôn ngữ khác một ô)
+  const [showIPA, setShowIPA] = useState<null | "pronunciation" | "us" | "uk">(null);
+  // Phiên âm tiếng Anh theo giọng (pronunciationVariants)
+  const [ipa, setIpa] = useState<{ us: string; uk: string }>({ us: "", uk: "" });
   const [topics, setTopics] = useState<any[]>([]);
   // Magic Fill hỏi trạng thái job định kỳ; đóng form thì dừng hỏi
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -111,7 +114,11 @@ export function VocabularyForm({
   useEffect(() => {
     if (open) {
       loadTopics();
-      setShowIPA(false);
+      setShowIPA(null);
+      setIpa({
+        us: initialData?.pronunciationVariants?.us ?? "",
+        uk: initialData?.pronunciationVariants?.uk ?? "",
+      });
       setVariants(initialData?.audioVariants ?? {});
       setRich(
         initialData
@@ -237,6 +244,11 @@ export function VocabularyForm({
                 topicId: data.topic_id ? String(data.topic_id) : prev.topicId,
               }));
               if (data.audio_variants) setVariants((prev) => ({ ...prev, ...data.audio_variants }));
+              if (data.pronunciation_variants)
+                setIpa((prev) => ({
+                  us: data.pronunciation_variants.us || prev.us,
+                  uk: data.pronunciation_variants.uk || prev.uk,
+                }));
               setRich((prev) => ({
                 exampleTranslation: data.example_translation || prev.exampleTranslation,
                 wordFamily: data.word_family?.length ? fromAiWords(data.word_family) : prev.wordFamily,
@@ -288,6 +300,13 @@ export function VocabularyForm({
       const payload: Record<string, unknown> = {
         ...rest,
         audioVariants: variants,
+        // Tiếng Anh: phiên âm theo giọng (ô trống = gỡ giọng đó); phiên âm chính lấy giọng Mỹ
+        ...(formData.language === "en"
+          ? {
+              pronunciationVariants: { us: ipa.us.trim() || null, uk: ipa.uk.trim() || null },
+              pronunciation: ipa.us.trim() || ipa.uk.trim() || formData.pronunciation,
+            }
+          : {}),
         exampleTranslation: rich.exampleTranslation,
         wordFamily: cleanWords(rich.wordFamily),
         synonyms: cleanWords(rich.synonyms),
@@ -480,6 +499,79 @@ export function VocabularyForm({
                     </Select>
                   </div>
 
+                  {formData.language === "en" ? (
+                    <div className="space-y-2 relative sm:col-span-2">
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {(["us", "uk"] as const).map((acc) => (
+                          <div key={acc} className="space-y-2">
+                            <div className="flex items-center justify-between">
+                              <Label className="font-medium">
+                                Phiên âm {acc === "us" ? "Mỹ (US)" : "Anh (UK)"}
+                              </Label>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="h-6 px-2 text-xs text-muted-foreground gap-1 hover:text-primary"
+                                onClick={() => setShowIPA(showIPA === acc ? null : acc)}
+                              >
+                                <KeyboardIcon className="w-3.5 h-3.5" /> Bàn phím IPA
+                              </Button>
+                            </div>
+                            <Input
+                              value={ipa[acc]}
+                              onChange={(e) => setIpa((prev) => ({ ...prev, [acc]: e.target.value }))}
+                              placeholder={acc === "us" ? "vd: /ˈmemoʊ/" : "vd: /ˈmeməʊ/"}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                      {/* Phiên âm cũ chưa phân giọng: cho chuyển sang đúng giọng bằng một cú bấm thay vì đoán hộ */}
+                      {initialData?.pronunciation && !ipa.us && !ipa.uk && (
+                        <p className="text-xs text-muted-foreground">
+                          Phiên âm đang lưu: <span className="font-medium">{initialData.pronunciation}</span> (chưa
+                          phân giọng). Dùng cho:{" "}
+                          {(["us", "uk"] as const).map((acc, i) => (
+                            <span key={acc}>
+                              {i > 0 && " · "}
+                              <button
+                                type="button"
+                                className="font-semibold text-primary hover:underline"
+                                onClick={() => setIpa((prev) => ({ ...prev, [acc]: initialData.pronunciation ?? "" }))}
+                              >
+                                {acc === "us" ? "Mỹ" : "Anh"}
+                              </button>
+                            </span>
+                          ))}
+                        </p>
+                      )}
+                      {showIPA === "us" || showIPA === "uk" ? (
+                        <div className="absolute top-full left-0 w-full z-50 mt-1 shadow-lg border rounded-lg bg-card">
+                          <div className="flex justify-between items-center px-3 py-2 border-b bg-muted/40 rounded-t-lg">
+                            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                              Ký hiệu IPA · {showIPA === "us" ? "Mỹ" : "Anh"}
+                            </span>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-5 px-1 text-muted-foreground hover:text-foreground"
+                              onClick={() => setShowIPA(null)}
+                            >
+                              Đóng
+                            </Button>
+                          </div>
+                          <div className="p-1 pb-2">
+                            <IPAKeyboard
+                              inputName={showIPA}
+                              value={ipa[showIPA]}
+                              onChange={(input) => setIpa((prev) => ({ ...prev, [showIPA]: input }))}
+                            />
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : (
                   <div className="space-y-2 relative">
                     <div className="flex items-center justify-between">
                       <Label className="font-medium">Phiên âm ({lang.pronName})</Label>
@@ -490,7 +582,7 @@ export function VocabularyForm({
                           variant="ghost"
                           size="sm"
                           className="h-6 px-2 text-xs text-muted-foreground gap-1 hover:text-primary"
-                          onClick={() => setShowIPA(!showIPA)}
+                          onClick={() => setShowIPA(showIPA ? null : "pronunciation")}
                         >
                           <KeyboardIcon className="w-3.5 h-3.5" /> Bàn phím IPA
                         </Button>
@@ -505,7 +597,7 @@ export function VocabularyForm({
                       placeholder={lang.pronPlaceholder}
                      
                     />
-                    {showIPA && formData.language === "en" && (
+                    {showIPA === "pronunciation" && formData.language === "en" && (
                       <div className="absolute top-full left-0 w-full z-50 mt-1 shadow-lg border rounded-lg bg-card">
                         <div className="flex justify-between items-center px-3 py-2 border-b bg-muted/40 rounded-t-lg">
                           <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
@@ -516,7 +608,7 @@ export function VocabularyForm({
                             variant="ghost"
                             size="sm"
                             className="h-5 px-1 text-muted-foreground hover:text-foreground"
-                            onClick={() => setShowIPA(false)}
+                            onClick={() => setShowIPA(null)}
                           >
                             Đóng
                           </Button>
@@ -533,6 +625,7 @@ export function VocabularyForm({
                       </div>
                     )}
                   </div>
+                  )}
 
                   <div className="space-y-2">
                     <Label className="font-medium">

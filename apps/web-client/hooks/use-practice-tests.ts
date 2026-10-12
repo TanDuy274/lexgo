@@ -51,6 +51,7 @@ export function usePracticeTests(skill: "listening" | "reading") {
           parts: partsOf(t),
           myAttempts: myStats[t.id]?.count,
           bestResult: myStats[t.id]?.best ?? undefined,
+          lastAttempt: myStats[t.id]?.last ?? null,
           isNew: isRecentlyCreated(t.createdAt),
         });
         if (miniRes.ok) setMiniTests(((await miniRes.json()).data as ApiTest[] | undefined ?? []).map(toTest));

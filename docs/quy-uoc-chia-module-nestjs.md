@@ -53,6 +53,7 @@
 | `users` | `users` | Chỉ còn hồ sơ thuần túy |
 | `exam-goals` | `user_exam_goals` | Độc lập, không ai khác cần join thường xuyên |
 | `audit-logs` | `audit_logs` | Độc lập (chỉ thêm, gateway ghi, admin đọc), không join với bảng nào; người làm chép lại lúc ghi, không FK |
+| `notifications` | `notifications` | Độc lập: các service khác tạo qua `POST /notifications/internal` (x-internal-secret, chống trùng bằng `dedupe_key`), học viên chỉ đọc / đánh dấu đã đọc / xóa của mình; FK `user_id` → `users` (xóa tài khoản thì xóa thông báo), không join với bảng nào khác |
 
 **Lưu ý:** `user_roles` có tiền tố `user_` nhưng KHÔNG nằm ở module `users` — đây là ngoại lệ có chủ đích (Quy tắc 3 ưu tiên hơn Quy tắc 4), không phải nhầm lẫn.
 

@@ -14,6 +14,7 @@ import {
 export function ExamDialogs({
   confirmExit,
   setConfirmExit,
+  onExit,
   confirmSubmit,
   setConfirmSubmit,
   answeredCount,
@@ -23,6 +24,8 @@ export function ExamDialogs({
 }: {
   confirmExit: boolean;
   setConfirmExit: (open: boolean) => void;
+  /** Thoát bài làm (quay lại nơi đã vào) */
+  onExit: () => void;
   confirmSubmit: boolean;
   setConfirmSubmit: (open: boolean) => void;
   answeredCount: number;
@@ -40,7 +43,7 @@ export function ExamDialogs({
           <DialogHeader>
             <DialogTitle>Thoát khỏi bài làm?</DialogTitle>
             <DialogDescription>
-              Tiến độ hiện tại sẽ không được lưu. Bạn có chắc muốn thoát?
+              Các câu bạn đã làm được lưu trên trình duyệt này, vào lại đề để làm tiếp. Bạn có chắc muốn thoát?
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -51,7 +54,7 @@ export function ExamDialogs({
               variant="destructive"
               onClick={() => {
                 setConfirmExit(false);
-                router.push("/practice/full-test");
+                onExit();
               }}
             >
               Thoát

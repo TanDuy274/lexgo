@@ -259,6 +259,7 @@ export function VocabularyGenerateModal({
         language: "en",
         partOfSpeech: item.part_of_speech,
         pronunciation: item.pronunciation,
+        pronunciationVariants: item.pronunciation_variants,
         meaningVi: item.meaning_vi,
         meaningEn: item.meaning_en,
         exampleSentence: item.example_sentence,
@@ -616,7 +617,16 @@ export function VocabularyGenerateModal({
                             <span className="text-xs px-2 py-0.5 bg-muted text-muted-foreground rounded-md font-medium capitalize">{item.part_of_speech}</span>
                             <span className="text-xs px-2 py-0.5 border rounded-md font-semibold">{item.difficulty}</span>
                             {/* Không dùng font-mono: font mono vẽ IPA (ɪ, ˈ, ː) giống I, ', : */}
-                            <span className="text-sm text-muted-foreground w-full sm:w-auto">{item.pronunciation}</span>
+                            <span className="text-sm text-muted-foreground w-full sm:w-auto">
+                              {item.pronunciation_variants?.us || item.pronunciation_variants?.uk
+                                ? [
+                                    item.pronunciation_variants.us && `US ${item.pronunciation_variants.us}`,
+                                    item.pronunciation_variants.uk && `UK ${item.pronunciation_variants.uk}`,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ")
+                                : item.pronunciation}
+                            </span>
                           </div>
                           
                           <div className="flex items-center gap-1">

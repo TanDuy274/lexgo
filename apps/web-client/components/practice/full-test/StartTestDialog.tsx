@@ -24,30 +24,51 @@ import {
 } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
+import { skillCounts, skillMinutes } from "@/lib/toeic";
 import type { Test } from "@/types/practice";
 
+// Số câu từng Part lấy theo đề đang mở (test.partCounts), không cố định theo đề Full
 const listeningParts = [
-  { id: "part1", name: "Part 1", desc: "Photographs", count: 6 },
-  { id: "part2", name: "Part 2", desc: "Question-Response", count: 25 },
-  { id: "part3", name: "Part 3", desc: "Conversations", count: 39 },
-  { id: "part4", name: "Part 4", desc: "Short Talks", count: 30 },
+  { id: "part1", n: 1, name: "Part 1", desc: "Photographs" },
+  { id: "part2", n: 2, name: "Part 2", desc: "Question-Response" },
+  { id: "part3", n: 3, name: "Part 3", desc: "Conversations" },
+  { id: "part4", n: 4, name: "Part 4", desc: "Short Talks" },
 ];
 const readingParts = [
-  { id: "part5", name: "Part 5", desc: "Incomplete Sentences", count: 30 },
-  { id: "part6", name: "Part 6", desc: "Text Completion", count: 16 },
-  { id: "part7", name: "Part 7", desc: "Reading Comprehension", count: 54 },
+  { id: "part5", n: 5, name: "Part 5", desc: "Incomplete Sentences" },
+  { id: "part6", n: 6, name: "Part 6", desc: "Text Completion" },
+  { id: "part7", n: 7, name: "Part 7", desc: "Reading Comprehension" },
 ];
+type PartInfo = (typeof listeningParts)[number] & { count: number };
 
 type Mode = "exam" | "practice";
 type ExamScope = "full" | "listening" | "reading" | "part";
 type PracticeScope = "all" | "part";
 
-export function StartTestDialog({ test, onClose }: { test: Test | null; onClose: () => void }) {
+export function StartTestDialog({
+  test,
+  initialMode = "exam",
+  onClose,
+}: {
+  test: Test | null;
+  /** Chế độ mở sẵn khi hộp thoại hiện (bấm "Thi thử" / "Luyện tập" ở card); đổi qua `key` ở nơi dùng để mở lại đúng chế độ */
+  initialMode?: Mode;
+  onClose: () => void;
+}) {
   const router = useRouter();
-  const [mode, setMode] = useState<Mode>("exam");
+  const [mode, setMode] = useState<Mode>(initialMode);
   const [examScope, setExamScope] = useState<ExamScope>("full");
   const [practiceScope, setPracticeScope] = useState<PracticeScope>("all");
   const [selectedParts, setSelectedParts] = useState<string[]>([]);
+
+  const partCounts = test?.partCounts ?? {};
+  const counts = skillCounts(partCounts);
+  const withCount = (parts: typeof listeningParts): PartInfo[] =>
+    parts.map((p) => ({ ...p, count: partCounts[`P${p.n}`] ?? 0 })).filter((p) => p.count > 0);
+  const allParts = [...withCount(listeningParts), ...withCount(readingParts)];
+  const selectedCount = allParts.filter((p) => selectedParts.includes(p.id)).reduce((n, p) => n + p.count, 0);
+  const minutes = (skill: "listening" | "reading") => skillMinutes(skill, test ?? {}, counts);
+  const fullMinutes = test?.durationMinutes ?? 120;
 
   const togglePart = (id: string) =>
     setSelectedParts((prev) =>
@@ -74,13 +95,13 @@ export function StartTestDialog({ test, onClose }: { test: Test | null; onClose:
 
   const meta = () => {
     if (mode === "exam") {
-      if (examScope === "full") return "200 câu · 120 phút · Bấm giờ, không giải thích";
-      if (examScope === "listening") return "100 câu · 45 phút · Chỉ nghe";
-      if (examScope === "reading") return "100 câu · 75 phút · Chỉ đọc";
-      return `${selectedParts.length} part đã chọn · Bấm giờ theo chuẩn`;
+      if (examScope === "full") return `${counts.total} câu · ${fullMinutes} phút · Bấm giờ, không giải thích`;
+      if (examScope === "listening") return `${counts.listening} câu · ${minutes("listening")} phút · Chỉ nghe`;
+      if (examScope === "reading") return `${counts.reading} câu · ${minutes("reading")} phút · Chỉ đọc`;
+      return `${selectedParts.length} part đã chọn · ${selectedCount} câu · Bấm giờ theo chuẩn`;
     }
     if (practiceScope === "all") return "Không bấm giờ · Có AI giải thích từng câu";
-    return `${selectedParts.length} part đã chọn · Có AI giải thích`;
+    return `${selectedParts.length} part đã chọn · ${selectedCount} câu · Có AI giải thích`;
   };
 
   return (
@@ -112,23 +133,27 @@ export function StartTestDialog({ test, onClose }: { test: Test | null; onClose:
                 active={examScope === "full"}
                 icon={<FileText className="h-4 w-4" />}
                 title="Full test"
-                desc="200 câu · 120 phút"
+                desc={`${counts.total} câu · ${fullMinutes} phút`}
                 onClick={() => setExamScope("full")}
               />
+              {counts.listening > 0 && (
               <ScopeCard
                 active={examScope === "listening"}
                 icon={<Headphones className="h-4 w-4" />}
                 title="Listening test"
-                desc="100 câu · 45 phút"
+                desc={`${counts.listening} câu · ${minutes("listening")} phút`}
                 onClick={() => setExamScope("listening")}
               />
+              )}
+              {counts.reading > 0 && (
               <ScopeCard
                 active={examScope === "reading"}
                 icon={<BookOpen className="h-4 w-4" />}
                 title="Reading test"
-                desc="100 câu · 75 phút"
+                desc={`${counts.reading} câu · ${minutes("reading")} phút`}
                 onClick={() => setExamScope("reading")}
               />
+              )}
               <ScopeCard
                 active={examScope === "part"}
                 icon={<Filter className="h-4 w-4" />}
@@ -139,6 +164,8 @@ export function StartTestDialog({ test, onClose }: { test: Test | null; onClose:
             </div>
             {examScope === "part" && (
               <PartPicker
+                listening={withCount(listeningParts)}
+                reading={withCount(readingParts)}
                 selected={selectedParts}
                 onToggle={togglePart}
               />
@@ -152,7 +179,7 @@ export function StartTestDialog({ test, onClose }: { test: Test | null; onClose:
                 active={practiceScope === "all"}
                 icon={<Sparkles className="h-4 w-4" />}
                 title="Toàn bộ đề"
-                desc="Làm tất cả 200 câu, có giải thích"
+                desc={`Làm tất cả ${counts.total} câu, có giải thích`}
                 onClick={() => setPracticeScope("all")}
               />
               <ScopeCard
@@ -165,6 +192,8 @@ export function StartTestDialog({ test, onClose }: { test: Test | null; onClose:
             </div>
             {practiceScope === "part" && (
               <PartPicker
+                listening={withCount(listeningParts)}
+                reading={withCount(readingParts)}
                 selected={selectedParts}
                 onToggle={togglePart}
               />
@@ -237,28 +266,36 @@ function ScopeCard({
 }
 
 function PartPicker({
+  listening,
+  reading,
   selected,
   onToggle,
 }: {
+  listening: PartInfo[];
+  reading: PartInfo[];
   selected: string[];
   onToggle: (id: string) => void;
 }) {
   return (
     <div className="space-y-3 rounded-xl border bg-muted/30 p-3">
-      <PartGroup
-        label="Listening"
-        icon={<Headphones className="h-3.5 w-3.5" />}
-        parts={listeningParts}
-        selected={selected}
-        onToggle={onToggle}
-      />
-      <PartGroup
-        label="Reading"
-        icon={<BookOpen className="h-3.5 w-3.5" />}
-        parts={readingParts}
-        selected={selected}
-        onToggle={onToggle}
-      />
+      {listening.length > 0 && (
+        <PartGroup
+          label="Listening"
+          icon={<Headphones className="h-3.5 w-3.5" />}
+          parts={listening}
+          selected={selected}
+          onToggle={onToggle}
+        />
+      )}
+      {reading.length > 0 && (
+        <PartGroup
+          label="Reading"
+          icon={<BookOpen className="h-3.5 w-3.5" />}
+          parts={reading}
+          selected={selected}
+          onToggle={onToggle}
+        />
+      )}
     </div>
   );
 }
@@ -272,7 +309,7 @@ function PartGroup({
 }: {
   label: string;
   icon: React.ReactNode;
-  parts: { id: string; name: string; desc: string; count: number }[];
+  parts: PartInfo[];
   selected: string[];
   onToggle: (id: string) => void;
 }) {

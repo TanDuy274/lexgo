@@ -2,10 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LogOut, User as UserIcon, Search, Bell } from "lucide-react";
+import { LogOut, User as UserIcon } from "lucide-react";
 import { CraneIcon } from "@/components/lexgo/crane-icon";
 import { SidebarTrigger } from "@/components/ui/sidebar";
-import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -18,6 +17,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useAuth } from "@/lib/auth";
+import { NotificationBell } from "@/components/notification-bell";
 
 export function TopBar() {
   const { user, signOut } = useAuth();
@@ -34,14 +34,6 @@ export function TopBar() {
   return (
     <header className="sticky top-0 z-20 flex h-16 items-center gap-2 border-b bg-background px-4 sm:gap-4 sm:px-8">
       <SidebarTrigger />
-      <div className="relative hidden w-full max-w-sm md:block">
-        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          placeholder="Tìm câu hỏi, chủ đề ngữ pháp, từ vựng…"
-          aria-label="Tìm kiếm"
-          className="h-10 pl-9"
-        />
-      </div>
       <div className="ml-auto flex items-center gap-2">
         <Button
           variant="ghost"
@@ -51,9 +43,7 @@ export function TopBar() {
         >
           <CraneIcon className="text-secondary" /> Hỏi AI Coach
         </Button>
-        <Button variant="ghost" size="icon" aria-label="Thông báo">
-          <Bell />
-        </Button>
+        {user && <NotificationBell />}
         {user ? (
           <DropdownMenu>
             <DropdownMenuTrigger

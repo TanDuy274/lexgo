@@ -1,10 +1,10 @@
-import { CheckCircle2, Bookmark } from "lucide-react";
+import { CheckCircle2, Bookmark, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { quickSaveWord } from "@/lib/vocab-api";
 import { CraneIcon } from "@/components/lexgo/crane-icon";
 import { cn } from "@/lib/utils";
 import { QuestionGroup, QuestionData } from "@/types/exam";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Switch } from "@/components/ui/switch";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -19,6 +19,7 @@ export function QuestionListPane({
   select,
   isReview,
   showTranslation,
+  hideAssist,
 }: {
   g: QuestionGroup;
   isPractice: boolean;
@@ -26,10 +27,26 @@ export function QuestionListPane({
   select: (qd: QuestionData) => (k: string) => void;
   isReview?: boolean;
   showTranslation?: boolean;
+  /** Đề thuộc mục Full test (Full / Mini): không có công tắc dịch câu hỏi / đáp án / giải thích */
+  hideAssist?: boolean;
 }) {
+  // Chuyển sang câu / nhóm khác thì cuộn khung đáp án về đầu (khung này cuộn riêng khi nhóm có nhiều câu)
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, [g.id]);
+
   const [showQTrans, setShowQTrans] = useState<Record<string, boolean>>({});
   const [showOTrans, setShowOTrans] = useState<Record<string, boolean>>({});
   const [showExp, setShowExp] = useState<Record<string, boolean>>({});
+  const [showScript, setShowScript] = useState<Record<string, boolean>>({});
+  // Bản dịch đáp án lấy theo yêu cầu (câu chưa có trong DB thì AI dịch, server lưu lại): id câu → nhãn → bản dịch
+  const [fetchedOptTrans, setFetchedOptTrans] = useState<
+    Record<string, Record<string, string>>
+  >({});
+  const [optTransStatus, setOptTransStatus] = useState<
+    Record<string, "loading" | "error">
+  >({});
   const [aiExps, setAiExps] = useState<Record<string, string>>({});
   // Giải thích của người soạn: API đề thi không gửi cho học viên (tránh lộ đáp án), lấy qua /explain
   const [authorExps, setAuthorExps] = useState<Record<string, string>>({});
@@ -76,10 +93,48 @@ export function QuestionListPane({
       g.questions.length > 0 &&
       g.questions.every((q) => answers[q.n] != null));
 
+  // Part 1 / 2 không có bài nghe chung: lời thoại của từng câu là câu hỏi (Part 2) + các đáp án được đọc lên
+  const isPart12 = ["part_1", "P1", "part_2", "P2"].includes(g.partCode);
+
   const toggleQTrans = (id: string) =>
     setShowQTrans((prev) => ({ ...prev, [id]: !prev[id] }));
-  const toggleOTrans = (id: string) =>
-    setShowOTrans((prev) => ({ ...prev, [id]: !prev[id] }));
+  const optTransOf = (qd: QuestionData, k: string, own?: string) =>
+    own || fetchedOptTrans[qd.id]?.[k];
+  const fetchOptTrans = async (qd: QuestionData) => {
+    setOptTransStatus((prev) => ({ ...prev, [qd.id]: "loading" }));
+    try {
+      const { apiFetch } = await import("@/lib/api");
+      const res = await apiFetch(
+        `/api/content-svc/questions/${qd.id}/translate-choices`,
+        { method: "POST" },
+      );
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.choices) throw new Error(data?.message);
+      const byLabel: Record<string, string> = {};
+      for (const c of data.choices as { label: string; translation: string | null }[])
+        if (c.translation) byLabel[c.label] = c.translation;
+      setFetchedOptTrans((prev) => ({ ...prev, [qd.id]: byLabel }));
+      setOptTransStatus((prev) => {
+        const next = { ...prev };
+        delete next[qd.id];
+        return next;
+      });
+    } catch (err) {
+      console.error(err);
+      setOptTransStatus((prev) => ({ ...prev, [qd.id]: "error" }));
+    }
+  };
+  const toggleOTrans = (qd: QuestionData) => {
+    const willShow = !showOTrans[qd.id];
+    setShowOTrans((prev) => ({ ...prev, [qd.id]: willShow }));
+    // Có đáp án chưa được dịch: nhờ AI dịch (lần đầu), lần sau server trả thẳng từ DB
+    if (
+      willShow &&
+      optTransStatus[qd.id] !== "loading" &&
+      qd.options.some((o) => !optTransOf(qd, o.k, o.translation))
+    )
+      fetchOptTrans(qd);
+  };
   /** `ai`: hỏi AI giải thích thêm (RAG + nguồn tham chiếu), sinh lần đầu rồi server cache lại */
   const fetchExplanation = async (id: string, ai: boolean) => {
     setLoadingAi((prev) => ({ ...prev, [id]: true }));
@@ -117,7 +172,7 @@ export function QuestionListPane({
   };
 
   return (
-    <div className="flex-1 space-y-8 overflow-y-auto pr-2">
+    <div ref={scrollRef} className="flex-1 space-y-8 overflow-y-auto pr-2">
       {g.questions.map((qd) => {
         const revealed = isPractice && (isReview || answers[qd.n] != null);
         return (
@@ -154,12 +209,6 @@ export function QuestionListPane({
                 const isCorrect = revealed && !!correct && opt.k === correct;
                 const isWrong =
                   revealed && !!correct && selected && opt.k !== correct;
-                const isPart12 =
-                  g.partCode === "part_1" ||
-                  g.partCode === "P1" ||
-                  g.partCode === "part_2" ||
-                  g.partCode === "P2";
-
                 return (
                   <button
                     type="button"
@@ -204,56 +253,98 @@ export function QuestionListPane({
             </div>
 
             {/* Toggle Switches */}
-            <div className="mt-4 flex flex-wrap items-center gap-6 border-t pt-4">
-              <div className="flex items-center space-x-2">
-                <Switch
-                  id={`qtrans-${qd.id}`}
-                  checked={showQTrans[qd.id] || false}
-                  onCheckedChange={() => toggleQTrans(qd.id)}
-                  disabled={!isGroupCompleted}
-                />
-                <label
-                  htmlFor={`qtrans-${qd.id}`}
-                  className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
-                >
-                  Dịch câu hỏi
-                </label>
-              </div>
+            {!hideAssist && (
+              <div className="mt-4 flex flex-wrap items-center gap-6 border-t pt-4">
+                <div className="flex items-center space-x-2">
+                  <Switch
+                    id={`qtrans-${qd.id}`}
+                    checked={showQTrans[qd.id] || false}
+                    onCheckedChange={() => toggleQTrans(qd.id)}
+                    disabled={!isGroupCompleted}
+                  />
+                  <label
+                    htmlFor={`qtrans-${qd.id}`}
+                    className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                  >
+                    Dịch câu hỏi
+                  </label>
+                </div>
 
-              <div className="flex items-center space-x-2">
-                <Switch
-                  id={`otrans-${qd.id}`}
-                  checked={showOTrans[qd.id] || false}
-                  onCheckedChange={() => toggleOTrans(qd.id)}
-                  disabled={!isGroupCompleted}
-                />
-                <label
-                  htmlFor={`otrans-${qd.id}`}
-                  className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
-                >
-                  Dịch đáp án
-                </label>
-              </div>
+                <div className="flex items-center space-x-2">
+                  <Switch
+                    id={`otrans-${qd.id}`}
+                    checked={showOTrans[qd.id] || false}
+                    onCheckedChange={() => toggleOTrans(qd)}
+                    disabled={!isGroupCompleted}
+                  />
+                  <label
+                    htmlFor={`otrans-${qd.id}`}
+                    className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                  >
+                    Dịch đáp án
+                  </label>
+                </div>
+
+                {isPart12 && (
+                <div className="flex items-center space-x-2">
+                  <Switch
+                    id={`script-${qd.id}`}
+                    checked={showScript[qd.id] || false}
+                    onCheckedChange={() =>
+                      setShowScript((prev) => ({ ...prev, [qd.id]: !prev[qd.id] }))
+                    }
+                    disabled={!isGroupCompleted}
+                  />
+                  <label
+                    htmlFor={`script-${qd.id}`}
+                    className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                  >
+                    Transcript
+                  </label>
+                </div>
+              )}
 
               {/* Luôn hiện nút AI Giải thích nếu đã làm xong câu */}
-              <div className="flex items-center space-x-2">
-                <Switch
-                  id={`exp-${qd.id}`}
-                  checked={showExp[qd.id] || false}
-                  onCheckedChange={() => toggleExp(qd.id)}
-                  disabled={!isGroupCompleted || loadingAi[qd.id]}
-                />
-                <label
-                  htmlFor={`exp-${qd.id}`}
-                  className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer flex items-center gap-1.5"
-                >
-                  Giải thích
-                </label>
+                <div className="flex items-center space-x-2">
+                  <Switch
+                    id={`exp-${qd.id}`}
+                    checked={showExp[qd.id] || false}
+                    onCheckedChange={() => toggleExp(qd.id)}
+                    disabled={!isGroupCompleted || loadingAi[qd.id]}
+                  />
+                  <label
+                    htmlFor={`exp-${qd.id}`}
+                    className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer flex items-center gap-1.5"
+                  >
+                    Giải thích
+                  </label>
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Toggled Contents */}
             <div className="space-y-4">
+              {isPart12 && showScript[qd.id] && (
+                <div className="mt-4 rounded-lg border bg-muted/30 p-3">
+                  <div className="mb-1 text-xs font-semibold text-primary">Transcript:</div>
+                  <div className="space-y-1 text-sm">
+                    {qd.content && <div className="font-medium">{qd.content}</div>}
+                    {qd.options.map((opt) => (
+                      <div
+                        key={`script-${opt.k}`}
+                        className={cn(
+                          "text-muted-foreground",
+                          correctOf(qd) === opt.k && "font-semibold text-success",
+                        )}
+                      >
+                        <span className="mr-1 font-semibold">{opt.k}.</span>
+                        {opt.t}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {(showTranslation || showQTrans[qd.id]) && qd.translation && (
                 <div className="rounded-lg bg-muted/30 p-3 mt-4 border">
                   <div className="text-xs font-semibold text-primary mb-1">
@@ -266,26 +357,46 @@ export function QuestionListPane({
               )}
 
               {(showTranslation || showOTrans[qd.id]) &&
-                qd.options.some((o) => o.translation) && (
+                (qd.options.some((o) => optTransOf(qd, o.k, o.translation)) ||
+                  optTransStatus[qd.id]) && (
                   <div className="rounded-lg bg-muted/30 p-3 mt-2 border">
                     <div className="text-xs font-semibold text-primary mb-2">
                       Dịch đáp án:
                     </div>
-                    <div className="space-y-1.5">
-                      {qd.options.map((opt) =>
-                        opt.translation ? (
-                          <div
-                            key={`trans-${opt.k}`}
-                            className="text-sm text-muted-foreground"
-                          >
-                            <span className="font-semibold text-foreground/80 mr-1">
-                              {opt.k}.
-                            </span>
-                            {opt.translation}
-                          </div>
-                        ) : null,
-                      )}
-                    </div>
+                    {optTransStatus[qd.id] === "loading" ? (
+                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" /> AI đang
+                        dịch đáp án…
+                      </div>
+                    ) : optTransStatus[qd.id] === "error" ? (
+                      <div className="flex items-center gap-2 text-sm text-destructive">
+                        AI chưa dịch được đáp án.
+                        <button
+                          type="button"
+                          onClick={() => fetchOptTrans(qd)}
+                          className="font-semibold underline"
+                        >
+                          Thử lại
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {qd.options.map((opt) => {
+                          const vi = optTransOf(qd, opt.k, opt.translation);
+                          return vi ? (
+                            <div
+                              key={`trans-${opt.k}`}
+                              className="text-sm text-muted-foreground"
+                            >
+                              <span className="font-semibold text-foreground/80 mr-1">
+                                {opt.k}.
+                              </span>
+                              {vi}
+                            </div>
+                          ) : null;
+                        })}
+                      </div>
+                    )}
                   </div>
                 )}
 

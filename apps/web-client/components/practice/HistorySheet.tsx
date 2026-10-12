@@ -5,7 +5,8 @@ import Link from "next/link";
 import { format } from "date-fns";
 import {
   Clock,
-  ArrowRight,
+  Eye,
+  RotateCcw,
   BookOpen,
   Headphones,
   FileText,
@@ -131,6 +132,12 @@ export function HistorySheet({
                   attempt.scope !== "reading" &&
                   !totalScore);
 
+              // Số câu chưa đúng của lượt này (lượt đúng hết thì không có gì để làm lại)
+              const wrongCount = Math.max(
+                0,
+                (attempt.scores?.partsTotal ?? 0) - (attempt.scores?.partsCorrect ?? 0),
+              );
+
               return (
                 <Card
                   key={attempt.id}
@@ -193,22 +200,32 @@ export function HistorySheet({
                     <Button
                       size="sm"
                       variant="outline"
-                      render={<Link href={`/practice/results/${attempt.id}`} />}
-                      nativeButton={false}
-                    >
-                      Kết quả <ArrowRight />
-                    </Button>
-                    <Button
-                      size="sm"
                       render={
                         <Link
-                          href={`/exam/${attempt.testId}?mode=practice&sourceAttemptId=${attempt.id}&scope=${attempt.scope || "full"}&filter=wrong`}
+                          href={`/exam/${attempt.testId}?mode=review&attemptId=${attempt.id}&scope=${attempt.scope || "full"}`}
                         />
                       }
                       nativeButton={false}
                     >
-                      Làm lại câu sai
+                      <Eye /> Xem lại
                     </Button>
+                    {wrongCount > 0 ? (
+                      <Button
+                        size="sm"
+                        render={
+                          <Link
+                            href={`/exam/${attempt.testId}?mode=practice&sourceAttemptId=${attempt.id}&scope=${attempt.scope || "full"}&filter=wrong`}
+                          />
+                        }
+                        nativeButton={false}
+                      >
+                        <RotateCcw /> Làm lại câu sai ({wrongCount})
+                      </Button>
+                    ) : (
+                      <Button size="sm" disabled title="Lần này bạn không sai câu nào">
+                        <RotateCcw /> Làm lại câu sai
+                      </Button>
+                    )}
                   </div>
                 </Card>
               );

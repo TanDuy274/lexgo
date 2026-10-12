@@ -21,7 +21,12 @@ def normalize_ipa(p: str | None) -> str:
 
 
 def _clean(item: dict) -> dict:
-    item["pronunciation"] = normalize_ipa(item.get("pronunciation"))
+    """Chuẩn hoá phiên âm và gom theo giọng: pronunciation_variants = { us, uk } (giọng nào trống thì bỏ);
+    `pronunciation` = phiên âm chính (Mỹ, không có thì Anh, không có nữa thì giá trị cũ LLM trả)."""
+    us = normalize_ipa(item.pop("pronunciation_us", ""))
+    uk = normalize_ipa(item.pop("pronunciation_uk", ""))
+    item["pronunciation_variants"] = {k: v for k, v in (("us", us), ("uk", uk)) if v}
+    item["pronunciation"] = us or uk or normalize_ipa(item.get("pronunciation"))
     return item
 
 SYSTEM_PROMPT = """
@@ -34,7 +39,8 @@ Bạn bắt buộc phải trả về kết quả dưới định dạng JSON kh�
   "meaning_vi": "Nghĩa tiếng Việt ngắn gọn, chính xác nhất trong bối cảnh TOEIC",
   "meaning_en": "Nghĩa tiếng Anh ngắn gọn, chính xác nhất",
   "part_of_speech": "Từ loại (noun, verb, adj, adv, prep, conj, pron, phrase, phrasal verb)",
-  "pronunciation": "Phiên âm IPA chuẩn",
+  "pronunciation_us": "Phiên âm IPA giọng Mỹ (General American), vd /ˈmemoʊ/",
+  "pronunciation_uk": "Phiên âm IPA giọng Anh (British, Received Pronunciation), vd /ˈmeməʊ/",
   "example_sentence": "Một câu ví dụ tiếng Anh ngắn gọn, tự nhiên, và PHẢI mang đậm ngữ cảnh của đề thi TOEIC",
   "example_translation": "Bản dịch tiếng Việt tự nhiên của câu ví dụ",
   "word_family": [{{"word": "carrier", "part_of_speech": "noun", "meaning_vi": "hãng vận chuyển"}}],
@@ -49,7 +55,7 @@ Bạn bắt buộc phải trả về kết quả dưới định dạng JSON kh�
 LƯU Ý QUAN TRỌNG:
 1. Bạn KHÔNG ĐƯỢC TỰ ĐỘNG SỬA LỖI CHÍNH TẢ để tiếp tục sinh dữ liệu. Nếu từ vựng bị sai chính tả (ví dụ: 'accomplit' thay vì 'accomplish'), hoặc là từ vô nghĩa, bạn PHẢI trả về `"is_valid": false` và để trống các trường còn lại. NẾU BẠN ĐOÁN ĐƯỢC từ người dùng muốn nhập (ví dụ gõ sai), hãy điền từ đúng vào trường `"suggested_word"`.
 2. Từ loại (part_of_speech) CHỈ được chọn 1 trong các giá trị sau: noun, verb, adj, adv, prep, conj, pron, phrase, phrasal verb.
-3. pronunciation phải được đặt trong cặp dấu / / (vd: /əˈkɒmplɪʃ/), viết bằng ký tự IPA chuẩn (ɪ ʊ ɔ ə æ ʌ θ ð ʃ ʒ ŋ ː ˈ ˌ), KHÔNG dùng chữ hoa I, U, Ɔ hay dấu : ' thay cho ː ˈ.
+3. pronunciation_us và pronunciation_uk là HAI phiên âm riêng của giọng Mỹ và giọng Anh (khác nhau ở nguyên âm / âm r, vd. memo: /ˈmemoʊ/ và /ˈmeməʊ/; nếu hai giọng đọc giống nhau thì viết giống nhau). Mỗi phiên âm đặt trong cặp dấu / / (vd: /əˈkɑːmplɪʃ/), viết bằng ký tự IPA chuẩn (ɪ ʊ ɔ ə æ ʌ θ ð ʃ ʒ ŋ ː ˈ ˌ), KHÔNG dùng chữ hoa I, U, Ɔ hay dấu : ' thay cho ː ˈ.
 4. Dựa vào danh sách chủ đề sau đây, BẮT BUỘC chọn MỘT `topic_id` phù hợp nhất (chỉ trả về phần SỐ của ID, tuyệt đối không trả về null):
 {topic_list}
 5. Từ liên quan:
@@ -70,7 +76,8 @@ Kết quả trả về bắt buộc phải là JSON có định dạng:
       "meaning_vi": "Nghĩa tiếng Việt",
       "meaning_en": "Nghĩa tiếng Anh",
       "part_of_speech": "Từ loại (noun, verb, adj, adv, prep, conj, pron, phrase, phrasal verb)",
-      "pronunciation": "/IPA/",
+      "pronunciation_us": "/IPA giọng Mỹ/",
+      "pronunciation_uk": "/IPA giọng Anh/",
       "example_sentence": "Ví dụ TOEIC",
       "example_translation": "Bản dịch tiếng Việt tự nhiên của câu ví dụ",
       "word_family": [{{"word": "carrier", "part_of_speech": "noun", "meaning_vi": "hãng vận chuyển"}}],
@@ -86,6 +93,7 @@ Kết quả trả về bắt buộc phải là JSON có định dạng:
 LƯU Ý QUAN TRỌNG:
 1. Từ loại (part_of_speech) CHỈ được chọn 1 trong: noun, verb, adj, adv, prep, conj, pron, phrase, phrasal verb.
 2. Cấp độ (difficulty) NÊN dùng chuẩn CEFR (A1, A2, B1, B2, C1, C2) trừ khi có yêu cầu khác.
+   Phiên âm: pronunciation_us (giọng Mỹ) và pronunciation_uk (giọng Anh) là hai phiên âm IPA riêng, mỗi cái đặt trong / / và dùng ký tự IPA chuẩn (ɪ ʊ ɔ ə æ ʌ θ ð ʃ ʒ ŋ ː ˈ ˌ).
 3. Dựa vào danh sách chủ đề sau đây, BẮT BUỘC chọn MỘT `topic_id` phù hợp nhất cho mỗi từ:
 {topic_list}
 4. Từ liên quan của mỗi từ:

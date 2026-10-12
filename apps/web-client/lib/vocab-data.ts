@@ -1,5 +1,6 @@
 export type MasteryLevel = "new" | "learning" | "reviewing" | "mastered";
-export type SrsQuality = "again" | "hard" | "good" | "easy";
+/** known = "Tôi đã biết từ này" (chỉ thẻ mới; xem content-svc srs.ts) */
+export type SrsQuality = "again" | "hard" | "good" | "easy" | "known";
 export type StudyMode = "flashcard" | "quiz" | "typing";
 
 export interface WordProgress {
@@ -22,6 +23,8 @@ export interface VocabWord {
   word: string;
   pos: string;
   phonetic: string;
+  /** Phiên âm IPA theo giọng: { us, uk }; rỗng thì chỉ có `phonetic` chung */
+  phoneticVariants: Record<string, string>;
   meaning: string;
   meaningEn: string;
   example: string;

@@ -158,6 +158,11 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /* Tailwind v4 để con trỏ mặc định trên nút: nút bấm được thì hiện bàn tay (nút bị khóa giữ mũi tên) */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
   html,
   body {
     font-family: var(--font-sans);

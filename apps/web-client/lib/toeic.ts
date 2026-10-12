@@ -42,3 +42,31 @@ export function targetedPracticeHref(opts: {
 export function dictationHref(testId: string, partId: number) {
   return `/practice/dictation/${testId}?part=${partId}`;
 }
+
+/** Số câu thật của một đề theo Part ("P1".."P7"), content-svc GET /tests trả về `partCounts` */
+export type PartCounts = Record<string, number>;
+
+const sumParts = (pc: PartCounts, parts: number[]) => parts.reduce((n, p) => n + (pc[`P${p}`] ?? 0), 0);
+
+/** Số câu Nghe (Part 1–4), Đọc (Part 5–7) và tổng của một đề */
+export function skillCounts(pc: PartCounts) {
+  const listening = sumParts(pc, [1, 2, 3, 4]);
+  const reading = sumParts(pc, [5, 6, 7]);
+  return { listening, reading, total: listening + reading };
+}
+
+/**
+ * Thời gian (phút) khi làm riêng phần Nghe / Đọc. Full test theo chuẩn 45 / 75 phút; Mini và đề khác chia
+ * theo tỉ lệ số câu trên thời lượng của đề (Mini 58 câu · 36 phút → phần Nghe 31 câu ≈ 19 phút).
+ */
+export function skillMinutes(
+  skill: "listening" | "reading",
+  test: { type?: string | null; durationMinutes?: number | null },
+  counts: { listening: number; reading: number },
+) {
+  if (test.type === "full_test") return skill === "listening" ? 45 : 75;
+  const total = counts.listening + counts.reading;
+  const duration = test.durationMinutes ?? 0;
+  if (!total || !duration) return skill === "listening" ? 45 : 75;
+  return Math.max(1, Math.round((duration * counts[skill]) / total));
+}

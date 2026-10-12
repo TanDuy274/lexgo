@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
+  Eye,
   Layers,
-  List,
   ListChecks,
   Keyboard,
   Loader2,
@@ -35,7 +35,7 @@ import {
   updateVocabularySet,
 } from "@/lib/vocab-api";
 import { FlashcardSession, QuizMode, TypingMode } from "./StudyModes";
-import { WordList } from "./WordList";
+import { WordBrowser } from "./WordBrowser";
 import { AddWordsDialog, DeckFormDialog, EditWordDialog } from "./DeckDialogs";
 
 /** Số từ mới tối đa mỗi phiên (từ đến hạn ôn luôn được lấy hết) */
@@ -179,11 +179,11 @@ export function DeckStudy({
       ) : (
         <Tabs value={tab} onValueChange={changeTab} className="space-y-5">
           <TabsList className="h-11 rounded-xl bg-muted/60 p-1">
+            <TabsTrigger value="browse" className="rounded-lg px-4 text-sm data-[state=active]:shadow-sm">
+              <Eye className="mr-2 h-4 w-4" /> Xem từ
+            </TabsTrigger>
             <TabsTrigger value="learn" className="rounded-lg px-4 text-sm data-[state=active]:shadow-sm">
               <Layers className="mr-2 h-4 w-4" /> Học
-            </TabsTrigger>
-            <TabsTrigger value="list" className="rounded-lg px-4 text-sm data-[state=active]:shadow-sm">
-              <List className="mr-2 h-4 w-4" /> Danh sách từ
             </TabsTrigger>
             <TabsTrigger value="quiz" className="rounded-lg px-4 text-sm data-[state=active]:shadow-sm">
               <ListChecks className="mr-2 h-4 w-4" /> Trắc nghiệm
@@ -193,6 +193,14 @@ export function DeckStudy({
             </TabsTrigger>
           </TabsList>
 
+          <TabsContent value="browse" className="mt-0">
+            {/* Sửa / xóa từ chỉ có ở bộ cá nhân của chính học viên; bộ hệ thống chỉnh từ trang admin (kể cả khi đăng nhập admin) */}
+            <WordBrowser
+              words={deck.words}
+              onEdit={deck.canManage && isPersonalDeck ? setEditing : undefined}
+              onRemove={deck.canManage && isPersonalDeck ? removeWord : undefined}
+            />
+          </TabsContent>
           <TabsContent value="learn" className="mt-0">
             <FlashcardSession
               load={loadSession}
@@ -214,14 +222,6 @@ export function DeckStudy({
                   </div>
                 </div>
               }
-            />
-          </TabsContent>
-          <TabsContent value="list" className="mt-0">
-            <WordList
-              words={deck.words}
-              canManage={deck.canManage}
-              onEdit={setEditing}
-              onRemove={removeWord}
             />
           </TabsContent>
           <TabsContent value="quiz" className="mt-0">

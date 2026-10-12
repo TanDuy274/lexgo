@@ -38,6 +38,8 @@ export type Vocabulary = {
   word: string;
   language?: string;
   pronunciation?: string;
+  /** Phiên âm theo giọng: { us, uk } */
+  pronunciationVariants?: Record<string, string>;
   pos?: string;
   partOfSpeech?: string;
   meaningVi?: string;

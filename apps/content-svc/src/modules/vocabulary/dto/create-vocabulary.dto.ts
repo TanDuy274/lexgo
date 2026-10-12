@@ -77,6 +77,11 @@ export class CreateVocabularyDto {
   @IsString()
   pronunciation?: string;
 
+  /** { us: "/…/", uk: "/…/" }: phiên âm theo giọng (tiếng Anh); null / rỗng = gỡ giọng đó */
+  @IsOptional()
+  @IsObject()
+  pronunciationVariants?: Record<string, string | null>;
+
   @IsOptional()
   @IsUrl({ require_tld: false })
   audioUrl?: string;

@@ -3,6 +3,7 @@
 import { useState, useMemo, useEffect, useCallback } from "react";
 import {
   RotateCw,
+  CheckCircle2,
   Volume2,
   Check,
   X,
@@ -18,11 +19,12 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { SrsQuality, VocabWord } from "@/lib/vocab-data";
-import { evaluateWord } from "@/lib/vocab-api";
+import { evaluateWord, searchVocabulary } from "@/lib/vocab-api";
 import { ACCENTS, audioFor, pronounce, setPreferredAccent } from "./pronounce";
 import { WordDetails, hasWordDetails } from "./WordDetails";
+import { PhoneticText, hasDistinctAccentIpa } from "./PhoneticText";
 
-function shuffle<T>(list: T[]): T[] {
+export function shuffle<T>(list: T[]): T[] {
   const a = [...list];
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -43,8 +45,12 @@ function record(
     .catch(() => toast.error("Không lưu được tiến độ, kiểm tra kết nối mạng."));
 }
 
+/** Cả hai giọng đều có audio và phiên âm khác nhau → ghép phiên âm dưới từng nút nghe */
+export const pairedIpa = (w: VocabWord) =>
+  hasDistinctAccentIpa(w) && Object.keys(ACCENTS).filter((a) => w.audioVariants[a]).length >= 2;
+
 /** Một nút "Nghe"; từ có nhiều giọng (Mỹ / Anh) thì mỗi giọng một nút, bấm giọng nào thì nhớ giọng đó */
-function SpeakButton({ w, className }: { w: VocabWord; className?: string }) {
+export function SpeakButton({ w, className, showIpa }: { w: VocabWord; className?: string; showIpa?: boolean }) {
   // Thứ tự cố định (Mỹ trước Anh); jsonb tự sắp khoá nên không dựa vào thứ tự của audioVariants
   const accents = Object.keys(ACCENTS).filter((a) => w.audioVariants[a]);
   if (accents.length < 2)
@@ -62,27 +68,30 @@ function SpeakButton({ w, className }: { w: VocabWord; className?: string }) {
       </Button>
     );
   return (
-    <div className={cn("flex justify-center gap-1", className)}>
+    <div className={cn("flex justify-center", showIpa ? "gap-5" : "gap-1", className)}>
       {accents.map((a) => (
-        <Button
-          key={a}
-          size="sm"
-          variant="ghost"
-          className="gap-1.5"
-          onClick={(e) => {
-            e.stopPropagation();
-            setPreferredAccent(a);
-            pronounce(w.word, w.audioVariants[a], a);
-          }}
-        >
-          <Volume2 className="h-4 w-4" /> {ACCENTS[a].label}
-        </Button>
+        <div key={a} className="flex flex-col items-center">
+          <Button
+            size="sm"
+            variant="ghost"
+            className="gap-1.5"
+            onClick={(e) => {
+              e.stopPropagation();
+              setPreferredAccent(a);
+              pronounce(w.word, w.audioVariants[a], a);
+            }}
+          >
+            <Volume2 className="h-4 w-4" /> {ACCENTS[a].label}
+          </Button>
+          {/* Phiên âm của đúng giọng này nằm ngay dưới nút nghe của nó */}
+          {showIpa && <span className="text-sm text-muted-foreground">{w.phoneticVariants[a]}</span>}
+        </div>
       ))}
     </div>
   );
 }
 
-function ExampleBox({ text, vi }: { text: string; vi?: string }) {
+export function ExampleBox({ text, vi }: { text: string; vi?: string }) {
   if (!text) return null;
   return (
     <div className="rounded-xl bg-muted/60 p-3 text-sm">
@@ -157,6 +166,7 @@ const RELEARN_PREVIEWS: Record<SrsQuality, string> = {
   hard: "1 ngày",
   good: "2 ngày",
   easy: "4 ngày",
+  known: "", // thẻ đã từng chấm trong phiên: không còn là thẻ mới nên không có nút "đã biết"
 };
 
 /**
@@ -180,7 +190,12 @@ export function FlashcardSession({
   const [flipped, setFlipped] = useState(false);
   // Mặt sau: họ từ / đồng nghĩa / trái nghĩa thu gọn, bấm "Xem chi tiết" mới mở (giữ thẻ gọn)
   const [details, setDetails] = useState(false);
-  const [tally, setTally] = useState<Record<SrsQuality, number>>({ again: 0, hard: 0, good: 0, easy: 0 });
+  // Lật thẻ luôn gập "Xem chi tiết" lại: chi tiết của mặt này không đi theo sang mặt kia
+  const flip = useCallback((next?: boolean) => {
+    setFlipped((f) => next ?? !f);
+    setDetails(false);
+  }, []);
+  const [tally, setTally] = useState<Record<SrsQuality, number>>({ again: 0, hard: 0, good: 0, easy: 0, known: 0 });
   const [loadError, setLoadError] = useState<string | null>(null);
   const [round, setRound] = useState(0);
 
@@ -195,6 +210,12 @@ export function FlashcardSession({
   }, [load, round]);
 
   const w = cards?.[i];
+  // Tự đọc từ một lần khi thẻ mới hiện ra (từ mới hoặc thẻ "Quên" quay lại); lật thẻ không đọc lại.
+  // Phụ thuộc vào vị trí thẻ: thẻ quay lại cùng id vẫn được đọc.
+  const hasCard = !!w;
+  useEffect(() => {
+    if (w) pronounce(w.word, audioFor(w));
+  }, [i, hasCard]); // eslint-disable-line react-hooks/exhaustive-deps
   const reviewedWords = new Set(cards?.slice(0, i).map((c) => c.id)).size;
 
   const grade = useCallback(
@@ -216,7 +237,7 @@ export function FlashcardSession({
       if (!w || (e.target as HTMLElement)?.closest("input, textarea")) return;
       if (e.code === "Space") {
         e.preventDefault();
-        setFlipped((f) => !f);
+        flip();
       } else if (flipped) {
         const g = GRADES.find((x) => x.key === e.key);
         if (g) grade(g.q);
@@ -224,7 +245,7 @@ export function FlashcardSession({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [w, flipped, grade]);
+  }, [w, flipped, grade, flip]);
 
   if (loadError)
     return <div className="p-10 text-center text-sm text-destructive">{loadError}</div>;
@@ -236,19 +257,20 @@ export function FlashcardSession({
     );
   if (cards.length === 0) return <>{emptyState}</>;
   if (!w) {
-    const total = tally.again + tally.hard + tally.good + tally.easy;
+    const total = tally.again + tally.hard + tally.good + tally.easy + tally.known;
     return (
       <RoundSummary
         title="Xong phiên học!"
         lines={[
           `Bạn đã ôn ${new Set(cards.map((c) => c.id)).size} từ qua ${total} lượt.`,
-          `Quên ${tally.again} · Khó ${tally.hard} · Tốt ${tally.good} · Dễ ${tally.easy}`,
+          `Quên ${tally.again} · Khó ${tally.hard} · Tốt ${tally.good} · Dễ ${tally.easy}` +
+            (tally.known ? ` · Đã biết ${tally.known}` : ""),
           "Các từ sẽ quay lại đúng lúc cần ôn.",
         ]}
         onRestart={() => {
           setCards(null);
           setI(0);
-          setTally({ again: 0, hard: 0, good: 0, easy: 0 });
+          setTally({ again: 0, hard: 0, good: 0, easy: 0, known: 0 });
           setRound((r) => r + 1);
         }}
         restartLabel="Tải thẻ còn lại"
@@ -277,7 +299,7 @@ export function FlashcardSession({
       <div
         role="button"
         tabIndex={0}
-        onClick={() => setFlipped((f) => !f)}
+        onClick={() => flip()}
         className="relative flex min-h-70 w-full cursor-pointer items-center justify-center rounded-3xl border bg-card p-8 text-center shadow-(--shadow-card) transition hover:shadow-lg sm:min-h-85"
       >
         {!flipped ? (
@@ -290,8 +312,9 @@ export function FlashcardSession({
             <div className="font-display text-4xl font-bold text-foreground sm:text-5xl">
               {w.word}
             </div>
-            {w.phonetic && <div className="text-sm text-muted-foreground">{w.phonetic}</div>}
-            <SpeakButton w={w} className="mt-2" />
+            {/* Mỹ / Anh đọc khác nhau: mỗi nút nghe kèm phiên âm của giọng đó; ngược lại hiện phiên âm chung phía trên */}
+            {!pairedIpa(w) && <PhoneticText w={w} className="block text-sm text-muted-foreground" />}
+            <SpeakButton w={w} showIpa={pairedIpa(w)} className="mt-2" />
           </div>
         ) : (
           <div className="space-y-3">
@@ -323,9 +346,22 @@ export function FlashcardSession({
 
       <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
         {!flipped ? (
-          <Button onClick={() => setFlipped(true)} size="lg" className="w-full min-w-50 sm:w-auto">
-            <RotateCw className="mr-2 h-4 w-4" /> Xem đáp án
-          </Button>
+          <>
+            <Button onClick={() => flip(true)} size="lg" className="w-full min-w-50 sm:w-auto">
+              <RotateCw className="mr-2 h-4 w-4" /> Xem đáp án
+            </Button>
+            {/* Chỉ với từ chưa từng ôn: bỏ qua từ đã biết sẵn, từ vẫn quay lại ôn một lần sau ít ngày để xác nhận */}
+            {!w.progress && previews.known && (
+              <Button
+                variant="outline"
+                size="lg"
+                className="w-full min-w-50 sm:w-auto"
+                onClick={() => grade("known")}
+              >
+                <CheckCircle2 className="mr-2 h-4 w-4" /> Tôi đã biết từ này
+              </Button>
+            )}
+          </>
         ) : (
           <div className="grid w-full grid-cols-2 gap-3 sm:grid-cols-4">
             {GRADES.map((g) => (
@@ -353,7 +389,10 @@ export function FlashcardSession({
 
 /* ---------- Trắc nghiệm ---------- */
 
-export const QUIZ_MIN_WORDS = 4;
+/** Số phương án mỗi câu; bộ từ ít hơn thì lấy thêm nghĩa gây nhiễu từ kho từ chung */
+const QUIZ_OPTIONS = 4;
+/** Cần ít nhất ngần này phương án (gồm đáp án đúng) mới ra được câu hỏi */
+const QUIZ_MIN_OPTIONS = 2;
 
 /** Chọn nghĩa đúng. Đúng/sai được ghi vào tiến độ (sai = quên; đúng chỉ đẩy lịch khi từ đến hạn). */
 export function QuizMode({ words, onAnswered }: { words: VocabWord[]; onAnswered?: () => void }) {
@@ -363,26 +402,53 @@ export function QuizMode({ words, onAnswered }: { words: VocabWord[]; onAnswered
   const [picked, setPicked] = useState<string | null>(null);
   const [missed, setMissed] = useState<VocabWord[]>([]);
 
+  // Bộ từ quá ít để có đủ 4 phương án: lấy thêm từ kho chung làm nghĩa gây nhiễu (null = đang tải)
+  const needExtra = pool.length > 0 && pool.length < QUIZ_OPTIONS;
+  const [extra, setExtra] = useState<VocabWord[] | null>(null);
+  useEffect(() => {
+    if (!needExtra) return;
+    let cancelled = false;
+    searchVocabulary("", 60)
+      .then((list) => !cancelled && setExtra(list.filter((x) => x.meaning)))
+      .catch(() => !cancelled && setExtra([])); // kho không tải được: vẫn làm với số phương án có sẵn
+    return () => {
+      cancelled = true;
+    };
+  }, [needExtra]);
+
   const w = order[i];
 
   const options = useMemo(() => {
     if (!w) return [];
     const meanings = new Set([w.meaning]);
-    // Ưu tiên phương án cùng từ loại cho khó đoán hơn
-    const others = shuffle(pool.filter((x) => x.id !== w.id)).sort(
-      (a, b) => Number(b.pos === w.pos) - Number(a.pos === w.pos),
-    );
-    for (const o of others) {
-      if (meanings.size >= 4) break;
+    // Ưu tiên phương án cùng từ loại cho khó đoán hơn; từ trong bộ trước, thiếu thì từ kho
+    const byPos = (list: VocabWord[]) =>
+      shuffle(list.filter((x) => x.id !== w.id)).sort((a, b) => Number(b.pos === w.pos) - Number(a.pos === w.pos));
+    for (const o of [...byPos(pool), ...byPos(extra ?? [])]) {
+      if (meanings.size >= QUIZ_OPTIONS) break;
       meanings.add(o.meaning);
     }
     return shuffle([...meanings]);
-  }, [w, pool]);
+  }, [w, pool, extra]);
 
-  if (pool.length < QUIZ_MIN_WORDS) {
+  if (pool.length === 0) {
     return (
       <div className="rounded-2xl border border-dashed p-10 text-center text-sm text-muted-foreground">
-        Cần ít nhất {QUIZ_MIN_WORDS} từ có nghĩa để làm trắc nghiệm.
+        Bộ này chưa có từ nào có nghĩa để làm trắc nghiệm.
+      </div>
+    );
+  }
+  if (needExtra && extra === null) {
+    return (
+      <div className="flex h-40 items-center justify-center">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+  if (w && options.length < QUIZ_MIN_OPTIONS) {
+    return (
+      <div className="rounded-2xl border border-dashed p-10 text-center text-sm text-muted-foreground">
+        Chưa đủ nghĩa để tạo phương án trắc nghiệm. Hãy thêm từ vào bộ rồi thử lại.
       </div>
     );
   }
@@ -436,7 +502,11 @@ export function QuizMode({ words, onAnswered }: { words: VocabWord[]; onAnswered
             <div className="mt-2 font-display text-3xl font-bold sm:text-4xl">{w.word}</div>
             <div className="mt-1 flex items-center justify-center gap-1 text-xs text-muted-foreground">
               {w.pos && <span>{w.pos}</span>}
-              {w.phonetic && <span>· {w.phonetic}</span>}
+              {(w.phonetic || Object.keys(w.phoneticVariants).length > 0) && (
+                <span>
+                  · <PhoneticText w={w} />
+                </span>
+              )}
               <SpeakButton w={w} className="h-6 px-1.5 text-xs" />
             </div>
           </div>

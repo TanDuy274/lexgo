@@ -36,6 +36,7 @@ interface ApiVocabulary {
   word: string;
   partOfSpeech: string | null;
   pronunciation: string | null;
+  pronunciationVariants?: Record<string, string> | null;
   audioUrl?: string | null;
   audioVariants?: Record<string, string> | null;
   meaningVi: string | null;
@@ -89,6 +90,7 @@ export function toWord(v: ApiVocabulary): VocabWord {
     word: v.word,
     pos: v.partOfSpeech || "",
     phonetic: v.pronunciation || "",
+    phoneticVariants: v.pronunciationVariants ?? {},
     meaning: v.meaningVi || "",
     meaningEn: v.meaningEn || "",
     example: v.exampleSentence || "",
@@ -209,11 +211,68 @@ export async function lookupWord(word: string): Promise<VocabWord | null> {
   return list.find((w) => w.word.toLowerCase() === lower) ?? null;
 }
 
+/** Thẻ từ AI điền sẵn (ai-svc POST /vocab/lookup, snake_case) */
+interface AiWordCard {
+  word: string;
+  meaning_vi: string;
+  meaning_en: string;
+  part_of_speech: string;
+  pronunciation: string;
+  pronunciation_variants?: Record<string, string>;
+  example_sentence: string;
+  example_translation: string;
+  difficulty: string;
+  word_family: { word: string; part_of_speech?: string | null; meaning_vi?: string }[];
+  synonyms: { word: string; part_of_speech?: string | null; meaning_vi?: string }[];
+  antonyms: { word: string; part_of_speech?: string | null; meaning_vi?: string }[];
+  collocations: { phrase: string; meaning_vi?: string }[];
+}
+
+const related = (l: AiWordCard["synonyms"]) =>
+  l.map((r) => ({ word: r.word, partOfSpeech: r.part_of_speech, meaningVi: r.meaning_vi }));
+
+/** Từ chưa có trong kho: AI điền sẵn thẻ (nghĩa theo câu đang đọc). Chỉ là bản nháp, chưa lưu đâu cả. */
+export async function aiLookupWord(word: string, sentence?: string): Promise<VocabWord> {
+  const res = await apiFetch("/api/ai-svc/vocab/lookup", jsonInit("POST", { word, sentence }));
+  const c = await readJson<AiWordCard>(res, "AI chưa tra được từ này");
+  return {
+    id: "",
+    word: c.word || word,
+    pos: c.part_of_speech || "",
+    phonetic: c.pronunciation || "",
+    phoneticVariants: c.pronunciation_variants ?? {},
+    meaning: c.meaning_vi || "",
+    meaningEn: c.meaning_en || "",
+    example: c.example_sentence || "",
+    exampleVi: c.example_translation || "",
+    family: related(c.word_family ?? []),
+    synonyms: related(c.synonyms ?? []),
+    antonyms: related(c.antonyms ?? []),
+    collocations: (c.collocations ?? []).map((x) => ({ phrase: x.phrase, meaningVi: x.meaning_vi })),
+    audioUrl: null,
+    audioVariants: {},
+    difficulty: c.difficulty || null,
+    topic: null,
+    isPersonal: true,
+    progress: null,
+  };
+}
+
 export async function quickSaveWord(input: {
   word: string;
   meaningVi?: string;
   exampleSentence?: string;
   partOfSpeech?: string;
+  pronunciation?: string;
+  pronunciationVariants?: Record<string, string>;
+  /** Phần AI điền sẵn: chỉ dùng khi từ chưa có trong kho (tạo từ cá nhân) */
+  meaningEn?: string;
+  exampleTranslation?: string;
+  difficulty?: string;
+  wordFamily?: VocabWord["family"];
+  synonyms?: VocabWord["synonyms"];
+  antonyms?: VocabWord["antonyms"];
+  collocations?: VocabWord["collocations"];
 }) {
   const res = await apiFetch(`${BASE}/vocabulary-sets/quick-save`, jsonInit("POST", input));
   return readJson<{ alreadySaved: boolean; source: "bank" | "personal"; setId: string }>(

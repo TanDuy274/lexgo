@@ -11,12 +11,15 @@ export function PassagePane({
   answers,
   isReview,
   showTranslation,
+  hideAssist,
 }: {
   g: QuestionGroup;
   isPractice: boolean;
   answers: Record<number, string>;
   isReview?: boolean;
   showTranslation?: boolean;
+  /** Đề thuộc mục Full test (Full / Mini): không có công tắc dịch bài đọc / transcript */
+  hideAssist?: boolean;
 }) {
   const [showPassageTrans, setShowPassageTrans] = useState(false);
   const [showTranscript, setShowTranscript] = useState(false);
@@ -113,41 +116,43 @@ export function PassagePane({
       </div>
 
       {/* Toggle Switches */}
-      <div className="mt-8 pt-4 border-t flex flex-wrap items-center gap-6">
-        {g.passageTranslation && (
-          <div className="flex items-center space-x-2">
-            <Switch
-              id="passage-trans"
-              checked={showPassageTrans}
-              onCheckedChange={setShowPassageTrans}
-              disabled={!isGroupCompleted}
-            />
-            <label
-              htmlFor="passage-trans"
-              className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
-            >
-              Dịch bài đọc
-            </label>
-          </div>
-        )}
+      {!hideAssist && (
+        <div className="mt-8 pt-4 border-t flex flex-wrap items-center gap-6">
+          {g.passageTranslation && (
+            <div className="flex items-center space-x-2">
+              <Switch
+                id="passage-trans"
+                checked={showPassageTrans}
+                onCheckedChange={setShowPassageTrans}
+                disabled={!isGroupCompleted}
+              />
+              <label
+                htmlFor="passage-trans"
+                className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+              >
+                Dịch bài đọc
+              </label>
+            </div>
+          )}
         
-        {g.transcript && (
-          <div className="flex items-center space-x-2">
-            <Switch
-              id="passage-transcript"
-              checked={showTranscript}
-              onCheckedChange={setShowTranscript}
-              disabled={!isGroupCompleted}
-            />
-            <label
-              htmlFor="passage-transcript"
-              className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
-            >
-              Hiển thị transcript
-            </label>
-          </div>
-        )}
-      </div>
+          {g.transcript && (
+            <div className="flex items-center space-x-2">
+              <Switch
+                id="passage-transcript"
+                checked={showTranscript}
+                onCheckedChange={setShowTranscript}
+                disabled={!isGroupCompleted}
+              />
+              <label
+                htmlFor="passage-transcript"
+                className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+              >
+                Hiển thị transcript
+              </label>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Toggled Contents */}
       <div className="space-y-4 mt-4">

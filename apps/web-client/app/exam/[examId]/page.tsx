@@ -622,6 +622,8 @@ export default function ExamRoom({
 
   const answeredCount = Object.keys(answers).length;
   const isPractice = mode === "practice" || mode === "review";
+  // Đề thuộc mục Full test (Full / Mini): ẩn các công tắc dịch / transcript / giải thích
+  const hideAssist = testMeta?.type === "full_test" || testMeta?.type === "mini_test";
 
   const formatTime = (time: number) => {
     if (isNaN(time)) return "0:00";
@@ -870,6 +872,7 @@ export default function ExamRoom({
               answers={answers}
               isReview={isReview}
               showTranslation={showTranslation}
+              hideAssist={hideAssist}
             />
           </section>
 
@@ -882,7 +885,7 @@ export default function ExamRoom({
               select={select}
               isReview={isReview}
               showTranslation={showTranslation}
-              hideAssist={testMeta?.type === "full_test" || testMeta?.type === "mini_test"}
+              hideAssist={hideAssist}
             />
 
             <div className="mt-5 flex items-center justify-between gap-2 border-t pt-4">

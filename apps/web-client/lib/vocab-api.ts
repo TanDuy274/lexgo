@@ -36,6 +36,7 @@ interface ApiVocabulary {
   word: string;
   partOfSpeech: string | null;
   pronunciation: string | null;
+  pronunciationVariants?: Record<string, string> | null;
   audioUrl?: string | null;
   audioVariants?: Record<string, string> | null;
   meaningVi: string | null;
@@ -89,6 +90,7 @@ export function toWord(v: ApiVocabulary): VocabWord {
     word: v.word,
     pos: v.partOfSpeech || "",
     phonetic: v.pronunciation || "",
+    phoneticVariants: v.pronunciationVariants ?? {},
     meaning: v.meaningVi || "",
     meaningEn: v.meaningEn || "",
     example: v.exampleSentence || "",
@@ -216,6 +218,7 @@ interface AiWordCard {
   meaning_en: string;
   part_of_speech: string;
   pronunciation: string;
+  pronunciation_variants?: Record<string, string>;
   example_sentence: string;
   example_translation: string;
   difficulty: string;
@@ -237,6 +240,7 @@ export async function aiLookupWord(word: string, sentence?: string): Promise<Voc
     word: c.word || word,
     pos: c.part_of_speech || "",
     phonetic: c.pronunciation || "",
+    phoneticVariants: c.pronunciation_variants ?? {},
     meaning: c.meaning_vi || "",
     meaningEn: c.meaning_en || "",
     example: c.example_sentence || "",
@@ -260,6 +264,7 @@ export async function quickSaveWord(input: {
   exampleSentence?: string;
   partOfSpeech?: string;
   pronunciation?: string;
+  pronunciationVariants?: Record<string, string>;
   /** Phần AI điền sẵn: chỉ dùng khi từ chưa có trong kho (tạo từ cá nhân) */
   meaningEn?: string;
   exampleTranslation?: string;

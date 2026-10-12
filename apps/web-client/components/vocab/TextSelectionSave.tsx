@@ -146,6 +146,7 @@ export function TextSelectionSave() {
                 meaningEn: w.meaningEn || undefined,
                 partOfSpeech: w.pos || undefined,
                 pronunciation: w.phonetic || undefined,
+                pronunciationVariants: w.phoneticVariants,
                 exampleSentence: w.example || selection.sentence,
                 exampleTranslation: w.exampleVi || undefined,
                 difficulty: w.difficulty || undefined,

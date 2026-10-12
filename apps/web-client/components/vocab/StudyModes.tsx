@@ -21,6 +21,7 @@ import type { SrsQuality, VocabWord } from "@/lib/vocab-data";
 import { evaluateWord, searchVocabulary } from "@/lib/vocab-api";
 import { ACCENTS, audioFor, pronounce, setPreferredAccent } from "./pronounce";
 import { WordDetails, hasWordDetails } from "./WordDetails";
+import { PhoneticText, hasDistinctAccentIpa } from "./PhoneticText";
 
 function shuffle<T>(list: T[]): T[] {
   const a = [...list];
@@ -43,8 +44,12 @@ function record(
     .catch(() => toast.error("Không lưu được tiến độ, kiểm tra kết nối mạng."));
 }
 
+/** Cả hai giọng đều có audio và phiên âm khác nhau → ghép phiên âm dưới từng nút nghe */
+const pairedIpa = (w: VocabWord) =>
+  hasDistinctAccentIpa(w) && Object.keys(ACCENTS).filter((a) => w.audioVariants[a]).length >= 2;
+
 /** Một nút "Nghe"; từ có nhiều giọng (Mỹ / Anh) thì mỗi giọng một nút, bấm giọng nào thì nhớ giọng đó */
-function SpeakButton({ w, className }: { w: VocabWord; className?: string }) {
+function SpeakButton({ w, className, showIpa }: { w: VocabWord; className?: string; showIpa?: boolean }) {
   // Thứ tự cố định (Mỹ trước Anh); jsonb tự sắp khoá nên không dựa vào thứ tự của audioVariants
   const accents = Object.keys(ACCENTS).filter((a) => w.audioVariants[a]);
   if (accents.length < 2)
@@ -62,21 +67,24 @@ function SpeakButton({ w, className }: { w: VocabWord; className?: string }) {
       </Button>
     );
   return (
-    <div className={cn("flex justify-center gap-1", className)}>
+    <div className={cn("flex justify-center", showIpa ? "gap-5" : "gap-1", className)}>
       {accents.map((a) => (
-        <Button
-          key={a}
-          size="sm"
-          variant="ghost"
-          className="gap-1.5"
-          onClick={(e) => {
-            e.stopPropagation();
-            setPreferredAccent(a);
-            pronounce(w.word, w.audioVariants[a], a);
-          }}
-        >
-          <Volume2 className="h-4 w-4" /> {ACCENTS[a].label}
-        </Button>
+        <div key={a} className="flex flex-col items-center">
+          <Button
+            size="sm"
+            variant="ghost"
+            className="gap-1.5"
+            onClick={(e) => {
+              e.stopPropagation();
+              setPreferredAccent(a);
+              pronounce(w.word, w.audioVariants[a], a);
+            }}
+          >
+            <Volume2 className="h-4 w-4" /> {ACCENTS[a].label}
+          </Button>
+          {/* Phiên âm của đúng giọng này nằm ngay dưới nút nghe của nó */}
+          {showIpa && <span className="text-sm text-muted-foreground">{w.phoneticVariants[a]}</span>}
+        </div>
       ))}
     </div>
   );
@@ -290,8 +298,9 @@ export function FlashcardSession({
             <div className="font-display text-4xl font-bold text-foreground sm:text-5xl">
               {w.word}
             </div>
-            {w.phonetic && <div className="text-sm text-muted-foreground">{w.phonetic}</div>}
-            <SpeakButton w={w} className="mt-2" />
+            {/* Mỹ / Anh đọc khác nhau: mỗi nút nghe kèm phiên âm của giọng đó; ngược lại hiện phiên âm chung phía trên */}
+            {!pairedIpa(w) && <PhoneticText w={w} className="block text-sm text-muted-foreground" />}
+            <SpeakButton w={w} showIpa={pairedIpa(w)} className="mt-2" />
           </div>
         ) : (
           <div className="space-y-3">
@@ -466,7 +475,11 @@ export function QuizMode({ words, onAnswered }: { words: VocabWord[]; onAnswered
             <div className="mt-2 font-display text-3xl font-bold sm:text-4xl">{w.word}</div>
             <div className="mt-1 flex items-center justify-center gap-1 text-xs text-muted-foreground">
               {w.pos && <span>{w.pos}</span>}
-              {w.phonetic && <span>· {w.phonetic}</span>}
+              {(w.phonetic || Object.keys(w.phoneticVariants).length > 0) && (
+                <span>
+                  · <PhoneticText w={w} />
+                </span>
+              )}
               <SpeakButton w={w} className="h-6 px-1.5 text-xs" />
             </div>
           </div>

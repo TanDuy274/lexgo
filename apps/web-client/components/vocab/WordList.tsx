@@ -1,6 +1,7 @@
 "use client";
 
 import { Pencil, Trash2, Volume2 } from "lucide-react";
+import { PhoneticText } from "./PhoneticText";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -67,7 +68,7 @@ export function WordList({
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                 <span className="font-display text-base font-semibold">{w.word}</span>
                 {w.pos && <span className="text-xs text-muted-foreground">{w.pos}</span>}
-                {w.phonetic && <span className="text-xs text-muted-foreground">{w.phonetic}</span>}
+                <PhoneticText w={w} className="text-xs text-muted-foreground" />
                 {w.isPersonal && (
                   <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
                     Từ của tôi

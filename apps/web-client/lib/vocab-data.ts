@@ -22,6 +22,8 @@ export interface VocabWord {
   word: string;
   pos: string;
   phonetic: string;
+  /** Phiên âm IPA theo giọng: { us, uk }; rỗng thì chỉ có `phonetic` chung */
+  phoneticVariants: Record<string, string>;
   meaning: string;
   meaningEn: string;
   example: string;

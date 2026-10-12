@@ -8,7 +8,7 @@ import { audioFor, pronounce } from "./pronounce";
 /** Thẻ từ trong popup bôi đen: từ kho chung (`bank`) hoặc bản nháp AI điền sẵn (`ai`) */
 export type LookupSource = "bank" | "ai";
 
-function AudioButton({ label, onClick }: { label: string; onClick: () => void }) {
+function AudioButton({ label, ipa, onClick }: { label: string; ipa?: string; onClick: () => void }) {
   return (
     <button
       type="button"
@@ -17,6 +17,8 @@ function AudioButton({ label, onClick }: { label: string; onClick: () => void })
     >
       <Volume2 className="h-3.5 w-3.5" />
       {label}
+      {/* Phiên âm của đúng giọng này ngay cạnh nút nghe */}
+      {ipa && <span className="ml-0.5 font-normal text-muted-foreground">{ipa}</span>}
     </button>
   );
 }
@@ -85,17 +87,21 @@ export function WordLookupCard({
                   <AudioButton
                     key={a || "main"}
                     label={a ? a.toUpperCase() : "Nghe"}
+                    ipa={a ? w.phoneticVariants[a] : undefined}
                     onClick={() => pronounce(w.word, audioFor(w, a || undefined), a || undefined)}
                   />
                 ))}
             </>
           ) : (
             <>
-              <AudioButton label="US" onClick={() => pronounce(w.word, null, "us")} />
-              <AudioButton label="UK" onClick={() => pronounce(w.word, null, "uk")} />
+              <AudioButton label="US" ipa={w.phoneticVariants.us} onClick={() => pronounce(w.word, null, "us")} />
+              <AudioButton label="UK" ipa={w.phoneticVariants.uk} onClick={() => pronounce(w.word, null, "uk")} />
             </>
           )}
-          {w.phonetic && <span className="text-xs text-muted-foreground">{w.phonetic}</span>}
+          {/* Chỉ khi chưa có phiên âm theo giọng mới hiện phiên âm chung (đã hiện cạnh từng nút nghe) */}
+          {!w.phoneticVariants.us && !w.phoneticVariants.uk && w.phonetic && (
+            <span className="text-xs text-muted-foreground">{w.phonetic}</span>
+          )}
         </div>
       </div>
 

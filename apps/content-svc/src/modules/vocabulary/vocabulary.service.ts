@@ -56,6 +56,22 @@ function audioVariants(v?: Record<string, string | null>) {
   ) as Record<string, string>;
 }
 
+/** Giọng có phiên âm riêng (tiếng Anh: Mỹ, Anh) */
+const IPA_ACCENTS = ['us', 'uk'];
+
+/** Chỉ giữ giọng hợp lệ có phiên âm không rỗng, cắt gọn ≤ 100 ký tự (cột pronunciation cũng dài 100) */
+function ipaVariants(v?: Record<string, string | null> | null) {
+  return Object.fromEntries(
+    IPA_ACCENTS.flatMap((k) => {
+      const ipa = v?.[k];
+      return typeof ipa === 'string' && ipa.trim() ? [[k, ipa.trim().slice(0, 100)]] : [];
+    }),
+  ) as Record<string, string>;
+}
+
+/** Phiên âm chính (giọng Mỹ, không có thì giọng Anh) từ các biến thể; rỗng thì undefined */
+const primaryIpa = (v: Record<string, string>) => v.us ?? v.uk;
+
 const isStaff = (roles: string[] = []) =>
   roles.some((r) => STAFF_ROLES.includes(r));
 
@@ -150,7 +166,9 @@ export class VocabularyService {
       word,
       language,
       partOfSpeech: dto.partOfSpeech,
-      pronunciation: dto.pronunciation,
+      pronunciation:
+        dto.pronunciation ?? primaryIpa(ipaVariants(dto.pronunciationVariants)),
+      pronunciationVariants: ipaVariants(dto.pronunciationVariants),
       audioUrl: dto.audioUrl,
       meaningVi: dto.meaningVi,
       meaningEn: dto.meaningEn,
@@ -226,7 +244,9 @@ export class VocabularyService {
         word: dto.word.trim(),
         language: dto.language ?? 'en',
         partOfSpeech: dto.partOfSpeech,
-        pronunciation: dto.pronunciation,
+        pronunciation:
+          dto.pronunciation ?? primaryIpa(ipaVariants(dto.pronunciationVariants)),
+        pronunciationVariants: ipaVariants(dto.pronunciationVariants),
         audioUrl: dto.audioUrl,
         meaningVi: dto.meaningVi,
         meaningEn: dto.meaningEn,
@@ -479,6 +499,16 @@ export class VocabularyService {
         ? { audioVariants: audioVariants({ ...vocab.audioVariants, ...dto.audioVariants }) }
         : {}),
     });
+    // Sửa phiên âm theo giọng: gộp vào phần đang có (null / rỗng = gỡ giọng đó); phiên âm chính đi theo giọng Mỹ
+    if (dto.pronunciationVariants !== undefined) {
+      vocab.pronunciationVariants = ipaVariants({
+        ...vocab.pronunciationVariants,
+        ...dto.pronunciationVariants,
+      });
+      if (dto.pronunciation === undefined)
+        vocab.pronunciation =
+          primaryIpa(vocab.pronunciationVariants) ?? vocab.pronunciation;
+    }
     // Admin tải / gỡ audio chính → giọng chính trong audio_variants đi theo (không lệch với audio_url)
     if (dto.audioUrl !== undefined) {
       const primary = PRIMARY_ACCENT[vocab.language ?? 'en'] ?? 'us';
@@ -510,6 +540,43 @@ export class VocabularyService {
        LIMIT $1`,
       [Math.min(Math.max(limit, 1), 5000)],
     );
+  }
+
+  /** Mọi từ tiếng Anh của kho chung + phiên âm đang có (script ai-svc điền bù phiên âm Mỹ / Anh còn thiếu) */
+  async pronunciationStatus(limit = 1000) {
+    return this.vocabRepo.manager.query(
+      `SELECT id, word, part_of_speech AS "partOfSpeech", pronunciation,
+         pronunciation_variants AS "pronunciationVariants"
+       FROM content_svc.vocabulary
+       WHERE owner_id IS NULL AND deleted_at IS NULL AND language = 'en'
+       ORDER BY created_at
+       LIMIT $1`,
+      [Math.min(Math.max(limit, 1), 5000)],
+    );
+  }
+
+  /**
+   * ai-svc ghi phiên âm theo giọng. Mặc định chỉ điền giọng còn trống (không đè phần admin đã soạn);
+   * `overwrite` = true thì ghi đè giọng được gửi (sửa lại phiên âm sai hàng loạt).
+   */
+  async setPronunciationVariants(
+    id: string,
+    variants: Record<string, string | null>,
+    overwrite = false,
+  ) {
+    const vocab = await this.vocabRepo.findOne({
+      where: { id, ownerId: IsNull() },
+    });
+    if (!vocab) throw new NotFoundException(`Không tìm thấy từ vựng ${id}`);
+    const incoming = ipaVariants(variants);
+    const current = vocab.pronunciationVariants ?? {};
+    const next = overwrite
+      ? { ...current, ...incoming }
+      : { ...incoming, ...current };
+    vocab.pronunciationVariants = ipaVariants(next);
+    vocab.pronunciation = primaryIpa(vocab.pronunciationVariants) ?? vocab.pronunciation;
+    await this.vocabRepo.save(vocab);
+    return { id, pronunciationVariants: vocab.pronunciationVariants };
   }
 
   /** Từ kho chung thiếu bản dịch ví dụ hoặc chưa có từ liên quan nào */
@@ -819,7 +886,10 @@ export class VocabularyService {
           meaningVi: dto.meaningVi,
           meaningEn: dto.meaningEn?.trim() || undefined,
           partOfSpeech: dto.partOfSpeech,
-          pronunciation: dto.pronunciation,
+          pronunciation:
+            dto.pronunciation ??
+            primaryIpa(ipaVariants(dto.pronunciationVariants)),
+          pronunciationVariants: ipaVariants(dto.pronunciationVariants),
           exampleSentence: dto.exampleSentence,
           exampleTranslation: dto.exampleTranslation?.trim() || null,
           wordFamily: cleanRelatedWords(dto.wordFamily),
@@ -873,6 +943,15 @@ export class VocabularyService {
     if (dto.partOfSpeech !== undefined) vocab.partOfSpeech = dto.partOfSpeech;
     if (dto.pronunciation !== undefined)
       vocab.pronunciation = dto.pronunciation;
+    if (dto.pronunciationVariants !== undefined) {
+      vocab.pronunciationVariants = ipaVariants({
+        ...vocab.pronunciationVariants,
+        ...dto.pronunciationVariants,
+      });
+      if (dto.pronunciation === undefined)
+        vocab.pronunciation =
+          primaryIpa(vocab.pronunciationVariants) ?? vocab.pronunciation;
+    }
     if (dto.exampleSentence !== undefined)
       vocab.exampleSentence = dto.exampleSentence;
     return this.vocabRepo.save(vocab);

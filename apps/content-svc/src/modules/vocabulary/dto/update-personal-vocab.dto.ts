@@ -1,4 +1,4 @@
-import { IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsObject, IsOptional, IsString, MaxLength } from 'class-validator';
 
 /** Học viên sửa từ cá nhân của mình (từ lưu nhanh) */
 export class UpdatePersonalVocabDto {
@@ -15,6 +15,11 @@ export class UpdatePersonalVocabDto {
   @IsString()
   @MaxLength(100)
   pronunciation?: string;
+
+  /** { us, uk }: phiên âm theo giọng (thẻ do AI điền sẵn) */
+  @IsOptional()
+  @IsObject()
+  pronunciationVariants?: Record<string, string | null>;
 
   @IsOptional()
   @IsString()

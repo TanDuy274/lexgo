@@ -38,7 +38,16 @@ export function VocabularySheet({ open, onOpenChange, item }: VocabularySheetPro
             {item.isAiGenerated && <AiTag />}
           </SheetTitle>
           <SheetDescription className="flex items-center gap-3">
-            <span>{item.pronunciation || '—'}</span>
+            <span>
+              {item.pronunciationVariants?.us || item.pronunciationVariants?.uk
+                ? [
+                    item.pronunciationVariants.us && `US ${item.pronunciationVariants.us}`,
+                    item.pronunciationVariants.uk && `UK ${item.pronunciationVariants.uk}`,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
+                : item.pronunciation || '—'}
+            </span>
             <ReviewBadge status={status} />
           </SheetDescription>
         </SheetHeader>

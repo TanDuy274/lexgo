@@ -1,4 +1,5 @@
 import {
+  IsObject,
   IsArray,
   IsIn,
   IsNotEmpty,
@@ -31,6 +32,11 @@ export class QuickSaveVocabDto {
   @IsString()
   @MaxLength(100)
   pronunciation?: string;
+
+  /** { us, uk }: phiên âm theo giọng (thẻ do AI điền sẵn) */
+  @IsOptional()
+  @IsObject()
+  pronunciationVariants?: Record<string, string | null>;
 
   /** Câu chứa từ (ngữ cảnh lúc lưu) */
   @IsOptional()

@@ -111,6 +111,32 @@ export class VocabularyController {
     return this.vocabularyService.setAudioVariant(id, audioUrl, accent);
   }
 
+  /** Phiên âm theo giọng của từ kho chung (script ai-svc fill_vocab_pronunciations.py) */
+  @Get('internal/pronunciation-status')
+  pronunciationStatusInternal(
+    @Headers('x-internal-secret') secret: string,
+    @Query('limit') limit?: string,
+  ) {
+    this.assertInternal(secret);
+    return this.vocabularyService.pronunciationStatus(Number(limit) || 1000);
+  }
+
+  /** Ghi phiên âm theo giọng { us, uk }; mặc định chỉ điền giọng trống, overwrite=1 thì ghi đè */
+  @Patch('internal/:id/pronunciation')
+  updatePronunciationInternal(
+    @Headers('x-internal-secret') secret: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body('variants') variants: Record<string, string | null>,
+    @Query('overwrite') overwrite?: string,
+  ) {
+    this.assertInternal(secret);
+    return this.vocabularyService.setPronunciationVariants(
+      id,
+      variants ?? {},
+      overwrite === '1',
+    );
+  }
+
   @Get('internal/audio-status')
   audioStatusInternal(
     @Headers('x-internal-secret') secret: string,

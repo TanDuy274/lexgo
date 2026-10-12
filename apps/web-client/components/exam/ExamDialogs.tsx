@@ -43,7 +43,7 @@ export function ExamDialogs({
           <DialogHeader>
             <DialogTitle>Thoát khỏi bài làm?</DialogTitle>
             <DialogDescription>
-              Tiến độ hiện tại sẽ không được lưu. Bạn có chắc muốn thoát?
+              Các câu bạn đã làm được lưu trên trình duyệt này, vào lại đề để làm tiếp. Bạn có chắc muốn thoát?
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

@@ -37,16 +37,7 @@ import { TextSelectionSave } from "../../../components/vocab/TextSelectionSave";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
 import { skillMinutes } from "@/lib/toeic";
-
-/** Bài làm dang dở lưu trên máy (localStorage), để F5 / mất mạng / nộp lỗi không làm mất bài */
-type ExamDraft = {
-  answers: Record<number, string>;
-  flagged: number[];
-  timeLeft: number;
-  questionTime: Record<string, number>;
-  savedAt: number;
-};
-const DRAFT_TTL_MS = 3 * 24 * 60 * 60 * 1000;
+import { DRAFT_TTL_MS, draftKeyOf, type ExamDraft } from "@/lib/exam-draft";
 
 export default function ExamRoom({
   params,
@@ -110,7 +101,7 @@ export default function ExamRoom({
   // Xem lại / xem trước không lưu nháp; khoá theo tài khoản để máy dùng chung không lẫn bài
   const draftKey =
     user?.id && !preview && mode !== "review" && !attemptId
-      ? `lexgo.examDraft.${user.id}.${examId}.${mode}.${scope}${filter ? `.${filter}` : ""}`
+      ? draftKeyOf(user.id, examId, mode, scope, filter)
       : null;
   const draftRestored = useRef(false);
   const submitted = useRef(false);
@@ -609,12 +600,13 @@ export default function ExamRoom({
         timeLeft,
         questionTime,
         savedAt: Date.now(),
+        total,
       };
       localStorage.setItem(draftKey, JSON.stringify(draft));
     } catch {
       // bỏ qua: không lưu được nháp thì vẫn làm bài bình thường
     }
-  }, [draftKey, answers, flagged, timeLeft, questionTime, isReview]);
+  }, [draftKey, answers, flagged, timeLeft, questionTime, isReview, total]);
 
   // Thi tính giờ: hỏi lại trước khi đóng tab / tải lại trang
   const warnOnLeave =

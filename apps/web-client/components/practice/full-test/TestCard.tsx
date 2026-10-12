@@ -17,6 +17,7 @@ import {
 import type { Test } from "@/types/practice";
 import { HistorySheet } from "../HistorySheet";
 import { useExamDraft } from "@/hooks/use-exam-draft";
+import { timeAgo } from "@/lib/time-ago";
 
 const MODE_LABEL: Record<string, string> = { exam: "Luyện thi", practice: "Luyện tập" };
 
@@ -27,14 +28,6 @@ function scopeLabel(scope: string) {
   if (scope.startsWith("parts-"))
     return scope.replace("parts-", "").split("_").map((p) => p.replace("part", "Part ")).join(", ");
   return "";
-}
-
-function timeAgo(ts: number) {
-  const m = Math.floor((Date.now() - ts) / 60000);
-  if (m < 1) return "vừa xong";
-  if (m < 60) return `${m} phút trước`;
-  if (m < 60 * 24) return `${Math.floor(m / 60)} giờ trước`;
-  return `${Math.floor(m / (60 * 24))} ngày trước`;
 }
 
 export function TestCard({

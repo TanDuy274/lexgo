@@ -16,6 +16,7 @@ import httpx
 
 from app.core.config import settings
 from app.core.llm_client import llm_client
+from app.services.notifier import notify
 
 logger = logging.getLogger(__name__)
 
@@ -277,6 +278,24 @@ async def _dictation_catalog(client: httpx.AsyncClient, user_id: str) -> list[di
         return []
 
 
+async def _notify_plan(user_id: str, reason: str, detail: str | None, stages: int, target: int | None) -> None:
+    """Báo học viên lộ trình đã sẵn sàng / được cập nhật. Bỏ qua "manual": họ đang chờ ngay trên màn hình."""
+    if reason == "manual":
+        return
+    if reason == "module_completed":
+        title = "Lộ trình đã cập nhật theo kết quả mới"
+        body = f"Bạn vừa hoàn thành chặng {detail}. Lộ trình mới có {stages} chặng." if detail else \
+            f"Lộ trình mới của bạn có {stages} chặng."
+    elif reason == "goal_changed":
+        title = "Lộ trình đã được lập lại theo mục tiêu mới"
+        body = f"{stages} chặng cho mục tiêu {target} điểm." if target else f"{stages} chặng."
+    else:
+        title = "Lộ trình học của bạn đã sẵn sàng"
+        body = f"{stages} chặng cho mục tiêu {target} điểm. Bắt đầu chặng đầu tiên nhé!" if target else \
+            f"{stages} chặng. Bắt đầu chặng đầu tiên nhé!"
+    await notify(user_id, "roadmap_ready", title, body, "/journey")
+
+
 async def build_and_save_plan(user_id: str, goal_id: str, goal: dict, reason: str = "created",
                               reason_detail: str | None = None) -> dict | None:
     """goal = {target_score, target_date, daily_minutes}. Trả path đã lưu, hoặc None nếu không lập được
@@ -335,4 +354,5 @@ async def build_and_save_plan(user_id: str, goal_id: str, goal: dict, reason: st
             logger.error("Lập lộ trình %s: practice-svc từ chối: %s %s", user_id, e, body[:300])
             return None
         logger.info("Lập lộ trình %s (%s): %d chặng, model=%s", user_id, reason, len(stages), model)
+        await _notify_plan(user_id, reason, reason_detail, len(stages), target)
         return r.json()

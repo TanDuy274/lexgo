@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     coach_llm_timeout: float = 25
     coach_llm_budget: float = 45
     practice_svc_url: str = "http://practice-svc:3003"
+    # user-svc (thông báo trong ứng dụng: POST /notifications/internal)
+    user_svc_url: str = "http://user-svc:3001"
     # Lượt chạy AI Coach (POST /coach/runs → thăm dò GET /coach/runs/{id}) lưu ở Redis để bản ai-svc nào
     # (khi scale qua Traefik) hay ai-svc vừa khởi động lại cũng trả được
     redis_url: str = "redis://redis:6379/0"

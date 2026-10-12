@@ -7,6 +7,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { UexamUgoalsModule } from './modules/exam-goals/exam-goals.module';
 import { UusersModule } from './modules/users/users.module';
 import { AuditLogsModule } from './modules/audit-logs/audit-logs.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { AuditLogsModule } from './modules/audit-logs/audit-logs.module';
     UexamUgoalsModule,
     UusersModule,
     AuditLogsModule,
+    NotificationsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

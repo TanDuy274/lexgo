@@ -33,6 +33,7 @@ export function QuestionListPane({
   const [showQTrans, setShowQTrans] = useState<Record<string, boolean>>({});
   const [showOTrans, setShowOTrans] = useState<Record<string, boolean>>({});
   const [showExp, setShowExp] = useState<Record<string, boolean>>({});
+  const [showScript, setShowScript] = useState<Record<string, boolean>>({});
   const [aiExps, setAiExps] = useState<Record<string, string>>({});
   // Giải thích của người soạn: API đề thi không gửi cho học viên (tránh lộ đáp án), lấy qua /explain
   const [authorExps, setAuthorExps] = useState<Record<string, string>>({});
@@ -78,6 +79,9 @@ export function QuestionListPane({
     (isPractice &&
       g.questions.length > 0 &&
       g.questions.every((q) => answers[q.n] != null));
+
+  // Part 1 / 2 không có bài nghe chung: lời thoại của từng câu là câu hỏi (Part 2) + các đáp án được đọc lên
+  const isPart12 = ["part_1", "P1", "part_2", "P2"].includes(g.partCode);
 
   const toggleQTrans = (id: string) =>
     setShowQTrans((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -157,12 +161,6 @@ export function QuestionListPane({
                 const isCorrect = revealed && !!correct && opt.k === correct;
                 const isWrong =
                   revealed && !!correct && selected && opt.k !== correct;
-                const isPart12 =
-                  g.partCode === "part_1" ||
-                  g.partCode === "P1" ||
-                  g.partCode === "part_2" ||
-                  g.partCode === "P2";
-
                 return (
                   <button
                     type="button"
@@ -239,7 +237,26 @@ export function QuestionListPane({
                   </label>
                 </div>
 
-                {/* Luôn hiện nút AI Giải thích nếu đã làm xong câu */}
+                {isPart12 && (
+                <div className="flex items-center space-x-2">
+                  <Switch
+                    id={`script-${qd.id}`}
+                    checked={showScript[qd.id] || false}
+                    onCheckedChange={() =>
+                      setShowScript((prev) => ({ ...prev, [qd.id]: !prev[qd.id] }))
+                    }
+                    disabled={!isGroupCompleted}
+                  />
+                  <label
+                    htmlFor={`script-${qd.id}`}
+                    className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                  >
+                    Transcript
+                  </label>
+                </div>
+              )}
+
+              {/* Luôn hiện nút AI Giải thích nếu đã làm xong câu */}
                 <div className="flex items-center space-x-2">
                   <Switch
                     id={`exp-${qd.id}`}
@@ -259,6 +276,27 @@ export function QuestionListPane({
 
             {/* Toggled Contents */}
             <div className="space-y-4">
+              {isPart12 && showScript[qd.id] && (
+                <div className="mt-4 rounded-lg border bg-muted/30 p-3">
+                  <div className="mb-1 text-xs font-semibold text-primary">Transcript:</div>
+                  <div className="space-y-1 text-sm">
+                    {qd.content && <div className="font-medium">{qd.content}</div>}
+                    {qd.options.map((opt) => (
+                      <div
+                        key={`script-${opt.k}`}
+                        className={cn(
+                          "text-muted-foreground",
+                          correctOf(qd) === opt.k && "font-semibold text-success",
+                        )}
+                      >
+                        <span className="mr-1 font-semibold">{opt.k}.</span>
+                        {opt.t}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {(showTranslation || showQTrans[qd.id]) && qd.translation && (
                 <div className="rounded-lg bg-muted/30 p-3 mt-4 border">
                   <div className="text-xs font-semibold text-primary mb-1">

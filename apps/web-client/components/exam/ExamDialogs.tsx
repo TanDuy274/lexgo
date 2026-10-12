@@ -14,6 +14,7 @@ import {
 export function ExamDialogs({
   confirmExit,
   setConfirmExit,
+  onExit,
   confirmSubmit,
   setConfirmSubmit,
   answeredCount,
@@ -23,6 +24,8 @@ export function ExamDialogs({
 }: {
   confirmExit: boolean;
   setConfirmExit: (open: boolean) => void;
+  /** Thoát bài làm (quay lại nơi đã vào) */
+  onExit: () => void;
   confirmSubmit: boolean;
   setConfirmSubmit: (open: boolean) => void;
   answeredCount: number;
@@ -51,7 +54,7 @@ export function ExamDialogs({
               variant="destructive"
               onClick={() => {
                 setConfirmExit(false);
-                router.push("/practice/full-test");
+                onExit();
               }}
             >
               Thoát

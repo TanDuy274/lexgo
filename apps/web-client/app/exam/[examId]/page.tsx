@@ -84,6 +84,7 @@ export default function ExamRoom({
     "main_intro" | "part_direction" | "question"
   >(mode === "review" || mode === "practice" ? "question" : "main_intro");
   const [playing, setPlaying] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState(1);
 
   // Dialog states
   const [confirmExit, setConfirmExit] = useState(false);
@@ -100,6 +101,7 @@ export default function ExamRoom({
   const [timeLeft, setTimeLeft] = useState(120 * 60);
   const [testMeta, setTestMeta] = useState<{
     type: string;
+    skill?: string | null;
     durationMinutes: number | null;
   } | null>(null);
   const [questionTime, setQuestionTime] = useState<Record<string, number>>({});
@@ -117,6 +119,22 @@ export default function ExamRoom({
   const isDev = process.env.NODE_ENV === "development";
   // Người soạn xem trước được tự do chuyển câu cả ở phần Nghe
   const freeNav = isDev || preview;
+  // Thoát bài đang làm: quay lại đúng nơi đã vào (trang đề, luyện Nghe / Đọc, luyện mục tiêu, lộ trình…).
+  // Mở thẳng bằng đường link (không có trang trước) thì về danh sách theo loại đề.
+  const exitExam = () => {
+    if (window.history.length > 1) {
+      router.back();
+      return;
+    }
+    const skill = testMeta?.skill;
+    router.push(
+      testMeta?.type === "full_test" || testMeta?.type === "mini_test"
+        ? "/practice/full-test"
+        : skill === "listening" || skill === "reading"
+          ? `/practice/${skill}`
+          : "/practice/full-test",
+    );
+  };
   const leavePreview = () => {
     window.close();
     // Tab mở bằng liên kết có thể không cho script đóng → về trang đề trong admin
@@ -283,6 +301,7 @@ export default function ExamRoom({
           if (testData.title) setTestTitle(testData.title);
           setTestMeta({
             type: testData.type,
+            skill: testData.skill,
             durationMinutes: testData.durationMinutes ?? null,
           });
           const skillCount = { listening: 0, reading: 0 };
@@ -785,6 +804,8 @@ export default function ExamRoom({
             timeRef.current.textContent = `${formatTime(target.currentTime)} / ${durationStr}`;
         }}
         onLoadedMetadata={(e) => {
+          // Tải file mới thì trình duyệt đặt lại tốc độ về 1x: áp lại tốc độ học viên đã chọn
+          e.currentTarget.playbackRate = playbackRate;
           const dur = formatTime(e.currentTarget.duration);
           setDurationStr(dur);
           if (timeRef.current) timeRef.current.textContent = `0:00 / ${dur}`;
@@ -846,6 +867,19 @@ export default function ExamRoom({
                 timeRef={timeRef}
                 progressRef={progressRef}
                 showSkipButton={false}
+                onSkip={(seconds) => {
+                  const a = audioRef.current;
+                  if (a)
+                    a.currentTime = Math.max(
+                      0,
+                      Math.min(a.duration || 0, a.currentTime + seconds),
+                    );
+                }}
+                rate={playbackRate}
+                onRateChange={(r) => {
+                  setPlaybackRate(r);
+                  if (audioRef.current) audioRef.current.playbackRate = r;
+                }}
                 onSeek={
                   mode !== "exam"
                     ? (percent) => {
@@ -913,6 +947,7 @@ export default function ExamRoom({
         <ExamDialogs
           confirmExit={confirmExit}
           setConfirmExit={setConfirmExit}
+          onExit={exitExam}
           confirmSubmit={confirmSubmit}
           setConfirmSubmit={setConfirmSubmit}
           answeredCount={answeredCount}

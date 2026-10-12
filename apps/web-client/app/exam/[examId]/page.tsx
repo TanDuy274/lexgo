@@ -11,7 +11,6 @@ import {
   Play,
   Pause,
   X,
-  Bookmark,
   Menu,
   Headphones,
   BookOpen,
@@ -835,13 +834,7 @@ export default function ExamRoom({
               >
                 <Flag className="h-3.5 w-3.5" />
               </button>
-              <button
-                type="button"
-                className="grid h-8 w-8 place-items-center rounded-lg border border-border text-muted-foreground transition hover:text-primary"
-                title="Lưu"
-              >
-                <Bookmark className="h-3.5 w-3.5" />
-              </button>
+              {/* Nút "Lưu" (dấu trang) tạm ẩn: chưa nối vào chức năng nào */}
             </div>
 
             {currentAudioSrc && mode !== "exam" && (

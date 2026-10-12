@@ -95,8 +95,15 @@ export function DictationCatalog() {
     .sort((a, b) => (b.part.progress?.lastAt ?? "").localeCompare(a.part.progress?.lastAt ?? ""))
     .slice(0, RECENT);
   const rows = tests
-    .map((t) => ({ ...t, parts: t.parts.filter((p) => filter === "all" || statusOf(p) === filter) }))
+    .map((t) => ({ ...t, single: t.parts.length === 1, parts: t.parts.filter((p) => filter === "all" || statusOf(p) === filter) }))
     .filter((t) => t.parts.length > 0);
+  // Đề nhiều Part (Full / Mini): mỗi đề một mục. Bài luyện một Part: gom chung một lưới, xếp theo Part rồi theo tên
+  // (mỗi bài một mục riêng thì mục nào cũng chỉ có một thẻ → danh sách dài và trống)
+  const multiRows = rows.filter((t) => !t.single);
+  const singles = rows
+    .filter((t) => t.single)
+    .map((t) => ({ test: t, part: t.parts[0] }))
+    .sort((a, b) => a.part.partId - b.part.partId || a.test.title.localeCompare(b.test.title, "vi", { numeric: true }));
   const onReset = (test: DictationCatalogTest, partId: number) => setResetting({ test, partId });
 
   return (
@@ -144,7 +151,7 @@ export function DictationCatalog() {
           Không có bài nào ở trạng thái này.
         </p>
       )}
-      {rows.map((t) => (
+      {multiRows.map((t) => (
         <section key={t.id}>
           <div className="mb-3 flex items-center gap-2.5">
             <span className="h-5 w-1 rounded-full bg-primary" />
@@ -160,6 +167,23 @@ export function DictationCatalog() {
           </div>
         </section>
       ))}
+
+      {singles.length > 0 && (
+        <section>
+          <div className="mb-3 flex items-center gap-2.5">
+            <span className="h-5 w-1 rounded-full bg-primary" />
+            <h3 className="font-display text-lg font-bold">{TYPE_LABEL.part_practice}</h3>
+            <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+              {singles.length} bài
+            </span>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {singles.map(({ test, part }) => (
+              <PartCard key={`${test.id}-${part.partId}`} test={test} part={part} showTitle onReset={onReset} />
+            ))}
+          </div>
+        </section>
+      )}
 
       <AlertDialog open={!!resetting} onOpenChange={(o) => !o && setResetting(null)}>
         <AlertDialogContent>
@@ -243,7 +267,11 @@ function PartCard({
           )}
         </div>
       </div>
-      {showTitle && <p className="mt-3 truncate font-display text-sm font-semibold">{test.title}</p>}
+      {showTitle && (
+        <p title={test.title} className="mt-3 truncate font-display text-sm font-semibold">
+          {test.title}
+        </p>
+      )}
       <Link href={href} className={cn("flex items-center gap-3", showTitle ? "mt-2" : "mt-4")}>
         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary/10 text-primary">
           {status === "done" ? <CheckCircle2 className="h-5 w-5" /> : <Headphones className="h-5 w-5" />}

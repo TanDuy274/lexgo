@@ -146,7 +146,11 @@ class VocabularyLLM(BaseModel):
     meaning_vi: str
     meaning_en: str
     part_of_speech: str
-    pronunciation: str
+    # Phiên âm IPA theo giọng (tiếng Anh); `pronunciation` (cũ) chỉ còn là dự phòng nếu LLM trả kiểu cũ.
+    # `vocabulary_generator._clean` gom lại thành pronunciation_variants { us, uk } cho content-svc.
+    pronunciation_us: str = ""
+    pronunciation_uk: str = ""
+    pronunciation: str = ""
     example_sentence: str
     example_translation: str = ""
     difficulty: str

@@ -632,8 +632,10 @@ export default function ExamRoom({
 
   const answeredCount = Object.keys(answers).length;
   const isPractice = mode === "practice" || mode === "review";
-  // Đề thuộc mục Full test (Full / Mini): ẩn các công tắc dịch / transcript / giải thích
-  const hideAssist = testMeta?.type === "full_test" || testMeta?.type === "mini_test";
+  // Đề thuộc mục Full test (Full / Mini): ẩn các công tắc dịch / transcript / giải thích khi đang thi tính giờ (lúc đó
+  // chúng bị khóa, chỉ gây rối). Luyện tập và xem lại vẫn có đủ công tắc để học từ bài làm.
+  const hideAssist =
+    mode === "exam" && (testMeta?.type === "full_test" || testMeta?.type === "mini_test");
 
   const formatTime = (time: number) => {
     if (isNaN(time)) return "0:00";

@@ -1352,6 +1352,65 @@ export class QuestionsService {
     }
   }
 
+  /**
+   * Bản dịch các phương án của câu (nút "Dịch đáp án"). Phương án nào chưa có bản dịch thì nhờ AI dịch, lưu vào
+   * `choices.translation` — lần sau đọc thẳng từ DB, không dịch lại (giống giải thích AI của câu).
+   */
+  async translateChoices(id: string) {
+    const question = await this._findOneWithRelations(id);
+    const choices = (
+      await this.choiceRepo.find({ where: { question: { id } } })
+    ).sort((x, y) => x.label.localeCompare(y.label));
+
+    const missing = choices.filter(
+      (c) => !c.translation?.trim() && c.content?.trim(),
+    );
+    if (missing.length > 0) {
+      const aiSvcUrl = process.env.AI_SVC_URL || 'http://ai-svc:8000';
+      try {
+        const response = await fetch(`${aiSvcUrl}/translate-choices`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-internal-secret': process.env.INTERNAL_SECRET ?? '',
+          },
+          body: JSON.stringify({
+            question_content: question.content || null,
+            passage_content:
+              question.passage?.transcript || question.passage?.content || null,
+            choices: missing.map((c) => ({
+              label: c.label,
+              content: c.content,
+            })),
+          }),
+        });
+        if (!response.ok) throw new Error(`AI Service returned ${response.status}`);
+        const data = (await response.json()) as {
+          translations: Record<string, string>;
+        };
+        for (const c of missing) {
+          const vi = data.translations?.[c.label]?.trim();
+          if (!vi) continue;
+          c.translation = vi;
+          await this.choiceRepo.update(c.id, { translation: vi });
+        }
+      } catch (error: any) {
+        throw new BadRequestException(
+          'AI chưa dịch được đáp án của câu này, thử lại sau. (' +
+            error.message +
+            ')',
+        );
+      }
+    }
+    return {
+      choices: choices.map((c) => ({
+        id: c.id,
+        label: c.label,
+        translation: c.translation ?? null,
+      })),
+    };
+  }
+
   // ──────────────────────────────────────────────
   // STATS — số liệu cho ngân hàng câu hỏi (admin)
   // ──────────────────────────────────────────────

@@ -1,4 +1,8 @@
-from fastapi import APIRouter, Depends
+import json
+import re
+
+from fastapi import APIRouter, Depends, Header, HTTPException
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -46,3 +50,42 @@ def explain_question(payload: ExplainQuestionRequest):
         payload.passage_content, payload.group_order, payload.use_rag,
     )
     return ExplainResponse(ai_explanation=explanation, model_used=model, sources=sources)
+
+
+TRANSLATE_CHOICES_PROMPT = (
+    "Bạn là biên dịch viên TOEIC. Dịch từng phương án trả lời (tiếng Anh) sang tiếng Việt tự nhiên, ngắn gọn, "
+    "sát nghĩa; phương án chỉ là một từ / cụm thì dịch từ / cụm đó. Có câu hỏi / đoạn văn kèm theo thì dùng để "
+    "chọn đúng nghĩa, không dịch câu hỏi. Chỉ trả JSON dạng {\"A\": \"…\", \"B\": \"…\"}, đủ mọi nhãn được đưa."
+)
+
+
+class TranslateChoicesRequest(BaseModel):
+    # Câu hỏi / đoạn văn chỉ để hiểu ngữ cảnh
+    question_content: str | None = None
+    passage_content: str | None = None
+    choices: list[dict]  # [{label, content}]
+
+
+@router.post("/translate-choices")
+def translate_choices(payload: TranslateChoicesRequest, x_internal_secret: str | None = Header(default=None)):
+    """Dịch các phương án chưa có bản dịch; content-svc lưu kết quả vào DB nên mỗi phương án chỉ dịch một lần."""
+    if x_internal_secret != settings.internal_secret:
+        raise HTTPException(status_code=403, detail="Chỉ dịch vụ nội bộ được gọi")
+    wanted = {str(c.get("label")): str(c.get("content") or "").strip() for c in payload.choices if c.get("label")}
+    wanted = {k: v for k, v in wanted.items() if v}
+    if not wanted:
+        return {"translations": {}}
+
+    context = "\n".join(
+        x for x in (
+            f"Câu hỏi: {payload.question_content[:600]}" if payload.question_content else "",
+            f"Đoạn văn: {payload.passage_content[:1500]}" if payload.passage_content else "",
+        ) if x
+    )
+    user_prompt = (context + "\n\n" if context else "") + "Các phương án cần dịch:\n" + json.dumps(wanted, ensure_ascii=False)
+    try:
+        raw = llm_client.generate_json(TRANSLATE_CHOICES_PROMPT, user_prompt)
+        data = json.loads(re.sub(r"^```(?:json)?|```$", "", raw.strip()).strip())
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"AI chưa dịch được: {e}")
+    return {"translations": {k: str(v).strip() for k, v in data.items() if k in wanted and str(v).strip()}}

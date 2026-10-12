@@ -298,4 +298,14 @@ export class QuestionsController {
   ) {
     return this.questionsService.explainQuestion(id, ai === '1');
   }
+
+  /**
+   * POST /api/questions/:id/translate-choices — Bản dịch các phương án; chưa có thì AI dịch rồi lưu lại.
+   * Bắt buộc đăng nhập vì tốn quota LLM (mỗi phương án chỉ dịch một lần).
+   */
+  @Post(':id/translate-choices')
+  @UseGuards(JwtAuthGuard)
+  translateChoices(@Param('id', ParseUUIDPipe) id: string) {
+    return this.questionsService.translateChoices(id);
+  }
 }

@@ -1,4 +1,4 @@
-import { CheckCircle2, Bookmark } from "lucide-react";
+import { CheckCircle2, Bookmark, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { quickSaveWord } from "@/lib/vocab-api";
 import { CraneIcon } from "@/components/lexgo/crane-icon";
@@ -34,6 +34,13 @@ export function QuestionListPane({
   const [showOTrans, setShowOTrans] = useState<Record<string, boolean>>({});
   const [showExp, setShowExp] = useState<Record<string, boolean>>({});
   const [showScript, setShowScript] = useState<Record<string, boolean>>({});
+  // Bản dịch đáp án lấy theo yêu cầu (câu chưa có trong DB thì AI dịch, server lưu lại): id câu → nhãn → bản dịch
+  const [fetchedOptTrans, setFetchedOptTrans] = useState<
+    Record<string, Record<string, string>>
+  >({});
+  const [optTransStatus, setOptTransStatus] = useState<
+    Record<string, "loading" | "error">
+  >({});
   const [aiExps, setAiExps] = useState<Record<string, string>>({});
   // Giải thích của người soạn: API đề thi không gửi cho học viên (tránh lộ đáp án), lấy qua /explain
   const [authorExps, setAuthorExps] = useState<Record<string, string>>({});
@@ -85,8 +92,43 @@ export function QuestionListPane({
 
   const toggleQTrans = (id: string) =>
     setShowQTrans((prev) => ({ ...prev, [id]: !prev[id] }));
-  const toggleOTrans = (id: string) =>
-    setShowOTrans((prev) => ({ ...prev, [id]: !prev[id] }));
+  const optTransOf = (qd: QuestionData, k: string, own?: string) =>
+    own || fetchedOptTrans[qd.id]?.[k];
+  const fetchOptTrans = async (qd: QuestionData) => {
+    setOptTransStatus((prev) => ({ ...prev, [qd.id]: "loading" }));
+    try {
+      const { apiFetch } = await import("@/lib/api");
+      const res = await apiFetch(
+        `/api/content-svc/questions/${qd.id}/translate-choices`,
+        { method: "POST" },
+      );
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.choices) throw new Error(data?.message);
+      const byLabel: Record<string, string> = {};
+      for (const c of data.choices as { label: string; translation: string | null }[])
+        if (c.translation) byLabel[c.label] = c.translation;
+      setFetchedOptTrans((prev) => ({ ...prev, [qd.id]: byLabel }));
+      setOptTransStatus((prev) => {
+        const next = { ...prev };
+        delete next[qd.id];
+        return next;
+      });
+    } catch (err) {
+      console.error(err);
+      setOptTransStatus((prev) => ({ ...prev, [qd.id]: "error" }));
+    }
+  };
+  const toggleOTrans = (qd: QuestionData) => {
+    const willShow = !showOTrans[qd.id];
+    setShowOTrans((prev) => ({ ...prev, [qd.id]: willShow }));
+    // Có đáp án chưa được dịch: nhờ AI dịch (lần đầu), lần sau server trả thẳng từ DB
+    if (
+      willShow &&
+      optTransStatus[qd.id] !== "loading" &&
+      qd.options.some((o) => !optTransOf(qd, o.k, o.translation))
+    )
+      fetchOptTrans(qd);
+  };
   /** `ai`: hỏi AI giải thích thêm (RAG + nguồn tham chiếu), sinh lần đầu rồi server cache lại */
   const fetchExplanation = async (id: string, ai: boolean) => {
     setLoadingAi((prev) => ({ ...prev, [id]: true }));
@@ -226,7 +268,7 @@ export function QuestionListPane({
                   <Switch
                     id={`otrans-${qd.id}`}
                     checked={showOTrans[qd.id] || false}
-                    onCheckedChange={() => toggleOTrans(qd.id)}
+                    onCheckedChange={() => toggleOTrans(qd)}
                     disabled={!isGroupCompleted}
                   />
                   <label
@@ -309,26 +351,46 @@ export function QuestionListPane({
               )}
 
               {(showTranslation || showOTrans[qd.id]) &&
-                qd.options.some((o) => o.translation) && (
+                (qd.options.some((o) => optTransOf(qd, o.k, o.translation)) ||
+                  optTransStatus[qd.id]) && (
                   <div className="rounded-lg bg-muted/30 p-3 mt-2 border">
                     <div className="text-xs font-semibold text-primary mb-2">
                       Dịch đáp án:
                     </div>
-                    <div className="space-y-1.5">
-                      {qd.options.map((opt) =>
-                        opt.translation ? (
-                          <div
-                            key={`trans-${opt.k}`}
-                            className="text-sm text-muted-foreground"
-                          >
-                            <span className="font-semibold text-foreground/80 mr-1">
-                              {opt.k}.
-                            </span>
-                            {opt.translation}
-                          </div>
-                        ) : null,
-                      )}
-                    </div>
+                    {optTransStatus[qd.id] === "loading" ? (
+                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" /> AI đang
+                        dịch đáp án…
+                      </div>
+                    ) : optTransStatus[qd.id] === "error" ? (
+                      <div className="flex items-center gap-2 text-sm text-destructive">
+                        AI chưa dịch được đáp án.
+                        <button
+                          type="button"
+                          onClick={() => fetchOptTrans(qd)}
+                          className="font-semibold underline"
+                        >
+                          Thử lại
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {qd.options.map((opt) => {
+                          const vi = optTransOf(qd, opt.k, opt.translation);
+                          return vi ? (
+                            <div
+                              key={`trans-${opt.k}`}
+                              className="text-sm text-muted-foreground"
+                            >
+                              <span className="font-semibold text-foreground/80 mr-1">
+                                {opt.k}.
+                              </span>
+                              {vi}
+                            </div>
+                          ) : null;
+                        })}
+                      </div>
+                    )}
                   </div>
                 )}
 

@@ -18,7 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { SrsQuality, VocabWord } from "@/lib/vocab-data";
-import { evaluateWord } from "@/lib/vocab-api";
+import { evaluateWord, searchVocabulary } from "@/lib/vocab-api";
 import { ACCENTS, audioFor, pronounce, setPreferredAccent } from "./pronounce";
 import { WordDetails, hasWordDetails } from "./WordDetails";
 
@@ -353,7 +353,10 @@ export function FlashcardSession({
 
 /* ---------- Trắc nghiệm ---------- */
 
-export const QUIZ_MIN_WORDS = 4;
+/** Số phương án mỗi câu; bộ từ ít hơn thì lấy thêm nghĩa gây nhiễu từ kho từ chung */
+const QUIZ_OPTIONS = 4;
+/** Cần ít nhất ngần này phương án (gồm đáp án đúng) mới ra được câu hỏi */
+const QUIZ_MIN_OPTIONS = 2;
 
 /** Chọn nghĩa đúng. Đúng/sai được ghi vào tiến độ (sai = quên; đúng chỉ đẩy lịch khi từ đến hạn). */
 export function QuizMode({ words, onAnswered }: { words: VocabWord[]; onAnswered?: () => void }) {
@@ -363,26 +366,53 @@ export function QuizMode({ words, onAnswered }: { words: VocabWord[]; onAnswered
   const [picked, setPicked] = useState<string | null>(null);
   const [missed, setMissed] = useState<VocabWord[]>([]);
 
+  // Bộ từ quá ít để có đủ 4 phương án: lấy thêm từ kho chung làm nghĩa gây nhiễu (null = đang tải)
+  const needExtra = pool.length > 0 && pool.length < QUIZ_OPTIONS;
+  const [extra, setExtra] = useState<VocabWord[] | null>(null);
+  useEffect(() => {
+    if (!needExtra) return;
+    let cancelled = false;
+    searchVocabulary("", 60)
+      .then((list) => !cancelled && setExtra(list.filter((x) => x.meaning)))
+      .catch(() => !cancelled && setExtra([])); // kho không tải được: vẫn làm với số phương án có sẵn
+    return () => {
+      cancelled = true;
+    };
+  }, [needExtra]);
+
   const w = order[i];
 
   const options = useMemo(() => {
     if (!w) return [];
     const meanings = new Set([w.meaning]);
-    // Ưu tiên phương án cùng từ loại cho khó đoán hơn
-    const others = shuffle(pool.filter((x) => x.id !== w.id)).sort(
-      (a, b) => Number(b.pos === w.pos) - Number(a.pos === w.pos),
-    );
-    for (const o of others) {
-      if (meanings.size >= 4) break;
+    // Ưu tiên phương án cùng từ loại cho khó đoán hơn; từ trong bộ trước, thiếu thì từ kho
+    const byPos = (list: VocabWord[]) =>
+      shuffle(list.filter((x) => x.id !== w.id)).sort((a, b) => Number(b.pos === w.pos) - Number(a.pos === w.pos));
+    for (const o of [...byPos(pool), ...byPos(extra ?? [])]) {
+      if (meanings.size >= QUIZ_OPTIONS) break;
       meanings.add(o.meaning);
     }
     return shuffle([...meanings]);
-  }, [w, pool]);
+  }, [w, pool, extra]);
 
-  if (pool.length < QUIZ_MIN_WORDS) {
+  if (pool.length === 0) {
     return (
       <div className="rounded-2xl border border-dashed p-10 text-center text-sm text-muted-foreground">
-        Cần ít nhất {QUIZ_MIN_WORDS} từ có nghĩa để làm trắc nghiệm.
+        Bộ này chưa có từ nào có nghĩa để làm trắc nghiệm.
+      </div>
+    );
+  }
+  if (needExtra && extra === null) {
+    return (
+      <div className="flex h-40 items-center justify-center">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+  if (w && options.length < QUIZ_MIN_OPTIONS) {
+    return (
+      <div className="rounded-2xl border border-dashed p-10 text-center text-sm text-muted-foreground">
+        Chưa đủ nghĩa để tạo phương án trắc nghiệm. Hãy thêm từ vào bộ rồi thử lại.
       </div>
     );
   }

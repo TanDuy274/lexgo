@@ -37,6 +37,8 @@ from app.models.mastery import (
     ProcessedAttempt,
 )
 from app.services import mastery
+from app.services.notifier import notify_weak_part
+from app.services.part_tips import weakest_part
 from app.services.aggregates import LISTENING_FORMAT, compute_mean_b, listening_format_ids, repeated_exam_items
 
 logging.basicConfig(level=logging.INFO)
@@ -495,6 +497,10 @@ async def _handle(message: aio_pika.IncomingMessage):
     # Ngoài try: chỉ tới đây khi attempt vừa được commit lần đầu (trùng / lỗi đã return / raise).
     # Gọi cả khi progress rỗng để practice-svc kiểm tra đóng chặng có task full/mini test.
     await report_learning_path_progress(user_id, attempt_id, scope, progress)
+    # Gợi ý luyện thêm khi bài có một Part yếu rõ rệt (thông báo ở chuông; lỗi chỉ log)
+    weak = weakest_part(answers)
+    if weak:
+        await notify_weak_part(user_id, attempt_id, weak)
 
 
 async def start_consumer():

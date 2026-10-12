@@ -1,5 +1,6 @@
 export type MasteryLevel = "new" | "learning" | "reviewing" | "mastered";
-export type SrsQuality = "again" | "hard" | "good" | "easy";
+/** known = "Tôi đã biết từ này" (chỉ thẻ mới; xem content-svc srs.ts) */
+export type SrsQuality = "again" | "hard" | "good" | "easy" | "known";
 export type StudyMode = "flashcard" | "quiz" | "typing";
 
 export interface WordProgress {

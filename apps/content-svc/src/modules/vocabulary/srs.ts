@@ -8,11 +8,15 @@ import type { SrsQuality } from './dto/evaluate-vocabulary.dto';
  * - Tốt (good):   khoảng × hệ số dễ (ít nhất +1 ngày).
  * - Dễ (easy):    khoảng × hệ số dễ × 1,3 (luôn dài hơn Tốt), hệ số dễ +0,15.
  * Thẻ mới: Khó 1 ngày, Tốt 2 ngày, Dễ 4 ngày. Hệ số dễ trong [1,3; 3].
+ * - Đã biết (known): 'Tôi đã biết từ này' ở thẻ mới → ôn lại sau 14 ngày (vẫn là 'đang ôn', chưa phải 'đã thuộc'; ôn
+ *   đúng lần đó thì khoảng ôn giãn tiếp), hệ số dễ giữ nguyên. Thẻ đã có lịch ôn thì known = easy.
  *
  * Mức thuộc theo khoảng ôn: ≥ 21 ngày = đã thuộc, ≥ 7 ngày = đang ôn, còn lại = đang học.
  */
 
 export const RELEARN_MINUTES = 10;
+/** Thẻ mới được đánh dấu 'đã biết': ôn lại sau ngần này ngày */
+export const KNOWN_INTERVAL_DAYS = 14;
 const DEFAULT_EASE = 2.5;
 const MIN_EASE = 1.3;
 const MAX_EASE = 3;
@@ -57,6 +61,15 @@ export function scheduleNext(
     };
   }
 
+  if (quality === 'known' && isNew) {
+    return {
+      intervalDays: KNOWN_INTERVAL_DAYS,
+      easeFactor: ease,
+      nextReviewAt: new Date(now.getTime() + KNOWN_INTERVAL_DAYS * DAY_MS),
+      masteryLevel: masteryOf(KNOWN_INTERVAL_DAYS),
+    };
+  }
+
   let interval: number;
   let nextEase = ease;
   const good = isNew ? 2 : Math.max(prev + 1, Math.round(prev * ease));
@@ -66,6 +79,7 @@ export function scheduleNext(
   } else if (quality === 'good') {
     interval = good;
   } else {
+    // easy, hoặc known ở thẻ đã có lịch ôn
     interval = isNew ? 4 : Math.max(good + 1, Math.round(prev * ease * 1.3));
     nextEase = clampEase(ease + 0.15);
   }
@@ -96,5 +110,6 @@ export function previewLabels(
     hard: intervalLabel(scheduleNext(state, 'hard', now)),
     good: intervalLabel(scheduleNext(state, 'good', now)),
     easy: intervalLabel(scheduleNext(state, 'easy', now)),
+    known: intervalLabel(scheduleNext(state, 'known', now)),
   };
 }

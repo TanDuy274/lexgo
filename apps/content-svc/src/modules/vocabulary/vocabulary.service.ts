@@ -815,6 +815,10 @@ export class VocabularyService {
       return this.userVocabProgressRepo.save(progress);
     }
 
+    // 'Tôi đã biết từ này' chỉ có nghĩa với từ chưa từng ôn (chưa có tiến độ); từ đã có tiến độ tính như 'Dễ'
+    // để không ai kéo lịch ôn dài của một từ cũ xuống 14 ngày
+    const graded: SrsQuality =
+      quality === 'known' && progress.id ? 'easy' : quality;
     const next = scheduleNext(
       progress.id
         ? {
@@ -822,7 +826,7 @@ export class VocabularyService {
             easeFactor: progress.easeFactor,
           }
         : null,
-      mode === 'flashcard' ? quality : quality === 'again' ? 'again' : 'good',
+      mode === 'flashcard' ? graded : quality === 'again' ? 'again' : 'good',
       now,
     );
     progress.intervalDays = next.intervalDays;

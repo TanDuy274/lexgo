@@ -140,7 +140,7 @@ export function NotificationBell() {
           >
             <Bell />
             {unread > 0 && (
-              <span className="absolute right-1 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-[10px] font-semibold leading-none text-white">
+              <span className="absolute -right-1 -top-1 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-destructive px-1 text-[9px] font-semibold leading-none text-white ring-2 ring-background">
                 {unread > 9 ? "9+" : unread}
               </span>
             )}
@@ -222,23 +222,26 @@ export function NotificationBell() {
                       {timeAgo(n.createdAt)}
                     </div>
                   </div>
-                  {!n.readAt && (
-                    <span
-                      className="mt-2 h-2 w-2 shrink-0 rounded-full bg-primary"
-                      aria-label="Chưa đọc"
-                    />
-                  )}
-                  <button
-                    type="button"
-                    title="Xóa thông báo"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      remove(n);
-                    }}
-                    className="absolute right-2 top-2 hidden rounded p-1 text-muted-foreground hover:bg-muted hover:text-destructive group-hover:block"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
+                  {/* Một ô chung bên phải: chấm chưa đọc, rê chuột vào thì đổi thành nút xóa (không chồng lên nhau) */}
+                  <div className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center">
+                    {!n.readAt && (
+                      <span
+                        className="h-2 w-2 rounded-full bg-primary group-hover:hidden group-focus-within:hidden"
+                        aria-label="Chưa đọc"
+                      />
+                    )}
+                    <button
+                      type="button"
+                      title="Xóa thông báo"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        remove(n);
+                      }}
+                      className="hidden rounded p-1 text-muted-foreground hover:bg-muted hover:text-destructive group-hover:block group-focus-within:block"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
               );
             })

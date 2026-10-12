@@ -19,12 +19,8 @@ export default function PracticePage({
     );
   }
 
-  // ListeningPractice đọc ?tab= (useSearchParams) nên cần Suspense
-  return skill === "listening" ? (
-    <Suspense>
-      <ListeningPractice />
-    </Suspense>
-  ) : (
-    <PracticeList skill={skill} />
+  // Hai trang cùng đọc ?tab= (useSearchParams) nên cần Suspense
+  return (
+    <Suspense>{skill === "listening" ? <ListeningPractice /> : <PracticeList skill={skill} />}</Suspense>
   );
 }

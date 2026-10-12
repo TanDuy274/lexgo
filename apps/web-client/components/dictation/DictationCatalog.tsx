@@ -108,11 +108,6 @@ export function DictationCatalog() {
 
   return (
     <div className="space-y-8">
-      <p className="text-sm text-muted-foreground">
-        Nghe từng câu rồi điền từ còn thiếu (Nghe chép), lật từ để tự kiểm tra (Nghe check) hoặc nghe liền cả bài có
-        script và dịch nghĩa (Nghe full). Tiến độ được lưu theo tài khoản, mở lại sẽ tiếp tục từ câu chưa làm.
-      </p>
-
       {recent.length > 0 && (
         <section>
           <h3 className="mb-3 font-display text-lg font-bold">Đang luyện dở</h3>

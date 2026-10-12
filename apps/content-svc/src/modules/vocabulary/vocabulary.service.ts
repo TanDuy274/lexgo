@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, Repository } from 'typeorm';
-import { Vocabulary } from './entities/vocabulary.entity';
+import { Collocation, RelatedWord, Vocabulary } from './entities/vocabulary.entity';
 import { VocabularySet } from './entities/vocabulary-set.entity';
 import { VocabTopic } from '../taxonomy/entities/vocab-topic.entity';
 import { CreateVocabularyDto, defaultLevel, levelFits } from './dto/create-vocabulary.dto';
@@ -83,6 +83,32 @@ export type VocabCard = Vocabulary & {
 /** Khóa so trùng trong kho chung: cùng từ (không phân biệt hoa thường) và cùng từ loại */
 const dedupeKey = (word: string, pos?: string | null) =>
   `${word.trim().toLowerCase()}|${(pos ?? '').trim().toLowerCase()}`;
+
+const MAX_RELATED = 5;
+
+const str = (v: unknown, max: number) =>
+  typeof v === 'string' ? v.trim().slice(0, max) : '';
+
+/** Lọc từ liên quan do client gửi lên: bỏ phần tử sai dạng, cắt độ dài, tối đa MAX_RELATED */
+function cleanRelatedWords(list?: unknown[]): RelatedWord[] {
+  return (list ?? [])
+    .map((i) => i as Record<string, unknown>)
+    .map((i) => ({
+      word: str(i?.word, 100),
+      partOfSpeech: str(i?.partOfSpeech, 20) || null,
+      meaningVi: str(i?.meaningVi, 200),
+    }))
+    .filter((i) => i.word)
+    .slice(0, MAX_RELATED);
+}
+
+function cleanCollocations(list?: unknown[]): Collocation[] {
+  return (list ?? [])
+    .map((i) => i as Record<string, unknown>)
+    .map((i) => ({ phrase: str(i?.phrase, 100), meaningVi: str(i?.meaningVi, 200) }))
+    .filter((i) => i.phrase)
+    .slice(0, MAX_RELATED);
+}
 
 @Injectable()
 export class VocabularyService {
@@ -785,16 +811,24 @@ export class VocabularyService {
 
     const source = vocab && !vocab.ownerId ? 'bank' : 'personal';
     if (!vocab) {
+      // Có chi tiết kèm theo = thẻ do AI điền sẵn lúc học viên bôi đen từ
+      const aiFilled = !!(dto.meaningEn || dto.synonyms?.length || dto.collocations?.length);
       vocab = await this.vocabRepo.save(
         this.vocabRepo.create({
           word,
           meaningVi: dto.meaningVi,
+          meaningEn: dto.meaningEn?.trim() || undefined,
           partOfSpeech: dto.partOfSpeech,
           pronunciation: dto.pronunciation,
           exampleSentence: dto.exampleSentence,
+          exampleTranslation: dto.exampleTranslation?.trim() || null,
+          wordFamily: cleanRelatedWords(dto.wordFamily),
+          synonyms: cleanRelatedWords(dto.synonyms),
+          antonyms: cleanRelatedWords(dto.antonyms),
+          collocations: cleanCollocations(dto.collocations),
           language: 'en',
-          difficulty: 'B1',
-          isAiGenerated: false,
+          difficulty: dto.difficulty ?? 'B1',
+          isAiGenerated: aiFilled,
           reviewStatus: 'approved',
           ownerId: userId,
           topic: null,

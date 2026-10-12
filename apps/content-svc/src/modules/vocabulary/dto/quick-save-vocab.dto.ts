@@ -1,4 +1,12 @@
-import { IsNotEmpty, IsString, IsOptional, MaxLength } from 'class-validator';
+import {
+  IsArray,
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MaxLength,
+  ArrayMaxSize,
+} from 'class-validator';
 
 /**
  * Lưu nhanh một từ vào "Sổ tay lưu trữ" của học viên. Có sẵn trong kho chung (đã duyệt) thì dùng lại
@@ -28,4 +36,39 @@ export class QuickSaveVocabDto {
   @IsOptional()
   @IsString()
   exampleSentence?: string;
+
+  /** Phần dưới đây do AI điền sẵn (học viên đã xem và bấm lưu); chỉ dùng khi tạo từ cá nhân mới */
+  @IsOptional()
+  @IsString()
+  meaningEn?: string;
+
+  @IsOptional()
+  @IsString()
+  exampleTranslation?: string;
+
+  @IsOptional()
+  @IsIn(['A1', 'A2', 'B1', 'B2', 'C1', 'C2'])
+  difficulty?: string;
+
+  /** Họ từ / đồng nghĩa / trái nghĩa: { word, partOfSpeech?, meaningVi? }[] — service lọc lại từng phần tử */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(6)
+  wordFamily?: unknown[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(6)
+  synonyms?: unknown[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(6)
+  antonyms?: unknown[];
+
+  /** { phrase, meaningVi? }[] */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(6)
+  collocations?: unknown[];
 }

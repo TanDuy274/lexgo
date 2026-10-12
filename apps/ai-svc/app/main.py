@@ -8,7 +8,7 @@ logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(mes
 logging.getLogger("app").setLevel(logging.INFO)
 
 from app.core.database import Base, add_missing_columns, engine
-from app.routers import explain, roadmap, generate, rag, assist, coach
+from app.routers import explain, roadmap, generate, rag, assist, coach, vocab
 from app.consumers import goal_consumer
 
 @asynccontextmanager
@@ -45,6 +45,7 @@ app.include_router(generate.router, prefix="/generate", tags=["ai-generate"])
 app.include_router(rag.router, prefix="/rag", tags=["ai-rag"])
 app.include_router(assist.router, prefix="/assist", tags=["ai-assist"])
 app.include_router(coach.router, prefix="/coach", tags=["ai-coach"])
+app.include_router(vocab.router, prefix="/vocab", tags=["ai-vocab"])
 
 
 

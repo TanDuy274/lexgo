@@ -9,7 +9,7 @@ import json
 from types import SimpleNamespace as NS
 
 from app.services import coach_loop
-from app.services.coach_loop import agent_loop, needs_rewrite, tidy, word_limit
+from app.services.coach_loop import agent_loop, needs_rewrite, rewrite_messages, tidy, word_limit
 
 
 def _tool_call(i: int, name: str, args: dict | None = None):
@@ -206,3 +206,12 @@ def test_utcid15_heading_needs_rewrite():
 
 def test_utcid16_tidy_percent_and_blank_lines():
     assert tidy("Bạn đúng 67 % câu Part 5.\n\n\n\nHãy luyện thêm.  ") == "Bạn đúng 67% câu Part 5.\n\nHãy luyện thêm."
+
+
+def test_utcid17_rewrite_prompt_keeps_reply_and_limit():
+    reply = "| Part | Đúng |\n|---|---|\n| 5 | 67% |\nHãy luyện thêm 20 câu Part 5."
+    system, user = rewrite_messages(reply, 150)
+    assert system["role"] == "system" and user["role"] == "user"
+    assert "tối đa 150 từ" in user["content"]
+    assert "KHÔNG bảng" in user["content"] and "KHÔNG tiêu đề #" in user["content"]
+    assert user["content"].endswith(reply)  # gửi nguyên văn câu trả lời cần viết gọn

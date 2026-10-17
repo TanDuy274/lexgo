@@ -17,7 +17,11 @@
     ["17/10/2026", "0.2", "F7", "A", "Đổi tên F7 theo đúng phạm vi bước duyệt; thiết kế test case F7 – Duyệt câu hỏi (14 ca) và test tự động", "questions.service.ts; questions.review.spec.ts"],
     ["17/10/2026", "0.2", "F8", "A", "Thiết kế test case F8 – Kiểm tra đề trước khi xuất bản (29 ca) và test tự động", "test-blueprint.ts; test-blueprint.spec.ts"],
     ["17/10/2026", "0.3", "F2", "M", "Bổ sung 16 ca (UTCID18–33): nghe chép đầu chặng nghe, đặt tên chặng bằng LLM / template, giới hạn lập lại 60 giây", "path_planner.py; test_path_planner.py"],
-    ["17/10/2026", "0.3", "F7", "M", "Bổ sung 12 ca (UTCID15–26): luật duyệt theo Part (ảnh, audio, số đáp án, nhóm câu, chỗ trống), độ khó, chủ đề", "question-rules.ts; questions.review.spec.ts"]
+    ["17/10/2026", "0.3", "F7", "M", "Bổ sung 12 ca (UTCID15–26): luật duyệt theo Part (ảnh, audio, số đáp án, nhóm câu, chỗ trống), độ khó, chủ đề", "question-rules.ts; questions.review.spec.ts"],
+    ["18/10/2026", "0.3", "F4", "M", "Bổ sung 4 ca (UTCID20–23): quy đổi raw → điểm ở biên 0 và trên 100 câu", "score_conversion.py; test_mastery_prediction_cases.py"],
+    ["18/10/2026", "0.3", "F5", "M", "Bổ sung 2 ca (UTCID18–19): tài khoản chờ xác minh email khi bật / tắt xác minh", "auth.service.ts; auth.login.spec.ts"],
+    ["18/10/2026", "0.3", "F6", "M", "Bổ sung 1 ca (UTCID17): lời nhắc viết gọn câu trả lời", "coach_loop.py; test_coach_loop.py"],
+    ["18/10/2026", "0.3", "F8", "M", "Bổ sung 2 ca (UTCID30–31): câu pending trong nhóm, Part 7 thiếu bộ nhiều văn bản", "test-blueprint.ts; test-blueprint.spec.ts"]
   ],
   "functions": [
     {"code": "F1", "name": "Chấm điểm và quy đổi điểm TOEIC", "uc": "UC01, UC02, UC03",
@@ -33,7 +37,7 @@
      "desc": "Phân loại: hổng kiến thức / đoán-ẩu / lỡ sai / đúng nhưng chậm",
      "pre": "Có thời gian làm câu và median thời gian theo Part"},
     {"code": "F4", "name": "Cập nhật mức thành thạo và dự đoán điểm", "uc": "UC06",
-     "class": "analytics-svc: services/mastery.py, prediction.py", "function": "update_theta_se(), skill_prediction(), total_prediction()",
+     "class": "analytics-svc: services/mastery.py, prediction.py", "function": "update_theta_se(), skill_prediction(), total_prediction(), raw_to_scaled()",
      "desc": "Cập nhật θ/SE sau mỗi câu, dự đoán điểm kèm khoảng tin cậy",
      "pre": "Có answer_events của học viên"},
     {"code": "F5", "name": "Đăng nhập và phân quyền", "uc": "dùng chung",
@@ -41,7 +45,7 @@
      "desc": "Đăng nhập, khóa 15 phút sau 5 lần sai, chặn sai vai trò",
      "pre": "Hệ thống chạy bằng Docker Compose, có tài khoản seed"},
     {"code": "F6", "name": "AI Coach tư vấn", "uc": "UC10",
-     "class": "ai-svc: services/coach_loop.py", "function": "agent_loop(), needs_rewrite(), word_limit(), tidy()",
+     "class": "ai-svc: services/coach_loop.py", "function": "agent_loop(), needs_rewrite(), word_limit(), tidy(), rewrite_messages()",
      "desc": "Tối đa 4 lần gọi tool, viết gọn khi quá giới hạn từ",
      "pre": "LLM được giả lập trong test"},
     {"code": "F7", "name": "Duyệt câu hỏi (AI sinh và soạn tay)", "uc": "UC07, UC09",

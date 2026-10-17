@@ -8,7 +8,8 @@
   "environment": "1. Docker Compose (Postgres + pgvector, Redis, RabbitMQ, MinIO, các service)\n2. Node.js 20 + Jest (NestJS), Python 3.11 + pytest (FastAPI)\n3. Trình duyệt Chrome (web-client, web-admin)\n4. GitHub Actions (ubuntu-latest) chạy lại test tự động",
   "changes": [
     ["17/10/2026", "0.1", "F1", "A", "Thiết kế test case F1 – Chấm điểm và quy đổi điểm TOEIC (13 ca)", "Báo cáo KLTN mục 1.4, 3.2; scaled-score.ts"],
-    ["17/10/2026", "0.2", "F1", "M", "Rà lại 13 ca, bổ sung 3 ca (scope reading, targeted, parts-… không có Part nào của đề); viết test tự động (16 ca)", "scaled-score.spec.ts"]
+    ["17/10/2026", "0.2", "F1", "M", "Rà lại 13 ca, bổ sung 3 ca (scope reading, targeted, parts-… không có Part nào của đề); viết test tự động (16 ca)", "scaled-score.spec.ts"],
+    ["17/10/2026", "0.2", "F2", "A", "Thiết kế test case F2 – Sinh lộ trình cá nhân hóa (17 ca) và test tự động", "path_planner.py; test_path_planner.py"]
   ],
   "functions": [
     {"code": "F1", "name": "Chấm điểm và quy đổi điểm TOEIC", "uc": "UC01, UC02, UC03",

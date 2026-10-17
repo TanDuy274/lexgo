@@ -16,7 +16,8 @@
     ["17/10/2026", "0.2", "F6", "A", "Thiết kế test case F6 – AI Coach tư vấn (16 ca) và test tự động", "coach_loop.py; test_coach_loop.py"],
     ["17/10/2026", "0.2", "F7", "A", "Đổi tên F7 theo đúng phạm vi bước duyệt; thiết kế test case F7 – Duyệt câu hỏi (14 ca) và test tự động", "questions.service.ts; questions.review.spec.ts"],
     ["17/10/2026", "0.2", "F8", "A", "Thiết kế test case F8 – Kiểm tra đề trước khi xuất bản (29 ca) và test tự động", "test-blueprint.ts; test-blueprint.spec.ts"],
-    ["17/10/2026", "0.3", "F2", "M", "Bổ sung 16 ca (UTCID18–33): nghe chép đầu chặng nghe, đặt tên chặng bằng LLM / template, giới hạn lập lại 60 giây", "path_planner.py; test_path_planner.py"]
+    ["17/10/2026", "0.3", "F2", "M", "Bổ sung 16 ca (UTCID18–33): nghe chép đầu chặng nghe, đặt tên chặng bằng LLM / template, giới hạn lập lại 60 giây", "path_planner.py; test_path_planner.py"],
+    ["17/10/2026", "0.3", "F7", "M", "Bổ sung 12 ca (UTCID15–26): luật duyệt theo Part (ảnh, audio, số đáp án, nhóm câu, chỗ trống), độ khó, chủ đề", "question-rules.ts; questions.review.spec.ts"]
   ],
   "functions": [
     {"code": "F1", "name": "Chấm điểm và quy đổi điểm TOEIC", "uc": "UC01, UC02, UC03",

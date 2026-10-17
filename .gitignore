@@ -33,3 +33,6 @@ scripts/eval/*/output/
 # Ảnh chụp / log của Playwright MCP khi kiểm thử giao diện
 .playwright-mcp/
 backups/
+
+# File khóa tạm của Office khi đang mở file
+~$*

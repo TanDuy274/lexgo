@@ -12,7 +12,8 @@
     ["17/10/2026", "0.2", "F2", "A", "Thiết kế test case F2 – Sinh lộ trình cá nhân hóa (17 ca) và test tự động", "path_planner.py; test_path_planner.py"],
     ["17/10/2026", "0.2", "F3", "A", "Thiết kế test case F3 – Phân tích lỗi sai (19 ca) và test tự động", "error_classification.py; test_error_classification.py"],
     ["17/10/2026", "0.2", "F4", "A", "Thiết kế test case F4 – Cập nhật mức thành thạo và dự đoán điểm (19 ca) và test tự động", "mastery.py, prediction.py; test_mastery_prediction_cases.py"],
-    ["17/10/2026", "0.2", "F5", "A", "Thiết kế test case F5 – Đăng nhập và phân quyền (17 ca) và test tự động", "auth.service.ts, rate-limit.service.ts; auth.login.spec.ts"]
+    ["17/10/2026", "0.2", "F5", "A", "Thiết kế test case F5 – Đăng nhập và phân quyền (17 ca) và test tự động", "auth.service.ts, rate-limit.service.ts; auth.login.spec.ts"],
+    ["17/10/2026", "0.2", "F6", "A", "Thiết kế test case F6 – AI Coach tư vấn (16 ca) và test tự động", "coach_loop.py; test_coach_loop.py"]
   ],
   "functions": [
     {"code": "F1", "name": "Chấm điểm và quy đổi điểm TOEIC", "uc": "UC01, UC02, UC03",
@@ -36,7 +37,7 @@
      "desc": "Đăng nhập, khóa 15 phút sau 5 lần sai, chặn sai vai trò",
      "pre": "Hệ thống chạy bằng Docker Compose, có tài khoản seed"},
     {"code": "F6", "name": "AI Coach tư vấn", "uc": "UC10",
-     "class": "ai-svc: services/coach_loop.py", "function": "agent_loop(), needs_rewrite()",
+     "class": "ai-svc: services/coach_loop.py", "function": "agent_loop(), needs_rewrite(), word_limit(), tidy()",
      "desc": "Tối đa 4 lần gọi tool, viết gọn khi quá giới hạn từ",
      "pre": "LLM được giả lập trong test"},
     {"code": "F7", "name": "Sinh và duyệt câu hỏi AI", "uc": "UC07, UC09",

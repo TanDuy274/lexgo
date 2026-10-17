@@ -4,12 +4,12 @@
   "name": "Sinh và cập nhật lộ trình cá nhân hóa",
   "uc": "UC05",
   "class": "ai-svc: services/path_planner.py",
-  "function": "select_stages(), tasks_per_stage(), weeks_left()",
+  "function": "select_stages(), tasks_per_stage(), weeks_left(), pick_dictation(), add_dictation_tasks(), name_stages(), template_texts(), claim_manual_replan()",
   "created_by": "Phan Tấn Duy",
   "executed_by": "",
-  "loc": 66,
-  "requirement": "Chọn chặng từ learning-profile: mỗi phần yếu (tối đa 3, theo thứ tự next-actions) là một chặng gồm 2 task (học < 30 phút/ngày) hoặc 3 task; task đầu ở độ khó gợi ý, các task sau cao hơn tối đa một bậc; mục tiêu mastery tăng dần tới min(90, baseline + 10). Có điểm mạnh ở chiều khác thì thêm chặng “Giữ phong độ” (Khó, 10 câu). Không có phần yếu lẫn điểm mạnh → không có chặng. Số tuần còn lại tính từ ngày thi, mặc định 4.",
-  "precondition": "learning-profile (C1) của học viên đã có (dựng sẵn trong test); ngày hiện tại cố định 17/10/2026",
+  "loc": 158,
+  "requirement": "Chọn chặng từ learning-profile: mỗi phần yếu (tối đa 3, theo thứ tự next-actions) là một chặng gồm 2 task (học < 30 phút/ngày) hoặc 3 task; task đầu ở độ khó gợi ý, các task sau cao hơn tối đa một bậc; mục tiêu mastery tăng dần tới min(90, baseline + 10). Có điểm mạnh ở chiều khác thì thêm chặng “Giữ phong độ” (Khó, 10 câu). Không có phần yếu lẫn điểm mạnh → không có chặng. Số tuần còn lại tính từ ngày thi, mặc định 4. Chặng yếu ở Part Nghe (1–4, hoặc dạng câu Nghe) mở đầu bằng task nghe chép ~12 câu ở đề học viên làm ít nhất (còn ≥ 4 câu). LLM chỉ đặt tên / mô tả chặng; LLM lỗi hoặc trả sai thì dùng template. Nút “Cập nhật lộ trình” giới hạn 1 lần / 60 giây mỗi học viên.",
+  "precondition": "learning-profile (C1) và danh mục nghe chép dựng sẵn trong test; LLM và đồng hồ giả lập; ngày hiện tại cố định 17/10/2026",
   "test_file": "apps/ai-svc/tests/test_path_planner.py",
   "conditions": [
     {
@@ -17,7 +17,8 @@
       "values": [
         "0",
         "1",
-        "5"
+        "5",
+        "—"
       ]
     },
     {
@@ -54,7 +55,8 @@
         "Không có",
         "1 điểm mạnh 85%, khác chiều phần yếu",
         "1 điểm mạnh 85%, trùng chiều phần yếu",
-        "1 điểm mạnh 95%"
+        "1 điểm mạnh 95%",
+        "—"
       ]
     },
     {
@@ -64,7 +66,8 @@
         "20",
         "29",
         "30",
-        "60"
+        "60",
+        "—"
       ]
     },
     {
@@ -76,7 +79,51 @@
         "25/10/2026 (+8 ngày)",
         "17/10/2026 (hôm nay)",
         "01/10/2026 (đã qua)",
-        "\"abc\""
+        "\"abc\"",
+        "—"
+      ]
+    },
+    {
+      "label": "Chiều năng lực yếu",
+      "values": [
+        "Part 5 (Đọc)",
+        "—",
+        "Part 3 (Nghe)",
+        "Dạng câu Nghe “Câu hỏi Wh-” (Part 2)"
+      ]
+    },
+    {
+      "label": "Danh mục nghe chép (đã làm / số câu)",
+      "values": [
+        "—",
+        "T1 Part 3: 0/30",
+        "T1 Part 3: 5/30 (+ Part 2: 0/24); T2 Part 3: 0/30",
+        "T1 Part 3: 16/20 (còn 4)",
+        "T1 Part 3: 17/20 (còn 3)",
+        "T1 10/30; T2 5/30; T3 20/30 (Part 3)",
+        "T1 Part 5: 0/30; T2 Part 3: 0/30",
+        "T1 Part 2: 0/24",
+        "Rỗng (content-svc lỗi)"
+      ]
+    },
+    {
+      "label": "Phản hồi LLM đặt tên chặng",
+      "values": [
+        "—",
+        "Trả đủ tên 2 chặng",
+        "Lỗi (hết lượt)",
+        "Trả thiếu / thừa chặng",
+        "Tên chặng rỗng",
+        "Chỉ có chặng chẩn đoán (không gọi LLM)"
+      ]
+    },
+    {
+      "label": "Lần bấm cập nhật lộ trình",
+      "values": [
+        "—",
+        "Lần đầu",
+        "Lần 2 sau 59,9 giây",
+        "Lần 2 sau 60 giây"
       ]
     }
   ],
@@ -149,7 +196,40 @@
       "values": [
         "1",
         "2",
-        "4"
+        "4",
+        "—"
+      ]
+    },
+    {
+      "label": "Task nghe chép đầu chặng",
+      "group": "Return",
+      "values": [
+        "—",
+        "T1: mốc 12 câu, 9 phút",
+        "T2: mốc 12 câu, 9 phút",
+        "T1: mốc 20 câu (còn 4), 5 phút",
+        "Không có",
+        "T1 Part 2: mốc 12 câu, 9 phút"
+      ]
+    },
+    {
+      "label": "Tên chặng",
+      "group": "Return",
+      "values": [
+        "—",
+        "Tên do LLM đặt (model gemini-test)",
+        "Template: “Củng cố Part 5”, “Giữ phong độ Part 2”",
+        "Template: “Củng cố Part 5”",
+        "Template: “Làm bài chẩn đoán”"
+      ]
+    },
+    {
+      "label": "Được lập lại ngay",
+      "group": "Return",
+      "values": [
+        "—",
+        "Có",
+        "Không (chờ 60 giây)"
       ]
     },
     {
@@ -174,7 +254,11 @@
         "Số câu gợi ý": "12",
         "Điểm mạnh": "Không có",
         "Phút học mỗi ngày": "60",
-        "Ngày thi (hôm nay 17/10/2026)": "27/10/2026 (+10 ngày)"
+        "Ngày thi (hôm nay 17/10/2026)": "27/10/2026 (+10 ngày)",
+        "Chiều năng lực yếu": "Part 5 (Đọc)",
+        "Danh mục nghe chép (đã làm / số câu)": "—",
+        "Phản hồi LLM đặt tên chặng": "—",
+        "Lần bấm cập nhật lộ trình": "—"
       },
       "out": {
         "Số chặng": "1",
@@ -184,6 +268,9 @@
         "Số câu mỗi task": "12",
         "Chặng “Giữ phong độ”": "Không",
         "weeks_left": "2",
+        "Task nghe chép đầu chặng": "—",
+        "Tên chặng": "—",
+        "Được lập lại ngay": "—",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -199,7 +286,11 @@
         "Số câu gợi ý": "12",
         "Điểm mạnh": "Không có",
         "Phút học mỗi ngày": "None",
-        "Ngày thi (hôm nay 17/10/2026)": "None"
+        "Ngày thi (hôm nay 17/10/2026)": "None",
+        "Chiều năng lực yếu": "Part 5 (Đọc)",
+        "Danh mục nghe chép (đã làm / số câu)": "—",
+        "Phản hồi LLM đặt tên chặng": "—",
+        "Lần bấm cập nhật lộ trình": "—"
       },
       "out": {
         "Số chặng": "1",
@@ -209,6 +300,9 @@
         "Số câu mỗi task": "12",
         "Chặng “Giữ phong độ”": "Không",
         "weeks_left": "4",
+        "Task nghe chép đầu chặng": "—",
+        "Tên chặng": "—",
+        "Được lập lại ngay": "—",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -224,7 +318,11 @@
         "Số câu gợi ý": "12",
         "Điểm mạnh": "Không có",
         "Phút học mỗi ngày": "29",
-        "Ngày thi (hôm nay 17/10/2026)": "17/10/2026 (hôm nay)"
+        "Ngày thi (hôm nay 17/10/2026)": "17/10/2026 (hôm nay)",
+        "Chiều năng lực yếu": "Part 5 (Đọc)",
+        "Danh mục nghe chép (đã làm / số câu)": "—",
+        "Phản hồi LLM đặt tên chặng": "—",
+        "Lần bấm cập nhật lộ trình": "—"
       },
       "out": {
         "Số chặng": "1",
@@ -234,6 +332,9 @@
         "Số câu mỗi task": "12",
         "Chặng “Giữ phong độ”": "Không",
         "weeks_left": "1",
+        "Task nghe chép đầu chặng": "—",
+        "Tên chặng": "—",
+        "Được lập lại ngay": "—",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -249,7 +350,11 @@
         "Số câu gợi ý": "12",
         "Điểm mạnh": "Không có",
         "Phút học mỗi ngày": "30",
-        "Ngày thi (hôm nay 17/10/2026)": "24/10/2026 (+7 ngày)"
+        "Ngày thi (hôm nay 17/10/2026)": "24/10/2026 (+7 ngày)",
+        "Chiều năng lực yếu": "Part 5 (Đọc)",
+        "Danh mục nghe chép (đã làm / số câu)": "—",
+        "Phản hồi LLM đặt tên chặng": "—",
+        "Lần bấm cập nhật lộ trình": "—"
       },
       "out": {
         "Số chặng": "1",
@@ -259,6 +364,9 @@
         "Số câu mỗi task": "12",
         "Chặng “Giữ phong độ”": "Không",
         "weeks_left": "1",
+        "Task nghe chép đầu chặng": "—",
+        "Tên chặng": "—",
+        "Được lập lại ngay": "—",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -274,7 +382,11 @@
         "Số câu gợi ý": "12",
         "Điểm mạnh": "Không có",
         "Phút học mỗi ngày": "20",
-        "Ngày thi (hôm nay 17/10/2026)": "25/10/2026 (+8 ngày)"
+        "Ngày thi (hôm nay 17/10/2026)": "25/10/2026 (+8 ngày)",
+        "Chiều năng lực yếu": "Part 5 (Đọc)",
+        "Danh mục nghe chép (đã làm / số câu)": "—",
+        "Phản hồi LLM đặt tên chặng": "—",
+        "Lần bấm cập nhật lộ trình": "—"
       },
       "out": {
         "Số chặng": "1",
@@ -284,6 +396,9 @@
         "Số câu mỗi task": "12",
         "Chặng “Giữ phong độ”": "Không",
         "weeks_left": "2",
+        "Task nghe chép đầu chặng": "—",
+        "Tên chặng": "—",
+        "Được lập lại ngay": "—",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -299,7 +414,11 @@
         "Số câu gợi ý": "12",
         "Điểm mạnh": "Không có",
         "Phút học mỗi ngày": "60",
-        "Ngày thi (hôm nay 17/10/2026)": "None"
+        "Ngày thi (hôm nay 17/10/2026)": "None",
+        "Chiều năng lực yếu": "Part 5 (Đọc)",
+        "Danh mục nghe chép (đã làm / số câu)": "—",
+        "Phản hồi LLM đặt tên chặng": "—",
+        "Lần bấm cập nhật lộ trình": "—"
       },
       "out": {
         "Số chặng": "3",
@@ -309,6 +428,9 @@
         "Số câu mỗi task": "12",
         "Chặng “Giữ phong độ”": "Không",
         "weeks_left": "4",
+        "Task nghe chép đầu chặng": "—",
+        "Tên chặng": "—",
+        "Được lập lại ngay": "—",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -324,7 +446,11 @@
         "Số câu gợi ý": "12",
         "Điểm mạnh": "Không có",
         "Phút học mỗi ngày": "60",
-        "Ngày thi (hôm nay 17/10/2026)": "None"
+        "Ngày thi (hôm nay 17/10/2026)": "None",
+        "Chiều năng lực yếu": "Part 5 (Đọc)",
+        "Danh mục nghe chép (đã làm / số câu)": "—",
+        "Phản hồi LLM đặt tên chặng": "—",
+        "Lần bấm cập nhật lộ trình": "—"
       },
       "out": {
         "Số chặng": "1",
@@ -334,6 +460,9 @@
         "Số câu mỗi task": "12",
         "Chặng “Giữ phong độ”": "Không",
         "weeks_left": "4",
+        "Task nghe chép đầu chặng": "—",
+        "Tên chặng": "—",
+        "Được lập lại ngay": "—",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -349,7 +478,11 @@
         "Số câu gợi ý": "12",
         "Điểm mạnh": "Không có",
         "Phút học mỗi ngày": "60",
-        "Ngày thi (hôm nay 17/10/2026)": "None"
+        "Ngày thi (hôm nay 17/10/2026)": "None",
+        "Chiều năng lực yếu": "Part 5 (Đọc)",
+        "Danh mục nghe chép (đã làm / số câu)": "—",
+        "Phản hồi LLM đặt tên chặng": "—",
+        "Lần bấm cập nhật lộ trình": "—"
       },
       "out": {
         "Số chặng": "1",
@@ -359,6 +492,9 @@
         "Số câu mỗi task": "12",
         "Chặng “Giữ phong độ”": "Không",
         "weeks_left": "4",
+        "Task nghe chép đầu chặng": "—",
+        "Tên chặng": "—",
+        "Được lập lại ngay": "—",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -374,7 +510,11 @@
         "Số câu gợi ý": "12",
         "Điểm mạnh": "Không có",
         "Phút học mỗi ngày": "60",
-        "Ngày thi (hôm nay 17/10/2026)": "\"abc\""
+        "Ngày thi (hôm nay 17/10/2026)": "\"abc\"",
+        "Chiều năng lực yếu": "Part 5 (Đọc)",
+        "Danh mục nghe chép (đã làm / số câu)": "—",
+        "Phản hồi LLM đặt tên chặng": "—",
+        "Lần bấm cập nhật lộ trình": "—"
       },
       "out": {
         "Số chặng": "—",
@@ -384,6 +524,9 @@
         "Số câu mỗi task": "—",
         "Chặng “Giữ phong độ”": "—",
         "weeks_left": "4",
+        "Task nghe chép đầu chặng": "—",
+        "Tên chặng": "—",
+        "Được lập lại ngay": "—",
         "Ngoại lệ": "ValueError (độ khó không có trong thang)"
       }
     },
@@ -399,7 +542,11 @@
         "Số câu gợi ý": "không gửi",
         "Điểm mạnh": "Không có",
         "Phút học mỗi ngày": "60",
-        "Ngày thi (hôm nay 17/10/2026)": "None"
+        "Ngày thi (hôm nay 17/10/2026)": "None",
+        "Chiều năng lực yếu": "Part 5 (Đọc)",
+        "Danh mục nghe chép (đã làm / số câu)": "—",
+        "Phản hồi LLM đặt tên chặng": "—",
+        "Lần bấm cập nhật lộ trình": "—"
       },
       "out": {
         "Số chặng": "1",
@@ -409,6 +556,9 @@
         "Số câu mỗi task": "10",
         "Chặng “Giữ phong độ”": "Không",
         "weeks_left": "4",
+        "Task nghe chép đầu chặng": "—",
+        "Tên chặng": "—",
+        "Được lập lại ngay": "—",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -424,7 +574,11 @@
         "Số câu gợi ý": "12",
         "Điểm mạnh": "Không có",
         "Phút học mỗi ngày": "60",
-        "Ngày thi (hôm nay 17/10/2026)": "None"
+        "Ngày thi (hôm nay 17/10/2026)": "None",
+        "Chiều năng lực yếu": "Part 5 (Đọc)",
+        "Danh mục nghe chép (đã làm / số câu)": "—",
+        "Phản hồi LLM đặt tên chặng": "—",
+        "Lần bấm cập nhật lộ trình": "—"
       },
       "out": {
         "Số chặng": "1",
@@ -434,6 +588,9 @@
         "Số câu mỗi task": "12",
         "Chặng “Giữ phong độ”": "Không",
         "weeks_left": "4",
+        "Task nghe chép đầu chặng": "—",
+        "Tên chặng": "—",
+        "Được lập lại ngay": "—",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -449,7 +606,11 @@
         "Số câu gợi ý": "12",
         "Điểm mạnh": "Không có",
         "Phút học mỗi ngày": "60",
-        "Ngày thi (hôm nay 17/10/2026)": "None"
+        "Ngày thi (hôm nay 17/10/2026)": "None",
+        "Chiều năng lực yếu": "Part 5 (Đọc)",
+        "Danh mục nghe chép (đã làm / số câu)": "—",
+        "Phản hồi LLM đặt tên chặng": "—",
+        "Lần bấm cập nhật lộ trình": "—"
       },
       "out": {
         "Số chặng": "1",
@@ -459,6 +620,9 @@
         "Số câu mỗi task": "12",
         "Chặng “Giữ phong độ”": "Không",
         "weeks_left": "4",
+        "Task nghe chép đầu chặng": "—",
+        "Tên chặng": "—",
+        "Được lập lại ngay": "—",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -474,7 +638,11 @@
         "Số câu gợi ý": "12",
         "Điểm mạnh": "1 điểm mạnh 85%, khác chiều phần yếu",
         "Phút học mỗi ngày": "60",
-        "Ngày thi (hôm nay 17/10/2026)": "None"
+        "Ngày thi (hôm nay 17/10/2026)": "None",
+        "Chiều năng lực yếu": "Part 5 (Đọc)",
+        "Danh mục nghe chép (đã làm / số câu)": "—",
+        "Phản hồi LLM đặt tên chặng": "—",
+        "Lần bấm cập nhật lộ trình": "—"
       },
       "out": {
         "Số chặng": "2",
@@ -484,6 +652,9 @@
         "Số câu mỗi task": "12",
         "Chặng “Giữ phong độ”": "Có: Khó, 10 câu, mục tiêu 90",
         "weeks_left": "4",
+        "Task nghe chép đầu chặng": "—",
+        "Tên chặng": "—",
+        "Được lập lại ngay": "—",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -499,7 +670,11 @@
         "Số câu gợi ý": "—",
         "Điểm mạnh": "Không có",
         "Phút học mỗi ngày": "60",
-        "Ngày thi (hôm nay 17/10/2026)": "None"
+        "Ngày thi (hôm nay 17/10/2026)": "None",
+        "Chiều năng lực yếu": "—",
+        "Danh mục nghe chép (đã làm / số câu)": "—",
+        "Phản hồi LLM đặt tên chặng": "—",
+        "Lần bấm cập nhật lộ trình": "—"
       },
       "out": {
         "Số chặng": "0",
@@ -509,6 +684,9 @@
         "Số câu mỗi task": "—",
         "Chặng “Giữ phong độ”": "Không",
         "weeks_left": "4",
+        "Task nghe chép đầu chặng": "—",
+        "Tên chặng": "—",
+        "Được lập lại ngay": "—",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -524,7 +702,11 @@
         "Số câu gợi ý": "—",
         "Điểm mạnh": "1 điểm mạnh 85%, khác chiều phần yếu",
         "Phút học mỗi ngày": "60",
-        "Ngày thi (hôm nay 17/10/2026)": "None"
+        "Ngày thi (hôm nay 17/10/2026)": "None",
+        "Chiều năng lực yếu": "—",
+        "Danh mục nghe chép (đã làm / số câu)": "—",
+        "Phản hồi LLM đặt tên chặng": "—",
+        "Lần bấm cập nhật lộ trình": "—"
       },
       "out": {
         "Số chặng": "1",
@@ -534,6 +716,9 @@
         "Số câu mỗi task": "—",
         "Chặng “Giữ phong độ”": "Có: Khó, 10 câu, mục tiêu 90",
         "weeks_left": "4",
+        "Task nghe chép đầu chặng": "—",
+        "Tên chặng": "—",
+        "Được lập lại ngay": "—",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -549,7 +734,11 @@
         "Số câu gợi ý": "12",
         "Điểm mạnh": "1 điểm mạnh 85%, trùng chiều phần yếu",
         "Phút học mỗi ngày": "60",
-        "Ngày thi (hôm nay 17/10/2026)": "01/10/2026 (đã qua)"
+        "Ngày thi (hôm nay 17/10/2026)": "01/10/2026 (đã qua)",
+        "Chiều năng lực yếu": "Part 5 (Đọc)",
+        "Danh mục nghe chép (đã làm / số câu)": "—",
+        "Phản hồi LLM đặt tên chặng": "—",
+        "Lần bấm cập nhật lộ trình": "—"
       },
       "out": {
         "Số chặng": "1",
@@ -559,6 +748,9 @@
         "Số câu mỗi task": "12",
         "Chặng “Giữ phong độ”": "Không",
         "weeks_left": "1",
+        "Task nghe chép đầu chặng": "—",
+        "Tên chặng": "—",
+        "Được lập lại ngay": "—",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -574,7 +766,11 @@
         "Số câu gợi ý": "—",
         "Điểm mạnh": "1 điểm mạnh 95%",
         "Phút học mỗi ngày": "60",
-        "Ngày thi (hôm nay 17/10/2026)": "None"
+        "Ngày thi (hôm nay 17/10/2026)": "None",
+        "Chiều năng lực yếu": "—",
+        "Danh mục nghe chép (đã làm / số câu)": "—",
+        "Phản hồi LLM đặt tên chặng": "—",
+        "Lần bấm cập nhật lộ trình": "—"
       },
       "out": {
         "Số chặng": "1",
@@ -584,6 +780,521 @@
         "Số câu mỗi task": "—",
         "Chặng “Giữ phong độ”": "Có: Khó, 10 câu, task mục tiêu 95, facts.target_pct 90",
         "weeks_left": "4",
+        "Task nghe chép đầu chặng": "—",
+        "Tên chặng": "—",
+        "Được lập lại ngay": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID18",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Chặng yếu Part 3 (Nghe): thêm task nghe chép 12 câu trước 3 lượt trắc nghiệm",
+      "in": {
+        "Số phần yếu (next-actions)": "1",
+        "Độ khó gợi ý": "medium",
+        "Mastery phần yếu (%)": "38",
+        "Số câu gợi ý": "12",
+        "Điểm mạnh": "Không có",
+        "Phút học mỗi ngày": "60",
+        "Ngày thi (hôm nay 17/10/2026)": "—",
+        "Chiều năng lực yếu": "Part 3 (Nghe)",
+        "Danh mục nghe chép (đã làm / số câu)": "T1 Part 3: 0/30",
+        "Phản hồi LLM đặt tên chặng": "—",
+        "Lần bấm cập nhật lộ trình": "—"
+      },
+      "out": {
+        "Số chặng": "1",
+        "Số task mỗi chặng yếu": "3",
+        "Độ khó các task": "medium, hard, hard",
+        "Mục tiêu mastery các task (%)": "41.3, 44.7, 48.0",
+        "Số câu mỗi task": "12",
+        "Chặng “Giữ phong độ”": "Không",
+        "weeks_left": "—",
+        "Task nghe chép đầu chặng": "T1: mốc 12 câu, 9 phút",
+        "Tên chặng": "—",
+        "Được lập lại ngay": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID19",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Ưu tiên đề chưa nghe chép câu nào; Part khác của đề bị bỏ qua",
+      "in": {
+        "Số phần yếu (next-actions)": "1",
+        "Độ khó gợi ý": "medium",
+        "Mastery phần yếu (%)": "38",
+        "Số câu gợi ý": "12",
+        "Điểm mạnh": "Không có",
+        "Phút học mỗi ngày": "60",
+        "Ngày thi (hôm nay 17/10/2026)": "—",
+        "Chiều năng lực yếu": "Part 3 (Nghe)",
+        "Danh mục nghe chép (đã làm / số câu)": "T1 Part 3: 5/30 (+ Part 2: 0/24); T2 Part 3: 0/30",
+        "Phản hồi LLM đặt tên chặng": "—",
+        "Lần bấm cập nhật lộ trình": "—"
+      },
+      "out": {
+        "Số chặng": "1",
+        "Số task mỗi chặng yếu": "3",
+        "Độ khó các task": "medium, hard, hard",
+        "Mục tiêu mastery các task (%)": "41.3, 44.7, 48.0",
+        "Số câu mỗi task": "12",
+        "Chặng “Giữ phong độ”": "Không",
+        "weeks_left": "—",
+        "Task nghe chép đầu chặng": "T2: mốc 12 câu, 9 phút",
+        "Tên chặng": "—",
+        "Được lập lại ngay": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID20",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Còn đúng 4 câu chưa làm (MIN_DICTATION_LEFT) → vẫn chọn; n_questions là mốc tiến độ 20",
+      "in": {
+        "Số phần yếu (next-actions)": "1",
+        "Độ khó gợi ý": "medium",
+        "Mastery phần yếu (%)": "38",
+        "Số câu gợi ý": "12",
+        "Điểm mạnh": "Không có",
+        "Phút học mỗi ngày": "60",
+        "Ngày thi (hôm nay 17/10/2026)": "—",
+        "Chiều năng lực yếu": "Part 3 (Nghe)",
+        "Danh mục nghe chép (đã làm / số câu)": "T1 Part 3: 16/20 (còn 4)",
+        "Phản hồi LLM đặt tên chặng": "—",
+        "Lần bấm cập nhật lộ trình": "—"
+      },
+      "out": {
+        "Số chặng": "1",
+        "Số task mỗi chặng yếu": "3",
+        "Độ khó các task": "medium, hard, hard",
+        "Mục tiêu mastery các task (%)": "41.3, 44.7, 48.0",
+        "Số câu mỗi task": "12",
+        "Chặng “Giữ phong độ”": "Không",
+        "weeks_left": "—",
+        "Task nghe chép đầu chặng": "T1: mốc 20 câu (còn 4), 5 phút",
+        "Tên chặng": "—",
+        "Được lập lại ngay": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID21",
+      "type": "B",
+      "cls": "IB",
+      "desc": "Chỉ còn 3 câu chưa làm → không chọn, chặng giữ nguyên",
+      "in": {
+        "Số phần yếu (next-actions)": "1",
+        "Độ khó gợi ý": "medium",
+        "Mastery phần yếu (%)": "38",
+        "Số câu gợi ý": "12",
+        "Điểm mạnh": "Không có",
+        "Phút học mỗi ngày": "60",
+        "Ngày thi (hôm nay 17/10/2026)": "—",
+        "Chiều năng lực yếu": "Part 3 (Nghe)",
+        "Danh mục nghe chép (đã làm / số câu)": "T1 Part 3: 17/20 (còn 3)",
+        "Phản hồi LLM đặt tên chặng": "—",
+        "Lần bấm cập nhật lộ trình": "—"
+      },
+      "out": {
+        "Số chặng": "1",
+        "Số task mỗi chặng yếu": "3",
+        "Độ khó các task": "medium, hard, hard",
+        "Mục tiêu mastery các task (%)": "41.3, 44.7, 48.0",
+        "Số câu mỗi task": "12",
+        "Chặng “Giữ phong độ”": "Không",
+        "weeks_left": "—",
+        "Task nghe chép đầu chặng": "Không có",
+        "Tên chặng": "—",
+        "Được lập lại ngay": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID22",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Các đề đều đã làm dở → chọn đề có tỷ lệ đã làm thấp nhất",
+      "in": {
+        "Số phần yếu (next-actions)": "1",
+        "Độ khó gợi ý": "medium",
+        "Mastery phần yếu (%)": "38",
+        "Số câu gợi ý": "12",
+        "Điểm mạnh": "Không có",
+        "Phút học mỗi ngày": "60",
+        "Ngày thi (hôm nay 17/10/2026)": "—",
+        "Chiều năng lực yếu": "Part 3 (Nghe)",
+        "Danh mục nghe chép (đã làm / số câu)": "T1 10/30; T2 5/30; T3 20/30 (Part 3)",
+        "Phản hồi LLM đặt tên chặng": "—",
+        "Lần bấm cập nhật lộ trình": "—"
+      },
+      "out": {
+        "Số chặng": "1",
+        "Số task mỗi chặng yếu": "3",
+        "Độ khó các task": "medium, hard, hard",
+        "Mục tiêu mastery các task (%)": "41.3, 44.7, 48.0",
+        "Số câu mỗi task": "12",
+        "Chặng “Giữ phong độ”": "Không",
+        "weeks_left": "—",
+        "Task nghe chép đầu chặng": "T2: mốc 12 câu, 9 phút",
+        "Tên chặng": "—",
+        "Được lập lại ngay": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID23",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Chặng yếu ở Part Đọc → không thêm nghe chép",
+      "in": {
+        "Số phần yếu (next-actions)": "1",
+        "Độ khó gợi ý": "medium",
+        "Mastery phần yếu (%)": "38",
+        "Số câu gợi ý": "12",
+        "Điểm mạnh": "Không có",
+        "Phút học mỗi ngày": "60",
+        "Ngày thi (hôm nay 17/10/2026)": "—",
+        "Chiều năng lực yếu": "Part 5 (Đọc)",
+        "Danh mục nghe chép (đã làm / số câu)": "T1 Part 5: 0/30; T2 Part 3: 0/30",
+        "Phản hồi LLM đặt tên chặng": "—",
+        "Lần bấm cập nhật lộ trình": "—"
+      },
+      "out": {
+        "Số chặng": "1",
+        "Số task mỗi chặng yếu": "3",
+        "Độ khó các task": "medium, hard, hard",
+        "Mục tiêu mastery các task (%)": "41.3, 44.7, 48.0",
+        "Số câu mỗi task": "12",
+        "Chặng “Giữ phong độ”": "Không",
+        "weeks_left": "—",
+        "Task nghe chép đầu chặng": "Không có",
+        "Tên chặng": "—",
+        "Được lập lại ngay": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID24",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Chiều “dạng câu Nghe” → nghe chép theo Part chứa dạng câu đó (Part 2)",
+      "in": {
+        "Số phần yếu (next-actions)": "1",
+        "Độ khó gợi ý": "medium",
+        "Mastery phần yếu (%)": "38",
+        "Số câu gợi ý": "12",
+        "Điểm mạnh": "Không có",
+        "Phút học mỗi ngày": "60",
+        "Ngày thi (hôm nay 17/10/2026)": "—",
+        "Chiều năng lực yếu": "Dạng câu Nghe “Câu hỏi Wh-” (Part 2)",
+        "Danh mục nghe chép (đã làm / số câu)": "T1 Part 2: 0/24",
+        "Phản hồi LLM đặt tên chặng": "—",
+        "Lần bấm cập nhật lộ trình": "—"
+      },
+      "out": {
+        "Số chặng": "1",
+        "Số task mỗi chặng yếu": "3",
+        "Độ khó các task": "medium, hard, hard",
+        "Mục tiêu mastery các task (%)": "41.3, 44.7, 48.0",
+        "Số câu mỗi task": "12",
+        "Chặng “Giữ phong độ”": "Không",
+        "weeks_left": "—",
+        "Task nghe chép đầu chặng": "T1 Part 2: mốc 12 câu, 9 phút",
+        "Tên chặng": "—",
+        "Được lập lại ngay": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID25",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Danh mục nghe chép rỗng (content-svc lỗi) → chặng vẫn có các lượt trắc nghiệm",
+      "in": {
+        "Số phần yếu (next-actions)": "1",
+        "Độ khó gợi ý": "medium",
+        "Mastery phần yếu (%)": "38",
+        "Số câu gợi ý": "12",
+        "Điểm mạnh": "Không có",
+        "Phút học mỗi ngày": "60",
+        "Ngày thi (hôm nay 17/10/2026)": "—",
+        "Chiều năng lực yếu": "Part 3 (Nghe)",
+        "Danh mục nghe chép (đã làm / số câu)": "Rỗng (content-svc lỗi)",
+        "Phản hồi LLM đặt tên chặng": "—",
+        "Lần bấm cập nhật lộ trình": "—"
+      },
+      "out": {
+        "Số chặng": "1",
+        "Số task mỗi chặng yếu": "3",
+        "Độ khó các task": "medium, hard, hard",
+        "Mục tiêu mastery các task (%)": "41.3, 44.7, 48.0",
+        "Số câu mỗi task": "12",
+        "Chặng “Giữ phong độ”": "Không",
+        "weeks_left": "—",
+        "Task nghe chép đầu chặng": "Không có",
+        "Tên chặng": "—",
+        "Được lập lại ngay": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID26",
+      "type": "N",
+      "cls": "VP",
+      "desc": "LLM đặt tên đủ các chặng → dùng tên LLM",
+      "in": {
+        "Số phần yếu (next-actions)": "1",
+        "Độ khó gợi ý": "medium",
+        "Mastery phần yếu (%)": "38",
+        "Số câu gợi ý": "12",
+        "Điểm mạnh": "1 điểm mạnh 85%, khác chiều phần yếu",
+        "Phút học mỗi ngày": "60",
+        "Ngày thi (hôm nay 17/10/2026)": "—",
+        "Chiều năng lực yếu": "Part 5 (Đọc)",
+        "Danh mục nghe chép (đã làm / số câu)": "—",
+        "Phản hồi LLM đặt tên chặng": "Trả đủ tên 2 chặng",
+        "Lần bấm cập nhật lộ trình": "—"
+      },
+      "out": {
+        "Số chặng": "2",
+        "Số task mỗi chặng yếu": "3",
+        "Độ khó các task": "medium, hard, hard",
+        "Mục tiêu mastery các task (%)": "41.3, 44.7, 48.0",
+        "Số câu mỗi task": "12",
+        "Chặng “Giữ phong độ”": "Có: Khó, 10 câu, mục tiêu 90",
+        "weeks_left": "—",
+        "Task nghe chép đầu chặng": "—",
+        "Tên chặng": "Tên do LLM đặt (model gemini-test)",
+        "Được lập lại ngay": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID27",
+      "type": "A",
+      "cls": "IP",
+      "desc": "LLM lỗi (hết lượt) → tên / mô tả theo template, lộ trình vẫn đúng",
+      "in": {
+        "Số phần yếu (next-actions)": "1",
+        "Độ khó gợi ý": "medium",
+        "Mastery phần yếu (%)": "38",
+        "Số câu gợi ý": "12",
+        "Điểm mạnh": "1 điểm mạnh 85%, khác chiều phần yếu",
+        "Phút học mỗi ngày": "60",
+        "Ngày thi (hôm nay 17/10/2026)": "—",
+        "Chiều năng lực yếu": "Part 5 (Đọc)",
+        "Danh mục nghe chép (đã làm / số câu)": "—",
+        "Phản hồi LLM đặt tên chặng": "Lỗi (hết lượt)",
+        "Lần bấm cập nhật lộ trình": "—"
+      },
+      "out": {
+        "Số chặng": "2",
+        "Số task mỗi chặng yếu": "3",
+        "Độ khó các task": "medium, hard, hard",
+        "Mục tiêu mastery các task (%)": "41.3, 44.7, 48.0",
+        "Số câu mỗi task": "12",
+        "Chặng “Giữ phong độ”": "Có: Khó, 10 câu, mục tiêu 90",
+        "weeks_left": "—",
+        "Task nghe chép đầu chặng": "—",
+        "Tên chặng": "Template: “Củng cố Part 5”, “Giữ phong độ Part 2”",
+        "Được lập lại ngay": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID28",
+      "type": "A",
+      "cls": "IP",
+      "desc": "LLM trả thiếu hoặc thừa chặng → template",
+      "in": {
+        "Số phần yếu (next-actions)": "1",
+        "Độ khó gợi ý": "medium",
+        "Mastery phần yếu (%)": "38",
+        "Số câu gợi ý": "12",
+        "Điểm mạnh": "1 điểm mạnh 85%, khác chiều phần yếu",
+        "Phút học mỗi ngày": "60",
+        "Ngày thi (hôm nay 17/10/2026)": "—",
+        "Chiều năng lực yếu": "Part 5 (Đọc)",
+        "Danh mục nghe chép (đã làm / số câu)": "—",
+        "Phản hồi LLM đặt tên chặng": "Trả thiếu / thừa chặng",
+        "Lần bấm cập nhật lộ trình": "—"
+      },
+      "out": {
+        "Số chặng": "2",
+        "Số task mỗi chặng yếu": "3",
+        "Độ khó các task": "medium, hard, hard",
+        "Mục tiêu mastery các task (%)": "41.3, 44.7, 48.0",
+        "Số câu mỗi task": "12",
+        "Chặng “Giữ phong độ”": "Có: Khó, 10 câu, mục tiêu 90",
+        "weeks_left": "—",
+        "Task nghe chép đầu chặng": "—",
+        "Tên chặng": "Template: “Củng cố Part 5”, “Giữ phong độ Part 2”",
+        "Được lập lại ngay": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID29",
+      "type": "A",
+      "cls": "IP",
+      "desc": "LLM trả tên chặng rỗng → template",
+      "in": {
+        "Số phần yếu (next-actions)": "1",
+        "Độ khó gợi ý": "medium",
+        "Mastery phần yếu (%)": "38",
+        "Số câu gợi ý": "12",
+        "Điểm mạnh": "Không có",
+        "Phút học mỗi ngày": "60",
+        "Ngày thi (hôm nay 17/10/2026)": "—",
+        "Chiều năng lực yếu": "Part 5 (Đọc)",
+        "Danh mục nghe chép (đã làm / số câu)": "—",
+        "Phản hồi LLM đặt tên chặng": "Tên chặng rỗng",
+        "Lần bấm cập nhật lộ trình": "—"
+      },
+      "out": {
+        "Số chặng": "1",
+        "Số task mỗi chặng yếu": "3",
+        "Độ khó các task": "medium, hard, hard",
+        "Mục tiêu mastery các task (%)": "41.3, 44.7, 48.0",
+        "Số câu mỗi task": "12",
+        "Chặng “Giữ phong độ”": "Không",
+        "weeks_left": "—",
+        "Task nghe chép đầu chặng": "—",
+        "Tên chặng": "Template: “Củng cố Part 5”",
+        "Được lập lại ngay": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID30",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Chỉ có chặng chẩn đoán → không gọi LLM, dùng template",
+      "in": {
+        "Số phần yếu (next-actions)": "—",
+        "Độ khó gợi ý": "—",
+        "Mastery phần yếu (%)": "—",
+        "Số câu gợi ý": "—",
+        "Điểm mạnh": "—",
+        "Phút học mỗi ngày": "—",
+        "Ngày thi (hôm nay 17/10/2026)": "—",
+        "Chiều năng lực yếu": "—",
+        "Danh mục nghe chép (đã làm / số câu)": "—",
+        "Phản hồi LLM đặt tên chặng": "Chỉ có chặng chẩn đoán (không gọi LLM)",
+        "Lần bấm cập nhật lộ trình": "—"
+      },
+      "out": {
+        "Số chặng": "—",
+        "Số task mỗi chặng yếu": "—",
+        "Độ khó các task": "—",
+        "Mục tiêu mastery các task (%)": "—",
+        "Số câu mỗi task": "—",
+        "Chặng “Giữ phong độ”": "—",
+        "weeks_left": "—",
+        "Task nghe chép đầu chặng": "—",
+        "Tên chặng": "Template: “Làm bài chẩn đoán”",
+        "Được lập lại ngay": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID31",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Bấm “Cập nhật lộ trình” lần đầu → lập lại ngay",
+      "in": {
+        "Số phần yếu (next-actions)": "—",
+        "Độ khó gợi ý": "—",
+        "Mastery phần yếu (%)": "—",
+        "Số câu gợi ý": "—",
+        "Điểm mạnh": "—",
+        "Phút học mỗi ngày": "—",
+        "Ngày thi (hôm nay 17/10/2026)": "—",
+        "Chiều năng lực yếu": "—",
+        "Danh mục nghe chép (đã làm / số câu)": "—",
+        "Phản hồi LLM đặt tên chặng": "—",
+        "Lần bấm cập nhật lộ trình": "Lần đầu"
+      },
+      "out": {
+        "Số chặng": "—",
+        "Số task mỗi chặng yếu": "—",
+        "Độ khó các task": "—",
+        "Mục tiêu mastery các task (%)": "—",
+        "Số câu mỗi task": "—",
+        "Chặng “Giữ phong độ”": "—",
+        "weeks_left": "—",
+        "Task nghe chép đầu chặng": "—",
+        "Tên chặng": "—",
+        "Được lập lại ngay": "Có",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID32",
+      "type": "B",
+      "cls": "IB",
+      "desc": "Bấm lại sau 59,9 giây → từ chối (người khác vẫn bấm được)",
+      "in": {
+        "Số phần yếu (next-actions)": "—",
+        "Độ khó gợi ý": "—",
+        "Mastery phần yếu (%)": "—",
+        "Số câu gợi ý": "—",
+        "Điểm mạnh": "—",
+        "Phút học mỗi ngày": "—",
+        "Ngày thi (hôm nay 17/10/2026)": "—",
+        "Chiều năng lực yếu": "—",
+        "Danh mục nghe chép (đã làm / số câu)": "—",
+        "Phản hồi LLM đặt tên chặng": "—",
+        "Lần bấm cập nhật lộ trình": "Lần 2 sau 59,9 giây"
+      },
+      "out": {
+        "Số chặng": "—",
+        "Số task mỗi chặng yếu": "—",
+        "Độ khó các task": "—",
+        "Mục tiêu mastery các task (%)": "—",
+        "Số câu mỗi task": "—",
+        "Chặng “Giữ phong độ”": "—",
+        "weeks_left": "—",
+        "Task nghe chép đầu chặng": "—",
+        "Tên chặng": "—",
+        "Được lập lại ngay": "Không (chờ 60 giây)",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID33",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Bấm lại sau đúng 60 giây → lập lại ngay",
+      "in": {
+        "Số phần yếu (next-actions)": "—",
+        "Độ khó gợi ý": "—",
+        "Mastery phần yếu (%)": "—",
+        "Số câu gợi ý": "—",
+        "Điểm mạnh": "—",
+        "Phút học mỗi ngày": "—",
+        "Ngày thi (hôm nay 17/10/2026)": "—",
+        "Chiều năng lực yếu": "—",
+        "Danh mục nghe chép (đã làm / số câu)": "—",
+        "Phản hồi LLM đặt tên chặng": "—",
+        "Lần bấm cập nhật lộ trình": "Lần 2 sau 60 giây"
+      },
+      "out": {
+        "Số chặng": "—",
+        "Số task mỗi chặng yếu": "—",
+        "Độ khó các task": "—",
+        "Mục tiêu mastery các task (%)": "—",
+        "Số câu mỗi task": "—",
+        "Chặng “Giữ phong độ”": "—",
+        "weeks_left": "—",
+        "Task nghe chép đầu chặng": "—",
+        "Tên chặng": "—",
+        "Được lập lại ngay": "Có",
         "Ngoại lệ": "Không ném lỗi"
       }
     }
@@ -637,6 +1348,34 @@
       "None / sai định dạng → 4 tuần",
       "Hôm nay, +7 ngày → 1; +8 ngày → 2",
       "Đã qua → tối thiểu 1"
+    ],
+    [
+      "Nghe chép đầu chặng",
+      "Chặng yếu Part 1–4 / dạng câu Nghe, có đề còn ≥ 4 câu chưa làm",
+      "Part Đọc; danh mục rỗng → không thêm",
+      "Còn đúng 4 câu",
+      "Còn 3 câu"
+    ],
+    [
+      "Chọn đề nghe chép",
+      "Ưu tiên đề chưa làm, rồi tỷ lệ đã làm thấp nhất, rồi thứ tự danh mục",
+      "—",
+      "—",
+      "—"
+    ],
+    [
+      "Đặt tên chặng (LLM)",
+      "Trả đủ title + description cho mọi chặng",
+      "Lỗi / thiếu / thừa chặng / tên rỗng → template",
+      "Chỉ chặng chẩn đoán → không gọi LLM",
+      "—"
+    ],
+    [
+      "Lập lại thủ công",
+      "Lần đầu, hoặc ≥ 60 giây sau lần trước",
+      "—",
+      "Đúng 60 giây",
+      "59,9 giây"
     ]
   ],
   "hide_in_summary": [

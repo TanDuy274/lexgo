@@ -4,10 +4,10 @@
   "name": "Chấm điểm và quy đổi điểm TOEIC",
   "uc": "UC01, UC02, UC03",
   "class": "practice-svc: scoring/scaled-score.ts",
-  "function": "computeScaledScores(), questionsInScope(), inScope()",
+  "function": "computeScaledScores(), questionsInScope(), inScope(), loadConversionTable()",
   "created_by": "Nguyễn Trung Hậu",
   "executed_by": "",
-  "loc": 60,
+  "loc": 78,
   "requirement": "Quy đổi số câu đúng thành điểm 5–495 mỗi kỹ năng (tổng 10–990). Mini test / luyện theo phần được quy về thang 100 câu theo số câu của đề trong phạm vi bài. Có bảng quy đổi của kỳ thi thì tra bảng, chưa có thì dùng công thức dự phòng. Kỹ năng không có trong bài thì không có điểm; tổng điểm chỉ có khi bài có cả Nghe và Đọc.",
   "precondition": "Bảng score_conversion_tables đã seed (npm run seed:score-conversion) cho các ca ghi “Đã seed”",
   "test_file": "apps/practice-svc/src/modules/scoring/scaled-score.spec.ts",
@@ -25,7 +25,9 @@
       "values": [
         "full",
         "listening",
+        "reading",
         "parts-part5_part6",
+        "targeted",
         "null (không gửi)",
         "\"abc\" (không nhận ra)"
       ]
@@ -36,6 +38,7 @@
         "Full: 100 + 100",
         "Mini: 31 + 39",
         "Lệch dữ liệu: 30 + 100",
+        "Chỉ Nghe: 31 + 0",
         "Không có câu nào"
       ]
     },
@@ -367,6 +370,63 @@
         "Tổng điểm": "null",
         "Ngoại lệ": "Không ném lỗi"
       }
+    },
+    {
+      "id": "UTCID14",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Chỉ làm phần Đọc: không có điểm Nghe, không có tổng",
+      "in": {
+        "Bảng quy đổi của kỳ thi": "Đã seed",
+        "Phạm vi bài (scope)": "reading",
+        "Cấu trúc đề (số câu Nghe + Đọc)": "Full: 100 + 100",
+        "Số câu đúng Nghe": "0",
+        "Số câu đúng Đọc": "70"
+      },
+      "out": {
+        "Điểm Nghe": "null",
+        "Điểm Đọc": "380",
+        "Tổng điểm": "null",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID15",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Bài luyện mục tiêu của lộ trình (targeted) → chấm như cả đề",
+      "in": {
+        "Bảng quy đổi của kỳ thi": "Đã seed",
+        "Phạm vi bài (scope)": "targeted",
+        "Cấu trúc đề (số câu Nghe + Đọc)": "Full: 100 + 100",
+        "Số câu đúng Nghe": "80",
+        "Số câu đúng Đọc": "70"
+      },
+      "out": {
+        "Điểm Nghe": "430",
+        "Điểm Đọc": "380",
+        "Tổng điểm": "810",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID16",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Luyện Part 5 + 6 trên đề chỉ có phần Nghe: không có câu nào trong phạm vi → không có điểm",
+      "in": {
+        "Bảng quy đổi của kỳ thi": "Đã seed",
+        "Phạm vi bài (scope)": "parts-part5_part6",
+        "Cấu trúc đề (số câu Nghe + Đọc)": "Chỉ Nghe: 31 + 0",
+        "Số câu đúng Nghe": "0",
+        "Số câu đúng Đọc": "0"
+      },
+      "out": {
+        "Điểm Nghe": "null",
+        "Điểm Đọc": "null",
+        "Tổng điểm": "null",
+        "Ngoại lệ": "Không ném lỗi"
+      }
     }
   ],
   "analysis": [
@@ -394,7 +454,7 @@
     [
       "Số câu trong phạm vi (n)",
       "n ≥ 1 (Full 100, Mini 31/39, Part 5+6: 46)",
-      "n = 0 → không có điểm (null)",
+      "n = 0 → không có điểm (null): đề rỗng, hoặc parts-… không có Part nào của đề",
       "n = 31, 39 (Mini, ít câu nhất)",
       "—"
     ],

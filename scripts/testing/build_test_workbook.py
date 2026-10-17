@@ -18,8 +18,6 @@ import shutil
 import tempfile
 from pathlib import Path
 
-import win32com.client as win32
-
 ROOT = Path(__file__).resolve().parents[2]
 SPECS = ROOT / "scripts" / "testing" / "specs"
 RESULTS = ROOT / "scripts" / "testing" / "results"
@@ -345,6 +343,8 @@ def fill_test_report(wb, meta, specs):
 
 
 def main():
+    import win32com.client as win32  # chỉ có trên Windows; import ở đây để validate() dùng được ở nơi khác (collect_results.py)
+
     meta = json.loads((SPECS / "functions.json").read_text(encoding="utf-8"))
     specs = []
     for f in meta["functions"]:

@@ -1,0 +1,559 @@
+{
+  "code": "F6",
+  "sheet": "F6_AICoach",
+  "name": "AI Coach tư vấn",
+  "uc": "UC10",
+  "class": "ai-svc: services/coach_loop.py",
+  "function": "agent_loop(), needs_rewrite(), word_limit(), tidy()",
+  "created_by": "Phan Tấn Duy",
+  "executed_by": "",
+  "loc": 44,
+  "requirement": "AI Coach trả lời bằng vòng gọi tool có giới hạn: vòng đầu bắt buộc gọi tool lấy dữ liệu học viên, tối đa 4 lần gọi tool mỗi lượt (đếm cả gọi song song, lần vượt được trả “skipped”), tối đa 5 vòng; vòng cuối không gửi tool để buộc trả lời. Câu trả lời tối đa 150 từ (câu hỏi “vì sao / làm sao” 220, chế độ ngắn 90), vượt quá 15% hoặc có bảng / tiêu đề thì nhờ LLM viết gọn; chuẩn hoá nhỏ bằng code.",
+  "precondition": "LLM được giả lập trong test (không gọi API thật); tool trả {\"ok\": 1}",
+  "test_file": "apps/ai-svc/tests/test_coach_loop.py",
+  "conditions": [
+    {
+      "label": "Phản hồi của LLM",
+      "values": [
+        "Xin 1 tool mỗi vòng",
+        "Xin 3 tool song song mỗi vòng",
+        "Trả lời ngay, không gọi tool",
+        "Trả nội dung rỗng",
+        "Tool có arguments không phải JSON",
+        "Luôn xin tool, kể cả vòng cuối",
+        "—"
+      ]
+    },
+    {
+      "label": "Câu hỏi của học viên",
+      "values": [
+        "Thường (“Hôm nay tôi nên học gì?”)",
+        "Có “vì sao / làm sao”",
+        "—"
+      ]
+    },
+    {
+      "label": "Chế độ trả lời ngắn (brief)",
+      "values": [
+        "Không",
+        "Có",
+        "—"
+      ]
+    },
+    {
+      "label": "Câu trả lời đưa vào kiểm tra",
+      "values": [
+        "172 từ",
+        "173 từ",
+        "Có bảng Markdown",
+        "Có tiêu đề #",
+        "“67 %” + 4 dòng trống liền",
+        "—"
+      ]
+    }
+  ],
+  "confirms": [
+    {
+      "label": "Câu trả lời trả về",
+      "group": "Return",
+      "values": [
+        "Câu trả lời của LLM",
+        "None",
+        "—"
+      ]
+    },
+    {
+      "label": "Số tool đã chạy",
+      "group": "Return",
+      "values": [
+        "0",
+        "1",
+        "4",
+        "—"
+      ]
+    },
+    {
+      "label": "Số lần gọi bị bỏ qua (skipped)",
+      "group": "Return",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "—"
+      ]
+    },
+    {
+      "label": "Số vòng gọi LLM",
+      "group": "Return",
+      "values": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "—"
+      ]
+    },
+    {
+      "label": "tool_choice các vòng",
+      "group": "Return",
+      "values": [
+        "required, auto, auto, auto, (vòng cuối không gửi tool)",
+        "—"
+      ]
+    },
+    {
+      "label": "Giới hạn từ",
+      "group": "Return",
+      "values": [
+        "150",
+        "220",
+        "90",
+        "—"
+      ]
+    },
+    {
+      "label": "Cần viết lại",
+      "group": "Return",
+      "values": [
+        "Không",
+        "Có",
+        "—"
+      ]
+    },
+    {
+      "label": "Sau chuẩn hoá",
+      "group": "Return",
+      "values": [
+        "“67%”, còn 1 dòng trống",
+        "—"
+      ]
+    },
+    {
+      "label": "Ngoại lệ",
+      "group": "Exception",
+      "values": [
+        "Không ném lỗi"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "UTCID01",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Mỗi vòng xin 1 tool → chạy đúng 4 tool, vòng thứ 5 không gửi tool nên LLM phải trả lời",
+      "in": {
+        "Phản hồi của LLM": "Xin 1 tool mỗi vòng",
+        "Câu hỏi của học viên": "—",
+        "Chế độ trả lời ngắn (brief)": "—",
+        "Câu trả lời đưa vào kiểm tra": "—"
+      },
+      "out": {
+        "Câu trả lời trả về": "Câu trả lời của LLM",
+        "Số tool đã chạy": "4",
+        "Số lần gọi bị bỏ qua (skipped)": "0",
+        "Số vòng gọi LLM": "5",
+        "tool_choice các vòng": "—",
+        "Giới hạn từ": "—",
+        "Cần viết lại": "—",
+        "Sau chuẩn hoá": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      },
+      "same_as": "test_coach_loop.py::test_stops_after_max_tool_calls"
+    },
+    {
+      "id": "UTCID02",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Xin 3 tool song song mỗi vòng → chạy 4, 2 lần còn lại trả “skipped”",
+      "in": {
+        "Phản hồi của LLM": "Xin 3 tool song song mỗi vòng",
+        "Câu hỏi của học viên": "—",
+        "Chế độ trả lời ngắn (brief)": "—",
+        "Câu trả lời đưa vào kiểm tra": "—"
+      },
+      "out": {
+        "Câu trả lời trả về": "Câu trả lời của LLM",
+        "Số tool đã chạy": "4",
+        "Số lần gọi bị bỏ qua (skipped)": "2",
+        "Số vòng gọi LLM": "3",
+        "tool_choice các vòng": "—",
+        "Giới hạn từ": "—",
+        "Cần viết lại": "—",
+        "Sau chuẩn hoá": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      },
+      "same_as": "test_coach_loop.py::test_parallel_calls_counted_and_extra_skipped"
+    },
+    {
+      "id": "UTCID03",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Vòng đầu bắt buộc gọi tool, các vòng sau tự chọn, vòng cuối không gửi tool",
+      "in": {
+        "Phản hồi của LLM": "Xin 1 tool mỗi vòng",
+        "Câu hỏi của học viên": "—",
+        "Chế độ trả lời ngắn (brief)": "—",
+        "Câu trả lời đưa vào kiểm tra": "—"
+      },
+      "out": {
+        "Câu trả lời trả về": "Câu trả lời của LLM",
+        "Số tool đã chạy": "4",
+        "Số lần gọi bị bỏ qua (skipped)": "0",
+        "Số vòng gọi LLM": "5",
+        "tool_choice các vòng": "required, auto, auto, auto, (vòng cuối không gửi tool)",
+        "Giới hạn từ": "—",
+        "Cần viết lại": "—",
+        "Sau chuẩn hoá": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      },
+      "same_as": "test_coach_loop.py::test_first_round_requires_tool"
+    },
+    {
+      "id": "UTCID04",
+      "type": "B",
+      "cls": "VB",
+      "desc": "LLM trả lời ngay ở vòng đầu, không gọi tool → không chạy tool nào",
+      "in": {
+        "Phản hồi của LLM": "Trả lời ngay, không gọi tool",
+        "Câu hỏi của học viên": "—",
+        "Chế độ trả lời ngắn (brief)": "—",
+        "Câu trả lời đưa vào kiểm tra": "—"
+      },
+      "out": {
+        "Câu trả lời trả về": "Câu trả lời của LLM",
+        "Số tool đã chạy": "0",
+        "Số lần gọi bị bỏ qua (skipped)": "0",
+        "Số vòng gọi LLM": "1",
+        "tool_choice các vòng": "—",
+        "Giới hạn từ": "—",
+        "Cần viết lại": "—",
+        "Sau chuẩn hoá": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID05",
+      "type": "A",
+      "cls": "IP",
+      "desc": "LLM trả nội dung rỗng / khoảng trắng → None",
+      "in": {
+        "Phản hồi của LLM": "Trả nội dung rỗng",
+        "Câu hỏi của học viên": "—",
+        "Chế độ trả lời ngắn (brief)": "—",
+        "Câu trả lời đưa vào kiểm tra": "—"
+      },
+      "out": {
+        "Câu trả lời trả về": "None",
+        "Số tool đã chạy": "0",
+        "Số lần gọi bị bỏ qua (skipped)": "0",
+        "Số vòng gọi LLM": "1",
+        "tool_choice các vòng": "—",
+        "Giới hạn từ": "—",
+        "Cần viết lại": "—",
+        "Sau chuẩn hoá": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID06",
+      "type": "A",
+      "cls": "IP",
+      "desc": "arguments của tool không phải JSON → tool vẫn chạy với {}",
+      "in": {
+        "Phản hồi của LLM": "Tool có arguments không phải JSON",
+        "Câu hỏi của học viên": "—",
+        "Chế độ trả lời ngắn (brief)": "—",
+        "Câu trả lời đưa vào kiểm tra": "—"
+      },
+      "out": {
+        "Câu trả lời trả về": "Câu trả lời của LLM",
+        "Số tool đã chạy": "1",
+        "Số lần gọi bị bỏ qua (skipped)": "0",
+        "Số vòng gọi LLM": "2",
+        "tool_choice các vòng": "—",
+        "Giới hạn từ": "—",
+        "Cần viết lại": "—",
+        "Sau chuẩn hoá": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID07",
+      "type": "A",
+      "cls": "IB",
+      "desc": "LLM xin tool ở mọi vòng, kể cả vòng cuối → hết 5 vòng, trả (None, model)",
+      "in": {
+        "Phản hồi của LLM": "Luôn xin tool, kể cả vòng cuối",
+        "Câu hỏi của học viên": "—",
+        "Chế độ trả lời ngắn (brief)": "—",
+        "Câu trả lời đưa vào kiểm tra": "—"
+      },
+      "out": {
+        "Câu trả lời trả về": "None",
+        "Số tool đã chạy": "4",
+        "Số lần gọi bị bỏ qua (skipped)": "1",
+        "Số vòng gọi LLM": "5",
+        "tool_choice các vòng": "—",
+        "Giới hạn từ": "—",
+        "Cần viết lại": "—",
+        "Sau chuẩn hoá": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID08",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Câu hỏi thường → tối đa 150 từ",
+      "in": {
+        "Phản hồi của LLM": "—",
+        "Câu hỏi của học viên": "Thường (“Hôm nay tôi nên học gì?”)",
+        "Chế độ trả lời ngắn (brief)": "Không",
+        "Câu trả lời đưa vào kiểm tra": "—"
+      },
+      "out": {
+        "Câu trả lời trả về": "—",
+        "Số tool đã chạy": "—",
+        "Số lần gọi bị bỏ qua (skipped)": "—",
+        "Số vòng gọi LLM": "—",
+        "tool_choice các vòng": "—",
+        "Giới hạn từ": "150",
+        "Cần viết lại": "—",
+        "Sau chuẩn hoá": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      },
+      "same_as": "test_coach_loop.py::test_word_limit"
+    },
+    {
+      "id": "UTCID09",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Câu hỏi “vì sao / làm sao” → tối đa 220 từ",
+      "in": {
+        "Phản hồi của LLM": "—",
+        "Câu hỏi của học viên": "Có “vì sao / làm sao”",
+        "Chế độ trả lời ngắn (brief)": "Không",
+        "Câu trả lời đưa vào kiểm tra": "—"
+      },
+      "out": {
+        "Câu trả lời trả về": "—",
+        "Số tool đã chạy": "—",
+        "Số lần gọi bị bỏ qua (skipped)": "—",
+        "Số vòng gọi LLM": "—",
+        "tool_choice các vòng": "—",
+        "Giới hạn từ": "220",
+        "Cần viết lại": "—",
+        "Sau chuẩn hoá": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      },
+      "same_as": "test_coach_loop.py::test_word_limit"
+    },
+    {
+      "id": "UTCID10",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Chế độ ngắn → tối đa 90 từ",
+      "in": {
+        "Phản hồi của LLM": "—",
+        "Câu hỏi của học viên": "Thường (“Hôm nay tôi nên học gì?”)",
+        "Chế độ trả lời ngắn (brief)": "Có",
+        "Câu trả lời đưa vào kiểm tra": "—"
+      },
+      "out": {
+        "Câu trả lời trả về": "—",
+        "Số tool đã chạy": "—",
+        "Số lần gọi bị bỏ qua (skipped)": "—",
+        "Số vòng gọi LLM": "—",
+        "tool_choice các vòng": "—",
+        "Giới hạn từ": "90",
+        "Cần viết lại": "—",
+        "Sau chuẩn hoá": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      },
+      "same_as": "test_coach_loop.py::test_word_limit"
+    },
+    {
+      "id": "UTCID11",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Chế độ ngắn được ưu tiên hơn câu hỏi “vì sao” → 90 từ",
+      "in": {
+        "Phản hồi của LLM": "—",
+        "Câu hỏi của học viên": "Có “vì sao / làm sao”",
+        "Chế độ trả lời ngắn (brief)": "Có",
+        "Câu trả lời đưa vào kiểm tra": "—"
+      },
+      "out": {
+        "Câu trả lời trả về": "—",
+        "Số tool đã chạy": "—",
+        "Số lần gọi bị bỏ qua (skipped)": "—",
+        "Số vòng gọi LLM": "—",
+        "tool_choice các vòng": "—",
+        "Giới hạn từ": "90",
+        "Cần viết lại": "—",
+        "Sau chuẩn hoá": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID12",
+      "type": "B",
+      "cls": "VB",
+      "desc": "172 từ với giới hạn 150 (ngưỡng 172,5) → giữ nguyên",
+      "in": {
+        "Phản hồi của LLM": "—",
+        "Câu hỏi của học viên": "—",
+        "Chế độ trả lời ngắn (brief)": "—",
+        "Câu trả lời đưa vào kiểm tra": "172 từ"
+      },
+      "out": {
+        "Câu trả lời trả về": "—",
+        "Số tool đã chạy": "—",
+        "Số lần gọi bị bỏ qua (skipped)": "—",
+        "Số vòng gọi LLM": "—",
+        "tool_choice các vòng": "—",
+        "Giới hạn từ": "150",
+        "Cần viết lại": "Không",
+        "Sau chuẩn hoá": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      },
+      "same_as": "test_coach_loop.py::test_needs_rewrite"
+    },
+    {
+      "id": "UTCID13",
+      "type": "B",
+      "cls": "IB",
+      "desc": "173 từ với giới hạn 150 → cần viết gọn",
+      "in": {
+        "Phản hồi của LLM": "—",
+        "Câu hỏi của học viên": "—",
+        "Chế độ trả lời ngắn (brief)": "—",
+        "Câu trả lời đưa vào kiểm tra": "173 từ"
+      },
+      "out": {
+        "Câu trả lời trả về": "—",
+        "Số tool đã chạy": "—",
+        "Số lần gọi bị bỏ qua (skipped)": "—",
+        "Số vòng gọi LLM": "—",
+        "tool_choice các vòng": "—",
+        "Giới hạn từ": "150",
+        "Cần viết lại": "Có",
+        "Sau chuẩn hoá": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID14",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Câu trả lời có bảng Markdown → cần viết lại",
+      "in": {
+        "Phản hồi của LLM": "—",
+        "Câu hỏi của học viên": "—",
+        "Chế độ trả lời ngắn (brief)": "—",
+        "Câu trả lời đưa vào kiểm tra": "Có bảng Markdown"
+      },
+      "out": {
+        "Câu trả lời trả về": "—",
+        "Số tool đã chạy": "—",
+        "Số lần gọi bị bỏ qua (skipped)": "—",
+        "Số vòng gọi LLM": "—",
+        "tool_choice các vòng": "—",
+        "Giới hạn từ": "150",
+        "Cần viết lại": "Có",
+        "Sau chuẩn hoá": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      },
+      "same_as": "test_coach_loop.py::test_needs_rewrite"
+    },
+    {
+      "id": "UTCID15",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Câu trả lời có tiêu đề # → cần viết lại",
+      "in": {
+        "Phản hồi của LLM": "—",
+        "Câu hỏi của học viên": "—",
+        "Chế độ trả lời ngắn (brief)": "—",
+        "Câu trả lời đưa vào kiểm tra": "Có tiêu đề #"
+      },
+      "out": {
+        "Câu trả lời trả về": "—",
+        "Số tool đã chạy": "—",
+        "Số lần gọi bị bỏ qua (skipped)": "—",
+        "Số vòng gọi LLM": "—",
+        "tool_choice các vòng": "—",
+        "Giới hạn từ": "150",
+        "Cần viết lại": "Có",
+        "Sau chuẩn hoá": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      },
+      "same_as": "test_coach_loop.py::test_needs_rewrite"
+    },
+    {
+      "id": "UTCID16",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Chuẩn hoá “67 %” → “67%”, gộp dòng trống thừa",
+      "in": {
+        "Phản hồi của LLM": "—",
+        "Câu hỏi của học viên": "—",
+        "Chế độ trả lời ngắn (brief)": "—",
+        "Câu trả lời đưa vào kiểm tra": "“67 %” + 4 dòng trống liền"
+      },
+      "out": {
+        "Câu trả lời trả về": "—",
+        "Số tool đã chạy": "—",
+        "Số lần gọi bị bỏ qua (skipped)": "—",
+        "Số vòng gọi LLM": "—",
+        "tool_choice các vòng": "—",
+        "Giới hạn từ": "—",
+        "Cần viết lại": "—",
+        "Sau chuẩn hoá": "“67%”, còn 1 dòng trống",
+        "Ngoại lệ": "Không ném lỗi"
+      },
+      "same_as": "test_coach_loop.py::test_tidy"
+    }
+  ],
+  "analysis": [
+    [
+      "Số lần gọi tool trong một lượt",
+      "≤ 4 lần: chạy tool",
+      "> 4 (kể cả gọi song song) → trả “skipped”, không chạy",
+      "Đúng lần thứ 4",
+      "Lần thứ 5, 6"
+    ],
+    [
+      "Số vòng gọi LLM",
+      "Vòng 1 bắt buộc tool; vòng cuối / đủ 4 lần gọi không gửi tool",
+      "LLM vẫn xin tool ở vòng cuối → None",
+      "Trả lời ngay vòng 1",
+      "Vòng thứ 5 (MAX_ROUNDS)"
+    ],
+    [
+      "Phản hồi của LLM",
+      "Có nội dung → trả nội dung đã strip",
+      "Rỗng → None; arguments hỏng → {}",
+      "—",
+      "—"
+    ],
+    [
+      "Giới hạn từ",
+      "Thường 150; “vì sao / làm sao” 220",
+      "—",
+      "brief → 90 (ưu tiên)",
+      "—"
+    ],
+    [
+      "Độ dài câu trả lời",
+      "≤ giới hạn × 1,15 → giữ",
+      "Có bảng / tiêu đề # → viết lại",
+      "172 từ (≤ 172,5)",
+      "173 từ"
+    ]
+  ],
+  "hide_in_summary": [
+    "Ngoại lệ"
+  ]
+}

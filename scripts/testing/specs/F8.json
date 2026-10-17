@@ -1,0 +1,1031 @@
+{
+  "code": "F8",
+  "sheet": "F8_KiemTraDe",
+  "name": "Dựng và xuất bản đề thi",
+  "uc": "UC08",
+  "class": "content-svc: tests/test-blueprint.ts",
+  "function": "checkTest(), toItems(), targetsFor()",
+  "created_by": "Phan Tấn Duy",
+  "executed_by": "",
+  "loc": 270,
+  "requirement": "Trước khi xuất bản, đề được kiểm theo khung TOEIC LR: đủ số câu / nhóm từng Part (Full test theo khung chuẩn, Mini / luyện Part theo khung tùy chỉnh), đúng thứ tự Part, nhóm câu liền khối và đúng cỡ, thuộc tính nhóm (số người nói P3, câu chèn câu P6, văn bản bộ P7), cấu trúc Part 7, mọi câu đã duyệt, câu nghe có audio, có thời lượng. Vi phạm → chặn xuất bản; phân bổ “thường gặp” lệch → chỉ cảnh báo. Dữ liệu mẫu thiếu thuộc tính nhóm chỉ cảnh báo.",
+  "precondition": "Có câu hỏi đã duyệt trong kho đề thi (dựng sẵn bằng hàm fullTest(): 200 câu đúng khung)",
+  "test_file": "apps/content-svc/src/modules/tests/test-blueprint.spec.ts",
+  "conditions": [
+    {
+      "label": "Loại đề",
+      "values": [
+        "full_test",
+        "part_practice",
+        "mini_test (khung tùy chỉnh)"
+      ]
+    },
+    {
+      "label": "Số câu theo khung",
+      "values": [
+        "Đủ",
+        "Part 5: 29/30",
+        "Đề rỗng (0 câu)",
+        "—"
+      ]
+    },
+    {
+      "label": "Thứ tự Part",
+      "values": [
+        "Part 1 → 7",
+        "Câu Part 5 đứng đầu đề",
+        "—"
+      ]
+    },
+    {
+      "label": "Cỡ nhóm Part 3 / 4 / 6",
+      "values": [
+        "Đúng (3 / 3 / 4), liền nhau",
+        "P3: nhóm 4 câu + nhóm 2 câu",
+        "P6: đoạn 5 câu + đoạn 3 câu",
+        "P3: nhóm bị tách rời",
+        "—"
+      ]
+    },
+    {
+      "label": "Câu lẻ / nhóm đúng loại Part",
+      "values": [
+        "Đúng",
+        "Câu lẻ trong Part 4",
+        "Nhóm 2 câu trong Part 5",
+        "—",
+        "Đề luyện Part có Part 5 + Part 6"
+      ]
+    },
+    {
+      "label": "Số người nói hội thoại Part 3",
+      "values": [
+        "1 nhóm 3 người, còn lại 2",
+        "P3-G05 chưa khai báo (nội dung mới)",
+        "P3-G05 chưa khai báo (dữ liệu mẫu)",
+        "—",
+        "Mọi nhóm 2 người"
+      ]
+    },
+    {
+      "label": "Câu chèn câu mỗi đoạn Part 6",
+      "values": [
+        "1",
+        "0",
+        "2",
+        "—"
+      ]
+    },
+    {
+      "label": "Part 7 bài đơn",
+      "values": [
+        "10 bài / 29 câu, mỗi bài 2–4 câu",
+        "11 bài / 29 câu",
+        "Có bài 1 câu",
+        "—"
+      ]
+    },
+    {
+      "label": "Part 7 bộ nhiều văn bản",
+      "values": [
+        "2 đôi + 3 ba, đúng thứ tự, có câu nối thông tin",
+        "Bộ đôi chỉ có 1 văn bản",
+        "Bộ đôi chưa khai báo văn bản",
+        "3 đôi + 2 ba",
+        "—",
+        "Bộ ba thiếu câu nối thông tin",
+        "Bộ ba xếp trước bộ đôi"
+      ]
+    },
+    {
+      "label": "Câu graphic ở nhóm cuối Part 3 / 4",
+      "values": [
+        "Đủ (3/3, 2/2)",
+        "—",
+        "P3: 2/3"
+      ]
+    },
+    {
+      "label": "Trạng thái duyệt",
+      "values": [
+        "Tất cả approved",
+        "1 câu lẻ pending",
+        "1 câu trong nhóm rejected",
+        "—"
+      ]
+    },
+    {
+      "label": "Audio phần Nghe",
+      "values": [
+        "Đủ",
+        "Câu Part 2 thiếu audio",
+        "—"
+      ]
+    },
+    {
+      "label": "Thời lượng (phút)",
+      "values": [
+        "120",
+        "0",
+        "null",
+        "15",
+        "20"
+      ]
+    }
+  ],
+  "confirms": [
+    {
+      "label": "Xuất bản được",
+      "group": "Return",
+      "values": [
+        "Có (không chặn)",
+        "Không (bị chặn)"
+      ]
+    },
+    {
+      "label": "Thông báo chặn (blocking)",
+      "group": "Return",
+      "values": [
+        "Không có",
+        "Part 5 có 29 câu, cần 30.",
+        "Câu hỏi chưa xếp theo thứ tự Part 1 → 7.",
+        "Part 3: mỗi nhóm phải có 3 câu (P3-G01, P3-G02).",
+        "Part 6: mỗi nhóm phải có 4 câu (P6-G01, P6-G02).",
+        "Nhóm P3-G01 bị tách rời… | Part 3 có 14 nhóm, cần 13. | Part 3: mỗi nhóm phải có 3 câu (P3-G01, P3-G01).",
+        "Part 4: mỗi nhóm phải có 3 câu (P4-G01). | Part 4 có câu không thuộc nhóm nào.",
+        "Part 5 chỉ gồm câu lẻ.",
+        "Hội thoại P3-G05 chưa khai báo số người nói (2 hoặc 3).",
+        "Đoạn P6-G02 (Part 6) phải có đúng 1 câu chèn câu.",
+        "Bộ P7-D1 có 5 câu nhưng chỉ có 1 văn bản… | Part 7 cần 2 bộ đôi + 3 bộ ba (đang có 1 đôi, 3 ba).",
+        "Bộ P7-D1 chưa khai báo các văn bản (bộ đôi/ba).",
+        "Part 7 cần 2 bộ đôi + 3 bộ ba (đang có 3 đôi, 2 ba).",
+        "Part 7 có 16 nhóm, cần 15. | Part 7 bài đơn cần 10 bài / 29 câu (đang có 11 bài / 29 câu).",
+        "Bài đơn P7-S01 phải có 2–4 câu.",
+        "1 câu chưa được duyệt (P5-01).",
+        "3 câu chưa được duyệt (P3-G01).",
+        "1 mục phần Nghe chưa có audio (P2-01).",
+        "Chưa đặt thời lượng.",
+        "Đề chưa có câu hỏi. | Part 1–7 có 0 câu / 0 nhóm, cần theo khung (11 dòng)",
+        "Đề luyện theo Part chỉ được có 1 Part (đang có Part 5, Part 6)."
+      ]
+    },
+    {
+      "label": "Cảnh báo (warnings)",
+      "group": "Return",
+      "values": [
+        "Không có",
+        "Dữ liệu mẫu: 1 nhóm chưa khai báo số người nói (P3-G05).",
+        "Part 3: 3 nhóm cuối thường có câu graphic (đang có 2/3).",
+        "Part 7: mỗi bộ nhiều văn bản thường có 1–2 câu nối thông tin, 1 bộ chưa có (P7-T3).",
+        "Part 3 thường có 1–2 hội thoại 3 người (đang có 0).",
+        "Part 7 nên xếp bài đơn → bộ đôi → bộ ba."
+      ]
+    },
+    {
+      "label": "Ngoại lệ",
+      "group": "Exception",
+      "values": [
+        "Không ném lỗi"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "UTCID01",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Full test đúng khung (200 câu) → không chặn, không cảnh báo",
+      "in": {
+        "Loại đề": "full_test",
+        "Số câu theo khung": "Đủ",
+        "Thứ tự Part": "Part 1 → 7",
+        "Cỡ nhóm Part 3 / 4 / 6": "Đúng (3 / 3 / 4), liền nhau",
+        "Câu lẻ / nhóm đúng loại Part": "Đúng",
+        "Số người nói hội thoại Part 3": "1 nhóm 3 người, còn lại 2",
+        "Câu chèn câu mỗi đoạn Part 6": "1",
+        "Part 7 bài đơn": "10 bài / 29 câu, mỗi bài 2–4 câu",
+        "Part 7 bộ nhiều văn bản": "2 đôi + 3 ba, đúng thứ tự, có câu nối thông tin",
+        "Câu graphic ở nhóm cuối Part 3 / 4": "Đủ (3/3, 2/2)",
+        "Trạng thái duyệt": "Tất cả approved",
+        "Audio phần Nghe": "Đủ",
+        "Thời lượng (phút)": "120"
+      },
+      "out": {
+        "Xuất bản được": "Có (không chặn)",
+        "Thông báo chặn (blocking)": "Không có",
+        "Cảnh báo (warnings)": "Không có",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID02",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Thiếu 1 câu Part 5",
+      "in": {
+        "Loại đề": "full_test",
+        "Số câu theo khung": "Part 5: 29/30",
+        "Thứ tự Part": "Part 1 → 7",
+        "Cỡ nhóm Part 3 / 4 / 6": "Đúng (3 / 3 / 4), liền nhau",
+        "Câu lẻ / nhóm đúng loại Part": "Đúng",
+        "Số người nói hội thoại Part 3": "1 nhóm 3 người, còn lại 2",
+        "Câu chèn câu mỗi đoạn Part 6": "1",
+        "Part 7 bài đơn": "10 bài / 29 câu, mỗi bài 2–4 câu",
+        "Part 7 bộ nhiều văn bản": "2 đôi + 3 ba, đúng thứ tự, có câu nối thông tin",
+        "Câu graphic ở nhóm cuối Part 3 / 4": "Đủ (3/3, 2/2)",
+        "Trạng thái duyệt": "Tất cả approved",
+        "Audio phần Nghe": "Đủ",
+        "Thời lượng (phút)": "120"
+      },
+      "out": {
+        "Xuất bản được": "Không (bị chặn)",
+        "Thông báo chặn (blocking)": "Part 5 có 29 câu, cần 30.",
+        "Cảnh báo (warnings)": "Không có",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID03",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Câu Part 5 xếp lên đầu đề",
+      "in": {
+        "Loại đề": "full_test",
+        "Số câu theo khung": "Đủ",
+        "Thứ tự Part": "Câu Part 5 đứng đầu đề",
+        "Cỡ nhóm Part 3 / 4 / 6": "Đúng (3 / 3 / 4), liền nhau",
+        "Câu lẻ / nhóm đúng loại Part": "Đúng",
+        "Số người nói hội thoại Part 3": "1 nhóm 3 người, còn lại 2",
+        "Câu chèn câu mỗi đoạn Part 6": "1",
+        "Part 7 bài đơn": "10 bài / 29 câu, mỗi bài 2–4 câu",
+        "Part 7 bộ nhiều văn bản": "2 đôi + 3 ba, đúng thứ tự, có câu nối thông tin",
+        "Câu graphic ở nhóm cuối Part 3 / 4": "Đủ (3/3, 2/2)",
+        "Trạng thái duyệt": "Tất cả approved",
+        "Audio phần Nghe": "Đủ",
+        "Thời lượng (phút)": "120"
+      },
+      "out": {
+        "Xuất bản được": "Không (bị chặn)",
+        "Thông báo chặn (blocking)": "Câu hỏi chưa xếp theo thứ tự Part 1 → 7.",
+        "Cảnh báo (warnings)": "Không có",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID04",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Nhóm Part 3 có 4 câu, nhóm kế bên 2 câu (tổng vẫn 39)",
+      "in": {
+        "Loại đề": "full_test",
+        "Số câu theo khung": "Đủ",
+        "Thứ tự Part": "Part 1 → 7",
+        "Cỡ nhóm Part 3 / 4 / 6": "P3: nhóm 4 câu + nhóm 2 câu",
+        "Câu lẻ / nhóm đúng loại Part": "Đúng",
+        "Số người nói hội thoại Part 3": "1 nhóm 3 người, còn lại 2",
+        "Câu chèn câu mỗi đoạn Part 6": "1",
+        "Part 7 bài đơn": "10 bài / 29 câu, mỗi bài 2–4 câu",
+        "Part 7 bộ nhiều văn bản": "2 đôi + 3 ba, đúng thứ tự, có câu nối thông tin",
+        "Câu graphic ở nhóm cuối Part 3 / 4": "Đủ (3/3, 2/2)",
+        "Trạng thái duyệt": "Tất cả approved",
+        "Audio phần Nghe": "Đủ",
+        "Thời lượng (phút)": "120"
+      },
+      "out": {
+        "Xuất bản được": "Không (bị chặn)",
+        "Thông báo chặn (blocking)": "Part 3: mỗi nhóm phải có 3 câu (P3-G01, P3-G02).",
+        "Cảnh báo (warnings)": "Không có",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID05",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Đoạn Part 6 có 5 câu, đoạn kế bên 3 câu (tổng vẫn 16)",
+      "in": {
+        "Loại đề": "full_test",
+        "Số câu theo khung": "Đủ",
+        "Thứ tự Part": "Part 1 → 7",
+        "Cỡ nhóm Part 3 / 4 / 6": "P6: đoạn 5 câu + đoạn 3 câu",
+        "Câu lẻ / nhóm đúng loại Part": "Đúng",
+        "Số người nói hội thoại Part 3": "1 nhóm 3 người, còn lại 2",
+        "Câu chèn câu mỗi đoạn Part 6": "1",
+        "Part 7 bài đơn": "10 bài / 29 câu, mỗi bài 2–4 câu",
+        "Part 7 bộ nhiều văn bản": "2 đôi + 3 ba, đúng thứ tự, có câu nối thông tin",
+        "Câu graphic ở nhóm cuối Part 3 / 4": "Đủ (3/3, 2/2)",
+        "Trạng thái duyệt": "Tất cả approved",
+        "Audio phần Nghe": "Đủ",
+        "Thời lượng (phút)": "120"
+      },
+      "out": {
+        "Xuất bản được": "Không (bị chặn)",
+        "Thông báo chặn (blocking)": "Part 6: mỗi nhóm phải có 4 câu (P6-G01, P6-G02).",
+        "Cảnh báo (warnings)": "Không có",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID06",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Câu 1 của một nhóm Part 3 nằm sau nhóm khác (nhóm bị tách rời)",
+      "in": {
+        "Loại đề": "full_test",
+        "Số câu theo khung": "Đủ",
+        "Thứ tự Part": "Part 1 → 7",
+        "Cỡ nhóm Part 3 / 4 / 6": "P3: nhóm bị tách rời",
+        "Câu lẻ / nhóm đúng loại Part": "Đúng",
+        "Số người nói hội thoại Part 3": "1 nhóm 3 người, còn lại 2",
+        "Câu chèn câu mỗi đoạn Part 6": "1",
+        "Part 7 bài đơn": "10 bài / 29 câu, mỗi bài 2–4 câu",
+        "Part 7 bộ nhiều văn bản": "2 đôi + 3 ba, đúng thứ tự, có câu nối thông tin",
+        "Câu graphic ở nhóm cuối Part 3 / 4": "Đủ (3/3, 2/2)",
+        "Trạng thái duyệt": "Tất cả approved",
+        "Audio phần Nghe": "Đủ",
+        "Thời lượng (phút)": "120"
+      },
+      "out": {
+        "Xuất bản được": "Không (bị chặn)",
+        "Thông báo chặn (blocking)": "Nhóm P3-G01 bị tách rời… | Part 3 có 14 nhóm, cần 13. | Part 3: mỗi nhóm phải có 3 câu (P3-G01, P3-G01).",
+        "Cảnh báo (warnings)": "Không có",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID07",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Câu lẻ lọt vào Part 4 (Part nhóm)",
+      "in": {
+        "Loại đề": "full_test",
+        "Số câu theo khung": "Đủ",
+        "Thứ tự Part": "Part 1 → 7",
+        "Cỡ nhóm Part 3 / 4 / 6": "Đúng (3 / 3 / 4), liền nhau",
+        "Câu lẻ / nhóm đúng loại Part": "Câu lẻ trong Part 4",
+        "Số người nói hội thoại Part 3": "1 nhóm 3 người, còn lại 2",
+        "Câu chèn câu mỗi đoạn Part 6": "1",
+        "Part 7 bài đơn": "10 bài / 29 câu, mỗi bài 2–4 câu",
+        "Part 7 bộ nhiều văn bản": "2 đôi + 3 ba, đúng thứ tự, có câu nối thông tin",
+        "Câu graphic ở nhóm cuối Part 3 / 4": "Đủ (3/3, 2/2)",
+        "Trạng thái duyệt": "Tất cả approved",
+        "Audio phần Nghe": "Đủ",
+        "Thời lượng (phút)": "120"
+      },
+      "out": {
+        "Xuất bản được": "Không (bị chặn)",
+        "Thông báo chặn (blocking)": "Part 4: mỗi nhóm phải có 3 câu (P4-G01). | Part 4 có câu không thuộc nhóm nào.",
+        "Cảnh báo (warnings)": "Không có",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID08",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Nhóm 2 câu lọt vào Part 5 (Part câu lẻ)",
+      "in": {
+        "Loại đề": "full_test",
+        "Số câu theo khung": "Đủ",
+        "Thứ tự Part": "Part 1 → 7",
+        "Cỡ nhóm Part 3 / 4 / 6": "Đúng (3 / 3 / 4), liền nhau",
+        "Câu lẻ / nhóm đúng loại Part": "Nhóm 2 câu trong Part 5",
+        "Số người nói hội thoại Part 3": "1 nhóm 3 người, còn lại 2",
+        "Câu chèn câu mỗi đoạn Part 6": "1",
+        "Part 7 bài đơn": "10 bài / 29 câu, mỗi bài 2–4 câu",
+        "Part 7 bộ nhiều văn bản": "2 đôi + 3 ba, đúng thứ tự, có câu nối thông tin",
+        "Câu graphic ở nhóm cuối Part 3 / 4": "Đủ (3/3, 2/2)",
+        "Trạng thái duyệt": "Tất cả approved",
+        "Audio phần Nghe": "Đủ",
+        "Thời lượng (phút)": "120"
+      },
+      "out": {
+        "Xuất bản được": "Không (bị chặn)",
+        "Thông báo chặn (blocking)": "Part 5 chỉ gồm câu lẻ.",
+        "Cảnh báo (warnings)": "Không có",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID09",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Hội thoại Part 3 nội dung mới chưa khai báo số người nói → chặn",
+      "in": {
+        "Loại đề": "full_test",
+        "Số câu theo khung": "Đủ",
+        "Thứ tự Part": "Part 1 → 7",
+        "Cỡ nhóm Part 3 / 4 / 6": "Đúng (3 / 3 / 4), liền nhau",
+        "Câu lẻ / nhóm đúng loại Part": "Đúng",
+        "Số người nói hội thoại Part 3": "P3-G05 chưa khai báo (nội dung mới)",
+        "Câu chèn câu mỗi đoạn Part 6": "1",
+        "Part 7 bài đơn": "10 bài / 29 câu, mỗi bài 2–4 câu",
+        "Part 7 bộ nhiều văn bản": "2 đôi + 3 ba, đúng thứ tự, có câu nối thông tin",
+        "Câu graphic ở nhóm cuối Part 3 / 4": "Đủ (3/3, 2/2)",
+        "Trạng thái duyệt": "Tất cả approved",
+        "Audio phần Nghe": "Đủ",
+        "Thời lượng (phút)": "120"
+      },
+      "out": {
+        "Xuất bản được": "Không (bị chặn)",
+        "Thông báo chặn (blocking)": "Hội thoại P3-G05 chưa khai báo số người nói (2 hoặc 3).",
+        "Cảnh báo (warnings)": "Không có",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID10",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Hội thoại Part 3 dữ liệu mẫu chưa khai báo số người nói → chỉ cảnh báo",
+      "in": {
+        "Loại đề": "full_test",
+        "Số câu theo khung": "Đủ",
+        "Thứ tự Part": "Part 1 → 7",
+        "Cỡ nhóm Part 3 / 4 / 6": "Đúng (3 / 3 / 4), liền nhau",
+        "Câu lẻ / nhóm đúng loại Part": "Đúng",
+        "Số người nói hội thoại Part 3": "P3-G05 chưa khai báo (dữ liệu mẫu)",
+        "Câu chèn câu mỗi đoạn Part 6": "1",
+        "Part 7 bài đơn": "10 bài / 29 câu, mỗi bài 2–4 câu",
+        "Part 7 bộ nhiều văn bản": "2 đôi + 3 ba, đúng thứ tự, có câu nối thông tin",
+        "Câu graphic ở nhóm cuối Part 3 / 4": "Đủ (3/3, 2/2)",
+        "Trạng thái duyệt": "Tất cả approved",
+        "Audio phần Nghe": "Đủ",
+        "Thời lượng (phút)": "120"
+      },
+      "out": {
+        "Xuất bản được": "Có (không chặn)",
+        "Thông báo chặn (blocking)": "Không có",
+        "Cảnh báo (warnings)": "Dữ liệu mẫu: 1 nhóm chưa khai báo số người nói (P3-G05).",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID11",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Đoạn Part 6 không có câu chèn câu",
+      "in": {
+        "Loại đề": "full_test",
+        "Số câu theo khung": "Đủ",
+        "Thứ tự Part": "Part 1 → 7",
+        "Cỡ nhóm Part 3 / 4 / 6": "Đúng (3 / 3 / 4), liền nhau",
+        "Câu lẻ / nhóm đúng loại Part": "Đúng",
+        "Số người nói hội thoại Part 3": "1 nhóm 3 người, còn lại 2",
+        "Câu chèn câu mỗi đoạn Part 6": "0",
+        "Part 7 bài đơn": "10 bài / 29 câu, mỗi bài 2–4 câu",
+        "Part 7 bộ nhiều văn bản": "2 đôi + 3 ba, đúng thứ tự, có câu nối thông tin",
+        "Câu graphic ở nhóm cuối Part 3 / 4": "Đủ (3/3, 2/2)",
+        "Trạng thái duyệt": "Tất cả approved",
+        "Audio phần Nghe": "Đủ",
+        "Thời lượng (phút)": "120"
+      },
+      "out": {
+        "Xuất bản được": "Không (bị chặn)",
+        "Thông báo chặn (blocking)": "Đoạn P6-G02 (Part 6) phải có đúng 1 câu chèn câu.",
+        "Cảnh báo (warnings)": "Không có",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID12",
+      "type": "B",
+      "cls": "IB",
+      "desc": "Đoạn Part 6 có 2 câu chèn câu",
+      "in": {
+        "Loại đề": "full_test",
+        "Số câu theo khung": "Đủ",
+        "Thứ tự Part": "Part 1 → 7",
+        "Cỡ nhóm Part 3 / 4 / 6": "Đúng (3 / 3 / 4), liền nhau",
+        "Câu lẻ / nhóm đúng loại Part": "Đúng",
+        "Số người nói hội thoại Part 3": "1 nhóm 3 người, còn lại 2",
+        "Câu chèn câu mỗi đoạn Part 6": "2",
+        "Part 7 bài đơn": "10 bài / 29 câu, mỗi bài 2–4 câu",
+        "Part 7 bộ nhiều văn bản": "2 đôi + 3 ba, đúng thứ tự, có câu nối thông tin",
+        "Câu graphic ở nhóm cuối Part 3 / 4": "Đủ (3/3, 2/2)",
+        "Trạng thái duyệt": "Tất cả approved",
+        "Audio phần Nghe": "Đủ",
+        "Thời lượng (phút)": "120"
+      },
+      "out": {
+        "Xuất bản được": "Không (bị chặn)",
+        "Thông báo chặn (blocking)": "Đoạn P6-G02 (Part 6) phải có đúng 1 câu chèn câu.",
+        "Cảnh báo (warnings)": "Không có",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID13",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Bộ đôi Part 7 chỉ có 1 văn bản",
+      "in": {
+        "Loại đề": "full_test",
+        "Số câu theo khung": "Đủ",
+        "Thứ tự Part": "Part 1 → 7",
+        "Cỡ nhóm Part 3 / 4 / 6": "Đúng (3 / 3 / 4), liền nhau",
+        "Câu lẻ / nhóm đúng loại Part": "Đúng",
+        "Số người nói hội thoại Part 3": "1 nhóm 3 người, còn lại 2",
+        "Câu chèn câu mỗi đoạn Part 6": "1",
+        "Part 7 bài đơn": "10 bài / 29 câu, mỗi bài 2–4 câu",
+        "Part 7 bộ nhiều văn bản": "Bộ đôi chỉ có 1 văn bản",
+        "Câu graphic ở nhóm cuối Part 3 / 4": "Đủ (3/3, 2/2)",
+        "Trạng thái duyệt": "Tất cả approved",
+        "Audio phần Nghe": "Đủ",
+        "Thời lượng (phút)": "120"
+      },
+      "out": {
+        "Xuất bản được": "Không (bị chặn)",
+        "Thông báo chặn (blocking)": "Bộ P7-D1 có 5 câu nhưng chỉ có 1 văn bản… | Part 7 cần 2 bộ đôi + 3 bộ ba (đang có 1 đôi, 3 ba).",
+        "Cảnh báo (warnings)": "Không có",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID14",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Bộ 5 câu Part 7 chưa khai báo các văn bản",
+      "in": {
+        "Loại đề": "full_test",
+        "Số câu theo khung": "Đủ",
+        "Thứ tự Part": "Part 1 → 7",
+        "Cỡ nhóm Part 3 / 4 / 6": "Đúng (3 / 3 / 4), liền nhau",
+        "Câu lẻ / nhóm đúng loại Part": "Đúng",
+        "Số người nói hội thoại Part 3": "1 nhóm 3 người, còn lại 2",
+        "Câu chèn câu mỗi đoạn Part 6": "1",
+        "Part 7 bài đơn": "10 bài / 29 câu, mỗi bài 2–4 câu",
+        "Part 7 bộ nhiều văn bản": "Bộ đôi chưa khai báo văn bản",
+        "Câu graphic ở nhóm cuối Part 3 / 4": "Đủ (3/3, 2/2)",
+        "Trạng thái duyệt": "Tất cả approved",
+        "Audio phần Nghe": "Đủ",
+        "Thời lượng (phút)": "120"
+      },
+      "out": {
+        "Xuất bản được": "Không (bị chặn)",
+        "Thông báo chặn (blocking)": "Bộ P7-D1 chưa khai báo các văn bản (bộ đôi/ba).",
+        "Cảnh báo (warnings)": "Không có",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID15",
+      "type": "A",
+      "cls": "IP",
+      "desc": "3 bộ đôi + 2 bộ ba",
+      "in": {
+        "Loại đề": "full_test",
+        "Số câu theo khung": "Đủ",
+        "Thứ tự Part": "Part 1 → 7",
+        "Cỡ nhóm Part 3 / 4 / 6": "Đúng (3 / 3 / 4), liền nhau",
+        "Câu lẻ / nhóm đúng loại Part": "Đúng",
+        "Số người nói hội thoại Part 3": "1 nhóm 3 người, còn lại 2",
+        "Câu chèn câu mỗi đoạn Part 6": "1",
+        "Part 7 bài đơn": "10 bài / 29 câu, mỗi bài 2–4 câu",
+        "Part 7 bộ nhiều văn bản": "3 đôi + 2 ba",
+        "Câu graphic ở nhóm cuối Part 3 / 4": "Đủ (3/3, 2/2)",
+        "Trạng thái duyệt": "Tất cả approved",
+        "Audio phần Nghe": "Đủ",
+        "Thời lượng (phút)": "120"
+      },
+      "out": {
+        "Xuất bản được": "Không (bị chặn)",
+        "Thông báo chặn (blocking)": "Part 7 cần 2 bộ đôi + 3 bộ ba (đang có 3 đôi, 2 ba).",
+        "Cảnh báo (warnings)": "Không có",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID16",
+      "type": "B",
+      "cls": "IB",
+      "desc": "11 bài đơn Part 7 (vẫn 29 câu)",
+      "in": {
+        "Loại đề": "full_test",
+        "Số câu theo khung": "Đủ",
+        "Thứ tự Part": "Part 1 → 7",
+        "Cỡ nhóm Part 3 / 4 / 6": "Đúng (3 / 3 / 4), liền nhau",
+        "Câu lẻ / nhóm đúng loại Part": "Đúng",
+        "Số người nói hội thoại Part 3": "1 nhóm 3 người, còn lại 2",
+        "Câu chèn câu mỗi đoạn Part 6": "1",
+        "Part 7 bài đơn": "11 bài / 29 câu",
+        "Part 7 bộ nhiều văn bản": "2 đôi + 3 ba, đúng thứ tự, có câu nối thông tin",
+        "Câu graphic ở nhóm cuối Part 3 / 4": "Đủ (3/3, 2/2)",
+        "Trạng thái duyệt": "Tất cả approved",
+        "Audio phần Nghe": "Đủ",
+        "Thời lượng (phút)": "120"
+      },
+      "out": {
+        "Xuất bản được": "Không (bị chặn)",
+        "Thông báo chặn (blocking)": "Part 7 có 16 nhóm, cần 15. | Part 7 bài đơn cần 10 bài / 29 câu (đang có 11 bài / 29 câu).",
+        "Cảnh báo (warnings)": "Không có",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID17",
+      "type": "B",
+      "cls": "IB",
+      "desc": "Bài đơn Part 7 chỉ có 1 câu (bài khác 4 câu, tổng vẫn 29)",
+      "in": {
+        "Loại đề": "full_test",
+        "Số câu theo khung": "Đủ",
+        "Thứ tự Part": "Part 1 → 7",
+        "Cỡ nhóm Part 3 / 4 / 6": "Đúng (3 / 3 / 4), liền nhau",
+        "Câu lẻ / nhóm đúng loại Part": "Đúng",
+        "Số người nói hội thoại Part 3": "1 nhóm 3 người, còn lại 2",
+        "Câu chèn câu mỗi đoạn Part 6": "1",
+        "Part 7 bài đơn": "Có bài 1 câu",
+        "Part 7 bộ nhiều văn bản": "2 đôi + 3 ba, đúng thứ tự, có câu nối thông tin",
+        "Câu graphic ở nhóm cuối Part 3 / 4": "Đủ (3/3, 2/2)",
+        "Trạng thái duyệt": "Tất cả approved",
+        "Audio phần Nghe": "Đủ",
+        "Thời lượng (phút)": "120"
+      },
+      "out": {
+        "Xuất bản được": "Không (bị chặn)",
+        "Thông báo chặn (blocking)": "Bài đơn P7-S01 phải có 2–4 câu.",
+        "Cảnh báo (warnings)": "Không có",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID18",
+      "type": "A",
+      "cls": "IP",
+      "desc": "1 câu lẻ chưa duyệt (pending)",
+      "in": {
+        "Loại đề": "full_test",
+        "Số câu theo khung": "Đủ",
+        "Thứ tự Part": "Part 1 → 7",
+        "Cỡ nhóm Part 3 / 4 / 6": "Đúng (3 / 3 / 4), liền nhau",
+        "Câu lẻ / nhóm đúng loại Part": "Đúng",
+        "Số người nói hội thoại Part 3": "1 nhóm 3 người, còn lại 2",
+        "Câu chèn câu mỗi đoạn Part 6": "1",
+        "Part 7 bài đơn": "10 bài / 29 câu, mỗi bài 2–4 câu",
+        "Part 7 bộ nhiều văn bản": "2 đôi + 3 ba, đúng thứ tự, có câu nối thông tin",
+        "Câu graphic ở nhóm cuối Part 3 / 4": "Đủ (3/3, 2/2)",
+        "Trạng thái duyệt": "1 câu lẻ pending",
+        "Audio phần Nghe": "Đủ",
+        "Thời lượng (phút)": "120"
+      },
+      "out": {
+        "Xuất bản được": "Không (bị chặn)",
+        "Thông báo chặn (blocking)": "1 câu chưa được duyệt (P5-01).",
+        "Cảnh báo (warnings)": "Không có",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID19",
+      "type": "A",
+      "cls": "IP",
+      "desc": "1 câu trong nhóm bị trả lại → cả nhóm 3 câu chưa duyệt",
+      "in": {
+        "Loại đề": "full_test",
+        "Số câu theo khung": "Đủ",
+        "Thứ tự Part": "Part 1 → 7",
+        "Cỡ nhóm Part 3 / 4 / 6": "Đúng (3 / 3 / 4), liền nhau",
+        "Câu lẻ / nhóm đúng loại Part": "Đúng",
+        "Số người nói hội thoại Part 3": "1 nhóm 3 người, còn lại 2",
+        "Câu chèn câu mỗi đoạn Part 6": "1",
+        "Part 7 bài đơn": "10 bài / 29 câu, mỗi bài 2–4 câu",
+        "Part 7 bộ nhiều văn bản": "2 đôi + 3 ba, đúng thứ tự, có câu nối thông tin",
+        "Câu graphic ở nhóm cuối Part 3 / 4": "Đủ (3/3, 2/2)",
+        "Trạng thái duyệt": "1 câu trong nhóm rejected",
+        "Audio phần Nghe": "Đủ",
+        "Thời lượng (phút)": "120"
+      },
+      "out": {
+        "Xuất bản được": "Không (bị chặn)",
+        "Thông báo chặn (blocking)": "3 câu chưa được duyệt (P3-G01).",
+        "Cảnh báo (warnings)": "Không có",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID20",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Câu Part 2 chưa có audio",
+      "in": {
+        "Loại đề": "full_test",
+        "Số câu theo khung": "Đủ",
+        "Thứ tự Part": "Part 1 → 7",
+        "Cỡ nhóm Part 3 / 4 / 6": "Đúng (3 / 3 / 4), liền nhau",
+        "Câu lẻ / nhóm đúng loại Part": "Đúng",
+        "Số người nói hội thoại Part 3": "1 nhóm 3 người, còn lại 2",
+        "Câu chèn câu mỗi đoạn Part 6": "1",
+        "Part 7 bài đơn": "10 bài / 29 câu, mỗi bài 2–4 câu",
+        "Part 7 bộ nhiều văn bản": "2 đôi + 3 ba, đúng thứ tự, có câu nối thông tin",
+        "Câu graphic ở nhóm cuối Part 3 / 4": "Đủ (3/3, 2/2)",
+        "Trạng thái duyệt": "Tất cả approved",
+        "Audio phần Nghe": "Câu Part 2 thiếu audio",
+        "Thời lượng (phút)": "120"
+      },
+      "out": {
+        "Xuất bản được": "Không (bị chặn)",
+        "Thông báo chặn (blocking)": "1 mục phần Nghe chưa có audio (P2-01).",
+        "Cảnh báo (warnings)": "Không có",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID21",
+      "type": "B",
+      "cls": "IB",
+      "desc": "Thời lượng 0 phút",
+      "in": {
+        "Loại đề": "full_test",
+        "Số câu theo khung": "Đủ",
+        "Thứ tự Part": "Part 1 → 7",
+        "Cỡ nhóm Part 3 / 4 / 6": "Đúng (3 / 3 / 4), liền nhau",
+        "Câu lẻ / nhóm đúng loại Part": "Đúng",
+        "Số người nói hội thoại Part 3": "1 nhóm 3 người, còn lại 2",
+        "Câu chèn câu mỗi đoạn Part 6": "1",
+        "Part 7 bài đơn": "10 bài / 29 câu, mỗi bài 2–4 câu",
+        "Part 7 bộ nhiều văn bản": "2 đôi + 3 ba, đúng thứ tự, có câu nối thông tin",
+        "Câu graphic ở nhóm cuối Part 3 / 4": "Đủ (3/3, 2/2)",
+        "Trạng thái duyệt": "Tất cả approved",
+        "Audio phần Nghe": "Đủ",
+        "Thời lượng (phút)": "0"
+      },
+      "out": {
+        "Xuất bản được": "Không (bị chặn)",
+        "Thông báo chặn (blocking)": "Chưa đặt thời lượng.",
+        "Cảnh báo (warnings)": "Không có",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID22",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Chưa đặt thời lượng (null)",
+      "in": {
+        "Loại đề": "full_test",
+        "Số câu theo khung": "Đủ",
+        "Thứ tự Part": "Part 1 → 7",
+        "Cỡ nhóm Part 3 / 4 / 6": "Đúng (3 / 3 / 4), liền nhau",
+        "Câu lẻ / nhóm đúng loại Part": "Đúng",
+        "Số người nói hội thoại Part 3": "1 nhóm 3 người, còn lại 2",
+        "Câu chèn câu mỗi đoạn Part 6": "1",
+        "Part 7 bài đơn": "10 bài / 29 câu, mỗi bài 2–4 câu",
+        "Part 7 bộ nhiều văn bản": "2 đôi + 3 ba, đúng thứ tự, có câu nối thông tin",
+        "Câu graphic ở nhóm cuối Part 3 / 4": "Đủ (3/3, 2/2)",
+        "Trạng thái duyệt": "Tất cả approved",
+        "Audio phần Nghe": "Đủ",
+        "Thời lượng (phút)": "null"
+      },
+      "out": {
+        "Xuất bản được": "Không (bị chặn)",
+        "Thông báo chặn (blocking)": "Chưa đặt thời lượng.",
+        "Cảnh báo (warnings)": "Không có",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID23",
+      "type": "B",
+      "cls": "IB",
+      "desc": "Đề chưa có câu nào",
+      "in": {
+        "Loại đề": "full_test",
+        "Số câu theo khung": "Đề rỗng (0 câu)",
+        "Thứ tự Part": "—",
+        "Cỡ nhóm Part 3 / 4 / 6": "—",
+        "Câu lẻ / nhóm đúng loại Part": "—",
+        "Số người nói hội thoại Part 3": "—",
+        "Câu chèn câu mỗi đoạn Part 6": "—",
+        "Part 7 bài đơn": "—",
+        "Part 7 bộ nhiều văn bản": "—",
+        "Câu graphic ở nhóm cuối Part 3 / 4": "—",
+        "Trạng thái duyệt": "—",
+        "Audio phần Nghe": "—",
+        "Thời lượng (phút)": "120"
+      },
+      "out": {
+        "Xuất bản được": "Không (bị chặn)",
+        "Thông báo chặn (blocking)": "Đề chưa có câu hỏi. | Part 1–7 có 0 câu / 0 nhóm, cần theo khung (11 dòng)",
+        "Cảnh báo (warnings)": "Không có",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID24",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Đề luyện theo Part có cả Part 5 và Part 6",
+      "in": {
+        "Loại đề": "part_practice",
+        "Số câu theo khung": "—",
+        "Thứ tự Part": "—",
+        "Cỡ nhóm Part 3 / 4 / 6": "—",
+        "Câu lẻ / nhóm đúng loại Part": "Đề luyện Part có Part 5 + Part 6",
+        "Số người nói hội thoại Part 3": "—",
+        "Câu chèn câu mỗi đoạn Part 6": "—",
+        "Part 7 bài đơn": "—",
+        "Part 7 bộ nhiều văn bản": "—",
+        "Câu graphic ở nhóm cuối Part 3 / 4": "—",
+        "Trạng thái duyệt": "—",
+        "Audio phần Nghe": "—",
+        "Thời lượng (phút)": "15"
+      },
+      "out": {
+        "Xuất bản được": "Không (bị chặn)",
+        "Thông báo chặn (blocking)": "Đề luyện theo Part chỉ được có 1 Part (đang có Part 5, Part 6).",
+        "Cảnh báo (warnings)": "Không có",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID25",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Mini test đủ theo khung tùy chỉnh (P1 2, P2 5, P5 10, P6 1 đoạn)",
+      "in": {
+        "Loại đề": "mini_test (khung tùy chỉnh)",
+        "Số câu theo khung": "Đủ",
+        "Thứ tự Part": "—",
+        "Cỡ nhóm Part 3 / 4 / 6": "—",
+        "Câu lẻ / nhóm đúng loại Part": "—",
+        "Số người nói hội thoại Part 3": "—",
+        "Câu chèn câu mỗi đoạn Part 6": "—",
+        "Part 7 bài đơn": "—",
+        "Part 7 bộ nhiều văn bản": "—",
+        "Câu graphic ở nhóm cuối Part 3 / 4": "—",
+        "Trạng thái duyệt": "—",
+        "Audio phần Nghe": "—",
+        "Thời lượng (phút)": "20"
+      },
+      "out": {
+        "Xuất bản được": "Có (không chặn)",
+        "Thông báo chặn (blocking)": "Không có",
+        "Cảnh báo (warnings)": "Không có",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID26",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Nhóm Part 3 cuối không có câu graphic → chỉ cảnh báo",
+      "in": {
+        "Loại đề": "full_test",
+        "Số câu theo khung": "Đủ",
+        "Thứ tự Part": "Part 1 → 7",
+        "Cỡ nhóm Part 3 / 4 / 6": "Đúng (3 / 3 / 4), liền nhau",
+        "Câu lẻ / nhóm đúng loại Part": "Đúng",
+        "Số người nói hội thoại Part 3": "1 nhóm 3 người, còn lại 2",
+        "Câu chèn câu mỗi đoạn Part 6": "1",
+        "Part 7 bài đơn": "10 bài / 29 câu, mỗi bài 2–4 câu",
+        "Part 7 bộ nhiều văn bản": "2 đôi + 3 ba, đúng thứ tự, có câu nối thông tin",
+        "Câu graphic ở nhóm cuối Part 3 / 4": "P3: 2/3",
+        "Trạng thái duyệt": "Tất cả approved",
+        "Audio phần Nghe": "Đủ",
+        "Thời lượng (phút)": "120"
+      },
+      "out": {
+        "Xuất bản được": "Có (không chặn)",
+        "Thông báo chặn (blocking)": "Không có",
+        "Cảnh báo (warnings)": "Part 3: 3 nhóm cuối thường có câu graphic (đang có 2/3).",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID27",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Bộ ba Part 7 không có câu nối thông tin → chỉ cảnh báo",
+      "in": {
+        "Loại đề": "full_test",
+        "Số câu theo khung": "Đủ",
+        "Thứ tự Part": "Part 1 → 7",
+        "Cỡ nhóm Part 3 / 4 / 6": "Đúng (3 / 3 / 4), liền nhau",
+        "Câu lẻ / nhóm đúng loại Part": "Đúng",
+        "Số người nói hội thoại Part 3": "1 nhóm 3 người, còn lại 2",
+        "Câu chèn câu mỗi đoạn Part 6": "1",
+        "Part 7 bài đơn": "10 bài / 29 câu, mỗi bài 2–4 câu",
+        "Part 7 bộ nhiều văn bản": "Bộ ba thiếu câu nối thông tin",
+        "Câu graphic ở nhóm cuối Part 3 / 4": "Đủ (3/3, 2/2)",
+        "Trạng thái duyệt": "Tất cả approved",
+        "Audio phần Nghe": "Đủ",
+        "Thời lượng (phút)": "120"
+      },
+      "out": {
+        "Xuất bản được": "Có (không chặn)",
+        "Thông báo chặn (blocking)": "Không có",
+        "Cảnh báo (warnings)": "Part 7: mỗi bộ nhiều văn bản thường có 1–2 câu nối thông tin, 1 bộ chưa có (P7-T3).",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID28",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Part 3 không có hội thoại 3 người → chỉ cảnh báo",
+      "in": {
+        "Loại đề": "full_test",
+        "Số câu theo khung": "Đủ",
+        "Thứ tự Part": "Part 1 → 7",
+        "Cỡ nhóm Part 3 / 4 / 6": "Đúng (3 / 3 / 4), liền nhau",
+        "Câu lẻ / nhóm đúng loại Part": "Đúng",
+        "Số người nói hội thoại Part 3": "Mọi nhóm 2 người",
+        "Câu chèn câu mỗi đoạn Part 6": "1",
+        "Part 7 bài đơn": "10 bài / 29 câu, mỗi bài 2–4 câu",
+        "Part 7 bộ nhiều văn bản": "2 đôi + 3 ba, đúng thứ tự, có câu nối thông tin",
+        "Câu graphic ở nhóm cuối Part 3 / 4": "Đủ (3/3, 2/2)",
+        "Trạng thái duyệt": "Tất cả approved",
+        "Audio phần Nghe": "Đủ",
+        "Thời lượng (phút)": "120"
+      },
+      "out": {
+        "Xuất bản được": "Có (không chặn)",
+        "Thông báo chặn (blocking)": "Không có",
+        "Cảnh báo (warnings)": "Part 3 thường có 1–2 hội thoại 3 người (đang có 0).",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID29",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Bộ ba xếp trước bộ đôi → chỉ cảnh báo thứ tự",
+      "in": {
+        "Loại đề": "full_test",
+        "Số câu theo khung": "Đủ",
+        "Thứ tự Part": "Part 1 → 7",
+        "Cỡ nhóm Part 3 / 4 / 6": "Đúng (3 / 3 / 4), liền nhau",
+        "Câu lẻ / nhóm đúng loại Part": "Đúng",
+        "Số người nói hội thoại Part 3": "1 nhóm 3 người, còn lại 2",
+        "Câu chèn câu mỗi đoạn Part 6": "1",
+        "Part 7 bài đơn": "10 bài / 29 câu, mỗi bài 2–4 câu",
+        "Part 7 bộ nhiều văn bản": "Bộ ba xếp trước bộ đôi",
+        "Câu graphic ở nhóm cuối Part 3 / 4": "Đủ (3/3, 2/2)",
+        "Trạng thái duyệt": "Tất cả approved",
+        "Audio phần Nghe": "Đủ",
+        "Thời lượng (phút)": "120"
+      },
+      "out": {
+        "Xuất bản được": "Có (không chặn)",
+        "Thông báo chặn (blocking)": "Không có",
+        "Cảnh báo (warnings)": "Part 7 nên xếp bài đơn → bộ đôi → bộ ba.",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    }
+  ],
+  "analysis": [
+    [
+      "Số câu / nhóm mỗi Part",
+      "Đúng chỉ tiêu khung (Full: 6/25/39/30/30/16/54; Mini, luyện Part: theo blueprint)",
+      "Thiếu / thừa; đề rỗng",
+      "—",
+      "29/30 câu; 0 câu"
+    ],
+    [
+      "Thứ tự và tính liền khối",
+      "Part 1 → 7, câu của một nhóm liền nhau",
+      "Sai thứ tự; nhóm bị tách rời",
+      "—",
+      "—"
+    ],
+    [
+      "Cỡ nhóm, loại mục",
+      "P3/P4: 3 câu, P6: 4 câu; Part nhóm chỉ có nhóm, Part câu lẻ chỉ có câu lẻ",
+      "Sai cỡ; câu lẻ / nhóm lọt sai Part; đề luyện Part > 1 Part",
+      "—",
+      "—"
+    ],
+    [
+      "Thuộc tính nhóm",
+      "P3 khai báo 2/3 người nói; P6 đúng 1 câu chèn câu; bộ 5 câu P7 có 2–3 văn bản",
+      "Thiếu khai báo (nội dung mới → chặn, dữ liệu mẫu → cảnh báo)",
+      "—",
+      "P6: 0 hoặc 2 câu chèn câu"
+    ],
+    [
+      "Part 7 (Full)",
+      "10 bài đơn / 29 câu (2–4 câu), 2 bộ đôi + 3 bộ ba",
+      "3 đôi + 2 ba",
+      "—",
+      "11 bài đơn; bài 1 câu"
+    ],
+    [
+      "Duyệt, audio, thời lượng",
+      "Mọi câu approved, câu nghe có audio, thời lượng > 0",
+      "Pending / rejected; thiếu audio; null",
+      "—",
+      "0 phút"
+    ],
+    [
+      "Phân bổ thường gặp (Full)",
+      "1–2 hội thoại 3 người; graphic ở nhóm cuối P3/P4; câu nối thông tin; đơn → đôi → ba",
+      "Lệch → chỉ cảnh báo, vẫn xuất bản",
+      "0 hội thoại 3 người",
+      "—"
+    ]
+  ],
+  "hide_in_summary": [
+    "Ngoại lệ"
+  ]
+}

@@ -1,0 +1,645 @@
+{
+  "code": "F2",
+  "sheet": "F2_LoTrinh",
+  "name": "Sinh và cập nhật lộ trình cá nhân hóa",
+  "uc": "UC05",
+  "class": "ai-svc: services/path_planner.py",
+  "function": "select_stages(), tasks_per_stage(), weeks_left()",
+  "created_by": "Phan Tấn Duy",
+  "executed_by": "",
+  "loc": 66,
+  "requirement": "Chọn chặng từ learning-profile: mỗi phần yếu (tối đa 3, theo thứ tự next-actions) là một chặng gồm 2 task (học < 30 phút/ngày) hoặc 3 task; task đầu ở độ khó gợi ý, các task sau cao hơn tối đa một bậc; mục tiêu mastery tăng dần tới min(90, baseline + 10). Có điểm mạnh ở chiều khác thì thêm chặng “Giữ phong độ” (Khó, 10 câu). Không có phần yếu lẫn điểm mạnh → không có chặng. Số tuần còn lại tính từ ngày thi, mặc định 4.",
+  "precondition": "learning-profile (C1) của học viên đã có (dựng sẵn trong test); ngày hiện tại cố định 17/10/2026",
+  "test_file": "apps/ai-svc/tests/test_path_planner.py",
+  "conditions": [
+    {
+      "label": "Số phần yếu (next-actions)",
+      "values": [
+        "0",
+        "1",
+        "5"
+      ]
+    },
+    {
+      "label": "Độ khó gợi ý",
+      "values": [
+        "medium",
+        "easy",
+        "hard",
+        "\"expert\"",
+        "—"
+      ]
+    },
+    {
+      "label": "Mastery phần yếu (%)",
+      "values": [
+        "38",
+        "80",
+        "81",
+        "85",
+        "—"
+      ]
+    },
+    {
+      "label": "Số câu gợi ý",
+      "values": [
+        "12",
+        "không gửi",
+        "—"
+      ]
+    },
+    {
+      "label": "Điểm mạnh",
+      "values": [
+        "Không có",
+        "1 điểm mạnh 85%, khác chiều phần yếu",
+        "1 điểm mạnh 85%, trùng chiều phần yếu",
+        "1 điểm mạnh 95%"
+      ]
+    },
+    {
+      "label": "Phút học mỗi ngày",
+      "values": [
+        "None",
+        "20",
+        "29",
+        "30",
+        "60"
+      ]
+    },
+    {
+      "label": "Ngày thi (hôm nay 17/10/2026)",
+      "values": [
+        "None",
+        "27/10/2026 (+10 ngày)",
+        "24/10/2026 (+7 ngày)",
+        "25/10/2026 (+8 ngày)",
+        "17/10/2026 (hôm nay)",
+        "01/10/2026 (đã qua)",
+        "\"abc\""
+      ]
+    }
+  ],
+  "confirms": [
+    {
+      "label": "Số chặng",
+      "group": "Return",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "—"
+      ]
+    },
+    {
+      "label": "Số task mỗi chặng yếu",
+      "group": "Return",
+      "values": [
+        "2",
+        "3",
+        "—"
+      ]
+    },
+    {
+      "label": "Độ khó các task",
+      "group": "Return",
+      "values": [
+        "medium, hard, hard",
+        "medium, hard",
+        "easy, medium, medium",
+        "hard, hard, hard",
+        "—"
+      ]
+    },
+    {
+      "label": "Mục tiêu mastery các task (%)",
+      "group": "Return",
+      "values": [
+        "41.3, 44.7, 48.0",
+        "43.0, 48.0",
+        "83.3, 86.7, 90.0",
+        "84.0, 87.0, 90.0",
+        "86.7, 88.3, 90.0",
+        "—"
+      ]
+    },
+    {
+      "label": "Số câu mỗi task",
+      "group": "Return",
+      "values": [
+        "12",
+        "10",
+        "—"
+      ]
+    },
+    {
+      "label": "Chặng “Giữ phong độ”",
+      "group": "Return",
+      "values": [
+        "Không",
+        "Có: Khó, 10 câu, mục tiêu 90",
+        "Có: Khó, 10 câu, task mục tiêu 95, facts.target_pct 90",
+        "—"
+      ]
+    },
+    {
+      "label": "weeks_left",
+      "group": "Return",
+      "values": [
+        "1",
+        "2",
+        "4"
+      ]
+    },
+    {
+      "label": "Ngoại lệ",
+      "group": "Exception",
+      "values": [
+        "Không ném lỗi",
+        "ValueError (độ khó không có trong thang)"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "UTCID01",
+      "type": "N",
+      "cls": "VP",
+      "desc": "1 phần yếu 38%, 60 phút/ngày: 3 task, mục tiêu tăng dần tới 48%",
+      "in": {
+        "Số phần yếu (next-actions)": "1",
+        "Độ khó gợi ý": "medium",
+        "Mastery phần yếu (%)": "38",
+        "Số câu gợi ý": "12",
+        "Điểm mạnh": "Không có",
+        "Phút học mỗi ngày": "60",
+        "Ngày thi (hôm nay 17/10/2026)": "27/10/2026 (+10 ngày)"
+      },
+      "out": {
+        "Số chặng": "1",
+        "Số task mỗi chặng yếu": "3",
+        "Độ khó các task": "medium, hard, hard",
+        "Mục tiêu mastery các task (%)": "41.3, 44.7, 48.0",
+        "Số câu mỗi task": "12",
+        "Chặng “Giữ phong độ”": "Không",
+        "weeks_left": "2",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID02",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Không đặt phút học, không đặt ngày thi → 3 task, mặc định 4 tuần",
+      "in": {
+        "Số phần yếu (next-actions)": "1",
+        "Độ khó gợi ý": "medium",
+        "Mastery phần yếu (%)": "38",
+        "Số câu gợi ý": "12",
+        "Điểm mạnh": "Không có",
+        "Phút học mỗi ngày": "None",
+        "Ngày thi (hôm nay 17/10/2026)": "None"
+      },
+      "out": {
+        "Số chặng": "1",
+        "Số task mỗi chặng yếu": "3",
+        "Độ khó các task": "medium, hard, hard",
+        "Mục tiêu mastery các task (%)": "41.3, 44.7, 48.0",
+        "Số câu mỗi task": "12",
+        "Chặng “Giữ phong độ”": "Không",
+        "weeks_left": "4",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID03",
+      "type": "B",
+      "cls": "VB",
+      "desc": "29 phút (< 30) → 2 task; thi hôm nay → 1 tuần",
+      "in": {
+        "Số phần yếu (next-actions)": "1",
+        "Độ khó gợi ý": "medium",
+        "Mastery phần yếu (%)": "38",
+        "Số câu gợi ý": "12",
+        "Điểm mạnh": "Không có",
+        "Phút học mỗi ngày": "29",
+        "Ngày thi (hôm nay 17/10/2026)": "17/10/2026 (hôm nay)"
+      },
+      "out": {
+        "Số chặng": "1",
+        "Số task mỗi chặng yếu": "2",
+        "Độ khó các task": "medium, hard",
+        "Mục tiêu mastery các task (%)": "43.0, 48.0",
+        "Số câu mỗi task": "12",
+        "Chặng “Giữ phong độ”": "Không",
+        "weeks_left": "1",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID04",
+      "type": "B",
+      "cls": "VB",
+      "desc": "30 phút → 3 task; thi sau 7 ngày → 1 tuần",
+      "in": {
+        "Số phần yếu (next-actions)": "1",
+        "Độ khó gợi ý": "medium",
+        "Mastery phần yếu (%)": "38",
+        "Số câu gợi ý": "12",
+        "Điểm mạnh": "Không có",
+        "Phút học mỗi ngày": "30",
+        "Ngày thi (hôm nay 17/10/2026)": "24/10/2026 (+7 ngày)"
+      },
+      "out": {
+        "Số chặng": "1",
+        "Số task mỗi chặng yếu": "3",
+        "Độ khó các task": "medium, hard, hard",
+        "Mục tiêu mastery các task (%)": "41.3, 44.7, 48.0",
+        "Số câu mỗi task": "12",
+        "Chặng “Giữ phong độ”": "Không",
+        "weeks_left": "1",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID05",
+      "type": "N",
+      "cls": "VP",
+      "desc": "20 phút → 2 task; thi sau 8 ngày → 2 tuần",
+      "in": {
+        "Số phần yếu (next-actions)": "1",
+        "Độ khó gợi ý": "medium",
+        "Mastery phần yếu (%)": "38",
+        "Số câu gợi ý": "12",
+        "Điểm mạnh": "Không có",
+        "Phút học mỗi ngày": "20",
+        "Ngày thi (hôm nay 17/10/2026)": "25/10/2026 (+8 ngày)"
+      },
+      "out": {
+        "Số chặng": "1",
+        "Số task mỗi chặng yếu": "2",
+        "Độ khó các task": "medium, hard",
+        "Mục tiêu mastery các task (%)": "43.0, 48.0",
+        "Số câu mỗi task": "12",
+        "Chặng “Giữ phong độ”": "Không",
+        "weeks_left": "2",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID06",
+      "type": "N",
+      "cls": "VP",
+      "desc": "5 phần yếu → chỉ lấy 3 chặng đầu (MAX_STAGES)",
+      "in": {
+        "Số phần yếu (next-actions)": "5",
+        "Độ khó gợi ý": "medium",
+        "Mastery phần yếu (%)": "38",
+        "Số câu gợi ý": "12",
+        "Điểm mạnh": "Không có",
+        "Phút học mỗi ngày": "60",
+        "Ngày thi (hôm nay 17/10/2026)": "None"
+      },
+      "out": {
+        "Số chặng": "3",
+        "Số task mỗi chặng yếu": "3",
+        "Độ khó các task": "medium, hard, hard",
+        "Mục tiêu mastery các task (%)": "41.3, 44.7, 48.0",
+        "Số câu mỗi task": "12",
+        "Chặng “Giữ phong độ”": "Không",
+        "weeks_left": "4",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID07",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Gợi ý Dễ → Dễ, Vừa, Vừa (task sau chỉ lên tối đa một bậc)",
+      "in": {
+        "Số phần yếu (next-actions)": "1",
+        "Độ khó gợi ý": "easy",
+        "Mastery phần yếu (%)": "38",
+        "Số câu gợi ý": "12",
+        "Điểm mạnh": "Không có",
+        "Phút học mỗi ngày": "60",
+        "Ngày thi (hôm nay 17/10/2026)": "None"
+      },
+      "out": {
+        "Số chặng": "1",
+        "Số task mỗi chặng yếu": "3",
+        "Độ khó các task": "easy, medium, medium",
+        "Mục tiêu mastery các task (%)": "41.3, 44.7, 48.0",
+        "Số câu mỗi task": "12",
+        "Chặng “Giữ phong độ”": "Không",
+        "weeks_left": "4",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID08",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Gợi ý Khó (bậc cao nhất) → giữ Khó cả 3 task",
+      "in": {
+        "Số phần yếu (next-actions)": "1",
+        "Độ khó gợi ý": "hard",
+        "Mastery phần yếu (%)": "38",
+        "Số câu gợi ý": "12",
+        "Điểm mạnh": "Không có",
+        "Phút học mỗi ngày": "60",
+        "Ngày thi (hôm nay 17/10/2026)": "None"
+      },
+      "out": {
+        "Số chặng": "1",
+        "Số task mỗi chặng yếu": "3",
+        "Độ khó các task": "hard, hard, hard",
+        "Mục tiêu mastery các task (%)": "41.3, 44.7, 48.0",
+        "Số câu mỗi task": "12",
+        "Chặng “Giữ phong độ”": "Không",
+        "weeks_left": "4",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID09",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Độ khó gợi ý không có trong thang → ValueError; ngày thi sai định dạng → 4 tuần",
+      "in": {
+        "Số phần yếu (next-actions)": "1",
+        "Độ khó gợi ý": "\"expert\"",
+        "Mastery phần yếu (%)": "38",
+        "Số câu gợi ý": "12",
+        "Điểm mạnh": "Không có",
+        "Phút học mỗi ngày": "60",
+        "Ngày thi (hôm nay 17/10/2026)": "\"abc\""
+      },
+      "out": {
+        "Số chặng": "—",
+        "Số task mỗi chặng yếu": "—",
+        "Độ khó các task": "—",
+        "Mục tiêu mastery các task (%)": "—",
+        "Số câu mỗi task": "—",
+        "Chặng “Giữ phong độ”": "—",
+        "weeks_left": "4",
+        "Ngoại lệ": "ValueError (độ khó không có trong thang)"
+      }
+    },
+    {
+      "id": "UTCID10",
+      "type": "A",
+      "cls": "IP",
+      "desc": "next-action thiếu n_questions → mặc định 10 câu",
+      "in": {
+        "Số phần yếu (next-actions)": "1",
+        "Độ khó gợi ý": "medium",
+        "Mastery phần yếu (%)": "38",
+        "Số câu gợi ý": "không gửi",
+        "Điểm mạnh": "Không có",
+        "Phút học mỗi ngày": "60",
+        "Ngày thi (hôm nay 17/10/2026)": "None"
+      },
+      "out": {
+        "Số chặng": "1",
+        "Số task mỗi chặng yếu": "3",
+        "Độ khó các task": "medium, hard, hard",
+        "Mục tiêu mastery các task (%)": "41.3, 44.7, 48.0",
+        "Số câu mỗi task": "10",
+        "Chặng “Giữ phong độ”": "Không",
+        "weeks_left": "4",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID11",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Mastery 80% → mục tiêu cuối đúng bằng trần 90%",
+      "in": {
+        "Số phần yếu (next-actions)": "1",
+        "Độ khó gợi ý": "medium",
+        "Mastery phần yếu (%)": "80",
+        "Số câu gợi ý": "12",
+        "Điểm mạnh": "Không có",
+        "Phút học mỗi ngày": "60",
+        "Ngày thi (hôm nay 17/10/2026)": "None"
+      },
+      "out": {
+        "Số chặng": "1",
+        "Số task mỗi chặng yếu": "3",
+        "Độ khó các task": "medium, hard, hard",
+        "Mục tiêu mastery các task (%)": "83.3, 86.7, 90.0",
+        "Số câu mỗi task": "12",
+        "Chặng “Giữ phong độ”": "Không",
+        "weeks_left": "4",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID12",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Mastery 81% (81 + 10 > 90) → mục tiêu cuối chặn ở 90%",
+      "in": {
+        "Số phần yếu (next-actions)": "1",
+        "Độ khó gợi ý": "medium",
+        "Mastery phần yếu (%)": "81",
+        "Số câu gợi ý": "12",
+        "Điểm mạnh": "Không có",
+        "Phút học mỗi ngày": "60",
+        "Ngày thi (hôm nay 17/10/2026)": "None"
+      },
+      "out": {
+        "Số chặng": "1",
+        "Số task mỗi chặng yếu": "3",
+        "Độ khó các task": "medium, hard, hard",
+        "Mục tiêu mastery các task (%)": "84.0, 87.0, 90.0",
+        "Số câu mỗi task": "12",
+        "Chặng “Giữ phong độ”": "Không",
+        "weeks_left": "4",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID13",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Phần yếu + điểm mạnh ở chiều khác → thêm chặng “Giữ phong độ”",
+      "in": {
+        "Số phần yếu (next-actions)": "1",
+        "Độ khó gợi ý": "medium",
+        "Mastery phần yếu (%)": "85",
+        "Số câu gợi ý": "12",
+        "Điểm mạnh": "1 điểm mạnh 85%, khác chiều phần yếu",
+        "Phút học mỗi ngày": "60",
+        "Ngày thi (hôm nay 17/10/2026)": "None"
+      },
+      "out": {
+        "Số chặng": "2",
+        "Số task mỗi chặng yếu": "3",
+        "Độ khó các task": "medium, hard, hard",
+        "Mục tiêu mastery các task (%)": "86.7, 88.3, 90.0",
+        "Số câu mỗi task": "12",
+        "Chặng “Giữ phong độ”": "Có: Khó, 10 câu, mục tiêu 90",
+        "weeks_left": "4",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID14",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Người mới: không có phần yếu lẫn điểm mạnh → [] (bên gọi thêm chặng chẩn đoán)",
+      "in": {
+        "Số phần yếu (next-actions)": "0",
+        "Độ khó gợi ý": "—",
+        "Mastery phần yếu (%)": "—",
+        "Số câu gợi ý": "—",
+        "Điểm mạnh": "Không có",
+        "Phút học mỗi ngày": "60",
+        "Ngày thi (hôm nay 17/10/2026)": "None"
+      },
+      "out": {
+        "Số chặng": "0",
+        "Số task mỗi chặng yếu": "—",
+        "Độ khó các task": "—",
+        "Mục tiêu mastery các task (%)": "—",
+        "Số câu mỗi task": "—",
+        "Chặng “Giữ phong độ”": "Không",
+        "weeks_left": "4",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID15",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Chỉ có điểm mạnh → 1 chặng “Giữ phong độ” (không coi là người mới)",
+      "in": {
+        "Số phần yếu (next-actions)": "0",
+        "Độ khó gợi ý": "—",
+        "Mastery phần yếu (%)": "—",
+        "Số câu gợi ý": "—",
+        "Điểm mạnh": "1 điểm mạnh 85%, khác chiều phần yếu",
+        "Phút học mỗi ngày": "60",
+        "Ngày thi (hôm nay 17/10/2026)": "None"
+      },
+      "out": {
+        "Số chặng": "1",
+        "Số task mỗi chặng yếu": "—",
+        "Độ khó các task": "—",
+        "Mục tiêu mastery các task (%)": "—",
+        "Số câu mỗi task": "—",
+        "Chặng “Giữ phong độ”": "Có: Khó, 10 câu, mục tiêu 90",
+        "weeks_left": "4",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID16",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Điểm mạnh duy nhất trùng chiều phần yếu → không thêm chặng “Giữ phong độ”; ngày thi đã qua → 1 tuần",
+      "in": {
+        "Số phần yếu (next-actions)": "1",
+        "Độ khó gợi ý": "medium",
+        "Mastery phần yếu (%)": "38",
+        "Số câu gợi ý": "12",
+        "Điểm mạnh": "1 điểm mạnh 85%, trùng chiều phần yếu",
+        "Phút học mỗi ngày": "60",
+        "Ngày thi (hôm nay 17/10/2026)": "01/10/2026 (đã qua)"
+      },
+      "out": {
+        "Số chặng": "1",
+        "Số task mỗi chặng yếu": "3",
+        "Độ khó các task": "medium, hard, hard",
+        "Mục tiêu mastery các task (%)": "41.3, 44.7, 48.0",
+        "Số câu mỗi task": "12",
+        "Chặng “Giữ phong độ”": "Không",
+        "weeks_left": "1",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID17",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Điểm mạnh 95% (> trần 90%): mục tiêu task 95 nhưng facts.target_pct gửi LLM là 90",
+      "in": {
+        "Số phần yếu (next-actions)": "0",
+        "Độ khó gợi ý": "—",
+        "Mastery phần yếu (%)": "—",
+        "Số câu gợi ý": "—",
+        "Điểm mạnh": "1 điểm mạnh 95%",
+        "Phút học mỗi ngày": "60",
+        "Ngày thi (hôm nay 17/10/2026)": "None"
+      },
+      "out": {
+        "Số chặng": "1",
+        "Số task mỗi chặng yếu": "—",
+        "Độ khó các task": "—",
+        "Mục tiêu mastery các task (%)": "—",
+        "Số câu mỗi task": "—",
+        "Chặng “Giữ phong độ”": "Có: Khó, 10 câu, task mục tiêu 95, facts.target_pct 90",
+        "weeks_left": "4",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    }
+  ],
+  "analysis": [
+    [
+      "Số phần yếu (next-actions)",
+      "1–3: mỗi phần yếu một chặng",
+      "—",
+      "0 (người mới → []); > 3 → chỉ lấy 3",
+      "—"
+    ],
+    [
+      "Phút học mỗi ngày",
+      "≥ 30 hoặc không đặt → 3 task; < 30 → 2 task",
+      "—",
+      "29 → 2; 30 → 3",
+      "—"
+    ],
+    [
+      "Độ khó gợi ý",
+      "easy / medium / hard; task sau lên tối đa một bậc",
+      "Giá trị ngoài thang → ValueError",
+      "hard (bậc cao nhất, không lên nữa)",
+      "—"
+    ],
+    [
+      "Mastery phần yếu (baseline)",
+      "baseline + 10 ≤ 90: mục tiêu cuối = baseline + 10",
+      "—",
+      "80 (vừa chạm trần 90)",
+      "81 (vượt trần → chặn 90)"
+    ],
+    [
+      "Số câu gợi ý",
+      "Có n_questions → dùng",
+      "Thiếu → mặc định 10",
+      "—",
+      "—"
+    ],
+    [
+      "Điểm mạnh",
+      "Khác chiều phần yếu → thêm chặng “Giữ phong độ” (Khó, 10 câu)",
+      "Trùng chiều phần yếu → bỏ qua",
+      "Mastery > 90 (mục tiêu task = mức hiện tại)",
+      "—"
+    ],
+    [
+      "Ngày thi (weeks_left)",
+      "Tương lai → làm tròn lên theo tuần",
+      "None / sai định dạng → 4 tuần",
+      "Hôm nay, +7 ngày → 1; +8 ngày → 2",
+      "Đã qua → tối thiểu 1"
+    ]
+  ],
+  "hide_in_summary": [
+    "Ngoại lệ"
+  ]
+}

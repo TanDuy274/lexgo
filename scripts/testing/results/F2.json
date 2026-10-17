@@ -1,0 +1,91 @@
+{
+  "executed_by": "Phan Tấn Duy",
+  "test_file": "apps/ai-svc/tests/test_path_planner.py",
+  "cases": {
+    "UTCID01": {
+      "status": "P",
+      "date": "17/10/2026",
+      "defect": ""
+    },
+    "UTCID02": {
+      "status": "P",
+      "date": "17/10/2026",
+      "defect": ""
+    },
+    "UTCID03": {
+      "status": "P",
+      "date": "17/10/2026",
+      "defect": ""
+    },
+    "UTCID04": {
+      "status": "P",
+      "date": "17/10/2026",
+      "defect": ""
+    },
+    "UTCID05": {
+      "status": "P",
+      "date": "17/10/2026",
+      "defect": ""
+    },
+    "UTCID06": {
+      "status": "P",
+      "date": "17/10/2026",
+      "defect": ""
+    },
+    "UTCID07": {
+      "status": "P",
+      "date": "17/10/2026",
+      "defect": ""
+    },
+    "UTCID08": {
+      "status": "P",
+      "date": "17/10/2026",
+      "defect": ""
+    },
+    "UTCID09": {
+      "status": "P",
+      "date": "17/10/2026",
+      "defect": ""
+    },
+    "UTCID10": {
+      "status": "P",
+      "date": "17/10/2026",
+      "defect": ""
+    },
+    "UTCID11": {
+      "status": "P",
+      "date": "17/10/2026",
+      "defect": ""
+    },
+    "UTCID12": {
+      "status": "P",
+      "date": "17/10/2026",
+      "defect": ""
+    },
+    "UTCID13": {
+      "status": "P",
+      "date": "17/10/2026",
+      "defect": ""
+    },
+    "UTCID14": {
+      "status": "P",
+      "date": "17/10/2026",
+      "defect": ""
+    },
+    "UTCID15": {
+      "status": "P",
+      "date": "17/10/2026",
+      "defect": ""
+    },
+    "UTCID16": {
+      "status": "P",
+      "date": "17/10/2026",
+      "defect": ""
+    },
+    "UTCID17": {
+      "status": "P",
+      "date": "17/10/2026",
+      "defect": ""
+    }
+  }
+}

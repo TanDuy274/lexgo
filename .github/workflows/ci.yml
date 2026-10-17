@@ -76,14 +76,15 @@ jobs:
           python-version: "3.11"
           cache: pip
           cache-dependency-path: apps/${{ matrix.service }}/requirements.txt
-      # ai-svc: test hiện tại chỉ cần thư viện chuẩn + pytest (requirements.txt nặng: pgvector, OpenAI…), nên chỉ
-      # kiểm cú pháp toàn bộ app/ rồi chạy test. analytics-svc cần đủ requirements (đã có pytest).
+      # ai-svc: requirements.txt nặng (pgvector, edge-tts…) nên chỉ cài pytest + các gói mà phần được test import
+      # (path_planner → settings, llm_client, httpx), đúng phiên bản trong requirements.txt; kiểm cú pháp toàn bộ app/
+      # rồi chạy test. analytics-svc cần đủ requirements (đã có pytest). Biến môi trường giả ở tests/conftest.py.
       - name: Cài thư viện
         run: |
           if [ "${{ matrix.service }}" = "analytics-svc" ]; then
             pip install -r requirements.txt
           else
-            pip install pytest
+            pip install pytest $(grep -E '^(httpx|pydantic-settings|openai)==' requirements.txt)
           fi
       - name: Kiểm cú pháp
         run: python -m compileall -q app

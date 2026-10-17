@@ -1,0 +1,492 @@
+{
+  "code": "F3",
+  "sheet": "F3_PhanTichLoi",
+  "name": "Phân tích lỗi sai",
+  "uc": "UC04",
+  "class": "analytics-svc: services/error_classification.py",
+  "function": "classify_error(), get_personal_median_time()",
+  "created_by": "Phan Tấn Duy",
+  "executed_by": "",
+  "loc": 36,
+  "requirement": "Phân loại mỗi câu theo thời gian làm so với median thời gian của chính học viên ở Part đó và mastery trước khi làm: sai + nhanh (< 0,5× median) → đoán / ẩu; sai + chậm (> 1,5×) hoặc mastery < 50% → hổng kiến thức; sai còn lại → lỡ sai; đúng + chậm (> 1,5×) → đúng nhưng chậm; đúng + bình thường → không phải lỗi. Median cá nhân cần ≥ 5 câu lịch sử (loại attempt đang xét), chưa đủ thì dùng mốc tham khảo theo Part.",
+  "precondition": "Có thời gian làm từng câu; median thời gian các ca classify_error cố định 20 giây; lịch sử answer_events dựng bằng Session giả",
+  "test_file": "apps/analytics-svc/tests/test_error_classification.py",
+  "conditions": [
+    {
+      "label": "Kết quả câu trả lời",
+      "values": [
+        "Sai",
+        "Đúng",
+        "—"
+      ]
+    },
+    {
+      "label": "Thời gian làm câu (median 20s)",
+      "values": [
+        "5s",
+        "9s",
+        "10s (= 0,5×)",
+        "20s",
+        "30s (= 1,5×)",
+        "31s",
+        "—"
+      ]
+    },
+    {
+      "label": "Mastery trước khi làm (%)",
+      "values": [
+        "None",
+        "40",
+        "49.9",
+        "50",
+        "80",
+        "—"
+      ]
+    },
+    {
+      "label": "Part",
+      "values": [
+        "1",
+        "3",
+        "5",
+        "9 (không có)",
+        "—"
+      ]
+    },
+    {
+      "label": "Lịch sử thời gian của học viên ở Part",
+      "values": [
+        "4 câu: 12, 18, 25, 40",
+        "5 câu: 12, 18, 25, 40, 60",
+        "6 câu (đã loại attempt đang xét): 10, 14, 16, 22, 26, 40",
+        "6 bản ghi: 5, None, 7, 9, None, 11",
+        "0 câu",
+        "—"
+      ]
+    }
+  ],
+  "confirms": [
+    {
+      "label": "Loại lỗi",
+      "group": "Return",
+      "values": [
+        "guess_careless (đoán / ẩu)",
+        "knowledge_gap (hổng kiến thức)",
+        "slip (lỡ sai)",
+        "slow_correct (đúng nhưng chậm)",
+        "None (không phải lỗi)",
+        "—"
+      ]
+    },
+    {
+      "label": "Median thời gian (giây)",
+      "group": "Return",
+      "values": [
+        "8 (mốc Part 1)",
+        "19",
+        "25",
+        "30 (mốc Part 5)",
+        "30 (mặc định)",
+        "—"
+      ]
+    },
+    {
+      "label": "Ngoại lệ",
+      "group": "Exception",
+      "values": [
+        "Không ném lỗi"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "UTCID01",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Sai, nhanh hơn 0,5 × median → đoán / ẩu",
+      "in": {
+        "Kết quả câu trả lời": "Sai",
+        "Thời gian làm câu (median 20s)": "9s",
+        "Mastery trước khi làm (%)": "80",
+        "Part": "—",
+        "Lịch sử thời gian của học viên ở Part": "—"
+      },
+      "out": {
+        "Loại lỗi": "guess_careless (đoán / ẩu)",
+        "Median thời gian (giây)": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID02",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Sai, đúng 0,5 × median (mastery 80 ≥ 50) → lỡ sai, chưa tính là quá nhanh",
+      "in": {
+        "Kết quả câu trả lời": "Sai",
+        "Thời gian làm câu (median 20s)": "10s (= 0,5×)",
+        "Mastery trước khi làm (%)": "80",
+        "Part": "—",
+        "Lịch sử thời gian của học viên ở Part": "—"
+      },
+      "out": {
+        "Loại lỗi": "slip (lỡ sai)",
+        "Median thời gian (giây)": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID03",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Sai, tốc độ bình thường, mastery 80 ≥ 50 → lỡ sai",
+      "in": {
+        "Kết quả câu trả lời": "Sai",
+        "Thời gian làm câu (median 20s)": "20s",
+        "Mastery trước khi làm (%)": "80",
+        "Part": "—",
+        "Lịch sử thời gian của học viên ở Part": "—"
+      },
+      "out": {
+        "Loại lỗi": "slip (lỡ sai)",
+        "Median thời gian (giây)": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID04",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Sai, đúng 1,5 × median (mastery 80 ≥ 50) → lỡ sai, chưa tính là quá chậm",
+      "in": {
+        "Kết quả câu trả lời": "Sai",
+        "Thời gian làm câu (median 20s)": "30s (= 1,5×)",
+        "Mastery trước khi làm (%)": "80",
+        "Part": "—",
+        "Lịch sử thời gian của học viên ở Part": "—"
+      },
+      "out": {
+        "Loại lỗi": "slip (lỡ sai)",
+        "Median thời gian (giây)": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID05",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Sai, chậm hơn 1,5 × median → hổng kiến thức",
+      "in": {
+        "Kết quả câu trả lời": "Sai",
+        "Thời gian làm câu (median 20s)": "31s",
+        "Mastery trước khi làm (%)": "80",
+        "Part": "—",
+        "Lịch sử thời gian của học viên ở Part": "—"
+      },
+      "out": {
+        "Loại lỗi": "knowledge_gap (hổng kiến thức)",
+        "Median thời gian (giây)": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID06",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Sai, tốc độ bình thường, mastery 40 < 50 → hổng kiến thức",
+      "in": {
+        "Kết quả câu trả lời": "Sai",
+        "Thời gian làm câu (median 20s)": "20s",
+        "Mastery trước khi làm (%)": "40",
+        "Part": "—",
+        "Lịch sử thời gian của học viên ở Part": "—"
+      },
+      "out": {
+        "Loại lỗi": "knowledge_gap (hổng kiến thức)",
+        "Median thời gian (giây)": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID07",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Sai, mastery 49,9 (sát dưới 50) → hổng kiến thức",
+      "in": {
+        "Kết quả câu trả lời": "Sai",
+        "Thời gian làm câu (median 20s)": "20s",
+        "Mastery trước khi làm (%)": "49.9",
+        "Part": "—",
+        "Lịch sử thời gian của học viên ở Part": "—"
+      },
+      "out": {
+        "Loại lỗi": "knowledge_gap (hổng kiến thức)",
+        "Median thời gian (giây)": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID08",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Sai, mastery đúng 50 → lỡ sai",
+      "in": {
+        "Kết quả câu trả lời": "Sai",
+        "Thời gian làm câu (median 20s)": "20s",
+        "Mastery trước khi làm (%)": "50",
+        "Part": "—",
+        "Lịch sử thời gian của học viên ở Part": "—"
+      },
+      "out": {
+        "Loại lỗi": "slip (lỡ sai)",
+        "Median thời gian (giây)": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID09",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Sai, chưa có mastery (None) → chỉ xét thời gian → lỡ sai",
+      "in": {
+        "Kết quả câu trả lời": "Sai",
+        "Thời gian làm câu (median 20s)": "20s",
+        "Mastery trước khi làm (%)": "None",
+        "Part": "—",
+        "Lịch sử thời gian của học viên ở Part": "—"
+      },
+      "out": {
+        "Loại lỗi": "slip (lỡ sai)",
+        "Median thời gian (giây)": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID10",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Đúng, tốc độ bình thường → không phải lỗi",
+      "in": {
+        "Kết quả câu trả lời": "Đúng",
+        "Thời gian làm câu (median 20s)": "20s",
+        "Mastery trước khi làm (%)": "80",
+        "Part": "—",
+        "Lịch sử thời gian của học viên ở Part": "—"
+      },
+      "out": {
+        "Loại lỗi": "None (không phải lỗi)",
+        "Median thời gian (giây)": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID11",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Đúng, đúng 1,5 × median → không phải lỗi",
+      "in": {
+        "Kết quả câu trả lời": "Đúng",
+        "Thời gian làm câu (median 20s)": "30s (= 1,5×)",
+        "Mastery trước khi làm (%)": "80",
+        "Part": "—",
+        "Lịch sử thời gian của học viên ở Part": "—"
+      },
+      "out": {
+        "Loại lỗi": "None (không phải lỗi)",
+        "Median thời gian (giây)": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID12",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Đúng, chậm hơn 1,5 × median → đúng nhưng chậm",
+      "in": {
+        "Kết quả câu trả lời": "Đúng",
+        "Thời gian làm câu (median 20s)": "31s",
+        "Mastery trước khi làm (%)": "80",
+        "Part": "—",
+        "Lịch sử thời gian của học viên ở Part": "—"
+      },
+      "out": {
+        "Loại lỗi": "slow_correct (đúng nhưng chậm)",
+        "Median thời gian (giây)": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID13",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Sai nhanh + mastery 40: quá nhanh được xét trước → đoán / ẩu",
+      "in": {
+        "Kết quả câu trả lời": "Sai",
+        "Thời gian làm câu (median 20s)": "9s",
+        "Mastery trước khi làm (%)": "40",
+        "Part": "—",
+        "Lịch sử thời gian của học viên ở Part": "—"
+      },
+      "out": {
+        "Loại lỗi": "guess_careless (đoán / ẩu)",
+        "Median thời gian (giây)": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID14",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Đúng và nhanh → không phải lỗi",
+      "in": {
+        "Kết quả câu trả lời": "Đúng",
+        "Thời gian làm câu (median 20s)": "5s",
+        "Mastery trước khi làm (%)": "80",
+        "Part": "—",
+        "Lịch sử thời gian của học viên ở Part": "—"
+      },
+      "out": {
+        "Loại lỗi": "None (không phải lỗi)",
+        "Median thời gian (giây)": "—",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID15",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Mới có 4 câu lịch sử (< 5) → dùng mốc mặc định của Part 5",
+      "in": {
+        "Kết quả câu trả lời": "—",
+        "Thời gian làm câu (median 20s)": "—",
+        "Mastery trước khi làm (%)": "—",
+        "Part": "5",
+        "Lịch sử thời gian của học viên ở Part": "4 câu: 12, 18, 25, 40"
+      },
+      "out": {
+        "Loại lỗi": "—",
+        "Median thời gian (giây)": "30 (mốc Part 5)",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID16",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Đủ 5 câu lịch sử → median cá nhân",
+      "in": {
+        "Kết quả câu trả lời": "—",
+        "Thời gian làm câu (median 20s)": "—",
+        "Mastery trước khi làm (%)": "—",
+        "Part": "5",
+        "Lịch sử thời gian của học viên ở Part": "5 câu: 12, 18, 25, 40, 60"
+      },
+      "out": {
+        "Loại lỗi": "—",
+        "Median thời gian (giây)": "25",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID17",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Có exclude_attempt_id: thêm filter attempt_id != attempt đang xét, median 6 câu",
+      "in": {
+        "Kết quả câu trả lời": "—",
+        "Thời gian làm câu (median 20s)": "—",
+        "Mastery trước khi làm (%)": "—",
+        "Part": "3",
+        "Lịch sử thời gian của học viên ở Part": "6 câu (đã loại attempt đang xét): 10, 14, 16, 22, 26, 40"
+      },
+      "out": {
+        "Loại lỗi": "—",
+        "Median thời gian (giây)": "19",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID18",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Part không có trong bảng mốc, chưa có lịch sử → mặc định 30",
+      "in": {
+        "Kết quả câu trả lời": "—",
+        "Thời gian làm câu (median 20s)": "—",
+        "Mastery trước khi làm (%)": "—",
+        "Part": "9 (không có)",
+        "Lịch sử thời gian của học viên ở Part": "0 câu"
+      },
+      "out": {
+        "Loại lỗi": "—",
+        "Median thời gian (giây)": "30 (mặc định)",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID19",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Bản ghi thiếu thời gian (None) bị bỏ trước khi đếm → còn 4 câu → mốc Part 1",
+      "in": {
+        "Kết quả câu trả lời": "—",
+        "Thời gian làm câu (median 20s)": "—",
+        "Mastery trước khi làm (%)": "—",
+        "Part": "1",
+        "Lịch sử thời gian của học viên ở Part": "6 bản ghi: 5, None, 7, 9, None, 11"
+      },
+      "out": {
+        "Loại lỗi": "—",
+        "Median thời gian (giây)": "8 (mốc Part 1)",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    }
+  ],
+  "analysis": [
+    [
+      "Kết quả câu trả lời",
+      "Sai → xét 3 loại lỗi; Đúng → chỉ xét “đúng nhưng chậm”",
+      "—",
+      "—",
+      "—"
+    ],
+    [
+      "Thời gian / median (sai)",
+      "< 0,5× → đoán / ẩu; > 1,5× → hổng kiến thức; còn lại → xét mastery",
+      "—",
+      "0,5× và 1,5× (chưa vượt ngưỡng)",
+      "9s (< 0,5×), 31s (> 1,5×)"
+    ],
+    [
+      "Mastery trước khi làm",
+      "≥ 50 → lỡ sai; < 50 → hổng kiến thức",
+      "None (chưa có) → chỉ xét thời gian",
+      "50",
+      "49,9"
+    ],
+    [
+      "Thời gian / median (đúng)",
+      "≤ 1,5× → không phải lỗi; > 1,5× → đúng nhưng chậm",
+      "—",
+      "1,5×",
+      "31s"
+    ],
+    [
+      "Số câu lịch sử của Part",
+      "≥ 5 → median cá nhân",
+      "< 5 → mốc theo Part; Part lạ → 30",
+      "5",
+      "4"
+    ],
+    [
+      "Bản ghi lịch sử",
+      "Có thời gian → tính",
+      "None → bỏ trước khi đếm",
+      "—",
+      "—"
+    ]
+  ],
+  "hide_in_summary": [
+    "Ngoại lệ"
+  ]
+}

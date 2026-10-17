@@ -4,32 +4,15 @@
  *
  * QUAN TRỌNG: đây là bảng quy đổi XẤP XỈ, tham khảo từ các mốc thường được dùng trong tài
  * liệu luyện thi TOEIC phổ biến (KHÔNG phải bảng chính thức của ETS — ETS không công bố
- * công thức quy đổi chính xác). Dùng nội suy tuyến tính giữa các mốc rồi làm tròn về bội
- * số 5, giống cách các bảng tham khảo phổ biến trình bày. Listening và Reading dùng chung
- * 1 đường cong xấp xỉ (đơn giản hoá — thực tế 2 kỹ năng có thể lệch nhau đôi chút).
+ * công thức quy đổi chính xác). Các mốc và cách nội suy ở src/modules/scoring/score-conversion-anchors.ts.
  */
 import * as dotenv from 'dotenv';
 import * as path from 'path';
 dotenv.config({ path: path.resolve(__dirname, '../../../.env.local') });
 import { DataSource } from 'typeorm';
+import { scaledFor } from '../../modules/scoring/score-conversion-anchors';
 
 const DB_SCHEMA = 'practice_svc';
-
-// Mốc (raw đúng trên 100 câu) → (điểm quy đổi), nội suy tuyến tính giữa các mốc.
-const ANCHORS: [number, number][] = [
-  [0, 5],
-  [10, 55],
-  [20, 110],
-  [30, 165],
-  [40, 220],
-  [50, 275],
-  [60, 330],
-  [70, 380],
-  [80, 430],
-  [90, 470],
-  [95, 485],
-  [100, 495],
-];
 
 const CONTENT_SVC_URL =
   process.env.CONTENT_SVC_URL ?? 'http://content-svc:3002';
@@ -48,23 +31,6 @@ async function fetchExamIds(): Promise<number[]> {
     );
   }
   return [1];
-}
-
-function roundToNearest5(x: number): number {
-  return Math.round(x / 5) * 5;
-}
-
-function scaledFor(raw: number): number {
-  for (let i = 0; i < ANCHORS.length - 1; i++) {
-    const [rawLo, scaledLo] = ANCHORS[i];
-    const [rawHi, scaledHi] = ANCHORS[i + 1];
-    if (raw >= rawLo && raw <= rawHi) {
-      const ratio = rawHi === rawLo ? 0 : (raw - rawLo) / (rawHi - rawLo);
-      const scaled = scaledLo + ratio * (scaledHi - scaledLo);
-      return Math.min(495, Math.max(5, roundToNearest5(scaled)));
-    }
-  }
-  return raw <= 0 ? 5 : 495;
 }
 
 async function seed() {

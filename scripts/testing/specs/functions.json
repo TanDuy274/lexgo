@@ -13,7 +13,8 @@
     ["17/10/2026", "0.2", "F3", "A", "Thiết kế test case F3 – Phân tích lỗi sai (19 ca) và test tự động", "error_classification.py; test_error_classification.py"],
     ["17/10/2026", "0.2", "F4", "A", "Thiết kế test case F4 – Cập nhật mức thành thạo và dự đoán điểm (19 ca) và test tự động", "mastery.py, prediction.py; test_mastery_prediction_cases.py"],
     ["17/10/2026", "0.2", "F5", "A", "Thiết kế test case F5 – Đăng nhập và phân quyền (17 ca) và test tự động", "auth.service.ts, rate-limit.service.ts; auth.login.spec.ts"],
-    ["17/10/2026", "0.2", "F6", "A", "Thiết kế test case F6 – AI Coach tư vấn (16 ca) và test tự động", "coach_loop.py; test_coach_loop.py"]
+    ["17/10/2026", "0.2", "F6", "A", "Thiết kế test case F6 – AI Coach tư vấn (16 ca) và test tự động", "coach_loop.py; test_coach_loop.py"],
+    ["17/10/2026", "0.2", "F7", "A", "Đổi tên F7 theo đúng phạm vi bước duyệt; thiết kế test case F7 – Duyệt câu hỏi (14 ca) và test tự động", "questions.service.ts; questions.review.spec.ts"]
   ],
   "functions": [
     {"code": "F1", "name": "Chấm điểm và quy đổi điểm TOEIC", "uc": "UC01, UC02, UC03",
@@ -40,9 +41,9 @@
      "class": "ai-svc: services/coach_loop.py", "function": "agent_loop(), needs_rewrite(), word_limit(), tidy()",
      "desc": "Tối đa 4 lần gọi tool, viết gọn khi quá giới hạn từ",
      "pre": "LLM được giả lập trong test"},
-    {"code": "F7", "name": "Sinh và duyệt câu hỏi AI", "uc": "UC07, UC09",
-     "class": "content-svc: questions/questions.service.ts", "function": "review()",
-     "desc": "Nháp → chờ duyệt → duyệt / trả lại có lý do",
+    {"code": "F7", "name": "Duyệt câu hỏi (AI sinh và soạn tay)", "uc": "UC07, UC09",
+     "class": "content-svc: questions/questions.service.ts", "function": "review(), approvalIssues()",
+     "desc": "Duyệt khi đủ điều kiện (câu AI kho đề phải xác nhận độ khó) / trả lại có lý do / đưa về chờ duyệt",
      "pre": "Tài khoản admin / content_manager"},
     {"code": "F8", "name": "Dựng và xuất bản đề thi", "uc": "UC08",
      "class": "content-svc: tests/test-blueprint.ts", "function": "checkTest()",

@@ -1,0 +1,501 @@
+{
+  "code": "F7",
+  "sheet": "F7_DuyetCauHoi",
+  "name": "Duyệt câu hỏi (AI sinh và soạn tay)",
+  "uc": "UC07, UC09",
+  "class": "content-svc: questions/questions.service.ts",
+  "function": "review(), approvalIssues()",
+  "created_by": "Phan Tấn Duy",
+  "executed_by": "",
+  "loc": 112,
+  "requirement": "Người duyệt (admin / content_manager) chuyển câu hỏi sang approved, rejected hoặc pending. Duyệt chỉ được khi câu đủ điều kiện (cấu trúc theo Part, có độ khó, Part 5/6 có chủ đề, có giải thích); câu AI thuộc kho đề còn phải được xác nhận độ khó. Trả lại phải ghi lý do, lưu làm ghi chú cho người soạn. Người duyệt có thể chốt lại độ khó.",
+  "precondition": "Tài khoản admin / content_manager (quyền kiểm ở controller); câu Part 5 có 4 đáp án dựng sẵn; repo giả",
+  "test_file": "apps/content-svc/src/modules/questions/questions.review.spec.ts",
+  "conditions": [
+    {
+      "label": "Câu hỏi tồn tại",
+      "values": [
+        "Có",
+        "Không (id sai)"
+      ]
+    },
+    {
+      "label": "Nguồn × kho của câu",
+      "values": [
+        "Soạn tay, kho luyện",
+        "AI, kho luyện",
+        "AI, kho đề",
+        "—"
+      ]
+    },
+    {
+      "label": "Độ khó đã được xác nhận từ trước",
+      "precondition": true,
+      "values": [
+        "Chưa",
+        "Rồi",
+        "—"
+      ]
+    },
+    {
+      "label": "Trạng thái người duyệt chọn (status)",
+      "values": [
+        "approved",
+        "rejected",
+        "pending"
+      ]
+    },
+    {
+      "label": "Lý do (reason)",
+      "values": [
+        "Không gửi",
+        "“  Đáp án B cũng đúng.  ”",
+        "“Thiếu đáp án đúng”",
+        "Toàn khoảng trắng"
+      ]
+    },
+    {
+      "label": "Xác nhận độ khó kèm lần duyệt",
+      "values": [
+        "Không",
+        "Có"
+      ]
+    },
+    {
+      "label": "Đổi độ khó (difficulty)",
+      "values": [
+        "Không",
+        "hard"
+      ]
+    },
+    {
+      "label": "Điều kiện duyệt của câu (approvalIssues)",
+      "values": [
+        "Đủ",
+        "Thiếu: 2 đáp án đúng, chưa có giải thích",
+        "Thiếu: không có đáp án đúng, chưa có giải thích",
+        "—"
+      ]
+    }
+  ],
+  "confirms": [
+    {
+      "label": "Trạng thái sau khi lưu",
+      "group": "Return",
+      "values": [
+        "approved",
+        "rejected",
+        "pending",
+        "Không lưu"
+      ]
+    },
+    {
+      "label": "Ghi chú duyệt (reviewNote)",
+      "group": "Return",
+      "values": [
+        "null",
+        "“Đáp án B cũng đúng.”",
+        "“Thiếu đáp án đúng”",
+        "Không lưu"
+      ]
+    },
+    {
+      "label": "Thông tin xác nhận độ khó",
+      "group": "Return",
+      "values": [
+        "Ghi người duyệt + thời điểm",
+        "Giữ người xác nhận cũ",
+        "Không ghi",
+        "Không lưu"
+      ]
+    },
+    {
+      "label": "Độ khó được lưu",
+      "group": "Return",
+      "values": [
+        "medium",
+        "hard",
+        "Không lưu"
+      ]
+    },
+    {
+      "label": "Lỗi HTTP",
+      "group": "Exception",
+      "values": [
+        "Không có",
+        "400 “Câu AI thuộc kho đề cần xác nhận độ khó trước khi duyệt.”",
+        "400 “Câu hỏi chưa đủ điều kiện duyệt.” + danh sách lỗi",
+        "400 “Trả lại câu hỏi cần ghi lý do cho người soạn.”",
+        "404 “Question q1 not found”"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "UTCID01",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Duyệt câu soạn tay đủ điều kiện → approved, xóa ghi chú cũ",
+      "in": {
+        "Câu hỏi tồn tại": "Có",
+        "Nguồn × kho của câu": "Soạn tay, kho luyện",
+        "Độ khó đã được xác nhận từ trước": "Chưa",
+        "Trạng thái người duyệt chọn (status)": "approved",
+        "Lý do (reason)": "Không gửi",
+        "Xác nhận độ khó kèm lần duyệt": "Không",
+        "Đổi độ khó (difficulty)": "Không",
+        "Điều kiện duyệt của câu (approvalIssues)": "Đủ"
+      },
+      "out": {
+        "Trạng thái sau khi lưu": "approved",
+        "Ghi chú duyệt (reviewNote)": "null",
+        "Thông tin xác nhận độ khó": "Không ghi",
+        "Độ khó được lưu": "medium",
+        "Lỗi HTTP": "Không có"
+      }
+    },
+    {
+      "id": "UTCID02",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Câu AI kho luyện → duyệt được, không cần xác nhận độ khó",
+      "in": {
+        "Câu hỏi tồn tại": "Có",
+        "Nguồn × kho của câu": "AI, kho luyện",
+        "Độ khó đã được xác nhận từ trước": "Chưa",
+        "Trạng thái người duyệt chọn (status)": "approved",
+        "Lý do (reason)": "Không gửi",
+        "Xác nhận độ khó kèm lần duyệt": "Không",
+        "Đổi độ khó (difficulty)": "Không",
+        "Điều kiện duyệt của câu (approvalIssues)": "Đủ"
+      },
+      "out": {
+        "Trạng thái sau khi lưu": "approved",
+        "Ghi chú duyệt (reviewNote)": "null",
+        "Thông tin xác nhận độ khó": "Không ghi",
+        "Độ khó được lưu": "medium",
+        "Lỗi HTTP": "Không có"
+      }
+    },
+    {
+      "id": "UTCID03",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Câu AI kho đề chưa xác nhận độ khó → 400, không lưu",
+      "in": {
+        "Câu hỏi tồn tại": "Có",
+        "Nguồn × kho của câu": "AI, kho đề",
+        "Độ khó đã được xác nhận từ trước": "Chưa",
+        "Trạng thái người duyệt chọn (status)": "approved",
+        "Lý do (reason)": "Không gửi",
+        "Xác nhận độ khó kèm lần duyệt": "Không",
+        "Đổi độ khó (difficulty)": "Không",
+        "Điều kiện duyệt của câu (approvalIssues)": "Đủ"
+      },
+      "out": {
+        "Trạng thái sau khi lưu": "Không lưu",
+        "Ghi chú duyệt (reviewNote)": "Không lưu",
+        "Thông tin xác nhận độ khó": "Không lưu",
+        "Độ khó được lưu": "Không lưu",
+        "Lỗi HTTP": "400 “Câu AI thuộc kho đề cần xác nhận độ khó trước khi duyệt.”"
+      }
+    },
+    {
+      "id": "UTCID04",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Câu AI kho đề, xác nhận độ khó kèm lần duyệt → approved, ghi người / thời điểm xác nhận",
+      "in": {
+        "Câu hỏi tồn tại": "Có",
+        "Nguồn × kho của câu": "AI, kho đề",
+        "Độ khó đã được xác nhận từ trước": "Chưa",
+        "Trạng thái người duyệt chọn (status)": "approved",
+        "Lý do (reason)": "Không gửi",
+        "Xác nhận độ khó kèm lần duyệt": "Có",
+        "Đổi độ khó (difficulty)": "Không",
+        "Điều kiện duyệt của câu (approvalIssues)": "Đủ"
+      },
+      "out": {
+        "Trạng thái sau khi lưu": "approved",
+        "Ghi chú duyệt (reviewNote)": "null",
+        "Thông tin xác nhận độ khó": "Ghi người duyệt + thời điểm",
+        "Độ khó được lưu": "medium",
+        "Lỗi HTTP": "Không có"
+      }
+    },
+    {
+      "id": "UTCID05",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Câu AI kho đề đã xác nhận độ khó từ trước → duyệt được, giữ người xác nhận cũ",
+      "in": {
+        "Câu hỏi tồn tại": "Có",
+        "Nguồn × kho của câu": "AI, kho đề",
+        "Độ khó đã được xác nhận từ trước": "Rồi",
+        "Trạng thái người duyệt chọn (status)": "approved",
+        "Lý do (reason)": "Không gửi",
+        "Xác nhận độ khó kèm lần duyệt": "Không",
+        "Đổi độ khó (difficulty)": "Không",
+        "Điều kiện duyệt của câu (approvalIssues)": "Đủ"
+      },
+      "out": {
+        "Trạng thái sau khi lưu": "approved",
+        "Ghi chú duyệt (reviewNote)": "null",
+        "Thông tin xác nhận độ khó": "Giữ người xác nhận cũ",
+        "Độ khó được lưu": "medium",
+        "Lỗi HTTP": "Không có"
+      }
+    },
+    {
+      "id": "UTCID06",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Câu chưa đủ điều kiện duyệt → 400 kèm danh sách lỗi, không lưu",
+      "in": {
+        "Câu hỏi tồn tại": "Có",
+        "Nguồn × kho của câu": "Soạn tay, kho luyện",
+        "Độ khó đã được xác nhận từ trước": "Chưa",
+        "Trạng thái người duyệt chọn (status)": "approved",
+        "Lý do (reason)": "Không gửi",
+        "Xác nhận độ khó kèm lần duyệt": "Không",
+        "Đổi độ khó (difficulty)": "Không",
+        "Điều kiện duyệt của câu (approvalIssues)": "Thiếu: 2 đáp án đúng, chưa có giải thích"
+      },
+      "out": {
+        "Trạng thái sau khi lưu": "Không lưu",
+        "Ghi chú duyệt (reviewNote)": "Không lưu",
+        "Thông tin xác nhận độ khó": "Không lưu",
+        "Độ khó được lưu": "Không lưu",
+        "Lỗi HTTP": "400 “Câu hỏi chưa đủ điều kiện duyệt.” + danh sách lỗi"
+      }
+    },
+    {
+      "id": "UTCID07",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Trả lại có lý do → rejected, ghi chú là lý do đã bỏ khoảng trắng hai đầu",
+      "in": {
+        "Câu hỏi tồn tại": "Có",
+        "Nguồn × kho của câu": "Soạn tay, kho luyện",
+        "Độ khó đã được xác nhận từ trước": "Chưa",
+        "Trạng thái người duyệt chọn (status)": "rejected",
+        "Lý do (reason)": "“  Đáp án B cũng đúng.  ”",
+        "Xác nhận độ khó kèm lần duyệt": "Không",
+        "Đổi độ khó (difficulty)": "Không",
+        "Điều kiện duyệt của câu (approvalIssues)": "Đủ"
+      },
+      "out": {
+        "Trạng thái sau khi lưu": "rejected",
+        "Ghi chú duyệt (reviewNote)": "“Đáp án B cũng đúng.”",
+        "Thông tin xác nhận độ khó": "Không ghi",
+        "Độ khó được lưu": "medium",
+        "Lỗi HTTP": "Không có"
+      }
+    },
+    {
+      "id": "UTCID08",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Trả lại không ghi lý do → 400, không lưu",
+      "in": {
+        "Câu hỏi tồn tại": "Có",
+        "Nguồn × kho của câu": "Soạn tay, kho luyện",
+        "Độ khó đã được xác nhận từ trước": "Chưa",
+        "Trạng thái người duyệt chọn (status)": "rejected",
+        "Lý do (reason)": "Không gửi",
+        "Xác nhận độ khó kèm lần duyệt": "Không",
+        "Đổi độ khó (difficulty)": "Không",
+        "Điều kiện duyệt của câu (approvalIssues)": "Đủ"
+      },
+      "out": {
+        "Trạng thái sau khi lưu": "Không lưu",
+        "Ghi chú duyệt (reviewNote)": "Không lưu",
+        "Thông tin xác nhận độ khó": "Không lưu",
+        "Độ khó được lưu": "Không lưu",
+        "Lỗi HTTP": "400 “Trả lại câu hỏi cần ghi lý do cho người soạn.”"
+      }
+    },
+    {
+      "id": "UTCID09",
+      "type": "B",
+      "cls": "IB",
+      "desc": "Trả lại với lý do toàn khoảng trắng → 400, không lưu",
+      "in": {
+        "Câu hỏi tồn tại": "Có",
+        "Nguồn × kho của câu": "Soạn tay, kho luyện",
+        "Độ khó đã được xác nhận từ trước": "Chưa",
+        "Trạng thái người duyệt chọn (status)": "rejected",
+        "Lý do (reason)": "Toàn khoảng trắng",
+        "Xác nhận độ khó kèm lần duyệt": "Không",
+        "Đổi độ khó (difficulty)": "Không",
+        "Điều kiện duyệt của câu (approvalIssues)": "Đủ"
+      },
+      "out": {
+        "Trạng thái sau khi lưu": "Không lưu",
+        "Ghi chú duyệt (reviewNote)": "Không lưu",
+        "Thông tin xác nhận độ khó": "Không lưu",
+        "Độ khó được lưu": "Không lưu",
+        "Lỗi HTTP": "400 “Trả lại câu hỏi cần ghi lý do cho người soạn.”"
+      }
+    },
+    {
+      "id": "UTCID10",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Trả lại câu chưa đủ điều kiện → vẫn trả lại được (chỉ kiểm điều kiện khi duyệt)",
+      "in": {
+        "Câu hỏi tồn tại": "Có",
+        "Nguồn × kho của câu": "Soạn tay, kho luyện",
+        "Độ khó đã được xác nhận từ trước": "Chưa",
+        "Trạng thái người duyệt chọn (status)": "rejected",
+        "Lý do (reason)": "“Thiếu đáp án đúng”",
+        "Xác nhận độ khó kèm lần duyệt": "Không",
+        "Đổi độ khó (difficulty)": "Không",
+        "Điều kiện duyệt của câu (approvalIssues)": "Thiếu: không có đáp án đúng, chưa có giải thích"
+      },
+      "out": {
+        "Trạng thái sau khi lưu": "rejected",
+        "Ghi chú duyệt (reviewNote)": "“Thiếu đáp án đúng”",
+        "Thông tin xác nhận độ khó": "Không ghi",
+        "Độ khó được lưu": "medium",
+        "Lỗi HTTP": "Không có"
+      }
+    },
+    {
+      "id": "UTCID11",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Đưa câu đã trả lại về chờ duyệt → pending, xóa ghi chú",
+      "in": {
+        "Câu hỏi tồn tại": "Có",
+        "Nguồn × kho của câu": "Soạn tay, kho luyện",
+        "Độ khó đã được xác nhận từ trước": "Chưa",
+        "Trạng thái người duyệt chọn (status)": "pending",
+        "Lý do (reason)": "Không gửi",
+        "Xác nhận độ khó kèm lần duyệt": "Không",
+        "Đổi độ khó (difficulty)": "Không",
+        "Điều kiện duyệt của câu (approvalIssues)": "Đủ"
+      },
+      "out": {
+        "Trạng thái sau khi lưu": "pending",
+        "Ghi chú duyệt (reviewNote)": "null",
+        "Thông tin xác nhận độ khó": "Không ghi",
+        "Độ khó được lưu": "medium",
+        "Lỗi HTTP": "Không có"
+      }
+    },
+    {
+      "id": "UTCID12",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Người duyệt chốt lại độ khó khi duyệt → lưu độ khó mới",
+      "in": {
+        "Câu hỏi tồn tại": "Có",
+        "Nguồn × kho của câu": "Soạn tay, kho luyện",
+        "Độ khó đã được xác nhận từ trước": "Chưa",
+        "Trạng thái người duyệt chọn (status)": "approved",
+        "Lý do (reason)": "Không gửi",
+        "Xác nhận độ khó kèm lần duyệt": "Không",
+        "Đổi độ khó (difficulty)": "hard",
+        "Điều kiện duyệt của câu (approvalIssues)": "Đủ"
+      },
+      "out": {
+        "Trạng thái sau khi lưu": "approved",
+        "Ghi chú duyệt (reviewNote)": "null",
+        "Thông tin xác nhận độ khó": "Không ghi",
+        "Độ khó được lưu": "hard",
+        "Lỗi HTTP": "Không có"
+      }
+    },
+    {
+      "id": "UTCID13",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Câu AI kho đề: đổi độ khó nhưng không đánh dấu đã xác nhận → 400, không lưu",
+      "in": {
+        "Câu hỏi tồn tại": "Có",
+        "Nguồn × kho của câu": "AI, kho đề",
+        "Độ khó đã được xác nhận từ trước": "Chưa",
+        "Trạng thái người duyệt chọn (status)": "approved",
+        "Lý do (reason)": "Không gửi",
+        "Xác nhận độ khó kèm lần duyệt": "Không",
+        "Đổi độ khó (difficulty)": "hard",
+        "Điều kiện duyệt của câu (approvalIssues)": "Đủ"
+      },
+      "out": {
+        "Trạng thái sau khi lưu": "Không lưu",
+        "Ghi chú duyệt (reviewNote)": "Không lưu",
+        "Thông tin xác nhận độ khó": "Không lưu",
+        "Độ khó được lưu": "Không lưu",
+        "Lỗi HTTP": "400 “Câu AI thuộc kho đề cần xác nhận độ khó trước khi duyệt.”"
+      }
+    },
+    {
+      "id": "UTCID14",
+      "type": "A",
+      "cls": "IP",
+      "desc": "id câu hỏi không tồn tại → 404, không lưu",
+      "in": {
+        "Câu hỏi tồn tại": "Không (id sai)",
+        "Nguồn × kho của câu": "—",
+        "Độ khó đã được xác nhận từ trước": "—",
+        "Trạng thái người duyệt chọn (status)": "approved",
+        "Lý do (reason)": "Không gửi",
+        "Xác nhận độ khó kèm lần duyệt": "Không",
+        "Đổi độ khó (difficulty)": "Không",
+        "Điều kiện duyệt của câu (approvalIssues)": "—"
+      },
+      "out": {
+        "Trạng thái sau khi lưu": "Không lưu",
+        "Ghi chú duyệt (reviewNote)": "Không lưu",
+        "Thông tin xác nhận độ khó": "Không lưu",
+        "Độ khó được lưu": "Không lưu",
+        "Lỗi HTTP": "404 “Question q1 not found”"
+      }
+    }
+  ],
+  "analysis": [
+    [
+      "Câu hỏi",
+      "id tồn tại",
+      "id không tồn tại → 404",
+      "—",
+      "—"
+    ],
+    [
+      "Trạng thái chọn",
+      "approved / rejected / pending",
+      "—",
+      "—",
+      "—"
+    ],
+    [
+      "Duyệt (approved)",
+      "Câu đủ điều kiện (cấu trúc Part, độ khó, chủ đề P5/6, giải thích)",
+      "Thiếu điều kiện → 400 + danh sách lỗi",
+      "—",
+      "—"
+    ],
+    [
+      "Câu AI thuộc kho đề",
+      "Đã xác nhận độ khó (trước đó hoặc kèm lần duyệt)",
+      "Chưa xác nhận (kể cả chỉ đổi độ khó) → 400",
+      "—",
+      "—"
+    ],
+    [
+      "Lý do trả lại",
+      "Có nội dung → ghi chú = lý do đã trim",
+      "Không gửi → 400",
+      "—",
+      "Toàn khoảng trắng → 400"
+    ],
+    [
+      "Ghi chú duyệt",
+      "approved / pending → null; rejected → lý do",
+      "—",
+      "—",
+      "—"
+    ]
+  ]
+}

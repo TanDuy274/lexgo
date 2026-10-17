@@ -5,6 +5,7 @@ FunctionList, Test Report; mỗi chức năng là một bản sao của sheet "U
 Condition / Confirm / Result), thêm hàng / cột bằng cách chèn để kế thừa định dạng của template.
 
 Đặc tả: scripts/testing/specs/functions.json (thông tin chung + F1–F8) và F<n>.json (test case).
+Ca có trường `same_as` (test có sẵn kiểm cùng ý) thì cột “Test tự động” ghi kèm tên test đó.
 Kết quả chạy (P/F, ngày, Defect ID): scripts/testing/results/F<n>.json nếu có.
 
 Cần Windows + Microsoft Excel (điều khiển qua COM, mở một phiên Excel riêng nên không ảnh hưởng
@@ -237,7 +238,8 @@ def fill_function_sheet(wb, spec, result):
     test_name = Path(spec["test_file"]).name
     design = [[f"{c['id']} ({c['cls']}, {c['type']})", c["desc"],
                "; ".join(f"{k}: {v}" for k, v in c["out"].items() if k not in hide),
-               f"{test_name}: {c['id']}"] for c in cases]
+               f"{test_name}: {c['id']}" + (f"; trùng ý {c['same_as']}" if c.get("same_as") else "")]
+              for c in cases]
     d0 = 10 + len(spec["analysis"]) + 2
     table(d0, ["UTCID (Lớp, Type)", "Mô tả ca kiểm thử", "Kết quả mong đợi", "Test tự động", ""], design,
           merge_last=True)

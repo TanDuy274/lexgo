@@ -8,8 +8,8 @@
   "created_by": "Nguyễn Trung Hậu",
   "executed_by": "",
   "loc": 78,
-  "requirement": "Quy đổi số câu đúng thành điểm 5–495 mỗi kỹ năng (tổng 10–990). Mini test / luyện theo phần được quy về thang 100 câu theo số câu của đề trong phạm vi bài. Có bảng quy đổi của kỳ thi thì tra bảng, chưa có thì dùng công thức dự phòng. Kỹ năng không có trong bài thì không có điểm; tổng điểm chỉ có khi bài có cả Nghe và Đọc.",
-  "precondition": "Bảng score_conversion_tables đã seed (npm run seed:score-conversion) cho các ca ghi “Đã seed”",
+  "requirement": "Quy đổi số câu đúng thành điểm 5-495 mỗi kỹ năng (tổng 10-990). Mini test / luyện theo phần được quy về thang 100 câu theo số câu của đề trong phạm vi bài. Có bảng quy đổi của kỳ thi thì tra bảng, chưa có thì dùng công thức dự phòng. Kỹ năng không có trong bài thì không có điểm; tổng điểm chỉ có khi bài có cả Nghe và Đọc.",
+  "precondition": "Bảng score_conversion_tables đã seed (npm run seed:score-conversion) cho các ca ghi \"Đã seed\"",
   "test_file": "apps/practice-svc/src/modules/scoring/scaled-score.spec.ts",
   "conditions": [
     {
@@ -147,7 +147,7 @@
       "id": "UTCID02",
       "type": "N",
       "cls": "VP",
-      "desc": "Full test, chưa có bảng → công thức dự phòng",
+      "desc": "Full test, chưa có bảng -> công thức dự phòng",
       "in": {
         "Bảng quy đổi của kỳ thi": "Chưa có (công thức dự phòng)",
         "Phạm vi bài (scope)": "full",
@@ -166,7 +166,7 @@
       "id": "UTCID03",
       "type": "N",
       "cls": "VP",
-      "desc": "Mini test: 23/31 → 74/100, 30/39 → 77/100",
+      "desc": "Mini test: 23/31 -> 74/100, 30/39 -> 77/100",
       "in": {
         "Bảng quy đổi của kỳ thi": "Đã seed",
         "Phạm vi bài (scope)": "full",
@@ -204,7 +204,7 @@
       "id": "UTCID05",
       "type": "N",
       "cls": "VP",
-      "desc": "Luyện Part 5 + 6 (30 + 16 = 46 câu): 23/46 → 50/100",
+      "desc": "Luyện Part 5 + 6 (30 + 16 = 46 câu): 23/46 -> 50/100",
       "in": {
         "Bảng quy đổi của kỳ thi": "Đã seed",
         "Phạm vi bài (scope)": "parts-part5_part6",
@@ -223,7 +223,7 @@
       "id": "UTCID06",
       "type": "B",
       "cls": "VB",
-      "desc": "Biên dưới: không đúng câu nào → điểm sàn 5",
+      "desc": "Biên dưới: không đúng câu nào -> điểm sàn 5",
       "in": {
         "Bảng quy đổi của kỳ thi": "Chưa có (công thức dự phòng)",
         "Phạm vi bài (scope)": "full",
@@ -261,7 +261,7 @@
       "id": "UTCID08",
       "type": "B",
       "cls": "VB",
-      "desc": "Biên trên Full test: đúng hết → 495 + 495",
+      "desc": "Biên trên Full test: đúng hết -> 495 + 495",
       "in": {
         "Bảng quy đổi của kỳ thi": "Chưa có (công thức dự phòng)",
         "Phạm vi bài (scope)": "full",
@@ -280,7 +280,7 @@
       "id": "UTCID09",
       "type": "B",
       "cls": "VB",
-      "desc": "Biên trên Mini test: đúng hết 31 + 39 → 990",
+      "desc": "Biên trên Mini test: đúng hết 31 + 39 -> 990",
       "in": {
         "Bảng quy đổi của kỳ thi": "Đã seed",
         "Phạm vi bài (scope)": "full",
@@ -299,7 +299,7 @@
       "id": "UTCID10",
       "type": "A",
       "cls": "IP",
-      "desc": "Client không gửi scope → chấm như cả đề",
+      "desc": "Client không gửi scope -> chấm như cả đề",
       "in": {
         "Bảng quy đổi của kỳ thi": "Chưa có (công thức dự phòng)",
         "Phạm vi bài (scope)": "null (không gửi)",
@@ -318,7 +318,7 @@
       "id": "UTCID11",
       "type": "A",
       "cls": "IP",
-      "desc": "scope không nhận ra → chấm như cả đề",
+      "desc": "scope không nhận ra -> chấm như cả đề",
       "in": {
         "Bảng quy đổi của kỳ thi": "Chưa có (công thức dự phòng)",
         "Phạm vi bài (scope)": "\"abc\" (không nhận ra)",
@@ -335,9 +335,9 @@
     },
     {
       "id": "UTCID12",
-      "type": "A",
+      "type": "B",
       "cls": "IB",
-      "desc": "Số câu đúng > số câu của đề (câu bị gỡ) → tối đa 100/100",
+      "desc": "Số câu đúng > số câu của đề (câu bị gỡ) -> tối đa 100/100",
       "in": {
         "Bảng quy đổi của kỳ thi": "Đã seed",
         "Phạm vi bài (scope)": "full",
@@ -355,8 +355,8 @@
     {
       "id": "UTCID13",
       "type": "A",
-      "cls": "IB",
-      "desc": "Không có câu nào trong phạm vi → không có điểm",
+      "cls": "IP",
+      "desc": "Không có câu nào trong phạm vi -> không có điểm",
       "in": {
         "Bảng quy đổi của kỳ thi": "Đã seed",
         "Phạm vi bài (scope)": "full",
@@ -394,7 +394,7 @@
       "id": "UTCID15",
       "type": "N",
       "cls": "VP",
-      "desc": "Bài luyện mục tiêu của lộ trình (targeted) → chấm như cả đề",
+      "desc": "Bài luyện mục tiêu của lộ trình (targeted) -> chấm như cả đề",
       "in": {
         "Bảng quy đổi của kỳ thi": "Đã seed",
         "Phạm vi bài (scope)": "targeted",
@@ -413,7 +413,7 @@
       "id": "UTCID16",
       "type": "A",
       "cls": "IP",
-      "desc": "Luyện Part 5 + 6 trên đề chỉ có phần Nghe: không có câu nào trong phạm vi → không có điểm",
+      "desc": "Luyện Part 5 + 6 trên đề chỉ có phần Nghe: không có câu nào trong phạm vi -> không có điểm",
       "in": {
         "Bảng quy đổi của kỳ thi": "Đã seed",
         "Phạm vi bài (scope)": "parts-part5_part6",
@@ -433,13 +433,13 @@
     [
       "Bảng quy đổi",
       "Đã seed: tra bảng theo số câu đúng/100",
-      "—",
-      "—",
-      "—"
+      "-",
+      "-",
+      "-"
     ],
     [
       "",
-      "Chưa có: công thức dự phòng (×4,95, làm tròn bội 5)",
+      "Chưa có: công thức dự phòng (x 4,95, làm tròn bội 5)",
       "",
       "",
       ""
@@ -448,36 +448,36 @@
       "Phạm vi bài (scope)",
       "full / all / targeted, listening, reading, parts-partX_partY",
       "null; chuỗi không nhận ra (coi như cả đề)",
-      "—",
-      "—"
+      "-",
+      "-"
     ],
     [
       "Số câu trong phạm vi (n)",
-      "n ≥ 1 (Full 100, Mini 31/39, Part 5+6: 46)",
-      "n = 0 → không có điểm (null): đề rỗng, hoặc parts-… không có Part nào của đề",
+      "n >= 1 (Full 100, Mini 31/39, Part 5+6: 46)",
+      "n = 0 -> không có điểm (null): đề rỗng, hoặc parts-... không có Part nào của đề",
       "n = 31, 39 (Mini, ít câu nhất)",
-      "—"
+      "-"
     ],
     [
       "Số câu đúng (k)",
-      "0 ≤ k ≤ n",
+      "0 <= k <= n",
       "k > n (dữ liệu lệch)",
-      "k = 0, 1, n − 1, n",
+      "k = 0, 1, n - 1, n",
       "k = n + 2"
     ],
     [
       "Điểm mỗi kỹ năng",
-      "5 ≤ điểm ≤ 495, bội số của 5",
-      "—",
+      "5 <= điểm <= 495, bội số của 5",
+      "-",
       "5; 495",
-      "—"
+      "-"
     ],
     [
       "Tổng điểm",
-      "Có cả Nghe và Đọc: 10–990",
-      "Thiếu một kỹ năng → null",
+      "Có cả Nghe và Đọc: 10-990",
+      "Thiếu một kỹ năng -> null",
       "10; 990",
-      "—"
+      "-"
     ]
   ],
   "hide_in_summary": [

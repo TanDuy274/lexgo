@@ -8,7 +8,7 @@
   "created_by": "Phan Tấn Duy",
   "executed_by": "",
   "loc": 87,
-  "requirement": "Sau mỗi câu trả lời cập nhật năng lực θ và sai số SE của chiều năng lực (Part / chủ đề) theo mô hình IRT có đoán mò (p = c + (1 − c)·σ(θ − b)), θ giới hạn trong [−4, 4], SE giảm dần khi có thêm dữ liệu, có độ trôi theo bài. Dự đoán điểm mỗi kỹ năng (5–495) = tổng số câu đúng kỳ vọng các Part quy đổi, kèm khoảng tin cậy 80% (θ ± 1,28·SE) gộp theo √Σ; tổng điểm = Listening + Reading.",
+  "requirement": "Sau mỗi câu trả lời cập nhật năng lực θ và sai số SE của chiều năng lực (Part / chủ đề) theo mô hình IRT có đoán mò (p = c + (1 - c) x σ(θ - b)), θ giới hạn trong [-4, 4], SE giảm dần khi có thêm dữ liệu, có độ trôi theo bài. Dự đoán điểm mỗi kỹ năng (5-495) = tổng số câu đúng kỳ vọng các Part quy đổi, kèm khoảng tin cậy 80% (θ ± 1,28 x SE) gộp theo √Σ; tổng điểm = Listening + Reading.",
   "precondition": "Có answer_events của học viên (trong test: θ, SE, độ khó b dựng sẵn; mỗi Part 10 câu b = 0 khi dự đoán)",
   "test_file": "apps/analytics-svc/tests/test_mastery_prediction_cases.py",
   "conditions": [
@@ -17,8 +17,8 @@
       "values": [
         "0",
         "4 (trần)",
-        "−4 (sàn)",
-        "—"
+        "-4 (sàn)",
+        "-"
       ]
     },
     {
@@ -27,7 +27,7 @@
         "None (chưa có dữ liệu)",
         "0.5",
         "0",
-        "—"
+        "-"
       ]
     },
     {
@@ -35,7 +35,7 @@
       "values": [
         "1 (đúng)",
         "0 (sai)",
-        "—"
+        "-"
       ]
     },
     {
@@ -43,9 +43,9 @@
       "values": [
         "0",
         "1 (khó)",
-        "−4",
+        "-4",
         "4",
-        "—"
+        "-"
       ]
     },
     {
@@ -53,7 +53,7 @@
       "values": [
         "Part 5 (c = 0,25)",
         "Part 2 (c = 0,33)",
-        "—"
+        "-"
       ]
     },
     {
@@ -61,7 +61,7 @@
       "values": [
         "0",
         "0,004 (câu đầu của bài)",
-        "—"
+        "-"
       ]
     },
     {
@@ -72,20 +72,20 @@
         "θ 0, SE 0,1",
         "θ 1, SE 0,3",
         "θ 4, SE 0,1",
-        "θ −4, SE 0,1",
+        "θ -4, SE 0,1",
         "Chỉ Part 5: θ 1, SE 0,2",
         "L: θ 1, SE 0,3; R: θ 0, SE 0,1",
-        "L 300 (260–340); R 250 (200–300)",
-        "—"
+        "L 300 (260-340); R 250 (200-300)",
+        "-"
       ]
     },
     {
       "label": "Kỹ năng dự đoán",
       "values": [
-        "Listening (Part 1–4)",
-        "Reading (Part 5–7)",
+        "Listening (Part 1-4)",
+        "Reading (Part 5-7)",
         "Tổng Listening + Reading",
-        "—"
+        "-"
       ]
     }
   ],
@@ -102,7 +102,7 @@
         "-4.0",
         "0.0734",
         "0.061",
-        "—"
+        "-"
       ]
     },
     {
@@ -114,24 +114,24 @@
         "0.4946",
         "0.5",
         "0.4923",
-        "—"
+        "-"
       ]
     },
     {
-      "label": "Điểm dự đoán: điểm (cận dưới – cận trên)",
+      "label": "Điểm dự đoán: điểm (cận dưới - cận trên)",
       "group": "Return",
       "values": [
-        "315 (255–370)",
-        "310 (240–375)",
-        "310 (255–365)",
-        "310 (300–315)",
-        "400 (380–410)",
-        "490 (490–490)",
-        "130 (130–130)",
-        "335 (275–395)",
-        "710 (690–720)",
-        "550 (485–615)",
-        "—"
+        "315 (255-370)",
+        "310 (240-375)",
+        "310 (255-365)",
+        "310 (300-315)",
+        "400 (380-410)",
+        "490 (490-490)",
+        "130 (130-130)",
+        "335 (275-395)",
+        "710 (690-720)",
+        "550 (485-615)",
+        "-"
       ]
     },
     {
@@ -148,7 +148,7 @@
       "id": "UTCID01",
       "type": "N",
       "cls": "VP",
-      "desc": "Trả lời đúng câu b = 0 → θ tăng, SE giảm",
+      "desc": "Trả lời đúng câu b = 0 -> θ tăng, SE giảm",
       "in": {
         "θ trước khi làm": "0",
         "SE trước khi làm": "0.5",
@@ -156,13 +156,13 @@
         "Độ khó câu (b)": "0",
         "Part của câu (c)": "Part 5 (c = 0,25)",
         "Độ trôi (drift)": "0",
-        "Trạng thái Part khi dự đoán (θ, SE)": "—",
-        "Kỹ năng dự đoán": "—"
+        "Trạng thái Part khi dự đoán (θ, SE)": "-",
+        "Kỹ năng dự đoán": "-"
       },
       "out": {
         "θ mới": "0.0723",
         "SE mới": "0.4909",
-        "Điểm dự đoán: điểm (cận dưới – cận trên)": "—",
+        "Điểm dự đoán: điểm (cận dưới - cận trên)": "-",
         "Ngoại lệ": "Không ném lỗi"
       },
       "same_as": "test_mastery.py::test_correct_answer_increases_theta"
@@ -171,7 +171,7 @@
       "id": "UTCID02",
       "type": "N",
       "cls": "VP",
-      "desc": "Trả lời sai câu b = 0 → θ giảm, SE giảm",
+      "desc": "Trả lời sai câu b = 0 -> θ giảm, SE giảm",
       "in": {
         "θ trước khi làm": "0",
         "SE trước khi làm": "0.5",
@@ -179,13 +179,13 @@
         "Độ khó câu (b)": "0",
         "Part của câu (c)": "Part 5 (c = 0,25)",
         "Độ trôi (drift)": "0",
-        "Trạng thái Part khi dự đoán (θ, SE)": "—",
-        "Kỹ năng dự đoán": "—"
+        "Trạng thái Part khi dự đoán (θ, SE)": "-",
+        "Kỹ năng dự đoán": "-"
       },
       "out": {
         "θ mới": "-0.1205",
         "SE mới": "0.4909",
-        "Điểm dự đoán: điểm (cận dưới – cận trên)": "—",
+        "Điểm dự đoán: điểm (cận dưới - cận trên)": "-",
         "Ngoại lệ": "Không ném lỗi"
       },
       "same_as": "test_mastery.py::test_wrong_answer_decreases_theta"
@@ -194,7 +194,7 @@
       "id": "UTCID03",
       "type": "B",
       "cls": "VB",
-      "desc": "Câu đầu tiên (SE None) → bắt đầu từ SE = 1, bước cập nhật lớn",
+      "desc": "Câu đầu tiên (SE None) -> bắt đầu từ SE = 1, bước cập nhật lớn",
       "in": {
         "θ trước khi làm": "0",
         "SE trước khi làm": "None (chưa có dữ liệu)",
@@ -202,13 +202,13 @@
         "Độ khó câu (b)": "0",
         "Part của câu (c)": "Part 5 (c = 0,25)",
         "Độ trôi (drift)": "0",
-        "Trạng thái Part khi dự đoán (θ, SE)": "—",
-        "Kỹ năng dự đoán": "—"
+        "Trạng thái Part khi dự đoán (θ, SE)": "-",
+        "Kỹ năng dự đoán": "-"
       },
       "out": {
         "θ mới": "0.2609",
         "SE mới": "0.9325",
-        "Điểm dự đoán: điểm (cận dưới – cận trên)": "—",
+        "Điểm dự đoán: điểm (cận dưới - cận trên)": "-",
         "Ngoại lệ": "Không ném lỗi"
       },
       "same_as": "test_mastery.py::test_first_answer_starts_from_prior_se"
@@ -217,7 +217,7 @@
       "id": "UTCID04",
       "type": "N",
       "cls": "VP",
-      "desc": "Đúng câu khó (b = 1) → θ tăng nhiều hơn đúng câu b = 0",
+      "desc": "Đúng câu khó (b = 1) -> θ tăng nhiều hơn đúng câu b = 0",
       "in": {
         "θ trước khi làm": "0",
         "SE trước khi làm": "0.5",
@@ -225,13 +225,13 @@
         "Độ khó câu (b)": "1 (khó)",
         "Part của câu (c)": "Part 5 (c = 0,25)",
         "Độ trôi (drift)": "0",
-        "Trạng thái Part khi dự đoán (θ, SE)": "—",
-        "Kỹ năng dự đoán": "—"
+        "Trạng thái Part khi dự đoán (θ, SE)": "-",
+        "Kỹ năng dự đoán": "-"
       },
       "out": {
         "θ mới": "0.0799",
         "SE mới": "0.4946",
-        "Điểm dự đoán: điểm (cận dưới – cận trên)": "—",
+        "Điểm dự đoán: điểm (cận dưới - cận trên)": "-",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -239,21 +239,21 @@
       "id": "UTCID05",
       "type": "B",
       "cls": "VB",
-      "desc": "θ ở trần 4, đúng tiếp → giữ 4",
+      "desc": "θ ở trần 4, đúng tiếp -> giữ 4",
       "in": {
         "θ trước khi làm": "4 (trần)",
         "SE trước khi làm": "0.5",
         "Kết quả câu (y)": "1 (đúng)",
-        "Độ khó câu (b)": "−4",
+        "Độ khó câu (b)": "-4",
         "Part của câu (c)": "Part 5 (c = 0,25)",
         "Độ trôi (drift)": "0",
-        "Trạng thái Part khi dự đoán (θ, SE)": "—",
-        "Kỹ năng dự đoán": "—"
+        "Trạng thái Part khi dự đoán (θ, SE)": "-",
+        "Kỹ năng dự đoán": "-"
       },
       "out": {
         "θ mới": "4.0",
         "SE mới": "0.5",
-        "Điểm dự đoán: điểm (cận dưới – cận trên)": "—",
+        "Điểm dự đoán: điểm (cận dưới - cận trên)": "-",
         "Ngoại lệ": "Không ném lỗi"
       },
       "same_as": "test_mastery.py::test_theta_clamps_at_bounds"
@@ -262,21 +262,21 @@
       "id": "UTCID06",
       "type": "B",
       "cls": "VB",
-      "desc": "θ ở sàn −4, sai tiếp → giữ −4",
+      "desc": "θ ở sàn -4, sai tiếp -> giữ -4",
       "in": {
-        "θ trước khi làm": "−4 (sàn)",
+        "θ trước khi làm": "-4 (sàn)",
         "SE trước khi làm": "0.5",
         "Kết quả câu (y)": "0 (sai)",
         "Độ khó câu (b)": "4",
         "Part của câu (c)": "Part 5 (c = 0,25)",
         "Độ trôi (drift)": "0",
-        "Trạng thái Part khi dự đoán (θ, SE)": "—",
-        "Kỹ năng dự đoán": "—"
+        "Trạng thái Part khi dự đoán (θ, SE)": "-",
+        "Kỹ năng dự đoán": "-"
       },
       "out": {
         "θ mới": "-4.0",
         "SE mới": "0.5",
-        "Điểm dự đoán: điểm (cận dưới – cận trên)": "—",
+        "Điểm dự đoán: điểm (cận dưới - cận trên)": "-",
         "Ngoại lệ": "Không ném lỗi"
       },
       "same_as": "test_mastery.py::test_theta_clamps_at_bounds"
@@ -285,7 +285,7 @@
       "id": "UTCID07",
       "type": "N",
       "cls": "VP",
-      "desc": "Câu đầu của bài có drift 0,004 → SE lớn hơn khi không có drift",
+      "desc": "Câu đầu của bài có drift 0,004 -> SE lớn hơn khi không có drift",
       "in": {
         "θ trước khi làm": "0",
         "SE trước khi làm": "0.5",
@@ -293,13 +293,13 @@
         "Độ khó câu (b)": "0",
         "Part của câu (c)": "Part 5 (c = 0,25)",
         "Độ trôi (drift)": "0,004 (câu đầu của bài)",
-        "Trạng thái Part khi dự đoán (θ, SE)": "—",
-        "Kỹ năng dự đoán": "—"
+        "Trạng thái Part khi dự đoán (θ, SE)": "-",
+        "Kỹ năng dự đoán": "-"
       },
       "out": {
         "θ mới": "0.0734",
         "SE mới": "0.4946",
-        "Điểm dự đoán: điểm (cận dưới – cận trên)": "—",
+        "Điểm dự đoán: điểm (cận dưới - cận trên)": "-",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -307,7 +307,7 @@
       "id": "UTCID08",
       "type": "N",
       "cls": "VP",
-      "desc": "Part 2 (đoán mò c = 0,33) → θ tăng ít hơn Part 5",
+      "desc": "Part 2 (đoán mò c = 0,33) -> θ tăng ít hơn Part 5",
       "in": {
         "θ trước khi làm": "0",
         "SE trước khi làm": "0.5",
@@ -315,21 +315,21 @@
         "Độ khó câu (b)": "0",
         "Part của câu (c)": "Part 2 (c = 0,33)",
         "Độ trôi (drift)": "0",
-        "Trạng thái Part khi dự đoán (θ, SE)": "—",
-        "Kỹ năng dự đoán": "—"
+        "Trạng thái Part khi dự đoán (θ, SE)": "-",
+        "Kỹ năng dự đoán": "-"
       },
       "out": {
         "θ mới": "0.061",
         "SE mới": "0.4923",
-        "Điểm dự đoán: điểm (cận dưới – cận trên)": "—",
+        "Điểm dự đoán: điểm (cận dưới - cận trên)": "-",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
     {
       "id": "UTCID09",
-      "type": "A",
+      "type": "B",
       "cls": "IB",
-      "desc": "SE = 0 (không sinh ra được từ công thức) → ZeroDivisionError",
+      "desc": "SE = 0 (không sinh ra được từ công thức) -> ZeroDivisionError",
       "in": {
         "θ trước khi làm": "0",
         "SE trước khi làm": "0",
@@ -337,13 +337,13 @@
         "Độ khó câu (b)": "0",
         "Part của câu (c)": "Part 5 (c = 0,25)",
         "Độ trôi (drift)": "0",
-        "Trạng thái Part khi dự đoán (θ, SE)": "—",
-        "Kỹ năng dự đoán": "—"
+        "Trạng thái Part khi dự đoán (θ, SE)": "-",
+        "Kỹ năng dự đoán": "-"
       },
       "out": {
-        "θ mới": "—",
-        "SE mới": "—",
-        "Điểm dự đoán: điểm (cận dưới – cận trên)": "—",
+        "θ mới": "-",
+        "SE mới": "-",
+        "Điểm dự đoán: điểm (cận dưới - cận trên)": "-",
         "Ngoại lệ": "ZeroDivisionError"
       }
     },
@@ -351,21 +351,21 @@
       "id": "UTCID10",
       "type": "B",
       "cls": "VB",
-      "desc": "Listening chưa có dữ liệu → θ 0, SE 1, khoảng rộng",
+      "desc": "Listening chưa có dữ liệu -> θ 0, SE 1, khoảng rộng",
       "in": {
-        "θ trước khi làm": "—",
-        "SE trước khi làm": "—",
-        "Kết quả câu (y)": "—",
-        "Độ khó câu (b)": "—",
-        "Part của câu (c)": "—",
-        "Độ trôi (drift)": "—",
+        "θ trước khi làm": "-",
+        "SE trước khi làm": "-",
+        "Kết quả câu (y)": "-",
+        "Độ khó câu (b)": "-",
+        "Part của câu (c)": "-",
+        "Độ trôi (drift)": "-",
         "Trạng thái Part khi dự đoán (θ, SE)": "Chưa có dữ liệu",
-        "Kỹ năng dự đoán": "Listening (Part 1–4)"
+        "Kỹ năng dự đoán": "Listening (Part 1-4)"
       },
       "out": {
-        "θ mới": "—",
-        "SE mới": "—",
-        "Điểm dự đoán: điểm (cận dưới – cận trên)": "315 (255–370)",
+        "θ mới": "-",
+        "SE mới": "-",
+        "Điểm dự đoán: điểm (cận dưới - cận trên)": "315 (255-370)",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -373,21 +373,21 @@
       "id": "UTCID11",
       "type": "B",
       "cls": "VB",
-      "desc": "Reading chưa có dữ liệu → khoảng rộng",
+      "desc": "Reading chưa có dữ liệu -> khoảng rộng",
       "in": {
-        "θ trước khi làm": "—",
-        "SE trước khi làm": "—",
-        "Kết quả câu (y)": "—",
-        "Độ khó câu (b)": "—",
-        "Part của câu (c)": "—",
-        "Độ trôi (drift)": "—",
+        "θ trước khi làm": "-",
+        "SE trước khi làm": "-",
+        "Kết quả câu (y)": "-",
+        "Độ khó câu (b)": "-",
+        "Part của câu (c)": "-",
+        "Độ trôi (drift)": "-",
         "Trạng thái Part khi dự đoán (θ, SE)": "Chưa có dữ liệu",
-        "Kỹ năng dự đoán": "Reading (Part 5–7)"
+        "Kỹ năng dự đoán": "Reading (Part 5-7)"
       },
       "out": {
-        "θ mới": "—",
-        "SE mới": "—",
-        "Điểm dự đoán: điểm (cận dưới – cận trên)": "310 (240–375)",
+        "θ mới": "-",
+        "SE mới": "-",
+        "Điểm dự đoán: điểm (cận dưới - cận trên)": "310 (240-375)",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -397,19 +397,19 @@
       "cls": "VP",
       "desc": "Reading θ 0, SE lớn 0,8",
       "in": {
-        "θ trước khi làm": "—",
-        "SE trước khi làm": "—",
-        "Kết quả câu (y)": "—",
-        "Độ khó câu (b)": "—",
-        "Part của câu (c)": "—",
-        "Độ trôi (drift)": "—",
+        "θ trước khi làm": "-",
+        "SE trước khi làm": "-",
+        "Kết quả câu (y)": "-",
+        "Độ khó câu (b)": "-",
+        "Part của câu (c)": "-",
+        "Độ trôi (drift)": "-",
         "Trạng thái Part khi dự đoán (θ, SE)": "θ 0, SE 0,8",
-        "Kỹ năng dự đoán": "Reading (Part 5–7)"
+        "Kỹ năng dự đoán": "Reading (Part 5-7)"
       },
       "out": {
-        "θ mới": "—",
-        "SE mới": "—",
-        "Điểm dự đoán: điểm (cận dưới – cận trên)": "310 (255–365)",
+        "θ mới": "-",
+        "SE mới": "-",
+        "Điểm dự đoán: điểm (cận dưới - cận trên)": "310 (255-365)",
         "Ngoại lệ": "Không ném lỗi"
       },
       "same_as": "test_prediction.py::test_skill_prediction_interval_contains_point_and_shrinks_with_se"
@@ -418,21 +418,21 @@
       "id": "UTCID13",
       "type": "N",
       "cls": "VP",
-      "desc": "Reading θ 0, SE nhỏ 0,1 → khoảng hẹp hơn, vẫn chứa điểm",
+      "desc": "Reading θ 0, SE nhỏ 0,1 -> khoảng hẹp hơn, vẫn chứa điểm",
       "in": {
-        "θ trước khi làm": "—",
-        "SE trước khi làm": "—",
-        "Kết quả câu (y)": "—",
-        "Độ khó câu (b)": "—",
-        "Part của câu (c)": "—",
-        "Độ trôi (drift)": "—",
+        "θ trước khi làm": "-",
+        "SE trước khi làm": "-",
+        "Kết quả câu (y)": "-",
+        "Độ khó câu (b)": "-",
+        "Part của câu (c)": "-",
+        "Độ trôi (drift)": "-",
         "Trạng thái Part khi dự đoán (θ, SE)": "θ 0, SE 0,1",
-        "Kỹ năng dự đoán": "Reading (Part 5–7)"
+        "Kỹ năng dự đoán": "Reading (Part 5-7)"
       },
       "out": {
-        "θ mới": "—",
-        "SE mới": "—",
-        "Điểm dự đoán: điểm (cận dưới – cận trên)": "310 (300–315)",
+        "θ mới": "-",
+        "SE mới": "-",
+        "Điểm dự đoán: điểm (cận dưới - cận trên)": "310 (300-315)",
         "Ngoại lệ": "Không ném lỗi"
       },
       "same_as": "test_prediction.py::test_skill_prediction_interval_contains_point_and_shrinks_with_se"
@@ -443,19 +443,19 @@
       "cls": "VP",
       "desc": "Listening θ 1, SE 0,3",
       "in": {
-        "θ trước khi làm": "—",
-        "SE trước khi làm": "—",
-        "Kết quả câu (y)": "—",
-        "Độ khó câu (b)": "—",
-        "Part của câu (c)": "—",
-        "Độ trôi (drift)": "—",
+        "θ trước khi làm": "-",
+        "SE trước khi làm": "-",
+        "Kết quả câu (y)": "-",
+        "Độ khó câu (b)": "-",
+        "Part của câu (c)": "-",
+        "Độ trôi (drift)": "-",
         "Trạng thái Part khi dự đoán (θ, SE)": "θ 1, SE 0,3",
-        "Kỹ năng dự đoán": "Listening (Part 1–4)"
+        "Kỹ năng dự đoán": "Listening (Part 1-4)"
       },
       "out": {
-        "θ mới": "—",
-        "SE mới": "—",
-        "Điểm dự đoán: điểm (cận dưới – cận trên)": "400 (380–410)",
+        "θ mới": "-",
+        "SE mới": "-",
+        "Điểm dự đoán: điểm (cận dưới - cận trên)": "400 (380-410)",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -463,21 +463,21 @@
       "id": "UTCID15",
       "type": "B",
       "cls": "VB",
-      "desc": "θ ở trần 4 → 490 (p < 1 nên không chạm 495)",
+      "desc": "θ ở trần 4 -> 490 (p < 1 nên không chạm 495)",
       "in": {
-        "θ trước khi làm": "—",
-        "SE trước khi làm": "—",
-        "Kết quả câu (y)": "—",
-        "Độ khó câu (b)": "—",
-        "Part của câu (c)": "—",
-        "Độ trôi (drift)": "—",
+        "θ trước khi làm": "-",
+        "SE trước khi làm": "-",
+        "Kết quả câu (y)": "-",
+        "Độ khó câu (b)": "-",
+        "Part của câu (c)": "-",
+        "Độ trôi (drift)": "-",
         "Trạng thái Part khi dự đoán (θ, SE)": "θ 4, SE 0,1",
-        "Kỹ năng dự đoán": "Reading (Part 5–7)"
+        "Kỹ năng dự đoán": "Reading (Part 5-7)"
       },
       "out": {
-        "θ mới": "—",
-        "SE mới": "—",
-        "Điểm dự đoán: điểm (cận dưới – cận trên)": "490 (490–490)",
+        "θ mới": "-",
+        "SE mới": "-",
+        "Điểm dự đoán: điểm (cận dưới - cận trên)": "490 (490-490)",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -485,21 +485,21 @@
       "id": "UTCID16",
       "type": "B",
       "cls": "VB",
-      "desc": "θ ở sàn −4 → 130 (vẫn còn xác suất đoán đúng)",
+      "desc": "θ ở sàn -4 -> 130 (vẫn còn xác suất đoán đúng)",
       "in": {
-        "θ trước khi làm": "—",
-        "SE trước khi làm": "—",
-        "Kết quả câu (y)": "—",
-        "Độ khó câu (b)": "—",
-        "Part của câu (c)": "—",
-        "Độ trôi (drift)": "—",
-        "Trạng thái Part khi dự đoán (θ, SE)": "θ −4, SE 0,1",
-        "Kỹ năng dự đoán": "Reading (Part 5–7)"
+        "θ trước khi làm": "-",
+        "SE trước khi làm": "-",
+        "Kết quả câu (y)": "-",
+        "Độ khó câu (b)": "-",
+        "Part của câu (c)": "-",
+        "Độ trôi (drift)": "-",
+        "Trạng thái Part khi dự đoán (θ, SE)": "θ -4, SE 0,1",
+        "Kỹ năng dự đoán": "Reading (Part 5-7)"
       },
       "out": {
-        "θ mới": "—",
-        "SE mới": "—",
-        "Điểm dự đoán: điểm (cận dưới – cận trên)": "130 (130–130)",
+        "θ mới": "-",
+        "SE mới": "-",
+        "Điểm dự đoán: điểm (cận dưới - cận trên)": "130 (130-130)",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -507,21 +507,21 @@
       "id": "UTCID17",
       "type": "A",
       "cls": "IP",
-      "desc": "Thiếu dữ liệu Part 6, 7 → Part thiếu coi như θ 0, SE 1",
+      "desc": "Thiếu dữ liệu Part 6, 7 -> Part thiếu coi như θ 0, SE 1",
       "in": {
-        "θ trước khi làm": "—",
-        "SE trước khi làm": "—",
-        "Kết quả câu (y)": "—",
-        "Độ khó câu (b)": "—",
-        "Part của câu (c)": "—",
-        "Độ trôi (drift)": "—",
+        "θ trước khi làm": "-",
+        "SE trước khi làm": "-",
+        "Kết quả câu (y)": "-",
+        "Độ khó câu (b)": "-",
+        "Part của câu (c)": "-",
+        "Độ trôi (drift)": "-",
         "Trạng thái Part khi dự đoán (θ, SE)": "Chỉ Part 5: θ 1, SE 0,2",
-        "Kỹ năng dự đoán": "Reading (Part 5–7)"
+        "Kỹ năng dự đoán": "Reading (Part 5-7)"
       },
       "out": {
-        "θ mới": "—",
-        "SE mới": "—",
-        "Điểm dự đoán: điểm (cận dưới – cận trên)": "335 (275–395)",
+        "θ mới": "-",
+        "SE mới": "-",
+        "Điểm dự đoán: điểm (cận dưới - cận trên)": "335 (275-395)",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -531,19 +531,19 @@
       "cls": "VP",
       "desc": "Tổng điểm từ dự đoán Listening + Reading",
       "in": {
-        "θ trước khi làm": "—",
-        "SE trước khi làm": "—",
-        "Kết quả câu (y)": "—",
-        "Độ khó câu (b)": "—",
-        "Part của câu (c)": "—",
-        "Độ trôi (drift)": "—",
+        "θ trước khi làm": "-",
+        "SE trước khi làm": "-",
+        "Kết quả câu (y)": "-",
+        "Độ khó câu (b)": "-",
+        "Part của câu (c)": "-",
+        "Độ trôi (drift)": "-",
         "Trạng thái Part khi dự đoán (θ, SE)": "L: θ 1, SE 0,3; R: θ 0, SE 0,1",
         "Kỹ năng dự đoán": "Tổng Listening + Reading"
       },
       "out": {
-        "θ mới": "—",
-        "SE mới": "—",
-        "Điểm dự đoán: điểm (cận dưới – cận trên)": "710 (690–720)",
+        "θ mới": "-",
+        "SE mới": "-",
+        "Điểm dự đoán: điểm (cận dưới - cận trên)": "710 (690-720)",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -553,19 +553,19 @@
       "cls": "VP",
       "desc": "Khoảng tổng gộp √(Σ nửa khoảng²), hẹp hơn cộng thẳng cận",
       "in": {
-        "θ trước khi làm": "—",
-        "SE trước khi làm": "—",
-        "Kết quả câu (y)": "—",
-        "Độ khó câu (b)": "—",
-        "Part của câu (c)": "—",
-        "Độ trôi (drift)": "—",
-        "Trạng thái Part khi dự đoán (θ, SE)": "L 300 (260–340); R 250 (200–300)",
+        "θ trước khi làm": "-",
+        "SE trước khi làm": "-",
+        "Kết quả câu (y)": "-",
+        "Độ khó câu (b)": "-",
+        "Part của câu (c)": "-",
+        "Độ trôi (drift)": "-",
+        "Trạng thái Part khi dự đoán (θ, SE)": "L 300 (260-340); R 250 (200-300)",
         "Kỹ năng dự đoán": "Tổng Listening + Reading"
       },
       "out": {
-        "θ mới": "—",
-        "SE mới": "—",
-        "Điểm dự đoán: điểm (cận dưới – cận trên)": "550 (485–615)",
+        "θ mới": "-",
+        "SE mới": "-",
+        "Điểm dự đoán: điểm (cận dưới - cận trên)": "550 (485-615)",
         "Ngoại lệ": "Không ném lỗi"
       },
       "same_as": "test_prediction.py::test_total_prediction_adds_points"
@@ -574,52 +574,52 @@
   "analysis": [
     [
       "θ trước khi làm",
-      "−4 < θ < 4",
-      "—",
-      "θ = 4 đúng tiếp / θ = −4 sai tiếp → giữ nguyên",
-      "—"
+      "-4 < θ < 4",
+      "-",
+      "θ = 4 đúng tiếp / θ = -4 sai tiếp -> giữ nguyên",
+      "-"
     ],
     [
       "SE trước khi làm",
       "SE > 0",
-      "None (chưa có dữ liệu) → coi SE = 1",
+      "None (chưa có dữ liệu) -> coi SE = 1",
       "None (bước đầu tiên)",
-      "SE = 0 → ZeroDivisionError"
+      "SE = 0 -> ZeroDivisionError"
     ],
     [
       "Kết quả câu (y)",
-      "1 → θ tăng; 0 → θ giảm",
-      "—",
-      "—",
-      "—"
+      "1 -> θ tăng; 0 -> θ giảm",
+      "-",
+      "-",
+      "-"
     ],
     [
       "Độ khó câu (b), Part (c)",
-      "b ∈ [−4, 4]; c = 0,25 (Part 2: 0,33)",
-      "—",
+      "b trong [-4, 4]; c = 0,25 (Part 2: 0,33)",
+      "-",
       "b = ±4 (biên thang)",
-      "—"
+      "-"
     ],
     [
       "Độ trôi (drift)",
       "0,004 cho 10 câu đầu mỗi bài, sau đó 0",
-      "—",
-      "—",
-      "—"
+      "-",
+      "-",
+      "-"
     ],
     [
       "Trạng thái Part khi dự đoán",
       "Có θ, SE cho mọi Part của kỹ năng",
-      "Thiếu Part → θ 0, SE 1",
-      "θ = ±4 → 490 / 130",
-      "—"
+      "Thiếu Part -> θ 0, SE 1",
+      "θ = ±4 -> 490 / 130",
+      "-"
     ],
     [
       "Điểm dự đoán",
-      "5–495, bội 5, cận dưới ≤ điểm ≤ cận trên",
-      "—",
-      "SE nhỏ → khoảng hẹp",
-      "—"
+      "5-495, bội 5, cận dưới <= điểm <= cận trên",
+      "-",
+      "SE nhỏ -> khoảng hẹp",
+      "-"
     ]
   ],
   "hide_in_summary": [

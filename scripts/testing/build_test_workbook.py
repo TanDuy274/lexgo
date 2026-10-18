@@ -47,6 +47,15 @@ def col(n):
     return s
 
 
+CHARS_PER_WIDTH = 1.7  # Tahoma 8: số ký tự vừa một đơn vị độ rộng cột
+LINE_HEIGHT = 11.5     # chiều cao một dòng chữ Tahoma 8 (point)
+
+
+def lines_needed(text, width):
+    """Số dòng khi chữ xuống dòng trong ô rộng `width` (ước lượng theo số ký tự)."""
+    return sum(max(1, math.ceil(len(p) / max(width * CHARS_PER_WIDTH * 0.8, 1))) for p in text.split("\n"))
+
+
 def as_number(v):
     try:
         return int(v)
@@ -121,7 +130,7 @@ def fill_function_sheet(wb, spec, result):
     # Khối Condition
     ws.Range("D16:E16").UnMerge()  # ô gộp lạc trong template
     cond = block_rows(spec["conditions"],
-                      lambda i: ("Precondition – " if i.get("precondition") else "") + i["label"])
+                      lambda i: ("Precondition - " if i.get("precondition") else "") + i["label"])
     top = UT_COND[0]
     resize_block(ws, top, UT_COND[1], len(cond))
     # Khối Confirm: nhóm Return / Exception, cuối cùng là Log message như template
@@ -134,7 +143,7 @@ def fill_function_sheet(wb, spec, result):
         groups[-1][1].append(item)
     for g, items in groups:
         for item in items:
-            conf.append(("label", f"{g} – {item['label']}" if len(items) > 1 else g, item, None))
+            conf.append(("label", f"{g} - {item['label']}" if len(items) > 1 else g, item, None))
             conf.extend(("value", v, item, v) for v in item["values"])
     conf.append(("label", "Log message", None, None))
     conf.append(("value", "", None, None))
@@ -143,6 +152,7 @@ def fill_function_sheet(wb, spec, result):
     res_top = conf_top + len(conf)
 
     ws.Range(f"B{top}:{col(last)}{res_top - 1}").ClearContents()
+    bd_width = sum(ws.Columns(c).ColumnWidth for c in (2, 3, 4))
     for i, (kind, text, item, value) in enumerate(cond + conf):
         r = top + i
         b = ws.Range(f"B{r}")
@@ -153,6 +163,14 @@ def fill_function_sheet(wb, spec, result):
             d = ws.Range(f"D{r}")
             d.Value = as_number(text)  # template: giá trị ở cột D, căn phải, tràn sang B:C
             plain(d)
+            # Dài hơn khung B:D thì chữ căn phải tràn đè lên cột A → gộp B:D, xuống dòng, căn trái
+            n_lines = lines_needed(str(text), bd_width)
+            if n_lines > 1 or len(str(text)) > bd_width * CHARS_PER_WIDTH * 0.9:
+                bd = ws.Range(f"B{r}:D{r}")
+                bd.Merge()
+                bd.HorizontalAlignment = XL_LEFT
+                bd.WrapText = True
+                ws.Rows(r).RowHeight = max(ws.Rows(r).RowHeight, LINE_HEIGHT * n_lines + 2)
             key = "in" if i < len(cond) else "out"
             for j, case in enumerate(cases):
                 if item is not None and case[key].get(item["label"]) == value:
@@ -183,6 +201,9 @@ def fill_function_sheet(wb, spec, result):
                    ("L3", (result or {}).get("executed_by", spec.get("executed_by", ""))), ("C4", spec["loc"])):
         ws.Range(ref).Value = v
         plain(ws.Range(ref))
+    # Template gộp "Executed By" chỉ L:N (3 cột hẹp) → tên người chạy bị cắt; gộp tới cột UTCID cuối như L2
+    ws.Range("L3:N3").UnMerge()
+    ws.Range(f"L3:{col(last)}3").Merge()
     l2 = ws.Range("L2")
     l2.WrapText = True
     l2.VerticalAlignment = XL_CENTER
@@ -205,7 +226,7 @@ def fill_function_sheet(wb, spec, result):
 
     # Bên phải (như sheet "Bai mau"): bảng phân tích VP / IP / VB / IB + bảng thiết kế ca
     right = last + 3
-    widths = (30, 46, 38, 30, 22)
+    widths = (28, 48, 60, 30, 22)
     for k, w in enumerate(widths):
         ws.Columns(right + k).ColumnWidth = w
 
@@ -230,7 +251,16 @@ def fill_function_sheet(wb, spec, result):
         whole.Borders.LineStyle = 1
         whole.Borders.Weight = 2
         whole.VerticalAlignment = XL_CENTER
+        whole.WrapText = True
         ws.Range(ws.Cells(r0 + 1, right), ws.Cells(r0 + len(rows), right)).Font.Bold = not merge_last
+        # Chữ dài xuống dòng; ô gộp không tự giãn nên tính chiều cao theo ô cần nhiều dòng nhất
+        for k, row in enumerate(rows, start=1):
+            col_widths = list(widths[:len(row)])
+            if merge_last:
+                col_widths[-1] = sum(widths[len(row) - 1:])
+            n_lines = max(lines_needed(str(v), w) for v, w in zip(row, col_widths))
+            h = ws.Rows(r0 + k).RowHeight
+            ws.Rows(r0 + k).RowHeight = max(h, LINE_HEIGHT * n_lines + 2)
 
     # Hàng 9 chỉ dành cho UTCID: O7 = COUNTA(E9:HR9) của template đếm mọi ô có chữ trên hàng này
     table(10, ["Điều kiện", "VP (phân vùng hợp lệ)", "IP (phân vùng không hợp lệ)", "VB (biên hợp lệ)",
@@ -312,7 +342,7 @@ def fill_test_report(wb, meta, specs):
     for ref, v in (("B4", meta["project_name"]), ("F4", meta["creator"]), ("B5", meta["project_code"]),
                    ("F5", meta["reviewer"]), ("B6", f"{meta['project_code']}_Test Report_v{meta['version']}"),
                    ("F6", meta["issue_date"]),
-                   ("B7", "Các chức năng chính của hệ thống (F1–F8), ánh xạ tới use case trong báo cáo KLTN")):
+                   ("B7", "Các chức năng chính của hệ thống (F1-F8), ánh xạ tới use case trong báo cáo KLTN")):
         ws.Range(ref).Value = v
         plain(ws.Range(ref))
     ws.Range("B4").WrapText = True
@@ -328,7 +358,7 @@ def fill_test_report(wb, meta, specs):
         if k < len(specs):
             s = f"'{specs[k]['sheet']}'"
             ws.Range(f"A{r}").Value = k + 1
-            ws.Hyperlinks.Add(ws.Range(f"B{r}"), "", f"{s}!A1", "", f"{specs[k]['code']} – {specs[k]['name']}")
+            ws.Hyperlinks.Add(ws.Range(f"B{r}"), "", f"{s}!A1", "", f"{specs[k]['code']} - {specs[k]['name']}")
             for c, ref in zip("CDEFGHI", ("A7", "C7", "F7", "L7", "M7", "N7", "O7")):
                 ws.Range(f"{c}{r}").Formula = f"={s}!{ref}"
         else:

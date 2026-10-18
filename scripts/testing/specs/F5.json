@@ -8,7 +8,7 @@
   "created_by": "Phan Tấn Duy",
   "executed_by": "",
   "loc": 123,
-  "requirement": "Đăng nhập bằng username hoặc email + mật khẩu; đúng thì cấp access token (JWT) và refresh token (7 ngày, “Ghi nhớ” 30 ngày). Sai thông tin, tài khoản không tồn tại hoặc bị khóa trả cùng một thông báo 401. Học viên không vào được trang quản trị (403). NFR-9: một tài khoản sai 5 lần liên tiếp bị khóa 15 phút; một IP tối đa 30 lượt / 15 phút (429). Redis lỗi thì bỏ qua giới hạn, không chặn đăng nhập.",
+  "requirement": "Đăng nhập bằng username hoặc email + mật khẩu; đúng thì cấp access token (JWT) và refresh token (7 ngày, \"Ghi nhớ\" 30 ngày). Sai thông tin, tài khoản không tồn tại hoặc bị khóa trả cùng một thông báo 401. Học viên không vào được trang quản trị (403). NFR-9: một tài khoản sai 5 lần liên tiếp bị khóa 15 phút; một IP tối đa 30 lượt / 15 phút (429). Redis lỗi thì bỏ qua giới hạn, không chặn đăng nhập.",
   "precondition": "Tài khoản seed (student01, admin01, cm01, banned01, google01) với mật khẩu băm argon2; Redis giả trong bộ nhớ; không đặt REFRESH_TOKEN_EXPIRES_IN_DAYS, AUTH_RATE_LIMIT_ENABLED",
   "test_file": "apps/user-svc/src/modules/auth/auth.login.spec.ts",
   "conditions": [
@@ -53,7 +53,7 @@
         "0",
         "4",
         "5",
-        "5 lần với “STUDENT01” (chữ hoa)"
+        "5 lần với \"STUDENT01\" (chữ hoa)"
       ]
     },
     {
@@ -80,7 +80,7 @@
       "group": "Return",
       "values": [
         "Cấp access token + refresh token",
-        "—"
+        "-"
       ]
     },
     {
@@ -89,7 +89,7 @@
       "values": [
         "7 ngày",
         "30 ngày",
-        "—"
+        "-"
       ]
     },
     {
@@ -99,7 +99,7 @@
         "0",
         "1",
         "5",
-        "— (Redis lỗi, không đếm)"
+        "- (Redis lỗi, không đếm)"
       ]
     },
     {
@@ -107,10 +107,10 @@
       "group": "Exception",
       "values": [
         "Không có",
-        "401 “Sai thông tin đăng nhập”",
-        "401 “Tài khoản này đăng nhập bằng Google…”",
-        "403 “Không có quyền truy cập trang quản trị”",
-        "429 “Thử lại sau 15 phút”"
+        "401 \"Sai thông tin đăng nhập\"",
+        "401 \"Tài khoản này đăng nhập bằng Google...\"",
+        "403 \"Không có quyền truy cập trang quản trị\"",
+        "429 \"Thử lại sau 15 phút\""
       ]
     }
   ],
@@ -119,7 +119,7 @@
       "id": "UTCID01",
       "type": "N",
       "cls": "VP",
-      "desc": "Học viên đăng nhập đúng ở trang học viên → cấp token, refresh 7 ngày",
+      "desc": "Học viên đăng nhập đúng ở trang học viên -> cấp token, refresh 7 ngày",
       "in": {
         "Tài khoản đăng nhập": "student01 (học viên)",
         "Mật khẩu": "Đúng",
@@ -140,7 +140,7 @@
       "id": "UTCID02",
       "type": "N",
       "cls": "VP",
-      "desc": "Chọn “Ghi nhớ đăng nhập” → refresh 30 ngày",
+      "desc": "Chọn \"Ghi nhớ đăng nhập\" -> refresh 30 ngày",
       "in": {
         "Tài khoản đăng nhập": "student01 (học viên)",
         "Mật khẩu": "Đúng",
@@ -203,7 +203,7 @@
       "id": "UTCID05",
       "type": "A",
       "cls": "IP",
-      "desc": "Học viên vào trang quản trị → 403 (mật khẩu đúng nên không tính lần sai)",
+      "desc": "Học viên vào trang quản trị -> 403 (mật khẩu đúng nên không tính lần sai)",
       "in": {
         "Tài khoản đăng nhập": "student01 (học viên)",
         "Mật khẩu": "Đúng",
@@ -214,17 +214,17 @@
         "Redis": "Hoạt động"
       },
       "out": {
-        "Kết quả": "—",
-        "Hạn refresh token": "—",
+        "Kết quả": "-",
+        "Hạn refresh token": "-",
         "Bộ đếm sai sau lượt này": "0",
-        "Lỗi HTTP": "403 “Không có quyền truy cập trang quản trị”"
+        "Lỗi HTTP": "403 \"Không có quyền truy cập trang quản trị\""
       }
     },
     {
       "id": "UTCID06",
       "type": "A",
       "cls": "IP",
-      "desc": "Sai mật khẩu → 401, bộ đếm sai tăng 1",
+      "desc": "Sai mật khẩu -> 401, bộ đếm sai tăng 1",
       "in": {
         "Tài khoản đăng nhập": "student01 (học viên)",
         "Mật khẩu": "Sai",
@@ -235,17 +235,17 @@
         "Redis": "Hoạt động"
       },
       "out": {
-        "Kết quả": "—",
-        "Hạn refresh token": "—",
+        "Kết quả": "-",
+        "Hạn refresh token": "-",
         "Bộ đếm sai sau lượt này": "1",
-        "Lỗi HTTP": "401 “Sai thông tin đăng nhập”"
+        "Lỗi HTTP": "401 \"Sai thông tin đăng nhập\""
       }
     },
     {
       "id": "UTCID07",
       "type": "A",
       "cls": "IP",
-      "desc": "Tài khoản không tồn tại → cùng thông báo 401 (chống dò tài khoản)",
+      "desc": "Tài khoản không tồn tại -> cùng thông báo 401 (chống dò tài khoản)",
       "in": {
         "Tài khoản đăng nhập": "ghost99 (không tồn tại)",
         "Mật khẩu": "Đúng",
@@ -256,17 +256,17 @@
         "Redis": "Hoạt động"
       },
       "out": {
-        "Kết quả": "—",
-        "Hạn refresh token": "—",
+        "Kết quả": "-",
+        "Hạn refresh token": "-",
         "Bộ đếm sai sau lượt này": "1",
-        "Lỗi HTTP": "401 “Sai thông tin đăng nhập”"
+        "Lỗi HTTP": "401 \"Sai thông tin đăng nhập\""
       }
     },
     {
       "id": "UTCID08",
       "type": "A",
       "cls": "IP",
-      "desc": "Tài khoản bị khóa → cùng thông báo 401",
+      "desc": "Tài khoản bị khóa -> cùng thông báo 401",
       "in": {
         "Tài khoản đăng nhập": "banned01 (bị khóa)",
         "Mật khẩu": "Đúng",
@@ -277,17 +277,17 @@
         "Redis": "Hoạt động"
       },
       "out": {
-        "Kết quả": "—",
-        "Hạn refresh token": "—",
+        "Kết quả": "-",
+        "Hạn refresh token": "-",
         "Bộ đếm sai sau lượt này": "1",
-        "Lỗi HTTP": "401 “Sai thông tin đăng nhập”"
+        "Lỗi HTTP": "401 \"Sai thông tin đăng nhập\""
       }
     },
     {
       "id": "UTCID09",
       "type": "A",
       "cls": "IP",
-      "desc": "Tài khoản chỉ đăng nhập Google → 401 riêng, không tăng bộ đếm sai",
+      "desc": "Tài khoản chỉ đăng nhập Google -> 401 riêng, không tăng bộ đếm sai",
       "in": {
         "Tài khoản đăng nhập": "google01 (chỉ đăng nhập Google)",
         "Mật khẩu": "Đúng",
@@ -298,17 +298,17 @@
         "Redis": "Hoạt động"
       },
       "out": {
-        "Kết quả": "—",
-        "Hạn refresh token": "—",
+        "Kết quả": "-",
+        "Hạn refresh token": "-",
         "Bộ đếm sai sau lượt này": "0",
-        "Lỗi HTTP": "401 “Tài khoản này đăng nhập bằng Google…”"
+        "Lỗi HTTP": "401 \"Tài khoản này đăng nhập bằng Google...\""
       }
     },
     {
       "id": "UTCID10",
       "type": "B",
       "cls": "VB",
-      "desc": "Đã sai 4 lần, lần thứ 5 sai → vẫn 401, bộ đếm lên 5",
+      "desc": "Đã sai 4 lần, lần thứ 5 sai -> vẫn 401, bộ đếm lên 5",
       "in": {
         "Tài khoản đăng nhập": "student01 (học viên)",
         "Mật khẩu": "Sai",
@@ -319,17 +319,17 @@
         "Redis": "Hoạt động"
       },
       "out": {
-        "Kết quả": "—",
-        "Hạn refresh token": "—",
+        "Kết quả": "-",
+        "Hạn refresh token": "-",
         "Bộ đếm sai sau lượt này": "5",
-        "Lỗi HTTP": "401 “Sai thông tin đăng nhập”"
+        "Lỗi HTTP": "401 \"Sai thông tin đăng nhập\""
       }
     },
     {
       "id": "UTCID11",
       "type": "B",
       "cls": "IB",
-      "desc": "Đã sai 5 lần, nhập đúng → 429, khóa 15 phút",
+      "desc": "Đã sai 5 lần, nhập đúng -> 429, khóa 15 phút",
       "in": {
         "Tài khoản đăng nhập": "student01 (học viên)",
         "Mật khẩu": "Đúng",
@@ -340,17 +340,17 @@
         "Redis": "Hoạt động"
       },
       "out": {
-        "Kết quả": "—",
-        "Hạn refresh token": "—",
+        "Kết quả": "-",
+        "Hạn refresh token": "-",
         "Bộ đếm sai sau lượt này": "5",
-        "Lỗi HTTP": "429 “Thử lại sau 15 phút”"
+        "Lỗi HTTP": "429 \"Thử lại sau 15 phút\""
       }
     },
     {
       "id": "UTCID12",
       "type": "B",
       "cls": "VB",
-      "desc": "Đã sai 4 lần, nhập đúng → đăng nhập được, xóa bộ đếm sai",
+      "desc": "Đã sai 4 lần, nhập đúng -> đăng nhập được, xóa bộ đếm sai",
       "in": {
         "Tài khoản đăng nhập": "student01 (học viên)",
         "Mật khẩu": "Đúng",
@@ -371,7 +371,7 @@
       "id": "UTCID13",
       "type": "B",
       "cls": "VB",
-      "desc": "Cùng IP đăng nhập đúng lần thứ 30 → vẫn được",
+      "desc": "Cùng IP đăng nhập đúng lần thứ 30 -> vẫn được",
       "in": {
         "Tài khoản đăng nhập": "student01 (học viên)",
         "Mật khẩu": "Đúng",
@@ -392,7 +392,7 @@
       "id": "UTCID14",
       "type": "B",
       "cls": "IB",
-      "desc": "Cùng IP đăng nhập đúng lần thứ 31 → 429",
+      "desc": "Cùng IP đăng nhập đúng lần thứ 31 -> 429",
       "in": {
         "Tài khoản đăng nhập": "student01 (học viên)",
         "Mật khẩu": "Đúng",
@@ -403,17 +403,17 @@
         "Redis": "Hoạt động"
       },
       "out": {
-        "Kết quả": "—",
-        "Hạn refresh token": "—",
+        "Kết quả": "-",
+        "Hạn refresh token": "-",
         "Bộ đếm sai sau lượt này": "0",
-        "Lỗi HTTP": "429 “Thử lại sau 15 phút”"
+        "Lỗi HTTP": "429 \"Thử lại sau 15 phút\""
       }
     },
     {
       "id": "UTCID15",
       "type": "A",
       "cls": "IP",
-      "desc": "Redis lỗi → bỏ qua giới hạn tần suất, vẫn đăng nhập được",
+      "desc": "Redis lỗi -> bỏ qua giới hạn tần suất, vẫn đăng nhập được",
       "in": {
         "Tài khoản đăng nhập": "student01 (học viên)",
         "Mật khẩu": "Đúng",
@@ -426,7 +426,7 @@
       "out": {
         "Kết quả": "Cấp access token + refresh token",
         "Hạn refresh token": "7 ngày",
-        "Bộ đếm sai sau lượt này": "— (Redis lỗi, không đếm)",
+        "Bộ đếm sai sau lượt này": "- (Redis lỗi, không đếm)",
         "Lỗi HTTP": "Không có"
       }
     },
@@ -454,22 +454,22 @@
     {
       "id": "UTCID17",
       "type": "A",
-      "cls": "IB",
-      "desc": "Bộ đếm sai không phân biệt hoa thường: 5 lần sai “STUDENT01” khóa cả “student01”",
+      "cls": "IP",
+      "desc": "Bộ đếm sai không phân biệt hoa thường: 5 lần sai \"STUDENT01\" khóa cả \"student01\"",
       "in": {
         "Tài khoản đăng nhập": "student01 (học viên)",
         "Mật khẩu": "Đúng",
         "Trang đăng nhập (portal)": "không gửi",
         "Ghi nhớ đăng nhập": "Không",
-        "Số lần sai trước đó của tài khoản": "5 lần với “STUDENT01” (chữ hoa)",
+        "Số lần sai trước đó của tài khoản": "5 lần với \"STUDENT01\" (chữ hoa)",
         "Số lượt đăng nhập trước đó từ cùng IP": "Dưới ngưỡng (< 29)",
         "Redis": "Hoạt động"
       },
       "out": {
-        "Kết quả": "—",
-        "Hạn refresh token": "—",
+        "Kết quả": "-",
+        "Hạn refresh token": "-",
         "Bộ đếm sai sau lượt này": "5",
-        "Lỗi HTTP": "429 “Thử lại sau 15 phút”"
+        "Lỗi HTTP": "429 \"Thử lại sau 15 phút\""
       }
     }
   ],
@@ -477,51 +477,51 @@
     [
       "Tài khoản",
       "Tồn tại, active, có mật khẩu (theo username hoặc email)",
-      "Không tồn tại / banned → 401 chung; chỉ Google → 401 riêng",
-      "—",
-      "—"
+      "Không tồn tại / banned -> 401 chung; chỉ Google -> 401 riêng",
+      "-",
+      "-"
     ],
     [
       "Mật khẩu",
-      "Đúng → cấp token, xóa bộ đếm sai",
-      "Sai → 401, bộ đếm sai +1",
-      "—",
-      "—"
+      "Đúng -> cấp token, xóa bộ đếm sai",
+      "Sai -> 401, bộ đếm sai +1",
+      "-",
+      "-"
     ],
     [
-      "Vai trò × portal",
+      "Vai trò và portal",
       "admin / content_manager vào admin; mọi vai trò vào client",
-      "student vào admin → 403",
-      "—",
-      "—"
+      "student vào admin -> 403",
+      "-",
+      "-"
     ],
     [
       "Số lần sai liên tiếp (15 phút)",
-      "0–4: còn được thử",
-      "≥ 5: khóa → 429 kể cả mật khẩu đúng",
+      "0-4: còn được thử",
+      ">= 5: khóa -> 429 kể cả mật khẩu đúng",
       "4 (lần 5 sai vẫn 401)",
       "5 (lần kế tiếp 429)"
     ],
     [
       "Số lượt từ cùng IP (15 phút)",
-      "≤ 30",
-      "> 30 → 429",
+      "<= 30",
+      "> 30 -> 429",
       "Lượt 30",
       "Lượt 31"
     ],
     [
       "Ghi nhớ đăng nhập",
-      "Không → refresh 7 ngày; Có → 30 ngày",
-      "—",
-      "—",
-      "—"
+      "Không -> refresh 7 ngày; Có -> 30 ngày",
+      "-",
+      "-",
+      "-"
     ],
     [
       "Redis",
       "Hoạt động: đếm lượt",
       "Lỗi: bỏ qua giới hạn, vẫn đăng nhập",
-      "—",
-      "—"
+      "-",
+      "-"
     ]
   ]
 }

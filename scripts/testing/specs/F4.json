@@ -680,7 +680,7 @@
       "id": "UTCID22",
       "type": "N",
       "cls": "VP",
-      "desc": "raw = 50,4 (≈ 249) -> làm tròn bội 5 ra 250",
+      "desc": "raw = 50,4 (khoảng 249) -> làm tròn bội 5 ra 250",
       "in": {
         "θ trước khi làm": "-",
         "SE trước khi làm": "-",

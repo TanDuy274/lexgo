@@ -9,7 +9,7 @@
   "executed_by": "",
   "loc": 123,
   "requirement": "Đăng nhập bằng username hoặc email + mật khẩu; đúng thì cấp access token (JWT) và refresh token (7 ngày, \"Ghi nhớ\" 30 ngày). Sai thông tin, tài khoản không tồn tại hoặc bị khóa trả cùng một thông báo 401. Học viên không vào được trang quản trị (403). NFR-9: một tài khoản sai 5 lần liên tiếp bị khóa 15 phút; một IP tối đa 30 lượt / 15 phút (429). Redis lỗi thì bỏ qua giới hạn, không chặn đăng nhập.",
-  "precondition": "Tài khoản seed (student01, admin01, cm01, banned01, google01) với mật khẩu băm argon2; Redis giả trong bộ nhớ; không đặt REFRESH_TOKEN_EXPIRES_IN_DAYS, AUTH_RATE_LIMIT_ENABLED",
+  "precondition": "Tài khoản seed (student01, admin01, cm01, banned01, google01) với mật khẩu băm argon2; Redis giả trong bộ nhớ; không đặt REFRESH_TOKEN_EXPIRES_IN_DAYS, AUTH_RATE_LIMIT_ENABLED; ca UTCID18-19 nạp lại auth.service với cờ EMAIL_VERIFICATION_REQUIRED tương ứng",
   "test_file": "apps/user-svc/src/modules/auth/auth.login.spec.ts",
   "conditions": [
     {
@@ -21,7 +21,8 @@
         "banned01 (bị khóa)",
         "google01 (chỉ đăng nhập Google)",
         "ghost99 (không tồn tại)",
-        "student01@lexgo.vn (email)"
+        "student01@lexgo.vn (email)",
+        "pending01 (chờ xác minh email)"
       ]
     },
     {
@@ -72,6 +73,14 @@
         "Hoạt động",
         "Lỗi kết nối"
       ]
+    },
+    {
+      "label": "Bắt buộc xác minh email (EMAIL_VERIFICATION_REQUIRED)",
+      "values": [
+        "Tắt (mặc định)",
+        "Bật"
+      ],
+      "precondition": true
     }
   ],
   "confirms": [
@@ -110,7 +119,8 @@
         "401 \"Sai thông tin đăng nhập\"",
         "401 \"Tài khoản này đăng nhập bằng Google...\"",
         "403 \"Không có quyền truy cập trang quản trị\"",
-        "429 \"Thử lại sau 15 phút\""
+        "429 \"Thử lại sau 15 phút\"",
+        "403 \"Vui lòng xác minh email trước khi đăng nhập\""
       ]
     }
   ],
@@ -127,7 +137,8 @@
         "Ghi nhớ đăng nhập": "Không",
         "Số lần sai trước đó của tài khoản": "0",
         "Số lượt đăng nhập trước đó từ cùng IP": "Dưới ngưỡng (< 29)",
-        "Redis": "Hoạt động"
+        "Redis": "Hoạt động",
+        "Bắt buộc xác minh email (EMAIL_VERIFICATION_REQUIRED)": "Tắt (mặc định)"
       },
       "out": {
         "Kết quả": "Cấp access token + refresh token",
@@ -148,7 +159,8 @@
         "Ghi nhớ đăng nhập": "Có",
         "Số lần sai trước đó của tài khoản": "0",
         "Số lượt đăng nhập trước đó từ cùng IP": "Dưới ngưỡng (< 29)",
-        "Redis": "Hoạt động"
+        "Redis": "Hoạt động",
+        "Bắt buộc xác minh email (EMAIL_VERIFICATION_REQUIRED)": "Tắt (mặc định)"
       },
       "out": {
         "Kết quả": "Cấp access token + refresh token",
@@ -169,7 +181,8 @@
         "Ghi nhớ đăng nhập": "Không",
         "Số lần sai trước đó của tài khoản": "0",
         "Số lượt đăng nhập trước đó từ cùng IP": "Dưới ngưỡng (< 29)",
-        "Redis": "Hoạt động"
+        "Redis": "Hoạt động",
+        "Bắt buộc xác minh email (EMAIL_VERIFICATION_REQUIRED)": "Tắt (mặc định)"
       },
       "out": {
         "Kết quả": "Cấp access token + refresh token",
@@ -190,7 +203,8 @@
         "Ghi nhớ đăng nhập": "Không",
         "Số lần sai trước đó của tài khoản": "0",
         "Số lượt đăng nhập trước đó từ cùng IP": "Dưới ngưỡng (< 29)",
-        "Redis": "Hoạt động"
+        "Redis": "Hoạt động",
+        "Bắt buộc xác minh email (EMAIL_VERIFICATION_REQUIRED)": "Tắt (mặc định)"
       },
       "out": {
         "Kết quả": "Cấp access token + refresh token",
@@ -211,7 +225,8 @@
         "Ghi nhớ đăng nhập": "Không",
         "Số lần sai trước đó của tài khoản": "0",
         "Số lượt đăng nhập trước đó từ cùng IP": "Dưới ngưỡng (< 29)",
-        "Redis": "Hoạt động"
+        "Redis": "Hoạt động",
+        "Bắt buộc xác minh email (EMAIL_VERIFICATION_REQUIRED)": "Tắt (mặc định)"
       },
       "out": {
         "Kết quả": "-",
@@ -232,7 +247,8 @@
         "Ghi nhớ đăng nhập": "Không",
         "Số lần sai trước đó của tài khoản": "0",
         "Số lượt đăng nhập trước đó từ cùng IP": "Dưới ngưỡng (< 29)",
-        "Redis": "Hoạt động"
+        "Redis": "Hoạt động",
+        "Bắt buộc xác minh email (EMAIL_VERIFICATION_REQUIRED)": "Tắt (mặc định)"
       },
       "out": {
         "Kết quả": "-",
@@ -253,7 +269,8 @@
         "Ghi nhớ đăng nhập": "Không",
         "Số lần sai trước đó của tài khoản": "0",
         "Số lượt đăng nhập trước đó từ cùng IP": "Dưới ngưỡng (< 29)",
-        "Redis": "Hoạt động"
+        "Redis": "Hoạt động",
+        "Bắt buộc xác minh email (EMAIL_VERIFICATION_REQUIRED)": "Tắt (mặc định)"
       },
       "out": {
         "Kết quả": "-",
@@ -274,7 +291,8 @@
         "Ghi nhớ đăng nhập": "Không",
         "Số lần sai trước đó của tài khoản": "0",
         "Số lượt đăng nhập trước đó từ cùng IP": "Dưới ngưỡng (< 29)",
-        "Redis": "Hoạt động"
+        "Redis": "Hoạt động",
+        "Bắt buộc xác minh email (EMAIL_VERIFICATION_REQUIRED)": "Tắt (mặc định)"
       },
       "out": {
         "Kết quả": "-",
@@ -295,7 +313,8 @@
         "Ghi nhớ đăng nhập": "Không",
         "Số lần sai trước đó của tài khoản": "0",
         "Số lượt đăng nhập trước đó từ cùng IP": "Dưới ngưỡng (< 29)",
-        "Redis": "Hoạt động"
+        "Redis": "Hoạt động",
+        "Bắt buộc xác minh email (EMAIL_VERIFICATION_REQUIRED)": "Tắt (mặc định)"
       },
       "out": {
         "Kết quả": "-",
@@ -316,7 +335,8 @@
         "Ghi nhớ đăng nhập": "Không",
         "Số lần sai trước đó của tài khoản": "4",
         "Số lượt đăng nhập trước đó từ cùng IP": "Dưới ngưỡng (< 29)",
-        "Redis": "Hoạt động"
+        "Redis": "Hoạt động",
+        "Bắt buộc xác minh email (EMAIL_VERIFICATION_REQUIRED)": "Tắt (mặc định)"
       },
       "out": {
         "Kết quả": "-",
@@ -337,7 +357,8 @@
         "Ghi nhớ đăng nhập": "Không",
         "Số lần sai trước đó của tài khoản": "5",
         "Số lượt đăng nhập trước đó từ cùng IP": "Dưới ngưỡng (< 29)",
-        "Redis": "Hoạt động"
+        "Redis": "Hoạt động",
+        "Bắt buộc xác minh email (EMAIL_VERIFICATION_REQUIRED)": "Tắt (mặc định)"
       },
       "out": {
         "Kết quả": "-",
@@ -358,7 +379,8 @@
         "Ghi nhớ đăng nhập": "Không",
         "Số lần sai trước đó của tài khoản": "4",
         "Số lượt đăng nhập trước đó từ cùng IP": "Dưới ngưỡng (< 29)",
-        "Redis": "Hoạt động"
+        "Redis": "Hoạt động",
+        "Bắt buộc xác minh email (EMAIL_VERIFICATION_REQUIRED)": "Tắt (mặc định)"
       },
       "out": {
         "Kết quả": "Cấp access token + refresh token",
@@ -379,7 +401,8 @@
         "Ghi nhớ đăng nhập": "Không",
         "Số lần sai trước đó của tài khoản": "0",
         "Số lượt đăng nhập trước đó từ cùng IP": "29",
-        "Redis": "Hoạt động"
+        "Redis": "Hoạt động",
+        "Bắt buộc xác minh email (EMAIL_VERIFICATION_REQUIRED)": "Tắt (mặc định)"
       },
       "out": {
         "Kết quả": "Cấp access token + refresh token",
@@ -400,7 +423,8 @@
         "Ghi nhớ đăng nhập": "Không",
         "Số lần sai trước đó của tài khoản": "0",
         "Số lượt đăng nhập trước đó từ cùng IP": "30",
-        "Redis": "Hoạt động"
+        "Redis": "Hoạt động",
+        "Bắt buộc xác minh email (EMAIL_VERIFICATION_REQUIRED)": "Tắt (mặc định)"
       },
       "out": {
         "Kết quả": "-",
@@ -421,7 +445,8 @@
         "Ghi nhớ đăng nhập": "Không",
         "Số lần sai trước đó của tài khoản": "0",
         "Số lượt đăng nhập trước đó từ cùng IP": "Dưới ngưỡng (< 29)",
-        "Redis": "Lỗi kết nối"
+        "Redis": "Lỗi kết nối",
+        "Bắt buộc xác minh email (EMAIL_VERIFICATION_REQUIRED)": "Tắt (mặc định)"
       },
       "out": {
         "Kết quả": "Cấp access token + refresh token",
@@ -442,7 +467,8 @@
         "Ghi nhớ đăng nhập": "Không",
         "Số lần sai trước đó của tài khoản": "0",
         "Số lượt đăng nhập trước đó từ cùng IP": "Dưới ngưỡng (< 29)",
-        "Redis": "Hoạt động"
+        "Redis": "Hoạt động",
+        "Bắt buộc xác minh email (EMAIL_VERIFICATION_REQUIRED)": "Tắt (mặc định)"
       },
       "out": {
         "Kết quả": "Cấp access token + refresh token",
@@ -463,13 +489,58 @@
         "Ghi nhớ đăng nhập": "Không",
         "Số lần sai trước đó của tài khoản": "5 lần với \"STUDENT01\" (chữ hoa)",
         "Số lượt đăng nhập trước đó từ cùng IP": "Dưới ngưỡng (< 29)",
-        "Redis": "Hoạt động"
+        "Redis": "Hoạt động",
+        "Bắt buộc xác minh email (EMAIL_VERIFICATION_REQUIRED)": "Tắt (mặc định)"
       },
       "out": {
         "Kết quả": "-",
         "Hạn refresh token": "-",
         "Bộ đếm sai sau lượt này": "5",
         "Lỗi HTTP": "429 \"Thử lại sau 15 phút\""
+      }
+    },
+    {
+      "id": "UTCID18",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Bật xác minh email, tài khoản chưa xác minh -> 403, không tăng bộ đếm sai",
+      "in": {
+        "Tài khoản đăng nhập": "pending01 (chờ xác minh email)",
+        "Mật khẩu": "Đúng",
+        "Trang đăng nhập (portal)": "không gửi",
+        "Ghi nhớ đăng nhập": "Không",
+        "Số lần sai trước đó của tài khoản": "0",
+        "Số lượt đăng nhập trước đó từ cùng IP": "Dưới ngưỡng (< 29)",
+        "Redis": "Hoạt động",
+        "Bắt buộc xác minh email (EMAIL_VERIFICATION_REQUIRED)": "Bật"
+      },
+      "out": {
+        "Kết quả": "-",
+        "Hạn refresh token": "-",
+        "Bộ đếm sai sau lượt này": "0",
+        "Lỗi HTTP": "403 \"Vui lòng xác minh email trước khi đăng nhập\""
+      }
+    },
+    {
+      "id": "UTCID19",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Tắt xác minh email, tài khoản chưa xác minh -> đăng nhập được",
+      "in": {
+        "Tài khoản đăng nhập": "pending01 (chờ xác minh email)",
+        "Mật khẩu": "Đúng",
+        "Trang đăng nhập (portal)": "không gửi",
+        "Ghi nhớ đăng nhập": "Không",
+        "Số lần sai trước đó của tài khoản": "0",
+        "Số lượt đăng nhập trước đó từ cùng IP": "Dưới ngưỡng (< 29)",
+        "Redis": "Hoạt động",
+        "Bắt buộc xác minh email (EMAIL_VERIFICATION_REQUIRED)": "Tắt (mặc định)"
+      },
+      "out": {
+        "Kết quả": "Cấp access token + refresh token",
+        "Hạn refresh token": "7 ngày",
+        "Bộ đếm sai sau lượt này": "0",
+        "Lỗi HTTP": "Không có"
       }
     }
   ],
@@ -478,6 +549,13 @@
       "Tài khoản",
       "Tồn tại, active, có mật khẩu (theo username hoặc email)",
       "Không tồn tại / banned -> 401 chung; chỉ Google -> 401 riêng",
+      "-",
+      "-"
+    ],
+    [
+      "Xác minh email",
+      "Tắt: tài khoản chờ xác minh vẫn đăng nhập",
+      "Bật + chờ xác minh -> 403",
       "-",
       "-"
     ],

@@ -4,10 +4,10 @@
   "name": "AI Coach tư vấn",
   "uc": "UC10",
   "class": "ai-svc: services/coach_loop.py",
-  "function": "agent_loop(), needs_rewrite(), word_limit(), tidy()",
+  "function": "agent_loop(), needs_rewrite(), word_limit(), tidy(), rewrite_messages()",
   "created_by": "Phan Tấn Duy",
   "executed_by": "",
-  "loc": 44,
+  "loc": 54,
   "requirement": "AI Coach trả lời bằng vòng gọi tool có giới hạn: vòng đầu bắt buộc gọi tool lấy dữ liệu học viên, tối đa 4 lần gọi tool mỗi lượt (đếm cả gọi song song, lần vượt được trả \"skipped\"), tối đa 5 vòng; vòng cuối không gửi tool để buộc trả lời. Câu trả lời tối đa 150 từ (câu hỏi \"vì sao / làm sao\" 220, chế độ ngắn 90), vượt quá 15% hoặc có bảng / tiêu đề thì nhờ LLM viết gọn; chuẩn hóa nhỏ bằng code.",
   "precondition": "LLM được giả lập trong test (không gọi API thật); tool trả {\"ok\": 1}",
   "test_file": "apps/ai-svc/tests/test_coach_loop.py",
@@ -48,7 +48,8 @@
         "Có bảng Markdown",
         "Có tiêu đề #",
         "\"67 %\" + 4 dòng trống liền",
-        "-"
+        "-",
+        "Có bảng, cần viết gọn (giới hạn 150)"
       ]
     }
   ],
@@ -129,6 +130,14 @@
       ]
     },
     {
+      "label": "Lời nhắc viết gọn gửi LLM",
+      "values": [
+        "-",
+        "system + user \"tối đa 150 từ\", không bảng / tiêu đề, kèm nguyên văn"
+      ],
+      "group": "Return"
+    },
+    {
       "label": "Ngoại lệ",
       "group": "Exception",
       "values": [
@@ -157,6 +166,7 @@
         "Giới hạn từ": "-",
         "Cần viết lại": "-",
         "Sau chuẩn hóa": "-",
+        "Lời nhắc viết gọn gửi LLM": "-",
         "Ngoại lệ": "Không ném lỗi"
       },
       "same_as": "test_coach_loop.py::test_stops_after_max_tool_calls"
@@ -181,6 +191,7 @@
         "Giới hạn từ": "-",
         "Cần viết lại": "-",
         "Sau chuẩn hóa": "-",
+        "Lời nhắc viết gọn gửi LLM": "-",
         "Ngoại lệ": "Không ném lỗi"
       },
       "same_as": "test_coach_loop.py::test_parallel_calls_counted_and_extra_skipped"
@@ -205,6 +216,7 @@
         "Giới hạn từ": "-",
         "Cần viết lại": "-",
         "Sau chuẩn hóa": "-",
+        "Lời nhắc viết gọn gửi LLM": "-",
         "Ngoại lệ": "Không ném lỗi"
       },
       "same_as": "test_coach_loop.py::test_first_round_requires_tool"
@@ -229,6 +241,7 @@
         "Giới hạn từ": "-",
         "Cần viết lại": "-",
         "Sau chuẩn hóa": "-",
+        "Lời nhắc viết gọn gửi LLM": "-",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -252,6 +265,7 @@
         "Giới hạn từ": "-",
         "Cần viết lại": "-",
         "Sau chuẩn hóa": "-",
+        "Lời nhắc viết gọn gửi LLM": "-",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -275,6 +289,7 @@
         "Giới hạn từ": "-",
         "Cần viết lại": "-",
         "Sau chuẩn hóa": "-",
+        "Lời nhắc viết gọn gửi LLM": "-",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -298,6 +313,7 @@
         "Giới hạn từ": "-",
         "Cần viết lại": "-",
         "Sau chuẩn hóa": "-",
+        "Lời nhắc viết gọn gửi LLM": "-",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -321,6 +337,7 @@
         "Giới hạn từ": "150",
         "Cần viết lại": "-",
         "Sau chuẩn hóa": "-",
+        "Lời nhắc viết gọn gửi LLM": "-",
         "Ngoại lệ": "Không ném lỗi"
       },
       "same_as": "test_coach_loop.py::test_word_limit"
@@ -345,6 +362,7 @@
         "Giới hạn từ": "220",
         "Cần viết lại": "-",
         "Sau chuẩn hóa": "-",
+        "Lời nhắc viết gọn gửi LLM": "-",
         "Ngoại lệ": "Không ném lỗi"
       },
       "same_as": "test_coach_loop.py::test_word_limit"
@@ -369,6 +387,7 @@
         "Giới hạn từ": "90",
         "Cần viết lại": "-",
         "Sau chuẩn hóa": "-",
+        "Lời nhắc viết gọn gửi LLM": "-",
         "Ngoại lệ": "Không ném lỗi"
       },
       "same_as": "test_coach_loop.py::test_word_limit"
@@ -393,6 +412,7 @@
         "Giới hạn từ": "90",
         "Cần viết lại": "-",
         "Sau chuẩn hóa": "-",
+        "Lời nhắc viết gọn gửi LLM": "-",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -416,6 +436,7 @@
         "Giới hạn từ": "150",
         "Cần viết lại": "Không",
         "Sau chuẩn hóa": "-",
+        "Lời nhắc viết gọn gửi LLM": "-",
         "Ngoại lệ": "Không ném lỗi"
       },
       "same_as": "test_coach_loop.py::test_needs_rewrite"
@@ -440,6 +461,7 @@
         "Giới hạn từ": "150",
         "Cần viết lại": "Có",
         "Sau chuẩn hóa": "-",
+        "Lời nhắc viết gọn gửi LLM": "-",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -463,6 +485,7 @@
         "Giới hạn từ": "150",
         "Cần viết lại": "Có",
         "Sau chuẩn hóa": "-",
+        "Lời nhắc viết gọn gửi LLM": "-",
         "Ngoại lệ": "Không ném lỗi"
       },
       "same_as": "test_coach_loop.py::test_needs_rewrite"
@@ -487,6 +510,7 @@
         "Giới hạn từ": "150",
         "Cần viết lại": "Có",
         "Sau chuẩn hóa": "-",
+        "Lời nhắc viết gọn gửi LLM": "-",
         "Ngoại lệ": "Không ném lỗi"
       },
       "same_as": "test_coach_loop.py::test_needs_rewrite"
@@ -511,9 +535,34 @@
         "Giới hạn từ": "-",
         "Cần viết lại": "-",
         "Sau chuẩn hóa": "\"67%\", còn 1 dòng trống",
+        "Lời nhắc viết gọn gửi LLM": "-",
         "Ngoại lệ": "Không ném lỗi"
       },
       "same_as": "test_coach_loop.py::test_tidy"
+    },
+    {
+      "id": "UTCID17",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Câu trả lời cần viết lại -> lời nhắc system + user, tối đa 150 từ, cấm bảng / tiêu đề, kèm nguyên văn câu trả lời",
+      "in": {
+        "Phản hồi của LLM": "-",
+        "Câu hỏi của học viên": "-",
+        "Chế độ trả lời ngắn (brief)": "-",
+        "Câu trả lời đưa vào kiểm tra": "Có bảng, cần viết gọn (giới hạn 150)"
+      },
+      "out": {
+        "Câu trả lời trả về": "-",
+        "Số tool đã chạy": "-",
+        "Số lần gọi bị bỏ qua (skipped)": "-",
+        "Số vòng gọi LLM": "-",
+        "tool_choice các vòng": "-",
+        "Giới hạn từ": "-",
+        "Cần viết lại": "-",
+        "Sau chuẩn hóa": "-",
+        "Lời nhắc viết gọn gửi LLM": "system + user \"tối đa 150 từ\", không bảng / tiêu đề, kèm nguyên văn",
+        "Ngoại lệ": "Không ném lỗi"
+      }
     }
   ],
   "analysis": [

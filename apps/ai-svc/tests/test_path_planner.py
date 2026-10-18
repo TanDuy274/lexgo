@@ -1,15 +1,21 @@
-"""F2 – Sinh lộ trình cá nhân hóa (app/services/path_planner.py: select_stages, tasks_per_stage, weeks_left).
+"""F2 – Sinh lộ trình cá nhân hóa (app/services/path_planner.py): chọn chặng (select_stages, tasks_per_stage,
+weeks_left), nghe chép đầu chặng nghe (pick_dictation, add_dictation_tasks), đặt tên chặng (name_stages, LLM lỗi thì
+template) và giới hạn lập lại thủ công (claim_manual_replan).
 
 Mỗi test là một ca UTCID trong scripts/testing/specs/F2.json (sheet F2_LoTrinh của docs/testing/Lexgo_TestCase.xlsx);
-sửa ca ở một bên thì sửa cả hai. Chỉ test phần chọn nội dung (thuần), không gọi LLM / dịch vụ.
+sửa ca ở một bên thì sửa cả hai. Không gọi LLM / dịch vụ thật: LLM và đồng hồ được giả lập bằng monkeypatch.
 
 Chạy: cd apps/ai-svc && pytest tests/test_path_planner.py -v
 """
 from datetime import date
 
+import json
+
 import pytest
 
-from app.services.path_planner import select_stages, weeks_left
+from app.services import path_planner
+from app.services.path_planner import (add_dictation_tasks, claim_manual_replan, name_stages, select_stages,
+                                       template_texts, weeks_left)
 
 TODAY = date(2026, 10, 17)
 
@@ -162,3 +168,191 @@ def test_utcid17_strength_95_task_target_differs_from_facts():
     # Task giữ mục tiêu = mức hiện tại (95), còn facts (gửi LLM đặt tên chặng) bị chặn trần 90
     assert s["tasks"][0]["target_mastery_pct"] == 95.0
     assert s["facts"]["target_pct"] == 90
+
+
+# ─── Nghe chép đầu chặng nghe ────────────────────────────────────────────────
+
+def dictation_test(test_id: str, part: int, sentences: int, done: int = 0) -> dict:
+    """Một đề trong danh mục nghe chép (content-svc /internal/dictation/catalog)."""
+    return {"id": test_id, "parts": [{"partId": part, "sentences": sentences, "progress": {"done": done}}]}
+
+
+def listening_stages(dim: dict | None = None) -> list[dict]:
+    return select_stages(profile([dim or weak(dim_id=3)]), 60)
+
+
+def dictation_task(stage: dict) -> dict | None:
+    first = stage["tasks"][0]
+    return first if first["task_type"] == "dictation" else None
+
+
+def test_utcid18_weak_listening_part_starts_with_dictation():
+    stages = listening_stages()
+    add_dictation_tasks(stages, [dictation_test("T1", 3, 30)])
+    (s,) = stages
+    assert len(s["tasks"]) == 4
+    assert dictation_task(s) == {
+        "task_type": "dictation", "reference_id": "T1", "dimension_type": "part", "dimension_id": 3,
+        "dimension_name": "Part 3", "n_questions": 12, "estimated_duration_minutes": 9,
+    }
+    assert s["facts"]["dictation_sentences"] == 12
+    assert "Mở đầu bằng nghe chép 12 câu" in template_texts(s)["description"]
+
+
+def test_utcid19_prefers_test_not_started():
+    t1 = dictation_test("T1", 3, 30, done=5)
+    t1["parts"].insert(0, {"partId": 2, "sentences": 24, "progress": {"done": 0}})  # Part khác: bỏ qua
+    stages = listening_stages()
+    add_dictation_tasks(stages, [t1, dictation_test("T2", 3, 30)])
+    assert dictation_task(stages[0])["reference_id"] == "T2"
+
+
+def test_utcid20_exactly_4_sentences_left_is_still_picked():
+    stages = listening_stages()
+    add_dictation_tasks(stages, [dictation_test("T1", 3, 20, done=16)])
+    task = dictation_task(stages[0])
+    # n_questions là MỐC tiến độ (16 đã làm + 4 còn lại = 20), không phải số câu của lượt này
+    assert (task["n_questions"], task["estimated_duration_minutes"]) == (20, 5)
+    assert stages[0]["facts"]["dictation_sentences"] == 4
+
+
+def test_utcid21_only_3_sentences_left_is_skipped():
+    stages = listening_stages()
+    add_dictation_tasks(stages, [dictation_test("T1", 3, 20, done=17)])
+    assert dictation_task(stages[0]) is None
+    assert len(stages[0]["tasks"]) == 3
+    assert "dictation_sentences" not in stages[0]["facts"]
+
+
+def test_utcid22_both_started_prefers_lower_progress():
+    stages = listening_stages()
+    add_dictation_tasks(stages, [dictation_test("T1", 3, 30, done=10), dictation_test("T2", 3, 30, done=5),
+                                 dictation_test("T3", 3, 30, done=20)])
+    assert dictation_task(stages[0])["reference_id"] == "T2"
+
+
+def test_utcid23_reading_part_has_no_dictation():
+    stages = select_stages(profile([weak(dim_id=5)]), 60)
+    add_dictation_tasks(stages, [dictation_test("T1", 5, 30), dictation_test("T2", 3, 30)])
+    assert dictation_task(stages[0]) is None
+    assert len(stages[0]["tasks"]) == 3
+
+
+def test_utcid24_listening_format_uses_its_part():
+    fmt = {**weak(), "dimension_type": "listening_format", "dimension_id": 7, "name": "Câu hỏi Wh-", "part_id": 2}
+    stages = listening_stages(fmt)
+    add_dictation_tasks(stages, [dictation_test("T1", 2, 24)])
+    task = dictation_task(stages[0])
+    assert (task["dimension_type"], task["dimension_id"], task["dimension_name"]) == ("part", 2, "Part 2")
+
+
+def test_utcid25_empty_catalog_keeps_stage():
+    # content-svc lỗi → _dictation_catalog trả [] → chặng nghe vẫn có các lượt trắc nghiệm
+    stages = listening_stages()
+    add_dictation_tasks(stages, [])
+    assert dictation_task(stages[0]) is None
+    assert len(stages[0]["tasks"]) == 3
+
+
+# ─── Đặt tên chặng: LLM, lỗi thì template ───────────────────────────────────
+
+GOAL = {"target_score": 750}
+
+
+@pytest.fixture
+def fake_llm(monkeypatch):
+    """Thay llm_client.generate_json; `fake_llm.reply` là chuỗi trả về hoặc Exception để ném."""
+    class Fake:
+        reply: object = None
+        calls = 0
+
+        def __call__(self, system_prompt, user_prompt):
+            self.calls += 1
+            if isinstance(self.reply, Exception):
+                raise self.reply
+            return self.reply
+
+    fake = Fake()
+    monkeypatch.setattr(path_planner.llm_client, "generate_json", fake)
+    monkeypatch.setattr(path_planner.llm_client, "_last_model", "gemini-test")
+    return fake
+
+
+def weak_and_keep_stages():
+    return select_stages(profile([weak()], [strength(dim_id=2, mastery=85)]), 60)
+
+
+def test_utcid26_llm_names_every_stage(fake_llm):
+    stages = weak_and_keep_stages()
+    fake_llm.reply = json.dumps({"stages": [
+        {"title": "Chinh phục Part 5", "description": "Bạn đang đúng 38%, luyện dần lên 48%."},
+        {"title": "Giữ chắc Part 2", "description": "Duy trì 85% bằng các câu Khó."},
+    ]}, ensure_ascii=False)
+    texts, model = name_stages(stages, GOAL)
+    assert [t["title"] for t in texts] == ["Chinh phục Part 5", "Giữ chắc Part 2"]
+    assert model == "gemini-test"
+
+
+def test_utcid27_llm_error_falls_back_to_template(fake_llm):
+    stages = weak_and_keep_stages()
+    fake_llm.reply = RuntimeError("429 hết lượt")
+    texts, model = name_stages(stages, GOAL)
+    assert model == "template"
+    assert texts == [
+        {"title": "Củng cố Part 5",
+         "description": "Đúng 38%. Mục tiêu 48% qua các lượt luyện, bắt đầu từ mức Vừa."},
+        {"title": "Giữ phong độ Part 2",
+         "description": "Bạn đang đúng 85% ở phần này. Luyện mức Khó để giữ vững và nâng thêm."},
+    ]
+
+
+def test_utcid28_llm_returns_wrong_number_of_stages(fake_llm):
+    stages = weak_and_keep_stages()
+    one = {"title": "Một chặng", "description": "Mô tả."}
+    for named in ([one], [one, one, one]):  # thiếu chặng, thừa chặng
+        fake_llm.reply = json.dumps({"stages": named}, ensure_ascii=False)
+        texts, model = name_stages(stages, GOAL)
+        assert model == "template"
+        assert texts == [template_texts(s) for s in stages]
+
+
+def test_utcid29_llm_returns_blank_title(fake_llm):
+    stages = select_stages(profile([weak()]), 60)
+    fake_llm.reply = json.dumps({"stages": [{"title": "  ", "description": "Có mô tả nhưng thiếu tên."}]})
+    texts, model = name_stages(stages, GOAL)
+    assert (texts, model) == ([template_texts(stages[0])], "template")
+
+
+def test_utcid30_diagnostic_only_skips_llm(fake_llm):
+    stages = [{"kind": "diagnostic", "facts": {}, "tasks": []}]
+    texts, model = name_stages(stages, GOAL)
+    assert fake_llm.calls == 0
+    assert model == "template"
+    assert texts[0]["title"] == "Làm bài chẩn đoán"
+
+
+# ─── Giới hạn lập lại thủ công (60 giây) ────────────────────────────────────
+
+@pytest.fixture
+def clock(monkeypatch):
+    now = {"t": 1000.0}
+    monkeypatch.setattr(path_planner.time, "monotonic", lambda: now["t"])
+    monkeypatch.setattr(path_planner, "_last_manual_replan", {})
+    return now
+
+
+def test_utcid31_first_manual_replan_allowed(clock):
+    assert claim_manual_replan("u1") is True
+
+
+def test_utcid32_second_replan_within_60s_refused(clock):
+    assert claim_manual_replan("u1") is True
+    clock["t"] += 59.9
+    assert claim_manual_replan("u1") is False
+    assert claim_manual_replan("u2") is True  # người khác không bị ảnh hưởng
+
+
+def test_utcid33_replan_after_60s_allowed(clock):
+    assert claim_manual_replan("u1") is True
+    clock["t"] += 60
+    assert claim_manual_replan("u1") is True

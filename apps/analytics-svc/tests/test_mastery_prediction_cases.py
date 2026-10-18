@@ -1,5 +1,5 @@
 """F4 – Cập nhật mức thành thạo và dự đoán điểm (app/services/mastery.py: update_theta_se;
-app/services/prediction.py: skill_prediction, total_prediction).
+app/services/prediction.py: skill_prediction, total_prediction; app/services/score_conversion.py: raw_to_scaled).
 
 Mỗi test là một ca UTCID trong scripts/testing/specs/F4.json (sheet F4_MasteryDuDoan của docs/testing/Lexgo_TestCase.xlsx);
 sửa ca ở một bên thì sửa cả hai. Khác test_mastery.py / test_prediction.py (kiểm tính chất: tăng / giảm / hội tụ),
@@ -10,6 +10,7 @@ Chạy: cd apps/analytics-svc && pytest tests/test_mastery_prediction_cases.py -
 import pytest
 
 from app.services import mastery, prediction
+from app.services.score_conversion import raw_to_scaled
 from app.services.toeic_format import LISTENING_PARTS, READING_PARTS
 
 C5 = mastery.c_for_part(5)  # 0.25
@@ -131,3 +132,24 @@ def test_utcid19_total_interval_combined_by_root_sum_square():
     """Trùng ý test_prediction.py::test_total_prediction_adds_points."""
     total = prediction.total_prediction(interval(300, 260, 340), interval(250, 200, 300))
     assert total == interval(550, 485, 615)  # 550 ± √(40² + 50²) ≈ 550 ± 64 → làm tròn bội 5
+
+
+# ─── raw_to_scaled: số câu đúng kỳ vọng → điểm 5–495 ─────────────────────────
+# Qua skill_prediction không bao giờ chạm 2 biên (θ = −4 vẫn ≈ 26 câu, θ = 4 vẫn < 100 câu) → kiểm trực tiếp.
+
+def test_utcid20_raw_zero_gives_floor_5():
+    assert raw_to_scaled(0) == 5
+    assert raw_to_scaled(-3) == 5
+
+
+def test_utcid21_tiny_raw_rounds_to_0_but_floor_is_5():
+    assert raw_to_scaled(0.4) == 5  # 0,4 × 4,95 ≈ 2 → bội 5 gần nhất là 0 → sàn 5
+
+
+def test_utcid22_raw_rounded_to_multiple_of_5():
+    assert raw_to_scaled(50.4) == 250  # 50,4 × 4,95 ≈ 249
+
+
+def test_utcid23_raw_above_100_capped_at_495():
+    assert raw_to_scaled(100) == 495
+    assert raw_to_scaled(101) == 495

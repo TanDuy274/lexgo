@@ -96,6 +96,8 @@ describe('F5 – Đăng nhập và phân quyền', () => {
   let rateLimit: RateLimitService;
   let jwtSign: jest.Mock;
   let refreshSave: jest.Mock;
+  /** Dựng AuthService (có thể là bản nạp lại module, xem UTCID18) với repo / Redis giả của ca hiện tại */
+  let makeService: (Ctor: typeof AuthService) => AuthService;
 
   const makeUser = ({ roleNames, ...u }: Account): User =>
     ({
@@ -113,14 +115,16 @@ describe('F5 – Đăng nhập và phân quyền', () => {
     extra: Partial<LoginDto> = {},
   ) => service.login({ usernameOrEmail, password, ...extra } as LoginDto, IP);
 
-  /** Lỗi HTTP mà login() ném ra: [mã, thông báo] */
+  /** Lỗi HTTP mà login() ném ra: [mã, thông báo]. Nhận theo hình dạng HttpException (không dùng instanceof):
+   *  bản module nạp lại ở UTCID18 ném lỗi của một bản @nestjs/common khác. */
   const failure = async (p: Promise<unknown>): Promise<[number, string]> => {
     try {
       await p;
     } catch (e) {
-      if (!(e instanceof HttpException)) throw e;
-      const body = e.getResponse() as string | { message: string };
-      return [e.getStatus(), typeof body === 'string' ? body : body.message];
+      const err = e as Partial<HttpException>;
+      if (typeof err.getStatus !== 'function' || !err.getResponse) throw e;
+      const body = err.getResponse() as string | { message: string };
+      return [err.getStatus(), typeof body === 'string' ? body : body.message];
     }
     throw new Error('login() không ném lỗi');
   };
@@ -174,6 +178,12 @@ describe('F5 – Đăng nhập và phân quyền', () => {
         passwordHash: null as unknown as string,
         roleNames: ['student'],
       }),
+      makeUser({
+        username: 'pending01',
+        email: 'pending01@lexgo.vn',
+        status: 'pending_verify',
+        roleNames: ['student'],
+      }),
     ];
     const userRepo = {
       findOne: jest.fn(
@@ -190,17 +200,19 @@ describe('F5 – Đăng nhập và phân quyền', () => {
     refreshSave = jest.fn((e: unknown) => Promise.resolve(e));
     jwtSign = jest.fn(() => 'signed.jwt.token');
     rateLimit = new RateLimitService();
-    service = new AuthService(
-      userRepo as unknown as Repository<User>,
-      {} as never,
-      { save: refreshSave } as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      { sign: jwtSign } as unknown as JwtService,
-      {} as MailService,
-      rateLimit,
-    );
+    makeService = (Ctor) =>
+      new Ctor(
+        userRepo as unknown as Repository<User>,
+        {} as never,
+        { save: refreshSave } as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        { sign: jwtSign } as unknown as JwtService,
+        {} as MailService,
+        rateLimit,
+      );
+    service = makeService(AuthService);
   });
 
   afterEach(() => jest.restoreAllMocks());
@@ -341,5 +353,36 @@ describe('F5 – Đăng nhập và phân quyền', () => {
     const [status] = await failure(login('student01'));
     expect(status).toBe(429);
     expect(failCount('student01')).toBe(5);
+  });
+
+  /** EMAIL_VERIFICATION_REQUIRED đọc lúc nạp module → nạp lại auth.service với cờ cần thử */
+  const serviceWithVerification = (required: boolean) => {
+    const saved = process.env.EMAIL_VERIFICATION_REQUIRED;
+    process.env.EMAIL_VERIFICATION_REQUIRED = String(required);
+    try {
+      jest.isolateModules(() => {
+        const { AuthService: Fresh } =
+          jest.requireActual<typeof import('./auth.service')>('./auth.service');
+        service = makeService(Fresh);
+      });
+    } finally {
+      if (saved === undefined) delete process.env.EMAIL_VERIFICATION_REQUIRED;
+      else process.env.EMAIL_VERIFICATION_REQUIRED = saved;
+    }
+  };
+
+  it('UTCID18: bật xác minh email, tài khoản chưa xác minh → 403', async () => {
+    serviceWithVerification(true);
+    expect(await failure(login('pending01'))).toEqual([
+      403,
+      'Vui lòng xác minh email trước khi đăng nhập',
+    ]);
+    expect(failCount('pending01')).toBe(0);
+    expect(refreshSave).not.toHaveBeenCalled();
+  });
+
+  it('UTCID19: tắt xác minh email, tài khoản chưa xác minh → đăng nhập được', async () => {
+    serviceWithVerification(false);
+    await expect(login('pending01')).resolves.toHaveProperty('accessToken');
   });
 });

@@ -4,7 +4,7 @@
   "name": "Cập nhật mức thành thạo và dự đoán điểm",
   "uc": "UC06",
   "class": "analytics-svc: services/mastery.py, prediction.py",
-  "function": "update_theta_se(), skill_prediction(), total_prediction()",
+  "function": "update_theta_se(), skill_prediction(), total_prediction(), raw_to_scaled()",
   "created_by": "Phan Tấn Duy",
   "executed_by": "",
   "loc": 87,
@@ -87,6 +87,16 @@
         "Tổng Listening + Reading",
         "-"
       ]
+    },
+    {
+      "label": "Số câu đúng kỳ vọng khi quy đổi (raw)",
+      "values": [
+        "-",
+        "0 / -3",
+        "0,4",
+        "50,4",
+        "100 / 101"
+      ]
     }
   ],
   "confirms": [
@@ -135,6 +145,16 @@
       ]
     },
     {
+      "label": "Điểm quy đổi",
+      "values": [
+        "-",
+        "5",
+        "250",
+        "495"
+      ],
+      "group": "Return"
+    },
+    {
       "label": "Ngoại lệ",
       "group": "Exception",
       "values": [
@@ -157,12 +177,14 @@
         "Part của câu (c)": "Part 5 (c = 0,25)",
         "Độ trôi (drift)": "0",
         "Trạng thái Part khi dự đoán (θ, SE)": "-",
-        "Kỹ năng dự đoán": "-"
+        "Kỹ năng dự đoán": "-",
+        "Số câu đúng kỳ vọng khi quy đổi (raw)": "-"
       },
       "out": {
         "θ mới": "0.0723",
         "SE mới": "0.4909",
         "Điểm dự đoán: điểm (cận dưới - cận trên)": "-",
+        "Điểm quy đổi": "-",
         "Ngoại lệ": "Không ném lỗi"
       },
       "same_as": "test_mastery.py::test_correct_answer_increases_theta"
@@ -180,12 +202,14 @@
         "Part của câu (c)": "Part 5 (c = 0,25)",
         "Độ trôi (drift)": "0",
         "Trạng thái Part khi dự đoán (θ, SE)": "-",
-        "Kỹ năng dự đoán": "-"
+        "Kỹ năng dự đoán": "-",
+        "Số câu đúng kỳ vọng khi quy đổi (raw)": "-"
       },
       "out": {
         "θ mới": "-0.1205",
         "SE mới": "0.4909",
         "Điểm dự đoán: điểm (cận dưới - cận trên)": "-",
+        "Điểm quy đổi": "-",
         "Ngoại lệ": "Không ném lỗi"
       },
       "same_as": "test_mastery.py::test_wrong_answer_decreases_theta"
@@ -203,12 +227,14 @@
         "Part của câu (c)": "Part 5 (c = 0,25)",
         "Độ trôi (drift)": "0",
         "Trạng thái Part khi dự đoán (θ, SE)": "-",
-        "Kỹ năng dự đoán": "-"
+        "Kỹ năng dự đoán": "-",
+        "Số câu đúng kỳ vọng khi quy đổi (raw)": "-"
       },
       "out": {
         "θ mới": "0.2609",
         "SE mới": "0.9325",
         "Điểm dự đoán: điểm (cận dưới - cận trên)": "-",
+        "Điểm quy đổi": "-",
         "Ngoại lệ": "Không ném lỗi"
       },
       "same_as": "test_mastery.py::test_first_answer_starts_from_prior_se"
@@ -226,12 +252,14 @@
         "Part của câu (c)": "Part 5 (c = 0,25)",
         "Độ trôi (drift)": "0",
         "Trạng thái Part khi dự đoán (θ, SE)": "-",
-        "Kỹ năng dự đoán": "-"
+        "Kỹ năng dự đoán": "-",
+        "Số câu đúng kỳ vọng khi quy đổi (raw)": "-"
       },
       "out": {
         "θ mới": "0.0799",
         "SE mới": "0.4946",
         "Điểm dự đoán: điểm (cận dưới - cận trên)": "-",
+        "Điểm quy đổi": "-",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -248,12 +276,14 @@
         "Part của câu (c)": "Part 5 (c = 0,25)",
         "Độ trôi (drift)": "0",
         "Trạng thái Part khi dự đoán (θ, SE)": "-",
-        "Kỹ năng dự đoán": "-"
+        "Kỹ năng dự đoán": "-",
+        "Số câu đúng kỳ vọng khi quy đổi (raw)": "-"
       },
       "out": {
         "θ mới": "4.0",
         "SE mới": "0.5",
         "Điểm dự đoán: điểm (cận dưới - cận trên)": "-",
+        "Điểm quy đổi": "-",
         "Ngoại lệ": "Không ném lỗi"
       },
       "same_as": "test_mastery.py::test_theta_clamps_at_bounds"
@@ -271,12 +301,14 @@
         "Part của câu (c)": "Part 5 (c = 0,25)",
         "Độ trôi (drift)": "0",
         "Trạng thái Part khi dự đoán (θ, SE)": "-",
-        "Kỹ năng dự đoán": "-"
+        "Kỹ năng dự đoán": "-",
+        "Số câu đúng kỳ vọng khi quy đổi (raw)": "-"
       },
       "out": {
         "θ mới": "-4.0",
         "SE mới": "0.5",
         "Điểm dự đoán: điểm (cận dưới - cận trên)": "-",
+        "Điểm quy đổi": "-",
         "Ngoại lệ": "Không ném lỗi"
       },
       "same_as": "test_mastery.py::test_theta_clamps_at_bounds"
@@ -294,12 +326,14 @@
         "Part của câu (c)": "Part 5 (c = 0,25)",
         "Độ trôi (drift)": "0,004 (câu đầu của bài)",
         "Trạng thái Part khi dự đoán (θ, SE)": "-",
-        "Kỹ năng dự đoán": "-"
+        "Kỹ năng dự đoán": "-",
+        "Số câu đúng kỳ vọng khi quy đổi (raw)": "-"
       },
       "out": {
         "θ mới": "0.0734",
         "SE mới": "0.4946",
         "Điểm dự đoán: điểm (cận dưới - cận trên)": "-",
+        "Điểm quy đổi": "-",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -316,12 +350,14 @@
         "Part của câu (c)": "Part 2 (c = 0,33)",
         "Độ trôi (drift)": "0",
         "Trạng thái Part khi dự đoán (θ, SE)": "-",
-        "Kỹ năng dự đoán": "-"
+        "Kỹ năng dự đoán": "-",
+        "Số câu đúng kỳ vọng khi quy đổi (raw)": "-"
       },
       "out": {
         "θ mới": "0.061",
         "SE mới": "0.4923",
         "Điểm dự đoán: điểm (cận dưới - cận trên)": "-",
+        "Điểm quy đổi": "-",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -338,12 +374,14 @@
         "Part của câu (c)": "Part 5 (c = 0,25)",
         "Độ trôi (drift)": "0",
         "Trạng thái Part khi dự đoán (θ, SE)": "-",
-        "Kỹ năng dự đoán": "-"
+        "Kỹ năng dự đoán": "-",
+        "Số câu đúng kỳ vọng khi quy đổi (raw)": "-"
       },
       "out": {
         "θ mới": "-",
         "SE mới": "-",
         "Điểm dự đoán: điểm (cận dưới - cận trên)": "-",
+        "Điểm quy đổi": "-",
         "Ngoại lệ": "ZeroDivisionError"
       }
     },
@@ -360,12 +398,14 @@
         "Part của câu (c)": "-",
         "Độ trôi (drift)": "-",
         "Trạng thái Part khi dự đoán (θ, SE)": "Chưa có dữ liệu",
-        "Kỹ năng dự đoán": "Listening (Part 1-4)"
+        "Kỹ năng dự đoán": "Listening (Part 1-4)",
+        "Số câu đúng kỳ vọng khi quy đổi (raw)": "-"
       },
       "out": {
         "θ mới": "-",
         "SE mới": "-",
         "Điểm dự đoán: điểm (cận dưới - cận trên)": "315 (255-370)",
+        "Điểm quy đổi": "-",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -382,12 +422,14 @@
         "Part của câu (c)": "-",
         "Độ trôi (drift)": "-",
         "Trạng thái Part khi dự đoán (θ, SE)": "Chưa có dữ liệu",
-        "Kỹ năng dự đoán": "Reading (Part 5-7)"
+        "Kỹ năng dự đoán": "Reading (Part 5-7)",
+        "Số câu đúng kỳ vọng khi quy đổi (raw)": "-"
       },
       "out": {
         "θ mới": "-",
         "SE mới": "-",
         "Điểm dự đoán: điểm (cận dưới - cận trên)": "310 (240-375)",
+        "Điểm quy đổi": "-",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -404,12 +446,14 @@
         "Part của câu (c)": "-",
         "Độ trôi (drift)": "-",
         "Trạng thái Part khi dự đoán (θ, SE)": "θ 0, SE 0,8",
-        "Kỹ năng dự đoán": "Reading (Part 5-7)"
+        "Kỹ năng dự đoán": "Reading (Part 5-7)",
+        "Số câu đúng kỳ vọng khi quy đổi (raw)": "-"
       },
       "out": {
         "θ mới": "-",
         "SE mới": "-",
         "Điểm dự đoán: điểm (cận dưới - cận trên)": "310 (255-365)",
+        "Điểm quy đổi": "-",
         "Ngoại lệ": "Không ném lỗi"
       },
       "same_as": "test_prediction.py::test_skill_prediction_interval_contains_point_and_shrinks_with_se"
@@ -427,12 +471,14 @@
         "Part của câu (c)": "-",
         "Độ trôi (drift)": "-",
         "Trạng thái Part khi dự đoán (θ, SE)": "θ 0, SE 0,1",
-        "Kỹ năng dự đoán": "Reading (Part 5-7)"
+        "Kỹ năng dự đoán": "Reading (Part 5-7)",
+        "Số câu đúng kỳ vọng khi quy đổi (raw)": "-"
       },
       "out": {
         "θ mới": "-",
         "SE mới": "-",
         "Điểm dự đoán: điểm (cận dưới - cận trên)": "310 (300-315)",
+        "Điểm quy đổi": "-",
         "Ngoại lệ": "Không ném lỗi"
       },
       "same_as": "test_prediction.py::test_skill_prediction_interval_contains_point_and_shrinks_with_se"
@@ -450,12 +496,14 @@
         "Part của câu (c)": "-",
         "Độ trôi (drift)": "-",
         "Trạng thái Part khi dự đoán (θ, SE)": "θ 1, SE 0,3",
-        "Kỹ năng dự đoán": "Listening (Part 1-4)"
+        "Kỹ năng dự đoán": "Listening (Part 1-4)",
+        "Số câu đúng kỳ vọng khi quy đổi (raw)": "-"
       },
       "out": {
         "θ mới": "-",
         "SE mới": "-",
         "Điểm dự đoán: điểm (cận dưới - cận trên)": "400 (380-410)",
+        "Điểm quy đổi": "-",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -472,12 +520,14 @@
         "Part của câu (c)": "-",
         "Độ trôi (drift)": "-",
         "Trạng thái Part khi dự đoán (θ, SE)": "θ 4, SE 0,1",
-        "Kỹ năng dự đoán": "Reading (Part 5-7)"
+        "Kỹ năng dự đoán": "Reading (Part 5-7)",
+        "Số câu đúng kỳ vọng khi quy đổi (raw)": "-"
       },
       "out": {
         "θ mới": "-",
         "SE mới": "-",
         "Điểm dự đoán: điểm (cận dưới - cận trên)": "490 (490-490)",
+        "Điểm quy đổi": "-",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -494,12 +544,14 @@
         "Part của câu (c)": "-",
         "Độ trôi (drift)": "-",
         "Trạng thái Part khi dự đoán (θ, SE)": "θ -4, SE 0,1",
-        "Kỹ năng dự đoán": "Reading (Part 5-7)"
+        "Kỹ năng dự đoán": "Reading (Part 5-7)",
+        "Số câu đúng kỳ vọng khi quy đổi (raw)": "-"
       },
       "out": {
         "θ mới": "-",
         "SE mới": "-",
         "Điểm dự đoán: điểm (cận dưới - cận trên)": "130 (130-130)",
+        "Điểm quy đổi": "-",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -516,12 +568,14 @@
         "Part của câu (c)": "-",
         "Độ trôi (drift)": "-",
         "Trạng thái Part khi dự đoán (θ, SE)": "Chỉ Part 5: θ 1, SE 0,2",
-        "Kỹ năng dự đoán": "Reading (Part 5-7)"
+        "Kỹ năng dự đoán": "Reading (Part 5-7)",
+        "Số câu đúng kỳ vọng khi quy đổi (raw)": "-"
       },
       "out": {
         "θ mới": "-",
         "SE mới": "-",
         "Điểm dự đoán: điểm (cận dưới - cận trên)": "335 (275-395)",
+        "Điểm quy đổi": "-",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -538,12 +592,14 @@
         "Part của câu (c)": "-",
         "Độ trôi (drift)": "-",
         "Trạng thái Part khi dự đoán (θ, SE)": "L: θ 1, SE 0,3; R: θ 0, SE 0,1",
-        "Kỹ năng dự đoán": "Tổng Listening + Reading"
+        "Kỹ năng dự đoán": "Tổng Listening + Reading",
+        "Số câu đúng kỳ vọng khi quy đổi (raw)": "-"
       },
       "out": {
         "θ mới": "-",
         "SE mới": "-",
         "Điểm dự đoán: điểm (cận dưới - cận trên)": "710 (690-720)",
+        "Điểm quy đổi": "-",
         "Ngoại lệ": "Không ném lỗi"
       }
     },
@@ -560,15 +616,113 @@
         "Part của câu (c)": "-",
         "Độ trôi (drift)": "-",
         "Trạng thái Part khi dự đoán (θ, SE)": "L 300 (260-340); R 250 (200-300)",
-        "Kỹ năng dự đoán": "Tổng Listening + Reading"
+        "Kỹ năng dự đoán": "Tổng Listening + Reading",
+        "Số câu đúng kỳ vọng khi quy đổi (raw)": "-"
       },
       "out": {
         "θ mới": "-",
         "SE mới": "-",
         "Điểm dự đoán: điểm (cận dưới - cận trên)": "550 (485-615)",
+        "Điểm quy đổi": "-",
         "Ngoại lệ": "Không ném lỗi"
       },
       "same_as": "test_prediction.py::test_total_prediction_adds_points"
+    },
+    {
+      "id": "UTCID20",
+      "type": "B",
+      "cls": "VB",
+      "desc": "raw = 0 (và -3) -> điểm sàn 5",
+      "in": {
+        "θ trước khi làm": "-",
+        "SE trước khi làm": "-",
+        "Kết quả câu (y)": "-",
+        "Độ khó câu (b)": "-",
+        "Part của câu (c)": "-",
+        "Độ trôi (drift)": "-",
+        "Trạng thái Part khi dự đoán (θ, SE)": "-",
+        "Kỹ năng dự đoán": "-",
+        "Số câu đúng kỳ vọng khi quy đổi (raw)": "0 / -3"
+      },
+      "out": {
+        "θ mới": "-",
+        "SE mới": "-",
+        "Điểm dự đoán: điểm (cận dưới - cận trên)": "-",
+        "Điểm quy đổi": "5",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID21",
+      "type": "B",
+      "cls": "VB",
+      "desc": "raw = 0,4 -> làm tròn bội 5 ra 0 nhưng sàn là 5",
+      "in": {
+        "θ trước khi làm": "-",
+        "SE trước khi làm": "-",
+        "Kết quả câu (y)": "-",
+        "Độ khó câu (b)": "-",
+        "Part của câu (c)": "-",
+        "Độ trôi (drift)": "-",
+        "Trạng thái Part khi dự đoán (θ, SE)": "-",
+        "Kỹ năng dự đoán": "-",
+        "Số câu đúng kỳ vọng khi quy đổi (raw)": "0,4"
+      },
+      "out": {
+        "θ mới": "-",
+        "SE mới": "-",
+        "Điểm dự đoán: điểm (cận dưới - cận trên)": "-",
+        "Điểm quy đổi": "5",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID22",
+      "type": "N",
+      "cls": "VP",
+      "desc": "raw = 50,4 (≈ 249) -> làm tròn bội 5 ra 250",
+      "in": {
+        "θ trước khi làm": "-",
+        "SE trước khi làm": "-",
+        "Kết quả câu (y)": "-",
+        "Độ khó câu (b)": "-",
+        "Part của câu (c)": "-",
+        "Độ trôi (drift)": "-",
+        "Trạng thái Part khi dự đoán (θ, SE)": "-",
+        "Kỹ năng dự đoán": "-",
+        "Số câu đúng kỳ vọng khi quy đổi (raw)": "50,4"
+      },
+      "out": {
+        "θ mới": "-",
+        "SE mới": "-",
+        "Điểm dự đoán: điểm (cận dưới - cận trên)": "-",
+        "Điểm quy đổi": "250",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID23",
+      "type": "B",
+      "cls": "IB",
+      "desc": "raw = 100 và 101 (vượt 100 câu) -> trần 495",
+      "in": {
+        "θ trước khi làm": "-",
+        "SE trước khi làm": "-",
+        "Kết quả câu (y)": "-",
+        "Độ khó câu (b)": "-",
+        "Part của câu (c)": "-",
+        "Độ trôi (drift)": "-",
+        "Trạng thái Part khi dự đoán (θ, SE)": "-",
+        "Kỹ năng dự đoán": "-",
+        "Số câu đúng kỳ vọng khi quy đổi (raw)": "100 / 101"
+      },
+      "out": {
+        "θ mới": "-",
+        "SE mới": "-",
+        "Điểm dự đoán: điểm (cận dưới - cận trên)": "-",
+        "Điểm quy đổi": "495",
+        "Ngoại lệ": "Không ném lỗi"
+      }
     }
   ],
   "analysis": [
@@ -620,6 +774,13 @@
       "-",
       "SE nhỏ -> khoảng hẹp",
       "-"
+    ],
+    [
+      "Quy đổi raw -> điểm",
+      "0 < raw <= 100: raw x 4,95 làm tròn bội 5",
+      "-",
+      "raw = 0 -> 5; raw 0,4 -> 5 (sàn)",
+      "raw > 100 -> 495 (trần)"
     ]
   ],
   "hide_in_summary": [

@@ -236,4 +236,110 @@ describe('F7 – Duyệt câu hỏi', () => {
     );
     expect(save).not.toHaveBeenCalled();
   });
+
+  // ─── Luật duyệt theo Part (approvalIssues / structureIssues) ───────────────
+
+  /** Duyệt câu phải bị chặn với đúng danh sách lỗi, không lưu */
+  const expectIssues = async (issues: string[]) => {
+    expect(await badRequest(review({ status: 'approved' }))).toEqual({
+      message: 'Câu hỏi chưa đủ điều kiện duyệt.',
+      issues,
+    });
+    expect(save).not.toHaveBeenCalled();
+  };
+  const expectApproved = async () => {
+    await expect(review({ status: 'approved' })).resolves.toHaveProperty(
+      'status',
+      'approved',
+    );
+    expect(save).toHaveBeenCalledTimes(1);
+  };
+  const listeningGroup = (audioUrl: string | null) =>
+    ({ id: 'g1', audioUrl, imageUrl: null }) as unknown as Question['passage'];
+
+  it('UTCID15: Part 1 thiếu ảnh và audio → 400', async () => {
+    question = validQuestion({ part: { code: 'P1' } as Question['part'] });
+    await expectIssues(['Part 1 cần ảnh.', 'Part 1 cần audio.']);
+  });
+
+  it('UTCID16: Part 1 có ảnh và audio → duyệt được', async () => {
+    question = validQuestion({
+      part: { code: 'P1' } as Question['part'],
+      imageUrl: 'images/p1.jpg',
+      audioUrl: 'audio/p1.mp3',
+      grammarTopics: [],
+    });
+    await expectApproved();
+  });
+
+  it('UTCID17: Part 2 có 4 đáp án (cần 3) và thiếu audio → 400', async () => {
+    question = validQuestion({ part: { code: 'P2' } as Question['part'] });
+    await expectIssues([
+      'Part 2 cần 3 đáp án (đang có 4).',
+      'Part 2 cần audio.',
+    ]);
+  });
+
+  it('UTCID18: Part 2 có 3 đáp án và audio → duyệt được', async () => {
+    question = validQuestion({
+      part: { code: 'P2' } as Question['part'],
+      audioUrl: 'audio/p2.mp3',
+    });
+    choiceRows = choices().slice(0, 3);
+    await expectApproved();
+  });
+
+  it('UTCID19: câu Part 3 không thuộc nhóm nào → 400', async () => {
+    question = validQuestion({ part: { code: 'P3' } as Question['part'] });
+    await expectIssues(['Part 3 phải thuộc một nhóm câu (đoạn văn/bài nghe).']);
+  });
+
+  it('UTCID20: câu Part 4 thuộc nhóm nhưng bài nghe chưa có audio → 400', async () => {
+    question = validQuestion({
+      part: { code: 'P4' } as Question['part'],
+      passage: listeningGroup(null),
+    });
+    await expectIssues(['Bài nghe của nhóm chưa có audio.']);
+  });
+
+  it('UTCID21: câu Part 7 thuộc nhóm (không cần audio) → duyệt được', async () => {
+    question = validQuestion({
+      part: { code: 'P7' } as Question['part'],
+      passage: listeningGroup(null),
+      grammarTopics: [],
+    });
+    await expectApproved();
+  });
+
+  it('UTCID22: câu Part 5 không có chỗ trống → 400', async () => {
+    question = validQuestion({
+      content: 'The quarterly report is due Friday.',
+    });
+    await expectIssues(['Câu Part 5 cần chỗ trống (-------).']);
+  });
+
+  it('UTCID23: chưa có độ khó → 400', async () => {
+    question = validQuestion({ difficulty: null as unknown as string });
+    await expectIssues(['Chưa có độ khó.']);
+  });
+
+  it('UTCID24: câu Part 5 không gắn chủ đề ngữ pháp / từ vựng → 400', async () => {
+    question = validQuestion({ grammarTopics: [], vocabTopics: [] });
+    await expectIssues([
+      'Part 5/6 cần ít nhất 1 chủ đề ngữ pháp hoặc từ vựng.',
+    ]);
+  });
+
+  it('UTCID25: câu Part 5 chỉ gắn chủ đề từ vựng → duyệt được', async () => {
+    question = validQuestion({
+      grammarTopics: [],
+      vocabTopics: [{ id: 3 }] as Question['vocabTopics'],
+    });
+    await expectApproved();
+  });
+
+  it('UTCID26: câu chưa chọn Part → 400', async () => {
+    question = validQuestion({ part: null as unknown as Question['part'] });
+    await expectIssues(['Chưa chọn Part.']);
+  });
 });

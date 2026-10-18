@@ -522,4 +522,26 @@ describe('F8 – Kiểm tra đề trước khi xuất bản', () => {
       warnings: ['Part 7 nên xếp bài đơn → bộ đôi → bộ ba.'],
     });
   });
+
+  it('UTCID30: 1 câu trong nhóm còn chờ duyệt (pending) → cả nhóm chưa duyệt', () => {
+    expect(
+      checkFull((p) => {
+        p.P3[0][1].reviewStatus = 'pending' as Q['reviewStatus'];
+      }),
+    ).toEqual({
+      blocking: ['3 câu chưa được duyệt (P3-G01).'],
+      warnings: [],
+    });
+  });
+
+  it('UTCID31: Part 7 chỉ có 4 bộ nhiều văn bản → chặn', () => {
+    expect(checkFull((p) => p.P7.pop())).toEqual({
+      blocking: [
+        'Part 7 có 14 nhóm, cần 15.',
+        'Part 7 có 49 câu, cần 54.',
+        'Part 7 cần 5 bộ nhiều văn bản (đang có 4).',
+      ],
+      warnings: [],
+    });
+  });
 });

@@ -25,7 +25,8 @@
     ["30/10/2026", "0.4", "F9", "A", "Thiết kế test case F9 - Nộp bài và chấm đáp án (24 ca) và test tự động", "attempts.service.ts, scoring.service.ts, content-svc.client.ts; attempt-submit.spec.ts"],
     ["30/10/2026", "0.4", "F10", "A", "Thiết kế test case F10 - Phiên đăng nhập và mật khẩu (33 ca) và test tự động", "auth.service.ts, rate-limit.service.ts; auth.session.spec.ts"],
     ["30/10/2026", "0.4", "F11", "A", "Thiết kế test case F11 - Xác thực ở gateway và nhật ký quản trị (27 ca) và test tự động", "jwt-auth.guard.ts, audit.interceptor.ts, audit.service.ts; gateway-auth-audit.spec.ts"],
-    ["30/10/2026", "0.4", "F12", "A", "Thiết kế test case F12 - Ghi nhận bài làm vào analytics (24 ca) và test tự động", "attempt_consumer.py; test_attempt_consumer.py"]
+    ["30/10/2026", "0.4", "F12", "A", "Thiết kế test case F12 - Ghi nhận bài làm vào analytics (24 ca) và test tự động", "attempt_consumer.py; test_attempt_consumer.py"],
+    ["30/10/2026", "0.4", "F13", "A", "Thiết kế test case F13 - Kiểm câu hỏi AI sinh (32 ca) và test tự động", "question_generator.py; test_question_issues.py"]
   ],
   "functions": [
     {"code": "F1", "name": "Chấm điểm và quy đổi điểm TOEIC", "uc": "UC01, UC02, UC03",
@@ -75,6 +76,10 @@
     {"code": "F12", "name": "Ghi nhận bài làm vào analytics", "uc": "UC04, UC06",
      "class": "analytics-svc: consumers/attempt_consumer.py", "function": "_handle(), handle_message(), _park_failed()",
      "desc": "Mỗi bài nộp xử lý đúng một lần; cập nhật năng lực, thống kê, dự đoán điểm; lỗi -> rollback + giữ message ở queue lỗi",
-     "pre": "practice-svc đã chấm bài và gửi event attempt.submitted"}
+     "pre": "practice-svc đã chấm bài và gửi event attempt.submitted"},
+    {"code": "F13", "name": "Kiểm câu hỏi AI sinh", "uc": "UC07",
+     "class": "ai-svc: services/question_generator.py", "function": "question_issues(), group_issues(), _listening_issues()",
+     "desc": "Loại câu / nhóm câu LLM sinh sai chuẩn đề (đáp án, chỗ trống, dạng câu, đoạn văn P6, bài nghe P3/P4, câu graphic) trước khi lưu",
+     "pre": "Admin tạo lô sinh câu hỏi AI"}
   ]
 }

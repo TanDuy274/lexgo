@@ -1,5 +1,5 @@
 """
-Chạy test tự động của từng chức năng (F1–F8) và ghi kết quả vào scripts/testing/results/F<n>.json
+Chạy test tự động của từng chức năng (F1, F2, …) và ghi kết quả vào scripts/testing/results/F<n>.json
 (Status P/F, ngày chạy, Defect ID) để build_test_workbook.py điền vào hàng Result của sheet.
 
 Mỗi spec (specs/F<n>.json) có `test_file` = apps/<service>/<đường dẫn>; script chạy file đó trong apps/<service>:
@@ -103,7 +103,7 @@ def collect(spec: dict, pythons: dict[str, str], executed_by: str, today: str) -
 
 def main():
     meta = json.loads((SPECS / "functions.json").read_text(encoding="utf-8"))
-    ap = argparse.ArgumentParser(description="Chạy test F1–F8 và ghi scripts/testing/results/F<n>.json")
+    ap = argparse.ArgumentParser(description="Chạy test các chức năng và ghi scripts/testing/results/F<n>.json")
     ap.add_argument("codes", nargs="*", help="Mã chức năng (mặc định: mọi chức năng có spec)")
     ap.add_argument("--python", action="append", default=[], metavar="SERVICE=PATH",
                     help="Interpreter cho một service Python, vd. analytics-svc=.venv/bin/python")

@@ -3,8 +3,8 @@
   "project_code": "LEXGO",
   "creator": "Nguyễn Trung Hậu",
   "reviewer": "Phan Tấn Duy",
-  "issue_date": "17/10/2026",
-  "version": "0.3",
+  "issue_date": "30/10/2026",
+  "version": "0.4",
   "environment": "1. Docker Compose (Postgres + pgvector, Redis, RabbitMQ, MinIO, các service)\n2. Node.js 20 + Jest (NestJS), Python 3.11 + pytest (FastAPI)\n3. Trình duyệt Chrome (web-client, web-admin)\n4. GitHub Actions (ubuntu-latest) chạy lại test tự động",
   "changes": [
     ["17/10/2026", "0.1", "F1", "A", "Thiết kế test case F1 - Chấm điểm và quy đổi điểm TOEIC (13 ca)", "Báo cáo KLTN mục 1.4, 3.2; scaled-score.ts"],
@@ -21,7 +21,8 @@
     ["18/10/2026", "0.3", "F4", "M", "Bổ sung 4 ca (UTCID20-23): quy đổi raw -> điểm ở biên 0 và trên 100 câu", "score_conversion.py; test_mastery_prediction_cases.py"],
     ["18/10/2026", "0.3", "F5", "M", "Bổ sung 2 ca (UTCID18-19): tài khoản chờ xác minh email khi bật / tắt xác minh", "auth.service.ts; auth.login.spec.ts"],
     ["18/10/2026", "0.3", "F6", "M", "Bổ sung 1 ca (UTCID17): lời nhắc viết gọn câu trả lời", "coach_loop.py; test_coach_loop.py"],
-    ["18/10/2026", "0.3", "F8", "M", "Bổ sung 2 ca (UTCID30-31): câu pending trong nhóm, Part 7 thiếu bộ nhiều văn bản", "test-blueprint.ts; test-blueprint.spec.ts"]
+    ["18/10/2026", "0.3", "F8", "M", "Bổ sung 2 ca (UTCID30-31): câu pending trong nhóm, Part 7 thiếu bộ nhiều văn bản", "test-blueprint.ts; test-blueprint.spec.ts"],
+    ["30/10/2026", "0.4", "F9", "A", "Thiết kế test case F9 - Nộp bài và chấm đáp án (24 ca) và test tự động", "attempts.service.ts, scoring.service.ts, content-svc.client.ts; attempt-submit.spec.ts"]
   ],
   "functions": [
     {"code": "F1", "name": "Chấm điểm và quy đổi điểm TOEIC", "uc": "UC01, UC02, UC03",
@@ -55,6 +56,10 @@
     {"code": "F8", "name": "Dựng và xuất bản đề thi", "uc": "UC08",
      "class": "content-svc: tests/test-blueprint.ts", "function": "checkTest(), toItems(), targetsFor()",
      "desc": "Đề đủ cấu trúc theo khung mới được xuất bản",
-     "pre": "Có câu hỏi đã duyệt trong kho đề thi"}
+     "pre": "Có câu hỏi đã duyệt trong kho đề thi"},
+    {"code": "F9", "name": "Nộp bài và chấm đáp án", "uc": "UC01, UC02, UC03",
+     "class": "practice-svc: attempts/attempts.service.ts, scoring/scoring.service.ts", "function": "submitAttempt(), scoreAttempt(), fetchGrading()",
+     "desc": "Lấy đáp án từ content-svc trước khi lưu (lỗi -> 400 / 503, không lưu), chấm theo nhãn của phiên bản câu, ghi điểm, gửi event",
+     "pre": "Có đề đã xuất bản; content-svc hoạt động"}
   ]
 }

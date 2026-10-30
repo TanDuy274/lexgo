@@ -1,0 +1,890 @@
+{
+  "code": "F11",
+  "sheet": "F11_GatewayNhatKy",
+  "name": "Xác thực ở gateway và nhật ký quản trị",
+  "uc": "dùng chung (FR-25)",
+  "class": "api-gateway: auth/jwt-auth.guard.ts, audit/audit.interceptor.ts, audit/audit.service.ts",
+  "function": "JwtAuthGuard.canActivate(), AuditInterceptor.intercept(), AuditService.pickDetail(), context(), send()",
+  "created_by": "Phan Tấn Duy",
+  "executed_by": "",
+  "loc": 164,
+  "requirement": "Gateway đọc access token từ cookie access_token, kiểm chữ ký RS256 bằng JWT_PUBLIC_KEY: hợp lệ thì gắn req.user và chuyển thành header Authorization: Bearer cho service phía sau; không có / sai / hết hạn -> 401 (route @Public() vẫn cho qua nhưng không gắn user). Header x-internal-secret của client luôn bị gỡ. FR-25: mọi request POST / PUT / PATCH / DELETE của admin / content_manager được ghi nhật ký sau khi trả response (kèm mã kết quả, kể cả bị từ chối), trừ các POST chỉ đọc / AI trong danh sách bỏ qua; đường dẫn bỏ query string. Chi tiết chỉ lấy các trường cho phép (không bao giờ ghi mật khẩu / token), chuỗi cắt 200 ký tự, mảng ghi số phần tử. Gửi nhật ký sang user-svc lỗi thì chỉ cảnh báo, không làm hỏng thao tác.",
+  "precondition": "Cặp khóa RSA sinh trong test (user-svc ký, gateway kiểm); tài khoản admin01, cm01 (content_manager), student01; request / response express và user-svc giả lập",
+  "test_file": "apps/api-gateway/src/modules/audit/gateway-auth-audit.spec.ts",
+  "conditions": [
+    {
+      "label": "Thành phần",
+      "values": [
+        "JwtAuthGuard",
+        "AuditInterceptor",
+        "AuditService"
+      ]
+    },
+    {
+      "label": "Loại route",
+      "values": [
+        "Cần đăng nhập",
+        "@Public() ở route",
+        "@Public() ở controller (proxy content-svc)",
+        "-"
+      ]
+    },
+    {
+      "label": "Cookie access_token",
+      "values": [
+        "Hợp lệ (RS256, đúng khóa)",
+        "Không có",
+        "Hết hạn",
+        "Ký bằng khóa khác",
+        "HS256 ký bằng public key",
+        "-"
+      ]
+    },
+    {
+      "label": "Header x-internal-secret từ client",
+      "values": [
+        "Không gửi",
+        "Có gửi",
+        "-"
+      ]
+    },
+    {
+      "label": "Người thực hiện (req.user)",
+      "values": [
+        "admin01",
+        "cm01 (content_manager)",
+        "student01",
+        "Chưa đăng nhập",
+        "-"
+      ]
+    },
+    {
+      "label": "Request",
+      "values": [
+        "POST /content-svc/questions",
+        "PATCH /content-svc/tests/t1/publish (bị từ chối 403)",
+        "DELETE /user-svc/users/u9",
+        "POST /practice-svc/attempts/submit",
+        "GET /content-svc/questions",
+        "POST /content-svc/questions/check?draft=1",
+        "POST /content-svc/questions/q1/explain",
+        "POST /ai-svc/coach/runs, /ai-svc/assist/question",
+        "POST /content-svc/questions/q1/approve",
+        "POST /content-svc/tests/import?mode=draft",
+        "PUT /content-svc/tests/t1, user-agent 500 ký tự",
+        "-"
+      ]
+    },
+    {
+      "label": "Dữ liệu chi tiết (body / query)",
+      "values": [
+        "title, difficulty",
+        "password, newPassword, accessToken, status, reason, part",
+        "note 250 ký tự, title toàn khoảng trắng, name rỗng",
+        "ids 30 phần tử; body là mảng 2 phần tử",
+        "query a: 101 ký tự, b: 100 ký tự",
+        "-"
+      ]
+    },
+    {
+      "label": "user-svc (nhận nhật ký)",
+      "values": [
+        "Hoạt động",
+        "Không phản hồi",
+        "-"
+      ]
+    }
+  ],
+  "confirms": [
+    {
+      "label": "Kết quả guard",
+      "group": "Return",
+      "values": [
+        "Cho qua",
+        "Từ chối",
+        "-"
+      ]
+    },
+    {
+      "label": "req.user và header Authorization",
+      "group": "Return",
+      "values": [
+        "Gắn user + Bearer <token>",
+        "Không gắn",
+        "-"
+      ]
+    },
+    {
+      "label": "Header x-internal-secret khi chuyển tiếp",
+      "group": "Return",
+      "values": [
+        "Đã gỡ",
+        "-"
+      ]
+    },
+    {
+      "label": "Nhật ký",
+      "group": "Return",
+      "values": [
+        "Ghi 1 dòng sau khi trả response",
+        "Ghi, statusCode 403",
+        "Ghi",
+        "Không ghi",
+        "Ghi, path bỏ query, detail.query",
+        "Ghi, userAgent cắt còn 300",
+        "-"
+      ]
+    },
+    {
+      "label": "Chi tiết được ghi (detail)",
+      "group": "Return",
+      "values": [
+        "{ title, difficulty, portal: admin }",
+        "{ status, reason, part }",
+        "{ note: 200 ký tự }",
+        "{ idsCount: 30 }; { itemsCount: 2 }",
+        "{ query: { b } }",
+        "-"
+      ]
+    },
+    {
+      "label": "Gửi sang user-svc",
+      "group": "Return",
+      "values": [
+        "POST /audit-logs/internal kèm x-internal-secret",
+        "Không ném lỗi, ghi cảnh báo",
+        "-"
+      ]
+    },
+    {
+      "label": "Lỗi",
+      "group": "Exception",
+      "values": [
+        "Không có",
+        "401 \"Chưa đăng nhập\"",
+        "401 \"Token không hợp lệ hoặc đã hết hạn\""
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "UTCID01",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Route cần đăng nhập, cookie hợp lệ -> cho qua, gắn req.user, thêm Authorization: Bearer cho service phía sau",
+      "in": {
+        "Thành phần": "JwtAuthGuard",
+        "Loại route": "Cần đăng nhập",
+        "Cookie access_token": "Hợp lệ (RS256, đúng khóa)",
+        "Header x-internal-secret từ client": "Không gửi",
+        "Người thực hiện (req.user)": "-",
+        "Request": "-",
+        "Dữ liệu chi tiết (body / query)": "-",
+        "user-svc (nhận nhật ký)": "-"
+      },
+      "out": {
+        "Kết quả guard": "Cho qua",
+        "req.user và header Authorization": "Gắn user + Bearer <token>",
+        "Header x-internal-secret khi chuyển tiếp": "-",
+        "Nhật ký": "-",
+        "Chi tiết được ghi (detail)": "-",
+        "Gửi sang user-svc": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID02",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Route cần đăng nhập, không có cookie -> 401",
+      "in": {
+        "Thành phần": "JwtAuthGuard",
+        "Loại route": "Cần đăng nhập",
+        "Cookie access_token": "Không có",
+        "Header x-internal-secret từ client": "Không gửi",
+        "Người thực hiện (req.user)": "-",
+        "Request": "-",
+        "Dữ liệu chi tiết (body / query)": "-",
+        "user-svc (nhận nhật ký)": "-"
+      },
+      "out": {
+        "Kết quả guard": "Từ chối",
+        "req.user và header Authorization": "Không gắn",
+        "Header x-internal-secret khi chuyển tiếp": "-",
+        "Nhật ký": "-",
+        "Chi tiết được ghi (detail)": "-",
+        "Gửi sang user-svc": "-",
+        "Lỗi": "401 \"Chưa đăng nhập\""
+      }
+    },
+    {
+      "id": "UTCID03",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Token đã hết hạn -> 401",
+      "in": {
+        "Thành phần": "JwtAuthGuard",
+        "Loại route": "Cần đăng nhập",
+        "Cookie access_token": "Hết hạn",
+        "Header x-internal-secret từ client": "Không gửi",
+        "Người thực hiện (req.user)": "-",
+        "Request": "-",
+        "Dữ liệu chi tiết (body / query)": "-",
+        "user-svc (nhận nhật ký)": "-"
+      },
+      "out": {
+        "Kết quả guard": "Từ chối",
+        "req.user và header Authorization": "Không gắn",
+        "Header x-internal-secret khi chuyển tiếp": "-",
+        "Nhật ký": "-",
+        "Chi tiết được ghi (detail)": "-",
+        "Gửi sang user-svc": "-",
+        "Lỗi": "401 \"Token không hợp lệ hoặc đã hết hạn\""
+      }
+    },
+    {
+      "id": "UTCID04",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Token ký bằng khóa khác (giả mạo) -> 401, không chuyển token xuống",
+      "in": {
+        "Thành phần": "JwtAuthGuard",
+        "Loại route": "Cần đăng nhập",
+        "Cookie access_token": "Ký bằng khóa khác",
+        "Header x-internal-secret từ client": "Không gửi",
+        "Người thực hiện (req.user)": "-",
+        "Request": "-",
+        "Dữ liệu chi tiết (body / query)": "-",
+        "user-svc (nhận nhật ký)": "-"
+      },
+      "out": {
+        "Kết quả guard": "Từ chối",
+        "req.user và header Authorization": "Không gắn",
+        "Header x-internal-secret khi chuyển tiếp": "-",
+        "Nhật ký": "-",
+        "Chi tiết được ghi (detail)": "-",
+        "Gửi sang user-svc": "-",
+        "Lỗi": "401 \"Token không hợp lệ hoặc đã hết hạn\""
+      }
+    },
+    {
+      "id": "UTCID05",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Token HS256 ký bằng public key (tấn công nhầm thuật toán) -> 401",
+      "in": {
+        "Thành phần": "JwtAuthGuard",
+        "Loại route": "Cần đăng nhập",
+        "Cookie access_token": "HS256 ký bằng public key",
+        "Header x-internal-secret từ client": "Không gửi",
+        "Người thực hiện (req.user)": "-",
+        "Request": "-",
+        "Dữ liệu chi tiết (body / query)": "-",
+        "user-svc (nhận nhật ký)": "-"
+      },
+      "out": {
+        "Kết quả guard": "Từ chối",
+        "req.user và header Authorization": "Không gắn",
+        "Header x-internal-secret khi chuyển tiếp": "-",
+        "Nhật ký": "-",
+        "Chi tiết được ghi (detail)": "-",
+        "Gửi sang user-svc": "-",
+        "Lỗi": "401 \"Token không hợp lệ hoặc đã hết hạn\""
+      }
+    },
+    {
+      "id": "UTCID06",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Route @Public(), không có cookie -> cho qua, không có user",
+      "in": {
+        "Thành phần": "JwtAuthGuard",
+        "Loại route": "@Public() ở route",
+        "Cookie access_token": "Không có",
+        "Header x-internal-secret từ client": "Không gửi",
+        "Người thực hiện (req.user)": "-",
+        "Request": "-",
+        "Dữ liệu chi tiết (body / query)": "-",
+        "user-svc (nhận nhật ký)": "-"
+      },
+      "out": {
+        "Kết quả guard": "Cho qua",
+        "req.user và header Authorization": "Không gắn",
+        "Header x-internal-secret khi chuyển tiếp": "-",
+        "Nhật ký": "-",
+        "Chi tiết được ghi (detail)": "-",
+        "Gửi sang user-svc": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID07",
+      "type": "B",
+      "cls": "IB",
+      "desc": "Route @Public(), token hết hạn -> vẫn cho qua nhưng không gắn user, không chuyển token xuống service",
+      "in": {
+        "Thành phần": "JwtAuthGuard",
+        "Loại route": "@Public() ở route",
+        "Cookie access_token": "Hết hạn",
+        "Header x-internal-secret từ client": "Không gửi",
+        "Người thực hiện (req.user)": "-",
+        "Request": "-",
+        "Dữ liệu chi tiết (body / query)": "-",
+        "user-svc (nhận nhật ký)": "-"
+      },
+      "out": {
+        "Kết quả guard": "Cho qua",
+        "req.user và header Authorization": "Không gắn",
+        "Header x-internal-secret khi chuyển tiếp": "-",
+        "Nhật ký": "-",
+        "Chi tiết được ghi (detail)": "-",
+        "Gửi sang user-svc": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID08",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Route @Public() (proxy content-svc), cookie hợp lệ -> vẫn gắn user + Bearer để content-svc biết vai trò",
+      "in": {
+        "Thành phần": "JwtAuthGuard",
+        "Loại route": "@Public() ở controller (proxy content-svc)",
+        "Cookie access_token": "Hợp lệ (RS256, đúng khóa)",
+        "Header x-internal-secret từ client": "Không gửi",
+        "Người thực hiện (req.user)": "-",
+        "Request": "-",
+        "Dữ liệu chi tiết (body / query)": "-",
+        "user-svc (nhận nhật ký)": "-"
+      },
+      "out": {
+        "Kết quả guard": "Cho qua",
+        "req.user và header Authorization": "Gắn user + Bearer <token>",
+        "Header x-internal-secret khi chuyển tiếp": "-",
+        "Nhật ký": "-",
+        "Chi tiết được ghi (detail)": "-",
+        "Gửi sang user-svc": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID09",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Client tự gửi x-internal-secret (route public lẫn route cần đăng nhập) -> bị gỡ trước khi chuyển tiếp",
+      "in": {
+        "Thành phần": "JwtAuthGuard",
+        "Loại route": "@Public() ở controller (proxy content-svc)",
+        "Cookie access_token": "Không có",
+        "Header x-internal-secret từ client": "Có gửi",
+        "Người thực hiện (req.user)": "-",
+        "Request": "-",
+        "Dữ liệu chi tiết (body / query)": "-",
+        "user-svc (nhận nhật ký)": "-"
+      },
+      "out": {
+        "Kết quả guard": "-",
+        "req.user và header Authorization": "-",
+        "Header x-internal-secret khi chuyển tiếp": "Đã gỡ",
+        "Nhật ký": "-",
+        "Chi tiết được ghi (detail)": "-",
+        "Gửi sang user-svc": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID10",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Admin POST tạo câu hỏi (cổng quản trị) -> ghi 1 dòng sau khi trả response: service, đường dẫn, mã, người làm",
+      "in": {
+        "Thành phần": "AuditInterceptor",
+        "Loại route": "-",
+        "Cookie access_token": "-",
+        "Header x-internal-secret từ client": "-",
+        "Người thực hiện (req.user)": "admin01",
+        "Request": "POST /content-svc/questions",
+        "Dữ liệu chi tiết (body / query)": "title, difficulty",
+        "user-svc (nhận nhật ký)": "-"
+      },
+      "out": {
+        "Kết quả guard": "-",
+        "req.user và header Authorization": "-",
+        "Header x-internal-secret khi chuyển tiếp": "-",
+        "Nhật ký": "Ghi 1 dòng sau khi trả response",
+        "Chi tiết được ghi (detail)": "{ title, difficulty, portal: admin }",
+        "Gửi sang user-svc": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID11",
+      "type": "N",
+      "cls": "VP",
+      "desc": "content_manager PATCH bị từ chối (403) -> vẫn ghi, kèm mã 403",
+      "in": {
+        "Thành phần": "AuditInterceptor",
+        "Loại route": "-",
+        "Cookie access_token": "-",
+        "Header x-internal-secret từ client": "-",
+        "Người thực hiện (req.user)": "cm01 (content_manager)",
+        "Request": "PATCH /content-svc/tests/t1/publish (bị từ chối 403)",
+        "Dữ liệu chi tiết (body / query)": "-",
+        "user-svc (nhận nhật ký)": "-"
+      },
+      "out": {
+        "Kết quả guard": "-",
+        "req.user và header Authorization": "-",
+        "Header x-internal-secret khi chuyển tiếp": "-",
+        "Nhật ký": "Ghi, statusCode 403",
+        "Chi tiết được ghi (detail)": "-",
+        "Gửi sang user-svc": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID12",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Admin DELETE -> ghi (service user-svc, path /users/u9)",
+      "in": {
+        "Thành phần": "AuditInterceptor",
+        "Loại route": "-",
+        "Cookie access_token": "-",
+        "Header x-internal-secret từ client": "-",
+        "Người thực hiện (req.user)": "admin01",
+        "Request": "DELETE /user-svc/users/u9",
+        "Dữ liệu chi tiết (body / query)": "-",
+        "user-svc (nhận nhật ký)": "-"
+      },
+      "out": {
+        "Kết quả guard": "-",
+        "req.user và header Authorization": "-",
+        "Header x-internal-secret khi chuyển tiếp": "-",
+        "Nhật ký": "Ghi",
+        "Chi tiết được ghi (detail)": "-",
+        "Gửi sang user-svc": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID13",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Học viên POST (nộp bài) -> không ghi",
+      "in": {
+        "Thành phần": "AuditInterceptor",
+        "Loại route": "-",
+        "Cookie access_token": "-",
+        "Header x-internal-secret từ client": "-",
+        "Người thực hiện (req.user)": "student01",
+        "Request": "POST /practice-svc/attempts/submit",
+        "Dữ liệu chi tiết (body / query)": "-",
+        "user-svc (nhận nhật ký)": "-"
+      },
+      "out": {
+        "Kết quả guard": "-",
+        "req.user và header Authorization": "-",
+        "Header x-internal-secret khi chuyển tiếp": "-",
+        "Nhật ký": "Không ghi",
+        "Chi tiết được ghi (detail)": "-",
+        "Gửi sang user-svc": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID14",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Admin GET (chỉ xem) -> không ghi",
+      "in": {
+        "Thành phần": "AuditInterceptor",
+        "Loại route": "-",
+        "Cookie access_token": "-",
+        "Header x-internal-secret từ client": "-",
+        "Người thực hiện (req.user)": "admin01",
+        "Request": "GET /content-svc/questions",
+        "Dữ liệu chi tiết (body / query)": "-",
+        "user-svc (nhận nhật ký)": "-"
+      },
+      "out": {
+        "Kết quả guard": "-",
+        "req.user và header Authorization": "-",
+        "Header x-internal-secret khi chuyển tiếp": "-",
+        "Nhật ký": "Không ghi",
+        "Chi tiết được ghi (detail)": "-",
+        "Gửi sang user-svc": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID15",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Chưa đăng nhập POST -> không ghi",
+      "in": {
+        "Thành phần": "AuditInterceptor",
+        "Loại route": "-",
+        "Cookie access_token": "-",
+        "Header x-internal-secret từ client": "-",
+        "Người thực hiện (req.user)": "Chưa đăng nhập",
+        "Request": "POST /content-svc/questions",
+        "Dữ liệu chi tiết (body / query)": "-",
+        "user-svc (nhận nhật ký)": "-"
+      },
+      "out": {
+        "Kết quả guard": "-",
+        "req.user và header Authorization": "-",
+        "Header x-internal-secret khi chuyển tiếp": "-",
+        "Nhật ký": "Không ghi",
+        "Chi tiết được ghi (detail)": "-",
+        "Gửi sang user-svc": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID16",
+      "type": "B",
+      "cls": "IB",
+      "desc": "POST chỉ đọc (kiểm tra bản nháp câu, có query string) -> không ghi",
+      "in": {
+        "Thành phần": "AuditInterceptor",
+        "Loại route": "-",
+        "Cookie access_token": "-",
+        "Header x-internal-secret từ client": "-",
+        "Người thực hiện (req.user)": "admin01",
+        "Request": "POST /content-svc/questions/check?draft=1",
+        "Dữ liệu chi tiết (body / query)": "-",
+        "user-svc (nhận nhật ký)": "-"
+      },
+      "out": {
+        "Kết quả guard": "-",
+        "req.user và header Authorization": "-",
+        "Header x-internal-secret khi chuyển tiếp": "-",
+        "Nhật ký": "Không ghi",
+        "Chi tiết được ghi (detail)": "-",
+        "Gửi sang user-svc": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID17",
+      "type": "B",
+      "cls": "IB",
+      "desc": "Admin xem lời giải AI của câu (/questions/:id/explain) -> không ghi",
+      "in": {
+        "Thành phần": "AuditInterceptor",
+        "Loại route": "-",
+        "Cookie access_token": "-",
+        "Header x-internal-secret từ client": "-",
+        "Người thực hiện (req.user)": "admin01",
+        "Request": "POST /content-svc/questions/q1/explain",
+        "Dữ liệu chi tiết (body / query)": "-",
+        "user-svc (nhận nhật ký)": "-"
+      },
+      "out": {
+        "Kết quả guard": "-",
+        "req.user và header Authorization": "-",
+        "Header x-internal-secret khi chuyển tiếp": "-",
+        "Nhật ký": "Không ghi",
+        "Chi tiết được ghi (detail)": "-",
+        "Gửi sang user-svc": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID18",
+      "type": "B",
+      "cls": "IB",
+      "desc": "Admin hỏi AI Coach / gợi ý soạn câu -> không ghi",
+      "in": {
+        "Thành phần": "AuditInterceptor",
+        "Loại route": "-",
+        "Cookie access_token": "-",
+        "Header x-internal-secret từ client": "-",
+        "Người thực hiện (req.user)": "admin01",
+        "Request": "POST /ai-svc/coach/runs, /ai-svc/assist/question",
+        "Dữ liệu chi tiết (body / query)": "-",
+        "user-svc (nhận nhật ký)": "-"
+      },
+      "out": {
+        "Kết quả guard": "-",
+        "req.user và header Authorization": "-",
+        "Header x-internal-secret khi chuyển tiếp": "-",
+        "Nhật ký": "Không ghi",
+        "Chi tiết được ghi (detail)": "-",
+        "Gửi sang user-svc": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID19",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Đường dẫn giống danh sách bỏ qua nhưng là thao tác ghi (/questions/q1/approve) -> vẫn ghi",
+      "in": {
+        "Thành phần": "AuditInterceptor",
+        "Loại route": "-",
+        "Cookie access_token": "-",
+        "Header x-internal-secret từ client": "-",
+        "Người thực hiện (req.user)": "admin01",
+        "Request": "POST /content-svc/questions/q1/approve",
+        "Dữ liệu chi tiết (body / query)": "-",
+        "user-svc (nhận nhật ký)": "-"
+      },
+      "out": {
+        "Kết quả guard": "-",
+        "req.user và header Authorization": "-",
+        "Header x-internal-secret khi chuyển tiếp": "-",
+        "Nhật ký": "Ghi",
+        "Chi tiết được ghi (detail)": "-",
+        "Gửi sang user-svc": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID20",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Có query string -> đường dẫn bỏ query, giá trị query ngắn vào chi tiết",
+      "in": {
+        "Thành phần": "AuditInterceptor",
+        "Loại route": "-",
+        "Cookie access_token": "-",
+        "Header x-internal-secret từ client": "-",
+        "Người thực hiện (req.user)": "admin01",
+        "Request": "POST /content-svc/tests/import?mode=draft",
+        "Dữ liệu chi tiết (body / query)": "-",
+        "user-svc (nhận nhật ký)": "-"
+      },
+      "out": {
+        "Kết quả guard": "-",
+        "req.user và header Authorization": "-",
+        "Header x-internal-secret khi chuyển tiếp": "-",
+        "Nhật ký": "Ghi, path bỏ query, detail.query",
+        "Chi tiết được ghi (detail)": "-",
+        "Gửi sang user-svc": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID21",
+      "type": "B",
+      "cls": "VB",
+      "desc": "user-agent dài hơn 300 ký tự -> cắt còn 300",
+      "in": {
+        "Thành phần": "AuditInterceptor",
+        "Loại route": "-",
+        "Cookie access_token": "-",
+        "Header x-internal-secret từ client": "-",
+        "Người thực hiện (req.user)": "admin01",
+        "Request": "PUT /content-svc/tests/t1, user-agent 500 ký tự",
+        "Dữ liệu chi tiết (body / query)": "-",
+        "user-svc (nhận nhật ký)": "-"
+      },
+      "out": {
+        "Kết quả guard": "-",
+        "req.user và header Authorization": "-",
+        "Header x-internal-secret khi chuyển tiếp": "-",
+        "Nhật ký": "Ghi, userAgent cắt còn 300",
+        "Chi tiết được ghi (detail)": "-",
+        "Gửi sang user-svc": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID22",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Body có mật khẩu / token -> chỉ ghi trường cho phép, không bao giờ ghi mật khẩu",
+      "in": {
+        "Thành phần": "AuditService",
+        "Loại route": "-",
+        "Cookie access_token": "-",
+        "Header x-internal-secret từ client": "-",
+        "Người thực hiện (req.user)": "-",
+        "Request": "-",
+        "Dữ liệu chi tiết (body / query)": "password, newPassword, accessToken, status, reason, part",
+        "user-svc (nhận nhật ký)": "-"
+      },
+      "out": {
+        "Kết quả guard": "-",
+        "req.user và header Authorization": "-",
+        "Header x-internal-secret khi chuyển tiếp": "-",
+        "Nhật ký": "-",
+        "Chi tiết được ghi (detail)": "{ status, reason, part }",
+        "Gửi sang user-svc": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID23",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Chuỗi 250 ký tự -> cắt còn 200; chuỗi rỗng / toàn khoảng trắng -> bỏ",
+      "in": {
+        "Thành phần": "AuditService",
+        "Loại route": "-",
+        "Cookie access_token": "-",
+        "Header x-internal-secret từ client": "-",
+        "Người thực hiện (req.user)": "-",
+        "Request": "-",
+        "Dữ liệu chi tiết (body / query)": "note 250 ký tự, title toàn khoảng trắng, name rỗng",
+        "user-svc (nhận nhật ký)": "-"
+      },
+      "out": {
+        "Kết quả guard": "-",
+        "req.user và header Authorization": "-",
+        "Header x-internal-secret khi chuyển tiếp": "-",
+        "Nhật ký": "-",
+        "Chi tiết được ghi (detail)": "{ note: 200 ký tự }",
+        "Gửi sang user-svc": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID24",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Trường mảng (duyệt hàng loạt) -> chỉ ghi số phần tử; body là mảng -> itemsCount",
+      "in": {
+        "Thành phần": "AuditService",
+        "Loại route": "-",
+        "Cookie access_token": "-",
+        "Header x-internal-secret từ client": "-",
+        "Người thực hiện (req.user)": "-",
+        "Request": "-",
+        "Dữ liệu chi tiết (body / query)": "ids 30 phần tử; body là mảng 2 phần tử",
+        "user-svc (nhận nhật ký)": "-"
+      },
+      "out": {
+        "Kết quả guard": "-",
+        "req.user và header Authorization": "-",
+        "Header x-internal-secret khi chuyển tiếp": "-",
+        "Nhật ký": "-",
+        "Chi tiết được ghi (detail)": "{ idsCount: 30 }; { itemsCount: 2 }",
+        "Gửi sang user-svc": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID25",
+      "type": "B",
+      "cls": "IB",
+      "desc": "Giá trị query dài hơn 100 ký tự -> bỏ; đúng 100 ký tự -> giữ",
+      "in": {
+        "Thành phần": "AuditService",
+        "Loại route": "-",
+        "Cookie access_token": "-",
+        "Header x-internal-secret từ client": "-",
+        "Người thực hiện (req.user)": "-",
+        "Request": "-",
+        "Dữ liệu chi tiết (body / query)": "query a: 101 ký tự, b: 100 ký tự",
+        "user-svc (nhận nhật ký)": "-"
+      },
+      "out": {
+        "Kết quả guard": "-",
+        "req.user và header Authorization": "-",
+        "Header x-internal-secret khi chuyển tiếp": "-",
+        "Nhật ký": "-",
+        "Chi tiết được ghi (detail)": "{ query: { b } }",
+        "Gửi sang user-svc": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID26",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Gửi nhật ký sang user-svc kèm x-internal-secret",
+      "in": {
+        "Thành phần": "AuditService",
+        "Loại route": "-",
+        "Cookie access_token": "-",
+        "Header x-internal-secret từ client": "-",
+        "Người thực hiện (req.user)": "-",
+        "Request": "-",
+        "Dữ liệu chi tiết (body / query)": "-",
+        "user-svc (nhận nhật ký)": "Hoạt động"
+      },
+      "out": {
+        "Kết quả guard": "-",
+        "req.user và header Authorization": "-",
+        "Header x-internal-secret khi chuyển tiếp": "-",
+        "Nhật ký": "-",
+        "Chi tiết được ghi (detail)": "-",
+        "Gửi sang user-svc": "POST /audit-logs/internal kèm x-internal-secret",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID27",
+      "type": "A",
+      "cls": "IP",
+      "desc": "user-svc không phản hồi -> không ném lỗi (không làm hỏng thao tác), chỉ ghi cảnh báo",
+      "in": {
+        "Thành phần": "AuditService",
+        "Loại route": "-",
+        "Cookie access_token": "-",
+        "Header x-internal-secret từ client": "-",
+        "Người thực hiện (req.user)": "-",
+        "Request": "-",
+        "Dữ liệu chi tiết (body / query)": "-",
+        "user-svc (nhận nhật ký)": "Không phản hồi"
+      },
+      "out": {
+        "Kết quả guard": "-",
+        "req.user và header Authorization": "-",
+        "Header x-internal-secret khi chuyển tiếp": "-",
+        "Nhật ký": "-",
+        "Chi tiết được ghi (detail)": "-",
+        "Gửi sang user-svc": "Không ném lỗi, ghi cảnh báo",
+        "Lỗi": "Không có"
+      }
+    }
+  ],
+  "analysis": [
+    [
+      "Cookie access_token",
+      "RS256, đúng khóa, còn hạn -> gắn user + Bearer",
+      "Không có / hết hạn / sai khóa / HS256 -> 401",
+      "-",
+      "-"
+    ],
+    [
+      "Route @Public()",
+      "Token hợp lệ -> vẫn gắn user",
+      "-",
+      "Không có token -> cho qua",
+      "Token lỗi -> cho qua, không gắn user"
+    ],
+    [
+      "x-internal-secret",
+      "-",
+      "Client tự gửi -> luôn gỡ",
+      "-",
+      "-"
+    ],
+    [
+      "Ghi nhật ký",
+      "POST / PUT / PATCH / DELETE của admin, content_manager (kể cả bị từ chối)",
+      "GET; học viên; chưa đăng nhập -> không ghi",
+      "Đường dẫn giống danh sách bỏ qua nhưng khác -> vẫn ghi",
+      "POST chỉ đọc / AI trong danh sách bỏ qua -> không ghi"
+    ],
+    [
+      "Chi tiết nhật ký",
+      "Chỉ trường cho phép",
+      "Mật khẩu / token -> không bao giờ ghi",
+      "Chuỗi <= 200, query <= 100 ký tự",
+      "Chuỗi 250 -> cắt 200; query 101 -> bỏ"
+    ],
+    [
+      "Gửi sang user-svc",
+      "Hoạt động -> POST kèm secret",
+      "Không phản hồi -> chỉ cảnh báo",
+      "-",
+      "-"
+    ]
+  ]
+}

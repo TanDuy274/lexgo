@@ -23,7 +23,8 @@
     ["18/10/2026", "0.3", "F6", "M", "Bổ sung 1 ca (UTCID17): lời nhắc viết gọn câu trả lời", "coach_loop.py; test_coach_loop.py"],
     ["18/10/2026", "0.3", "F8", "M", "Bổ sung 2 ca (UTCID30-31): câu pending trong nhóm, Part 7 thiếu bộ nhiều văn bản", "test-blueprint.ts; test-blueprint.spec.ts"],
     ["30/10/2026", "0.4", "F9", "A", "Thiết kế test case F9 - Nộp bài và chấm đáp án (24 ca) và test tự động", "attempts.service.ts, scoring.service.ts, content-svc.client.ts; attempt-submit.spec.ts"],
-    ["30/10/2026", "0.4", "F10", "A", "Thiết kế test case F10 - Phiên đăng nhập và mật khẩu (33 ca) và test tự động", "auth.service.ts, rate-limit.service.ts; auth.session.spec.ts"]
+    ["30/10/2026", "0.4", "F10", "A", "Thiết kế test case F10 - Phiên đăng nhập và mật khẩu (33 ca) và test tự động", "auth.service.ts, rate-limit.service.ts; auth.session.spec.ts"],
+    ["30/10/2026", "0.4", "F11", "A", "Thiết kế test case F11 - Xác thực ở gateway và nhật ký quản trị (27 ca) và test tự động", "jwt-auth.guard.ts, audit.interceptor.ts, audit.service.ts; gateway-auth-audit.spec.ts"]
   ],
   "functions": [
     {"code": "F1", "name": "Chấm điểm và quy đổi điểm TOEIC", "uc": "UC01, UC02, UC03",
@@ -65,6 +66,10 @@
     {"code": "F10", "name": "Phiên đăng nhập và mật khẩu", "uc": "dùng chung",
      "class": "user-svc: auth/auth.service.ts, rate-limit.service.ts", "function": "refresh(), logout(), register(), forgotPassword(), resetPassword(), changePassword()",
      "desc": "Refresh token xoay vòng (grace 10 giây, dùng lại -> xóa mọi phiên), đăng ký, quên / đặt lại / đổi mật khẩu",
-     "pre": "Hệ thống chạy bằng Docker Compose, có tài khoản seed"}
+     "pre": "Hệ thống chạy bằng Docker Compose, có tài khoản seed"},
+    {"code": "F11", "name": "Xác thực ở gateway và nhật ký quản trị", "uc": "dùng chung (FR-25)",
+     "class": "api-gateway: auth/jwt-auth.guard.ts, audit/audit.interceptor.ts", "function": "JwtAuthGuard.canActivate(), AuditInterceptor.intercept(), AuditService.pickDetail()",
+     "desc": "Cookie -> Bearer cho service phía sau, chặn token sai / hết hạn; ghi nhật ký thao tác của admin / content_manager, không ghi mật khẩu",
+     "pre": "Có tài khoản admin / content_manager"}
   ]
 }

@@ -1,0 +1,938 @@
+{
+  "code": "F12",
+  "sheet": "F12_GhiNhanBaiLam",
+  "name": "Ghi nhận bài làm vào analytics",
+  "uc": "UC04, UC06",
+  "class": "analytics-svc: consumers/attempt_consumer.py",
+  "function": "_handle(), handle_message(), _park_failed(), _parse_submitted_at(), _normalize_grammar_ids(), report_learning_path_progress()",
+  "created_by": "Phan Tấn Duy",
+  "executed_by": "",
+  "loc": 374,
+  "requirement": "Consumer nhận event attempt.submitted (có thể bọc {pattern, data} của NestJS). Thiếu / sai dạng userId, attemptId -> bỏ qua, không mở DB. Mỗi attempt chỉ xử lý một lần (claim attemptId; message gửi lại -> rollback, không ghi gì). Mỗi câu: lưu answer_event, cập nhật độ khó câu và năng lực các chiều (Part, từng chủ đề ngữ pháp đã bỏ trùng, dạng câu nghe chỉ với Part 1-4), thống kê dashboard cũ cộng dồn; câu thiếu Part bị bỏ, questionId sai dạng chỉ vào thống kê. Câu đề đo làm lại không tính vào năng lực; dự đoán tổng điểm chỉ ghi cho bài exam + full có tổng điểm và không làm lại đề đo. Lịch sử năng lực: đúng 1 dòng mỗi chiều của cả bài. Lỗi -> rollback, chép message sang attempt.submitted.failed (kèm lỗi, cắt 500 ký tự) và nack. Sau khi commit báo tiến độ lộ trình cho practice-svc (lỗi chỉ log) và gợi ý Part yếu.",
+  "precondition": "Session DB, RabbitMQ, practice-svc và thông báo giả lập; công thức năng lực (mastery.py) chạy thật; độ khó trung bình chiều năng lực = 0",
+  "test_file": "apps/analytics-svc/tests/test_attempt_consumer.py",
+  "conditions": [
+    {
+      "label": "Hàm được gọi",
+      "values": [
+        "_handle()",
+        "handle_message()",
+        "_parse_submitted_at()",
+        "_normalize_grammar_ids()",
+        "report_learning_path_progress()"
+      ]
+    },
+    {
+      "label": "userId / attemptId",
+      "values": [
+        "Hợp lệ",
+        "Thiếu userId",
+        "attemptId không phải UUID",
+        "-"
+      ]
+    },
+    {
+      "label": "Attempt đã xử lý trước đó",
+      "precondition": true,
+      "values": [
+        "Chưa",
+        "Rồi (message gửi lại)",
+        "-"
+      ]
+    },
+    {
+      "label": "Chế độ / điểm",
+      "values": [
+        "exam, full, có tổng điểm",
+        "practice",
+        "exam, full, totalScaled = null",
+        "-"
+      ]
+    },
+    {
+      "label": "Câu trả lời",
+      "values": [
+        "P1 đúng; P5 sai + P5 đúng (chủ đề 3)",
+        "1 câu P5",
+        "Câu đề đo đã gặp + câu đề đo mới",
+        "Chủ đề [5, 3, 3, null]; event cũ grammarTopicId 7",
+        "P3 dạng câu [12, 11]; P5 dạng câu [9]",
+        "1 câu thiếu Part + 1 câu P5",
+        "questionId sai dạng",
+        "2 câu P5 (đúng 1)",
+        "Đủ pool (exam / practice)",
+        "Có câu thiếu pool",
+        "10 câu P5, đúng 2",
+        "-"
+      ]
+    },
+    {
+      "label": "Dữ liệu sẵn có",
+      "precondition": true,
+      "values": [
+        "Chưa có",
+        "Thống kê P5: 4 câu, đúng 2",
+        "-"
+      ]
+    },
+    {
+      "label": "Sự cố",
+      "values": [
+        "Không",
+        "Lỗi DB giữa chừng",
+        "Xử lý lỗi, có kênh RabbitMQ",
+        "Xử lý lỗi, chưa có kênh",
+        "Xử lý lỗi, chép sang queue lỗi cũng lỗi",
+        "practice-svc không phản hồi",
+        "-"
+      ]
+    },
+    {
+      "label": "Giá trị đầu vào",
+      "values": [
+        "\"2026-10-30T03:00:00.000Z\"",
+        "\"2026-10-30T10:00:00+07:00\"",
+        "null / \"\" / \"30/10/2026\"",
+        "[5, 3, 3, null]; chỉ grammarTopicId 7; không có",
+        "-"
+      ]
+    }
+  ],
+  "confirms": [
+    {
+      "label": "Giao dịch DB",
+      "group": "Return",
+      "values": [
+        "Commit",
+        "Rollback, không ghi gì",
+        "Rollback, ném lỗi",
+        "Không mở DB",
+        "-"
+      ]
+    },
+    {
+      "label": "answer_events",
+      "group": "Return",
+      "values": [
+        "3 dòng",
+        "2 dòng (cả câu làm lại)",
+        "1 dòng (câu có Part)",
+        "Không có",
+        "Ghi",
+        "-"
+      ]
+    },
+    {
+      "label": "Chiều năng lực được cập nhật",
+      "group": "Return",
+      "values": [
+        "Part 1, Part 5, chủ đề 3",
+        "Part 5",
+        "Chủ đề 3, 5, 7 + Part 5",
+        "Dạng câu 11, 12 + Part 3, Part 5",
+        "Không có",
+        "-"
+      ]
+    },
+    {
+      "label": "Dự đoán tổng điểm (ScorePrediction)",
+      "group": "Return",
+      "values": [
+        "Ghi total = 600",
+        "Không ghi",
+        "-"
+      ]
+    },
+    {
+      "label": "Thống kê dashboard cũ (UserSkillStat)",
+      "group": "Return",
+      "values": [
+        "P5: 2 câu, đúng 1, 50%",
+        "Chỉ Part 5",
+        "P5: 1 câu, đúng 1",
+        "Cộng dồn: 6 câu, đúng 3, 50%",
+        "-"
+      ]
+    },
+    {
+      "label": "Báo tiến độ lộ trình / gợi ý Part yếu",
+      "group": "Return",
+      "values": [
+        "Báo tiến độ: P1 1 câu, P5 2 câu, chủ đề 3 2 câu",
+        "Không báo",
+        "Gợi ý luyện Part 5 (2/10)",
+        "Không ném lỗi, ghi cảnh báo",
+        "-"
+      ]
+    },
+    {
+      "label": "Hỏi câu kho đề (repeated_exam_items)",
+      "group": "Return",
+      "values": [
+        "exam_ids = câu có pool exam",
+        "exam_ids = null (hỏi content-svc)",
+        "-"
+      ]
+    },
+    {
+      "label": "Queue attempt.submitted.failed",
+      "group": "Return",
+      "values": [
+        "Chép message, x-error cắt 500 ký tự",
+        "Không chép",
+        "Chép lỗi, chỉ ghi log",
+        "-"
+      ]
+    },
+    {
+      "label": "Giá trị trả về",
+      "group": "Return",
+      "values": [
+        "2026-10-30 03:00 (UTC)",
+        "Thời điểm hiện tại (UTC)",
+        "[3, 5]; [7]; []",
+        "-"
+      ]
+    },
+    {
+      "label": "Lỗi",
+      "group": "Exception",
+      "values": [
+        "Không có",
+        "Ném lại lỗi (nack)"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "UTCID01",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Bài Full test (bọc {pattern, data}) -> commit: 3 sự kiện câu, năng lực 3 chiều (1 dòng lịch sử mỗi chiều), dự đoán điểm, báo tiến độ",
+      "in": {
+        "Hàm được gọi": "_handle()",
+        "userId / attemptId": "Hợp lệ",
+        "Attempt đã xử lý trước đó": "Chưa",
+        "Chế độ / điểm": "exam, full, có tổng điểm",
+        "Câu trả lời": "P1 đúng; P5 sai + P5 đúng (chủ đề 3)",
+        "Dữ liệu sẵn có": "Chưa có",
+        "Sự cố": "Không",
+        "Giá trị đầu vào": "-"
+      },
+      "out": {
+        "Giao dịch DB": "Commit",
+        "answer_events": "3 dòng",
+        "Chiều năng lực được cập nhật": "Part 1, Part 5, chủ đề 3",
+        "Dự đoán tổng điểm (ScorePrediction)": "Ghi total = 600",
+        "Thống kê dashboard cũ (UserSkillStat)": "P5: 2 câu, đúng 1, 50%",
+        "Báo tiến độ lộ trình / gợi ý Part yếu": "Báo tiến độ: P1 1 câu, P5 2 câu, chủ đề 3 2 câu",
+        "Hỏi câu kho đề (repeated_exam_items)": "-",
+        "Queue attempt.submitted.failed": "-",
+        "Giá trị trả về": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID02",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Thiếu userId -> bỏ qua event, không mở DB",
+      "in": {
+        "Hàm được gọi": "_handle()",
+        "userId / attemptId": "Thiếu userId",
+        "Attempt đã xử lý trước đó": "Chưa",
+        "Chế độ / điểm": "practice",
+        "Câu trả lời": "1 câu P5",
+        "Dữ liệu sẵn có": "Chưa có",
+        "Sự cố": "Không",
+        "Giá trị đầu vào": "-"
+      },
+      "out": {
+        "Giao dịch DB": "Không mở DB",
+        "answer_events": "-",
+        "Chiều năng lực được cập nhật": "-",
+        "Dự đoán tổng điểm (ScorePrediction)": "-",
+        "Thống kê dashboard cũ (UserSkillStat)": "-",
+        "Báo tiến độ lộ trình / gợi ý Part yếu": "Không báo",
+        "Hỏi câu kho đề (repeated_exam_items)": "-",
+        "Queue attempt.submitted.failed": "-",
+        "Giá trị trả về": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID03",
+      "type": "A",
+      "cls": "IP",
+      "desc": "attemptId không phải UUID -> bỏ qua event, không mở DB",
+      "in": {
+        "Hàm được gọi": "_handle()",
+        "userId / attemptId": "attemptId không phải UUID",
+        "Attempt đã xử lý trước đó": "Chưa",
+        "Chế độ / điểm": "practice",
+        "Câu trả lời": "1 câu P5",
+        "Dữ liệu sẵn có": "Chưa có",
+        "Sự cố": "Không",
+        "Giá trị đầu vào": "-"
+      },
+      "out": {
+        "Giao dịch DB": "Không mở DB",
+        "answer_events": "-",
+        "Chiều năng lực được cập nhật": "-",
+        "Dự đoán tổng điểm (ScorePrediction)": "-",
+        "Thống kê dashboard cũ (UserSkillStat)": "-",
+        "Báo tiến độ lộ trình / gợi ý Part yếu": "-",
+        "Hỏi câu kho đề (repeated_exam_items)": "-",
+        "Queue attempt.submitted.failed": "-",
+        "Giá trị trả về": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID04",
+      "type": "B",
+      "cls": "IB",
+      "desc": "Message gửi lại (attempt đã xử lý) -> rollback, không ghi gì, không báo lộ trình lần nữa",
+      "in": {
+        "Hàm được gọi": "_handle()",
+        "userId / attemptId": "Hợp lệ",
+        "Attempt đã xử lý trước đó": "Rồi (message gửi lại)",
+        "Chế độ / điểm": "exam, full, có tổng điểm",
+        "Câu trả lời": "1 câu P5",
+        "Dữ liệu sẵn có": "Chưa có",
+        "Sự cố": "Không",
+        "Giá trị đầu vào": "-"
+      },
+      "out": {
+        "Giao dịch DB": "Rollback, không ghi gì",
+        "answer_events": "Không có",
+        "Chiều năng lực được cập nhật": "-",
+        "Dự đoán tổng điểm (ScorePrediction)": "-",
+        "Thống kê dashboard cũ (UserSkillStat)": "-",
+        "Báo tiến độ lộ trình / gợi ý Part yếu": "Không báo",
+        "Hỏi câu kho đề (repeated_exam_items)": "-",
+        "Queue attempt.submitted.failed": "-",
+        "Giá trị trả về": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID05",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Bài luyện tập -> cập nhật năng lực, không ghi dự đoán tổng điểm",
+      "in": {
+        "Hàm được gọi": "_handle()",
+        "userId / attemptId": "Hợp lệ",
+        "Attempt đã xử lý trước đó": "Chưa",
+        "Chế độ / điểm": "practice",
+        "Câu trả lời": "1 câu P5",
+        "Dữ liệu sẵn có": "Chưa có",
+        "Sự cố": "Không",
+        "Giá trị đầu vào": "-"
+      },
+      "out": {
+        "Giao dịch DB": "Commit",
+        "answer_events": "-",
+        "Chiều năng lực được cập nhật": "Part 5",
+        "Dự đoán tổng điểm (ScorePrediction)": "Không ghi",
+        "Thống kê dashboard cũ (UserSkillStat)": "-",
+        "Báo tiến độ lộ trình / gợi ý Part yếu": "-",
+        "Hỏi câu kho đề (repeated_exam_items)": "-",
+        "Queue attempt.submitted.failed": "-",
+        "Giá trị trả về": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID06",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Đề một kỹ năng (totalScaled = null) -> không ghi dự đoán tổng điểm",
+      "in": {
+        "Hàm được gọi": "_handle()",
+        "userId / attemptId": "Hợp lệ",
+        "Attempt đã xử lý trước đó": "Chưa",
+        "Chế độ / điểm": "exam, full, totalScaled = null",
+        "Câu trả lời": "1 câu P5",
+        "Dữ liệu sẵn có": "Chưa có",
+        "Sự cố": "Không",
+        "Giá trị đầu vào": "-"
+      },
+      "out": {
+        "Giao dịch DB": "Commit",
+        "answer_events": "-",
+        "Chiều năng lực được cập nhật": "-",
+        "Dự đoán tổng điểm (ScorePrediction)": "Không ghi",
+        "Thống kê dashboard cũ (UserSkillStat)": "-",
+        "Báo tiến độ lộ trình / gợi ý Part yếu": "-",
+        "Hỏi câu kho đề (repeated_exam_items)": "-",
+        "Queue attempt.submitted.failed": "-",
+        "Giá trị trả về": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID07",
+      "type": "B",
+      "cls": "IB",
+      "desc": "Làm lại đề đo: câu đã gặp vẫn lưu sự kiện nhưng không vào năng lực / độ khó; không ghi dự đoán điểm",
+      "in": {
+        "Hàm được gọi": "_handle()",
+        "userId / attemptId": "Hợp lệ",
+        "Attempt đã xử lý trước đó": "Chưa",
+        "Chế độ / điểm": "exam, full, có tổng điểm",
+        "Câu trả lời": "Câu đề đo đã gặp + câu đề đo mới",
+        "Dữ liệu sẵn có": "Chưa có",
+        "Sự cố": "Không",
+        "Giá trị đầu vào": "-"
+      },
+      "out": {
+        "Giao dịch DB": "Commit",
+        "answer_events": "2 dòng (cả câu làm lại)",
+        "Chiều năng lực được cập nhật": "Part 5",
+        "Dự đoán tổng điểm (ScorePrediction)": "Không ghi",
+        "Thống kê dashboard cũ (UserSkillStat)": "-",
+        "Báo tiến độ lộ trình / gợi ý Part yếu": "-",
+        "Hỏi câu kho đề (repeated_exam_items)": "-",
+        "Queue attempt.submitted.failed": "-",
+        "Giá trị trả về": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID08",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Chủ đề ngữ pháp bỏ trùng, bỏ null, sắp xếp; event cũ chỉ có grammarTopicId -> vẫn nhận",
+      "in": {
+        "Hàm được gọi": "_handle()",
+        "userId / attemptId": "Hợp lệ",
+        "Attempt đã xử lý trước đó": "Chưa",
+        "Chế độ / điểm": "practice",
+        "Câu trả lời": "Chủ đề [5, 3, 3, null]; event cũ grammarTopicId 7",
+        "Dữ liệu sẵn có": "Chưa có",
+        "Sự cố": "Không",
+        "Giá trị đầu vào": "-"
+      },
+      "out": {
+        "Giao dịch DB": "Commit",
+        "answer_events": "-",
+        "Chiều năng lực được cập nhật": "Chủ đề 3, 5, 7 + Part 5",
+        "Dự đoán tổng điểm (ScorePrediction)": "-",
+        "Thống kê dashboard cũ (UserSkillStat)": "-",
+        "Báo tiến độ lộ trình / gợi ý Part yếu": "-",
+        "Hỏi câu kho đề (repeated_exam_items)": "-",
+        "Queue attempt.submitted.failed": "-",
+        "Giá trị trả về": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID09",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Dạng câu nghe chỉ tính cho Part 1-4",
+      "in": {
+        "Hàm được gọi": "_handle()",
+        "userId / attemptId": "Hợp lệ",
+        "Attempt đã xử lý trước đó": "Chưa",
+        "Chế độ / điểm": "practice",
+        "Câu trả lời": "P3 dạng câu [12, 11]; P5 dạng câu [9]",
+        "Dữ liệu sẵn có": "Chưa có",
+        "Sự cố": "Không",
+        "Giá trị đầu vào": "-"
+      },
+      "out": {
+        "Giao dịch DB": "Commit",
+        "answer_events": "-",
+        "Chiều năng lực được cập nhật": "Dạng câu 11, 12 + Part 3, Part 5",
+        "Dự đoán tổng điểm (ScorePrediction)": "-",
+        "Thống kê dashboard cũ (UserSkillStat)": "-",
+        "Báo tiến độ lộ trình / gợi ý Part yếu": "-",
+        "Hỏi câu kho đề (repeated_exam_items)": "-",
+        "Queue attempt.submitted.failed": "-",
+        "Giá trị trả về": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID10",
+      "type": "B",
+      "cls": "IB",
+      "desc": "Câu thiếu Part -> bỏ hẳn (không sự kiện, không thống kê)",
+      "in": {
+        "Hàm được gọi": "_handle()",
+        "userId / attemptId": "Hợp lệ",
+        "Attempt đã xử lý trước đó": "Chưa",
+        "Chế độ / điểm": "practice",
+        "Câu trả lời": "1 câu thiếu Part + 1 câu P5",
+        "Dữ liệu sẵn có": "Chưa có",
+        "Sự cố": "Không",
+        "Giá trị đầu vào": "-"
+      },
+      "out": {
+        "Giao dịch DB": "Commit",
+        "answer_events": "1 dòng (câu có Part)",
+        "Chiều năng lực được cập nhật": "-",
+        "Dự đoán tổng điểm (ScorePrediction)": "-",
+        "Thống kê dashboard cũ (UserSkillStat)": "Chỉ Part 5",
+        "Báo tiến độ lộ trình / gợi ý Part yếu": "-",
+        "Hỏi câu kho đề (repeated_exam_items)": "-",
+        "Queue attempt.submitted.failed": "-",
+        "Giá trị trả về": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID11",
+      "type": "B",
+      "cls": "IB",
+      "desc": "questionId sai dạng UUID -> chỉ vào thống kê Part, không vào năng lực",
+      "in": {
+        "Hàm được gọi": "_handle()",
+        "userId / attemptId": "Hợp lệ",
+        "Attempt đã xử lý trước đó": "Chưa",
+        "Chế độ / điểm": "practice",
+        "Câu trả lời": "questionId sai dạng",
+        "Dữ liệu sẵn có": "Chưa có",
+        "Sự cố": "Không",
+        "Giá trị đầu vào": "-"
+      },
+      "out": {
+        "Giao dịch DB": "Commit",
+        "answer_events": "Không có",
+        "Chiều năng lực được cập nhật": "Không có",
+        "Dự đoán tổng điểm (ScorePrediction)": "-",
+        "Thống kê dashboard cũ (UserSkillStat)": "P5: 1 câu, đúng 1",
+        "Báo tiến độ lộ trình / gợi ý Part yếu": "-",
+        "Hỏi câu kho đề (repeated_exam_items)": "-",
+        "Queue attempt.submitted.failed": "-",
+        "Giá trị trả về": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID12",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Thống kê Part 5 đã có -> cộng dồn, tính lại độ chính xác",
+      "in": {
+        "Hàm được gọi": "_handle()",
+        "userId / attemptId": "Hợp lệ",
+        "Attempt đã xử lý trước đó": "Chưa",
+        "Chế độ / điểm": "practice",
+        "Câu trả lời": "2 câu P5 (đúng 1)",
+        "Dữ liệu sẵn có": "Thống kê P5: 4 câu, đúng 2",
+        "Sự cố": "Không",
+        "Giá trị đầu vào": "-"
+      },
+      "out": {
+        "Giao dịch DB": "Commit",
+        "answer_events": "-",
+        "Chiều năng lực được cập nhật": "-",
+        "Dự đoán tổng điểm (ScorePrediction)": "-",
+        "Thống kê dashboard cũ (UserSkillStat)": "Cộng dồn: 6 câu, đúng 3, 50%",
+        "Báo tiến độ lộ trình / gợi ý Part yếu": "-",
+        "Hỏi câu kho đề (repeated_exam_items)": "-",
+        "Queue attempt.submitted.failed": "-",
+        "Giá trị trả về": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID13",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Mọi câu có pool -> truyền sẵn câu kho đề, không hỏi content-svc",
+      "in": {
+        "Hàm được gọi": "_handle()",
+        "userId / attemptId": "Hợp lệ",
+        "Attempt đã xử lý trước đó": "Chưa",
+        "Chế độ / điểm": "practice",
+        "Câu trả lời": "Đủ pool (exam / practice)",
+        "Dữ liệu sẵn có": "Chưa có",
+        "Sự cố": "Không",
+        "Giá trị đầu vào": "-"
+      },
+      "out": {
+        "Giao dịch DB": "Commit",
+        "answer_events": "-",
+        "Chiều năng lực được cập nhật": "-",
+        "Dự đoán tổng điểm (ScorePrediction)": "-",
+        "Thống kê dashboard cũ (UserSkillStat)": "-",
+        "Báo tiến độ lộ trình / gợi ý Part yếu": "-",
+        "Hỏi câu kho đề (repeated_exam_items)": "exam_ids = câu có pool exam",
+        "Queue attempt.submitted.failed": "-",
+        "Giá trị trả về": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID14",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Event cũ thiếu pool -> exam_ids = null, tự hỏi content-svc",
+      "in": {
+        "Hàm được gọi": "_handle()",
+        "userId / attemptId": "Hợp lệ",
+        "Attempt đã xử lý trước đó": "Chưa",
+        "Chế độ / điểm": "practice",
+        "Câu trả lời": "Có câu thiếu pool",
+        "Dữ liệu sẵn có": "Chưa có",
+        "Sự cố": "Không",
+        "Giá trị đầu vào": "-"
+      },
+      "out": {
+        "Giao dịch DB": "Commit",
+        "answer_events": "-",
+        "Chiều năng lực được cập nhật": "-",
+        "Dự đoán tổng điểm (ScorePrediction)": "-",
+        "Thống kê dashboard cũ (UserSkillStat)": "-",
+        "Báo tiến độ lộ trình / gợi ý Part yếu": "-",
+        "Hỏi câu kho đề (repeated_exam_items)": "exam_ids = null (hỏi content-svc)",
+        "Queue attempt.submitted.failed": "-",
+        "Giá trị trả về": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID15",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Lỗi DB giữa chừng -> rollback, ném lỗi, đóng session, không báo lộ trình",
+      "in": {
+        "Hàm được gọi": "_handle()",
+        "userId / attemptId": "Hợp lệ",
+        "Attempt đã xử lý trước đó": "Chưa",
+        "Chế độ / điểm": "practice",
+        "Câu trả lời": "1 câu P5",
+        "Dữ liệu sẵn có": "Chưa có",
+        "Sự cố": "Lỗi DB giữa chừng",
+        "Giá trị đầu vào": "-"
+      },
+      "out": {
+        "Giao dịch DB": "Rollback, ném lỗi",
+        "answer_events": "-",
+        "Chiều năng lực được cập nhật": "-",
+        "Dự đoán tổng điểm (ScorePrediction)": "-",
+        "Thống kê dashboard cũ (UserSkillStat)": "-",
+        "Báo tiến độ lộ trình / gợi ý Part yếu": "Không báo",
+        "Hỏi câu kho đề (repeated_exam_items)": "-",
+        "Queue attempt.submitted.failed": "-",
+        "Giá trị trả về": "-",
+        "Lỗi": "Ném lại lỗi (nack)"
+      }
+    },
+    {
+      "id": "UTCID16",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Bài có Part yếu rõ (10 câu P5, đúng 2) -> gợi ý luyện Part 5",
+      "in": {
+        "Hàm được gọi": "_handle()",
+        "userId / attemptId": "Hợp lệ",
+        "Attempt đã xử lý trước đó": "Chưa",
+        "Chế độ / điểm": "practice",
+        "Câu trả lời": "10 câu P5, đúng 2",
+        "Dữ liệu sẵn có": "Chưa có",
+        "Sự cố": "Không",
+        "Giá trị đầu vào": "-"
+      },
+      "out": {
+        "Giao dịch DB": "Commit",
+        "answer_events": "-",
+        "Chiều năng lực được cập nhật": "-",
+        "Dự đoán tổng điểm (ScorePrediction)": "-",
+        "Thống kê dashboard cũ (UserSkillStat)": "-",
+        "Báo tiến độ lộ trình / gợi ý Part yếu": "Gợi ý luyện Part 5 (2/10)",
+        "Hỏi câu kho đề (repeated_exam_items)": "-",
+        "Queue attempt.submitted.failed": "-",
+        "Giá trị trả về": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID17",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Xử lý lỗi -> chép message sang attempt.submitted.failed (lỗi cắt 500 ký tự) rồi ném lỗi để nack",
+      "in": {
+        "Hàm được gọi": "handle_message()",
+        "userId / attemptId": "-",
+        "Attempt đã xử lý trước đó": "-",
+        "Chế độ / điểm": "-",
+        "Câu trả lời": "-",
+        "Dữ liệu sẵn có": "-",
+        "Sự cố": "Xử lý lỗi, có kênh RabbitMQ",
+        "Giá trị đầu vào": "-"
+      },
+      "out": {
+        "Giao dịch DB": "-",
+        "answer_events": "-",
+        "Chiều năng lực được cập nhật": "-",
+        "Dự đoán tổng điểm (ScorePrediction)": "-",
+        "Thống kê dashboard cũ (UserSkillStat)": "-",
+        "Báo tiến độ lộ trình / gợi ý Part yếu": "-",
+        "Hỏi câu kho đề (repeated_exam_items)": "-",
+        "Queue attempt.submitted.failed": "Chép message, x-error cắt 500 ký tự",
+        "Giá trị trả về": "-",
+        "Lỗi": "Ném lại lỗi (nack)"
+      }
+    },
+    {
+      "id": "UTCID18",
+      "type": "B",
+      "cls": "IB",
+      "desc": "Xử lý lỗi khi chưa có kênh RabbitMQ -> không chép, vẫn ném lỗi",
+      "in": {
+        "Hàm được gọi": "handle_message()",
+        "userId / attemptId": "-",
+        "Attempt đã xử lý trước đó": "-",
+        "Chế độ / điểm": "-",
+        "Câu trả lời": "-",
+        "Dữ liệu sẵn có": "-",
+        "Sự cố": "Xử lý lỗi, chưa có kênh",
+        "Giá trị đầu vào": "-"
+      },
+      "out": {
+        "Giao dịch DB": "-",
+        "answer_events": "-",
+        "Chiều năng lực được cập nhật": "-",
+        "Dự đoán tổng điểm (ScorePrediction)": "-",
+        "Thống kê dashboard cũ (UserSkillStat)": "-",
+        "Báo tiến độ lộ trình / gợi ý Part yếu": "-",
+        "Hỏi câu kho đề (repeated_exam_items)": "-",
+        "Queue attempt.submitted.failed": "Không chép",
+        "Giá trị trả về": "-",
+        "Lỗi": "Ném lại lỗi (nack)"
+      }
+    },
+    {
+      "id": "UTCID19",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Chép sang queue lỗi cũng lỗi -> chỉ ghi log, vẫn ném lỗi gốc",
+      "in": {
+        "Hàm được gọi": "handle_message()",
+        "userId / attemptId": "-",
+        "Attempt đã xử lý trước đó": "-",
+        "Chế độ / điểm": "-",
+        "Câu trả lời": "-",
+        "Dữ liệu sẵn có": "-",
+        "Sự cố": "Xử lý lỗi, chép sang queue lỗi cũng lỗi",
+        "Giá trị đầu vào": "-"
+      },
+      "out": {
+        "Giao dịch DB": "-",
+        "answer_events": "-",
+        "Chiều năng lực được cập nhật": "-",
+        "Dự đoán tổng điểm (ScorePrediction)": "-",
+        "Thống kê dashboard cũ (UserSkillStat)": "-",
+        "Báo tiến độ lộ trình / gợi ý Part yếu": "-",
+        "Hỏi câu kho đề (repeated_exam_items)": "-",
+        "Queue attempt.submitted.failed": "Chép lỗi, chỉ ghi log",
+        "Giá trị trả về": "-",
+        "Lỗi": "Ném lại lỗi (nack)"
+      }
+    },
+    {
+      "id": "UTCID20",
+      "type": "N",
+      "cls": "VP",
+      "desc": "submittedAt dạng Z -> giờ UTC",
+      "in": {
+        "Hàm được gọi": "_parse_submitted_at()",
+        "userId / attemptId": "-",
+        "Attempt đã xử lý trước đó": "-",
+        "Chế độ / điểm": "-",
+        "Câu trả lời": "-",
+        "Dữ liệu sẵn có": "-",
+        "Sự cố": "Không",
+        "Giá trị đầu vào": "\"2026-10-30T03:00:00.000Z\""
+      },
+      "out": {
+        "Giao dịch DB": "-",
+        "answer_events": "-",
+        "Chiều năng lực được cập nhật": "-",
+        "Dự đoán tổng điểm (ScorePrediction)": "-",
+        "Thống kê dashboard cũ (UserSkillStat)": "-",
+        "Báo tiến độ lộ trình / gợi ý Part yếu": "-",
+        "Hỏi câu kho đề (repeated_exam_items)": "-",
+        "Queue attempt.submitted.failed": "-",
+        "Giá trị trả về": "2026-10-30 03:00 (UTC)",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID21",
+      "type": "N",
+      "cls": "VP",
+      "desc": "submittedAt có múi giờ +07:00 -> đổi sang UTC",
+      "in": {
+        "Hàm được gọi": "_parse_submitted_at()",
+        "userId / attemptId": "-",
+        "Attempt đã xử lý trước đó": "-",
+        "Chế độ / điểm": "-",
+        "Câu trả lời": "-",
+        "Dữ liệu sẵn có": "-",
+        "Sự cố": "Không",
+        "Giá trị đầu vào": "\"2026-10-30T10:00:00+07:00\""
+      },
+      "out": {
+        "Giao dịch DB": "-",
+        "answer_events": "-",
+        "Chiều năng lực được cập nhật": "-",
+        "Dự đoán tổng điểm (ScorePrediction)": "-",
+        "Thống kê dashboard cũ (UserSkillStat)": "-",
+        "Báo tiến độ lộ trình / gợi ý Part yếu": "-",
+        "Hỏi câu kho đề (repeated_exam_items)": "-",
+        "Queue attempt.submitted.failed": "-",
+        "Giá trị trả về": "2026-10-30 03:00 (UTC)",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID22",
+      "type": "A",
+      "cls": "IP",
+      "desc": "submittedAt rỗng / sai định dạng -> thời điểm hiện tại",
+      "in": {
+        "Hàm được gọi": "_parse_submitted_at()",
+        "userId / attemptId": "-",
+        "Attempt đã xử lý trước đó": "-",
+        "Chế độ / điểm": "-",
+        "Câu trả lời": "-",
+        "Dữ liệu sẵn có": "-",
+        "Sự cố": "Không",
+        "Giá trị đầu vào": "null / \"\" / \"30/10/2026\""
+      },
+      "out": {
+        "Giao dịch DB": "-",
+        "answer_events": "-",
+        "Chiều năng lực được cập nhật": "-",
+        "Dự đoán tổng điểm (ScorePrediction)": "-",
+        "Thống kê dashboard cũ (UserSkillStat)": "-",
+        "Báo tiến độ lộ trình / gợi ý Part yếu": "-",
+        "Hỏi câu kho đề (repeated_exam_items)": "-",
+        "Queue attempt.submitted.failed": "-",
+        "Giá trị trả về": "Thời điểm hiện tại (UTC)",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID23",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Chuẩn hóa danh sách chủ đề ngữ pháp",
+      "in": {
+        "Hàm được gọi": "_normalize_grammar_ids()",
+        "userId / attemptId": "-",
+        "Attempt đã xử lý trước đó": "-",
+        "Chế độ / điểm": "-",
+        "Câu trả lời": "-",
+        "Dữ liệu sẵn có": "-",
+        "Sự cố": "Không",
+        "Giá trị đầu vào": "[5, 3, 3, null]; chỉ grammarTopicId 7; không có"
+      },
+      "out": {
+        "Giao dịch DB": "-",
+        "answer_events": "-",
+        "Chiều năng lực được cập nhật": "-",
+        "Dự đoán tổng điểm (ScorePrediction)": "-",
+        "Thống kê dashboard cũ (UserSkillStat)": "-",
+        "Báo tiến độ lộ trình / gợi ý Part yếu": "-",
+        "Hỏi câu kho đề (repeated_exam_items)": "-",
+        "Queue attempt.submitted.failed": "-",
+        "Giá trị trả về": "[3, 5]; [7]; []",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID24",
+      "type": "A",
+      "cls": "IP",
+      "desc": "practice-svc không phản hồi khi báo tiến độ -> không ném lỗi (bài đã commit)",
+      "in": {
+        "Hàm được gọi": "report_learning_path_progress()",
+        "userId / attemptId": "-",
+        "Attempt đã xử lý trước đó": "-",
+        "Chế độ / điểm": "-",
+        "Câu trả lời": "-",
+        "Dữ liệu sẵn có": "-",
+        "Sự cố": "practice-svc không phản hồi",
+        "Giá trị đầu vào": "-"
+      },
+      "out": {
+        "Giao dịch DB": "-",
+        "answer_events": "-",
+        "Chiều năng lực được cập nhật": "-",
+        "Dự đoán tổng điểm (ScorePrediction)": "-",
+        "Thống kê dashboard cũ (UserSkillStat)": "-",
+        "Báo tiến độ lộ trình / gợi ý Part yếu": "Không ném lỗi, ghi cảnh báo",
+        "Hỏi câu kho đề (repeated_exam_items)": "-",
+        "Queue attempt.submitted.failed": "-",
+        "Giá trị trả về": "-",
+        "Lỗi": "Không có"
+      }
+    }
+  ],
+  "analysis": [
+    [
+      "userId / attemptId",
+      "UUID hợp lệ",
+      "Thiếu / sai dạng -> bỏ qua, không mở DB",
+      "-",
+      "-"
+    ],
+    [
+      "Xử lý một lần",
+      "Attempt mới -> ghi",
+      "-",
+      "-",
+      "Message gửi lại -> rollback, không ghi"
+    ],
+    [
+      "Dự đoán tổng điểm",
+      "exam + full + có tổng + không làm lại đề đo",
+      "practice -> không ghi",
+      "totalScaled = null -> không ghi",
+      "Có câu đề đo làm lại -> không ghi"
+    ],
+    [
+      "Câu trả lời",
+      "Có Part, questionId UUID",
+      "-",
+      "-",
+      "Thiếu Part -> bỏ; questionId sai -> chỉ thống kê"
+    ],
+    [
+      "Chiều năng lực",
+      "Part, chủ đề ngữ pháp (bỏ trùng), dạng câu Part 1-4",
+      "Dạng câu ngoài Part 1-4 -> bỏ",
+      "Event cũ chỉ có grammarTopicId",
+      "-"
+    ],
+    [
+      "Lỗi xử lý",
+      "-",
+      "Rollback + chép sang queue lỗi + nack",
+      "Chưa có kênh -> chỉ nack",
+      "Chép lỗi -> chỉ log, giữ lỗi gốc"
+    ],
+    [
+      "submittedAt",
+      "Có Z -> UTC",
+      "Rỗng / sai -> hiện tại",
+      "Có múi giờ +07:00 -> đổi sang UTC",
+      "-"
+    ],
+    [
+      "Báo tiến độ lộ trình",
+      "Sau khi commit",
+      "practice-svc lỗi -> chỉ log",
+      "-",
+      "-"
+    ]
+  ]
+}

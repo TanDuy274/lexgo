@@ -24,7 +24,8 @@
     ["18/10/2026", "0.3", "F8", "M", "Bổ sung 2 ca (UTCID30-31): câu pending trong nhóm, Part 7 thiếu bộ nhiều văn bản", "test-blueprint.ts; test-blueprint.spec.ts"],
     ["30/10/2026", "0.4", "F9", "A", "Thiết kế test case F9 - Nộp bài và chấm đáp án (24 ca) và test tự động", "attempts.service.ts, scoring.service.ts, content-svc.client.ts; attempt-submit.spec.ts"],
     ["30/10/2026", "0.4", "F10", "A", "Thiết kế test case F10 - Phiên đăng nhập và mật khẩu (33 ca) và test tự động", "auth.service.ts, rate-limit.service.ts; auth.session.spec.ts"],
-    ["30/10/2026", "0.4", "F11", "A", "Thiết kế test case F11 - Xác thực ở gateway và nhật ký quản trị (27 ca) và test tự động", "jwt-auth.guard.ts, audit.interceptor.ts, audit.service.ts; gateway-auth-audit.spec.ts"]
+    ["30/10/2026", "0.4", "F11", "A", "Thiết kế test case F11 - Xác thực ở gateway và nhật ký quản trị (27 ca) và test tự động", "jwt-auth.guard.ts, audit.interceptor.ts, audit.service.ts; gateway-auth-audit.spec.ts"],
+    ["30/10/2026", "0.4", "F12", "A", "Thiết kế test case F12 - Ghi nhận bài làm vào analytics (24 ca) và test tự động", "attempt_consumer.py; test_attempt_consumer.py"]
   ],
   "functions": [
     {"code": "F1", "name": "Chấm điểm và quy đổi điểm TOEIC", "uc": "UC01, UC02, UC03",
@@ -70,6 +71,10 @@
     {"code": "F11", "name": "Xác thực ở gateway và nhật ký quản trị", "uc": "dùng chung (FR-25)",
      "class": "api-gateway: auth/jwt-auth.guard.ts, audit/audit.interceptor.ts", "function": "JwtAuthGuard.canActivate(), AuditInterceptor.intercept(), AuditService.pickDetail()",
      "desc": "Cookie -> Bearer cho service phía sau, chặn token sai / hết hạn; ghi nhật ký thao tác của admin / content_manager, không ghi mật khẩu",
-     "pre": "Có tài khoản admin / content_manager"}
+     "pre": "Có tài khoản admin / content_manager"},
+    {"code": "F12", "name": "Ghi nhận bài làm vào analytics", "uc": "UC04, UC06",
+     "class": "analytics-svc: consumers/attempt_consumer.py", "function": "_handle(), handle_message(), _park_failed()",
+     "desc": "Mỗi bài nộp xử lý đúng một lần; cập nhật năng lực, thống kê, dự đoán điểm; lỗi -> rollback + giữ message ở queue lỗi",
+     "pre": "practice-svc đã chấm bài và gửi event attempt.submitted"}
   ]
 }

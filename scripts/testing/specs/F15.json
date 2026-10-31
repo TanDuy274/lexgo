@@ -1,0 +1,897 @@
+{
+  "code": "F15",
+  "sheet": "F15_OnTuVungSRS",
+  "name": "Ôn từ vựng theo lịch ôn ngắt quãng (SRS)",
+  "uc": "FR-16, FR-17",
+  "class": "content-svc: vocabulary/vocabulary.service.ts, vocabulary/srs.ts",
+  "function": "evaluateVocabulary(), scheduleNext(), masteryOf(), intervalLabel(), previewLabels()",
+  "created_by": "Phan Tấn Duy",
+  "executed_by": "",
+  "loc": 180,
+  "requirement": "Học viên ôn từ bằng thẻ (flashcard: tự chấm Quên / Khó / Tốt / Dễ, thẻ mới có thêm \"Tôi đã biết từ này\") hoặc trắc nghiệm / gõ từ (hệ thống chấm: đúng = Tốt, sai = Quên). Chỉ chấm được từ chung đã duyệt hoặc từ cá nhân của chính mình, còn lại 404. Lịch ôn (SM-2 rút gọn): Quên -> khoảng ôn 0, học lại sau 10 phút, hệ số dễ -0.2 (thẻ mới không trừ); Khó -> khoảng × 1.2 (ít nhất +1 ngày), -0.15; Tốt -> khoảng × hệ số dễ (ít nhất +1 ngày); Dễ -> khoảng × hệ số dễ × 1.3 (luôn dài hơn Tốt), +0.15; thẻ mới: Khó 1, Tốt 2, Dễ 4 ngày, \"đã biết\" 14 ngày (từ đã có tiến độ thì tính như Dễ). Hệ số dễ trong [1.3; 3]. Trắc nghiệm / gõ từ đúng một từ chưa đến hạn chỉ cộng lượt đúng, không đẩy lịch. Mức thuộc: >= 21 ngày đã thuộc, >= 7 ngày đang ôn, còn lại đang học. Nút chấm hiện nhãn khoảng ôn (phút / ngày / tháng / năm).",
+  "precondition": "Học viên đã đăng nhập; từ chung \"invoice\" đã duyệt; đồng hồ cố định 31/10/2026 10:00; repo từ vựng và repo tiến độ giả lập. Tiến độ có sẵn mặc định đến hạn từ 1 giờ trước",
+  "test_file": "apps/content-svc/src/modules/vocabulary/vocabulary-srs.spec.ts",
+  "conditions": [
+    {
+      "label": "Hàm được gọi",
+      "values": [
+        "evaluateVocabulary()",
+        "masteryOf()",
+        "scheduleNext()",
+        "intervalLabel()",
+        "previewLabels()"
+      ]
+    },
+    {
+      "label": "Từ vựng",
+      "values": [
+        "Từ chung đã duyệt",
+        "Không tồn tại / đã xóa",
+        "Từ chung chờ duyệt",
+        "Từ cá nhân của học viên khác",
+        "Từ cá nhân của học viên (chưa duyệt)",
+        "-"
+      ]
+    },
+    {
+      "label": "Tiến độ hiện có (khoảng ôn, hệ số dễ)",
+      "values": [
+        "Chưa có (thẻ mới)",
+        "30 ngày, 2.5, đến hạn",
+        "10 ngày, 2.5, đến hạn",
+        "10 ngày, 1.3, đến hạn",
+        "10 ngày, 3.0, đến hạn",
+        "0 ngày (vừa Quên), 2.3",
+        "10 ngày, 2.5, chưa đến hạn (còn 5 ngày)",
+        "1 ngày, 2.5",
+        "1 ngày, 1.3",
+        "10 ngày, 2.5",
+        "-"
+      ]
+    },
+    {
+      "label": "Chế độ (mode)",
+      "values": [
+        "flashcard",
+        "Không gửi",
+        "quiz",
+        "typing",
+        "-"
+      ]
+    },
+    {
+      "label": "Mức chấm (quality)",
+      "values": [
+        "good",
+        "again",
+        "hard",
+        "easy",
+        "known",
+        "good / easy",
+        "known rồi good",
+        "-"
+      ]
+    },
+    {
+      "label": "Giá trị vào",
+      "values": [
+        "Khoảng ôn 6 / 7 / 20 / 21 ngày",
+        "Khoảng ôn 0 / 29 / 30 ngày",
+        "Khoảng ôn 364 / 365 / 500 ngày",
+        "-"
+      ]
+    }
+  ],
+  "confirms": [
+    {
+      "label": "Khoảng ôn kế",
+      "group": "Return",
+      "values": [
+        "2 ngày",
+        "0 (học lại sau 10 phút)",
+        "1 ngày",
+        "4 ngày",
+        "14 ngày",
+        "98 ngày",
+        "25 ngày",
+        "12 ngày",
+        "39 ngày",
+        "Giữ nguyên (10 ngày, hẹn cũ)",
+        "Tốt 2 ngày, Dễ 3 ngày",
+        "14 ngày rồi 35 ngày",
+        "-"
+      ]
+    },
+    {
+      "label": "Hệ số dễ",
+      "group": "Return",
+      "values": [
+        "2.5",
+        "2.35",
+        "2.65",
+        "2.3",
+        "1.3 (không giảm thêm)",
+        "3.0 (không tăng thêm)",
+        "-"
+      ]
+    },
+    {
+      "label": "Mức thuộc",
+      "group": "Return",
+      "values": [
+        "learning",
+        "reviewing",
+        "mastered",
+        "reviewing (giữ nguyên)",
+        "learning / reviewing / reviewing / mastered",
+        "reviewing rồi mastered",
+        "-"
+      ]
+    },
+    {
+      "label": "Lượt đúng / sai",
+      "group": "Return",
+      "values": [
+        "Đúng 1, sai 0",
+        "Đúng 0, sai 1",
+        "Đúng +1",
+        "Sai +1",
+        "-"
+      ]
+    },
+    {
+      "label": "Lưu tiến độ",
+      "group": "Return",
+      "values": [
+        "Tạo mới",
+        "Cập nhật",
+        "Cập nhật lượt, giữ lịch ôn",
+        "Không lưu",
+        "-"
+      ]
+    },
+    {
+      "label": "Nhãn hiển thị",
+      "group": "Return",
+      "values": [
+        "\"10 phút\" / \"29 ngày\" / \"1 tháng\"",
+        "\"12 tháng\" / \"1 năm\" / \"1.4 năm\"",
+        "Quên 10 phút, Khó 1 ngày, Tốt 2 ngày, Dễ 4 ngày, Đã biết 14 ngày",
+        "Quên 10 phút, Khó 12 ngày, Tốt 25 ngày, Dễ 1 tháng, Đã biết 1 tháng",
+        "-"
+      ]
+    },
+    {
+      "label": "Lỗi",
+      "group": "Exception",
+      "values": [
+        "Không có",
+        "404 \"Không tìm thấy từ vựng <id>\""
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "UTCID01",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Thẻ mới chấm Tốt -> tạo tiến độ, ôn lại sau 2 ngày, đang học",
+      "in": {
+        "Hàm được gọi": "evaluateVocabulary()",
+        "Từ vựng": "Từ chung đã duyệt",
+        "Tiến độ hiện có (khoảng ôn, hệ số dễ)": "Chưa có (thẻ mới)",
+        "Chế độ (mode)": "flashcard",
+        "Mức chấm (quality)": "good",
+        "Giá trị vào": "-"
+      },
+      "out": {
+        "Khoảng ôn kế": "2 ngày",
+        "Hệ số dễ": "2.5",
+        "Mức thuộc": "learning",
+        "Lượt đúng / sai": "Đúng 1, sai 0",
+        "Lưu tiến độ": "Tạo mới",
+        "Nhãn hiển thị": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID02",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Thẻ mới chấm Quên -> học lại sau 10 phút, thẻ mới không bị trừ hệ số dễ",
+      "in": {
+        "Hàm được gọi": "evaluateVocabulary()",
+        "Từ vựng": "Từ chung đã duyệt",
+        "Tiến độ hiện có (khoảng ôn, hệ số dễ)": "Chưa có (thẻ mới)",
+        "Chế độ (mode)": "flashcard",
+        "Mức chấm (quality)": "again",
+        "Giá trị vào": "-"
+      },
+      "out": {
+        "Khoảng ôn kế": "0 (học lại sau 10 phút)",
+        "Hệ số dễ": "2.5",
+        "Mức thuộc": "learning",
+        "Lượt đúng / sai": "Đúng 0, sai 1",
+        "Lưu tiến độ": "Tạo mới",
+        "Nhãn hiển thị": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID03",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Thẻ mới chấm Khó, không gửi mode (mặc định flashcard) -> 1 ngày, hệ số dễ 2.35",
+      "in": {
+        "Hàm được gọi": "evaluateVocabulary()",
+        "Từ vựng": "Từ chung đã duyệt",
+        "Tiến độ hiện có (khoảng ôn, hệ số dễ)": "Chưa có (thẻ mới)",
+        "Chế độ (mode)": "Không gửi",
+        "Mức chấm (quality)": "hard",
+        "Giá trị vào": "-"
+      },
+      "out": {
+        "Khoảng ôn kế": "1 ngày",
+        "Hệ số dễ": "2.35",
+        "Mức thuộc": "-",
+        "Lượt đúng / sai": "Đúng 1, sai 0",
+        "Lưu tiến độ": "Tạo mới",
+        "Nhãn hiển thị": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID04",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Thẻ mới chấm Dễ -> 4 ngày, hệ số dễ 2.65",
+      "in": {
+        "Hàm được gọi": "evaluateVocabulary()",
+        "Từ vựng": "Từ chung đã duyệt",
+        "Tiến độ hiện có (khoảng ôn, hệ số dễ)": "Chưa có (thẻ mới)",
+        "Chế độ (mode)": "flashcard",
+        "Mức chấm (quality)": "easy",
+        "Giá trị vào": "-"
+      },
+      "out": {
+        "Khoảng ôn kế": "4 ngày",
+        "Hệ số dễ": "2.65",
+        "Mức thuộc": "-",
+        "Lượt đúng / sai": "Đúng 1, sai 0",
+        "Lưu tiến độ": "Tạo mới",
+        "Nhãn hiển thị": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID05",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Thẻ mới chọn \"Tôi đã biết từ này\" -> ôn lại sau 14 ngày, đang ôn, hệ số dễ giữ nguyên",
+      "in": {
+        "Hàm được gọi": "evaluateVocabulary()",
+        "Từ vựng": "Từ chung đã duyệt",
+        "Tiến độ hiện có (khoảng ôn, hệ số dễ)": "Chưa có (thẻ mới)",
+        "Chế độ (mode)": "flashcard",
+        "Mức chấm (quality)": "known",
+        "Giá trị vào": "-"
+      },
+      "out": {
+        "Khoảng ôn kế": "14 ngày",
+        "Hệ số dễ": "2.5",
+        "Mức thuộc": "reviewing",
+        "Lượt đúng / sai": "Đúng 1, sai 0",
+        "Lưu tiến độ": "Tạo mới",
+        "Nhãn hiển thị": "-",
+        "Lỗi": "Không có"
+      },
+      "same_as": "srs.spec.ts::thẻ mới: ôn lại sau 14 ngày, \"đang ôn\", hệ số dễ giữ nguyên"
+    },
+    {
+      "id": "UTCID06",
+      "type": "B",
+      "cls": "VB",
+      "desc": "\"Tôi đã biết\" ở từ đã có tiến độ -> tính như Dễ, không kéo lịch xuống 14 ngày",
+      "in": {
+        "Hàm được gọi": "evaluateVocabulary()",
+        "Từ vựng": "Từ chung đã duyệt",
+        "Tiến độ hiện có (khoảng ôn, hệ số dễ)": "30 ngày, 2.5, đến hạn",
+        "Chế độ (mode)": "flashcard",
+        "Mức chấm (quality)": "known",
+        "Giá trị vào": "-"
+      },
+      "out": {
+        "Khoảng ôn kế": "98 ngày",
+        "Hệ số dễ": "2.65",
+        "Mức thuộc": "mastered",
+        "Lượt đúng / sai": "Đúng +1",
+        "Lưu tiến độ": "Cập nhật",
+        "Nhãn hiển thị": "-",
+        "Lỗi": "Không có"
+      },
+      "same_as": "srs.spec.ts::thẻ đã có lịch ôn: known tính như easy"
+    },
+    {
+      "id": "UTCID07",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Từ đến hạn chấm Tốt -> khoảng × hệ số dễ (25 ngày), đã thuộc, cộng lượt đúng",
+      "in": {
+        "Hàm được gọi": "evaluateVocabulary()",
+        "Từ vựng": "Từ chung đã duyệt",
+        "Tiến độ hiện có (khoảng ôn, hệ số dễ)": "10 ngày, 2.5, đến hạn",
+        "Chế độ (mode)": "flashcard",
+        "Mức chấm (quality)": "good",
+        "Giá trị vào": "-"
+      },
+      "out": {
+        "Khoảng ôn kế": "25 ngày",
+        "Hệ số dễ": "2.5",
+        "Mức thuộc": "mastered",
+        "Lượt đúng / sai": "Đúng +1",
+        "Lưu tiến độ": "Cập nhật",
+        "Nhãn hiển thị": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID08",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Từ đến hạn chấm Khó -> khoảng × 1.2 (12 ngày), đang ôn, hệ số dễ 2.35",
+      "in": {
+        "Hàm được gọi": "evaluateVocabulary()",
+        "Từ vựng": "Từ chung đã duyệt",
+        "Tiến độ hiện có (khoảng ôn, hệ số dễ)": "10 ngày, 2.5, đến hạn",
+        "Chế độ (mode)": "flashcard",
+        "Mức chấm (quality)": "hard",
+        "Giá trị vào": "-"
+      },
+      "out": {
+        "Khoảng ôn kế": "12 ngày",
+        "Hệ số dễ": "2.35",
+        "Mức thuộc": "reviewing",
+        "Lượt đúng / sai": "Đúng +1",
+        "Lưu tiến độ": "Cập nhật",
+        "Nhãn hiển thị": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID09",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Từ đã thuộc (30 ngày) chấm Quên -> khoảng ôn về 0, học lại sau 10 phút, hệ số dễ 2.3",
+      "in": {
+        "Hàm được gọi": "evaluateVocabulary()",
+        "Từ vựng": "Từ chung đã duyệt",
+        "Tiến độ hiện có (khoảng ôn, hệ số dễ)": "30 ngày, 2.5, đến hạn",
+        "Chế độ (mode)": "flashcard",
+        "Mức chấm (quality)": "again",
+        "Giá trị vào": "-"
+      },
+      "out": {
+        "Khoảng ôn kế": "0 (học lại sau 10 phút)",
+        "Hệ số dễ": "2.3",
+        "Mức thuộc": "learning",
+        "Lượt đúng / sai": "Sai +1",
+        "Lưu tiến độ": "Cập nhật",
+        "Nhãn hiển thị": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID10",
+      "type": "B",
+      "cls": "IB",
+      "desc": "Hệ số dễ ở mức thấp nhất 1.3, chấm Quên -> giữ 1.3",
+      "in": {
+        "Hàm được gọi": "evaluateVocabulary()",
+        "Từ vựng": "Từ chung đã duyệt",
+        "Tiến độ hiện có (khoảng ôn, hệ số dễ)": "10 ngày, 1.3, đến hạn",
+        "Chế độ (mode)": "flashcard",
+        "Mức chấm (quality)": "again",
+        "Giá trị vào": "-"
+      },
+      "out": {
+        "Khoảng ôn kế": "-",
+        "Hệ số dễ": "1.3 (không giảm thêm)",
+        "Mức thuộc": "-",
+        "Lượt đúng / sai": "Sai +1",
+        "Lưu tiến độ": "Cập nhật",
+        "Nhãn hiển thị": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID11",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Hệ số dễ ở mức cao nhất 3.0, chấm Dễ -> giữ 3.0, khoảng 39 ngày",
+      "in": {
+        "Hàm được gọi": "evaluateVocabulary()",
+        "Từ vựng": "Từ chung đã duyệt",
+        "Tiến độ hiện có (khoảng ôn, hệ số dễ)": "10 ngày, 3.0, đến hạn",
+        "Chế độ (mode)": "flashcard",
+        "Mức chấm (quality)": "easy",
+        "Giá trị vào": "-"
+      },
+      "out": {
+        "Khoảng ôn kế": "39 ngày",
+        "Hệ số dễ": "3.0 (không tăng thêm)",
+        "Mức thuộc": "-",
+        "Lượt đúng / sai": "Đúng +1",
+        "Lưu tiến độ": "Cập nhật",
+        "Nhãn hiển thị": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID12",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Vừa Quên (khoảng 0, hệ số 2.3), chấm Tốt -> học lại như thẻ mới: 2 ngày, giữ hệ số 2.3",
+      "in": {
+        "Hàm được gọi": "evaluateVocabulary()",
+        "Từ vựng": "Từ chung đã duyệt",
+        "Tiến độ hiện có (khoảng ôn, hệ số dễ)": "0 ngày (vừa Quên), 2.3",
+        "Chế độ (mode)": "flashcard",
+        "Mức chấm (quality)": "good",
+        "Giá trị vào": "-"
+      },
+      "out": {
+        "Khoảng ôn kế": "2 ngày",
+        "Hệ số dễ": "2.3",
+        "Mức thuộc": "-",
+        "Lượt đúng / sai": "Đúng +1",
+        "Lưu tiến độ": "Cập nhật",
+        "Nhãn hiển thị": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID13",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Flashcard chấm Tốt từ chưa đến hạn -> vẫn xếp lịch mới (người học tự chấm)",
+      "in": {
+        "Hàm được gọi": "evaluateVocabulary()",
+        "Từ vựng": "Từ chung đã duyệt",
+        "Tiến độ hiện có (khoảng ôn, hệ số dễ)": "10 ngày, 2.5, chưa đến hạn (còn 5 ngày)",
+        "Chế độ (mode)": "flashcard",
+        "Mức chấm (quality)": "good",
+        "Giá trị vào": "-"
+      },
+      "out": {
+        "Khoảng ôn kế": "25 ngày",
+        "Hệ số dễ": "-",
+        "Mức thuộc": "-",
+        "Lượt đúng / sai": "Đúng +1",
+        "Lưu tiến độ": "Cập nhật",
+        "Nhãn hiển thị": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID14",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Trắc nghiệm đúng, từ đến hạn -> tính như Tốt (25 ngày)",
+      "in": {
+        "Hàm được gọi": "evaluateVocabulary()",
+        "Từ vựng": "Từ chung đã duyệt",
+        "Tiến độ hiện có (khoảng ôn, hệ số dễ)": "10 ngày, 2.5, đến hạn",
+        "Chế độ (mode)": "quiz",
+        "Mức chấm (quality)": "good",
+        "Giá trị vào": "-"
+      },
+      "out": {
+        "Khoảng ôn kế": "25 ngày",
+        "Hệ số dễ": "-",
+        "Mức thuộc": "-",
+        "Lượt đúng / sai": "Đúng +1",
+        "Lưu tiến độ": "Cập nhật",
+        "Nhãn hiển thị": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID15",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Trắc nghiệm đúng, từ chưa đến hạn -> chỉ cộng lượt đúng, giữ lịch ôn",
+      "in": {
+        "Hàm được gọi": "evaluateVocabulary()",
+        "Từ vựng": "Từ chung đã duyệt",
+        "Tiến độ hiện có (khoảng ôn, hệ số dễ)": "10 ngày, 2.5, chưa đến hạn (còn 5 ngày)",
+        "Chế độ (mode)": "quiz",
+        "Mức chấm (quality)": "good",
+        "Giá trị vào": "-"
+      },
+      "out": {
+        "Khoảng ôn kế": "Giữ nguyên (10 ngày, hẹn cũ)",
+        "Hệ số dễ": "2.5",
+        "Mức thuộc": "reviewing (giữ nguyên)",
+        "Lượt đúng / sai": "Đúng +1",
+        "Lưu tiến độ": "Cập nhật lượt, giữ lịch ôn",
+        "Nhãn hiển thị": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID16",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Trắc nghiệm sai, từ chưa đến hạn -> vẫn tính Quên: học lại sau 10 phút",
+      "in": {
+        "Hàm được gọi": "evaluateVocabulary()",
+        "Từ vựng": "Từ chung đã duyệt",
+        "Tiến độ hiện có (khoảng ôn, hệ số dễ)": "10 ngày, 2.5, chưa đến hạn (còn 5 ngày)",
+        "Chế độ (mode)": "quiz",
+        "Mức chấm (quality)": "again",
+        "Giá trị vào": "-"
+      },
+      "out": {
+        "Khoảng ôn kế": "0 (học lại sau 10 phút)",
+        "Hệ số dễ": "2.3",
+        "Mức thuộc": "-",
+        "Lượt đúng / sai": "Sai +1",
+        "Lưu tiến độ": "Cập nhật",
+        "Nhãn hiển thị": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID17",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Gõ từ đúng (gửi easy) ở thẻ mới -> hệ thống chấm Tốt: 2 ngày, không phải 4",
+      "in": {
+        "Hàm được gọi": "evaluateVocabulary()",
+        "Từ vựng": "Từ chung đã duyệt",
+        "Tiến độ hiện có (khoảng ôn, hệ số dễ)": "Chưa có (thẻ mới)",
+        "Chế độ (mode)": "typing",
+        "Mức chấm (quality)": "easy",
+        "Giá trị vào": "-"
+      },
+      "out": {
+        "Khoảng ôn kế": "2 ngày",
+        "Hệ số dễ": "2.5",
+        "Mức thuộc": "-",
+        "Lượt đúng / sai": "Đúng 1, sai 0",
+        "Lưu tiến độ": "Tạo mới",
+        "Nhãn hiển thị": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID18",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Từ không tồn tại hoặc đã xóa -> 404, không ghi tiến độ",
+      "in": {
+        "Hàm được gọi": "evaluateVocabulary()",
+        "Từ vựng": "Không tồn tại / đã xóa",
+        "Tiến độ hiện có (khoảng ôn, hệ số dễ)": "Chưa có (thẻ mới)",
+        "Chế độ (mode)": "flashcard",
+        "Mức chấm (quality)": "good",
+        "Giá trị vào": "-"
+      },
+      "out": {
+        "Khoảng ôn kế": "-",
+        "Hệ số dễ": "-",
+        "Mức thuộc": "-",
+        "Lượt đúng / sai": "-",
+        "Lưu tiến độ": "Không lưu",
+        "Nhãn hiển thị": "-",
+        "Lỗi": "404 \"Không tìm thấy từ vựng <id>\""
+      }
+    },
+    {
+      "id": "UTCID19",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Từ chung đang chờ duyệt -> 404",
+      "in": {
+        "Hàm được gọi": "evaluateVocabulary()",
+        "Từ vựng": "Từ chung chờ duyệt",
+        "Tiến độ hiện có (khoảng ôn, hệ số dễ)": "Chưa có (thẻ mới)",
+        "Chế độ (mode)": "flashcard",
+        "Mức chấm (quality)": "good",
+        "Giá trị vào": "-"
+      },
+      "out": {
+        "Khoảng ôn kế": "-",
+        "Hệ số dễ": "-",
+        "Mức thuộc": "-",
+        "Lượt đúng / sai": "-",
+        "Lưu tiến độ": "Không lưu",
+        "Nhãn hiển thị": "-",
+        "Lỗi": "404 \"Không tìm thấy từ vựng <id>\""
+      }
+    },
+    {
+      "id": "UTCID20",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Từ cá nhân của học viên khác -> 404",
+      "in": {
+        "Hàm được gọi": "evaluateVocabulary()",
+        "Từ vựng": "Từ cá nhân của học viên khác",
+        "Tiến độ hiện có (khoảng ôn, hệ số dễ)": "Chưa có (thẻ mới)",
+        "Chế độ (mode)": "flashcard",
+        "Mức chấm (quality)": "good",
+        "Giá trị vào": "-"
+      },
+      "out": {
+        "Khoảng ôn kế": "-",
+        "Hệ số dễ": "-",
+        "Mức thuộc": "-",
+        "Lượt đúng / sai": "-",
+        "Lưu tiến độ": "Không lưu",
+        "Nhãn hiển thị": "-",
+        "Lỗi": "404 \"Không tìm thấy từ vựng <id>\""
+      }
+    },
+    {
+      "id": "UTCID21",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Từ cá nhân của chính học viên (chưa duyệt) -> chấm được",
+      "in": {
+        "Hàm được gọi": "evaluateVocabulary()",
+        "Từ vựng": "Từ cá nhân của học viên (chưa duyệt)",
+        "Tiến độ hiện có (khoảng ôn, hệ số dễ)": "Chưa có (thẻ mới)",
+        "Chế độ (mode)": "flashcard",
+        "Mức chấm (quality)": "good",
+        "Giá trị vào": "-"
+      },
+      "out": {
+        "Khoảng ôn kế": "2 ngày",
+        "Hệ số dễ": "-",
+        "Mức thuộc": "-",
+        "Lượt đúng / sai": "Đúng 1, sai 0",
+        "Lưu tiến độ": "Tạo mới",
+        "Nhãn hiển thị": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID22",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Mức thuộc theo khoảng ôn ở biên 6 / 7 / 20 / 21 ngày",
+      "in": {
+        "Hàm được gọi": "masteryOf()",
+        "Từ vựng": "-",
+        "Tiến độ hiện có (khoảng ôn, hệ số dễ)": "-",
+        "Chế độ (mode)": "-",
+        "Mức chấm (quality)": "-",
+        "Giá trị vào": "Khoảng ôn 6 / 7 / 20 / 21 ngày"
+      },
+      "out": {
+        "Khoảng ôn kế": "-",
+        "Hệ số dễ": "-",
+        "Mức thuộc": "learning / reviewing / reviewing / mastered",
+        "Lượt đúng / sai": "-",
+        "Lưu tiến độ": "-",
+        "Nhãn hiển thị": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID23",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Khó luôn dài thêm ít nhất 1 ngày (khoảng 1 ngày, 1 × 1.2 làm tròn = 1)",
+      "in": {
+        "Hàm được gọi": "scheduleNext()",
+        "Từ vựng": "-",
+        "Tiến độ hiện có (khoảng ôn, hệ số dễ)": "1 ngày, 2.5",
+        "Chế độ (mode)": "-",
+        "Mức chấm (quality)": "hard",
+        "Giá trị vào": "-"
+      },
+      "out": {
+        "Khoảng ôn kế": "2 ngày",
+        "Hệ số dễ": "-",
+        "Mức thuộc": "-",
+        "Lượt đúng / sai": "-",
+        "Lưu tiến độ": "-",
+        "Nhãn hiển thị": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID24",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Dễ luôn dài hơn Tốt (khoảng 1 ngày, hệ số dễ 1.3)",
+      "in": {
+        "Hàm được gọi": "scheduleNext()",
+        "Từ vựng": "-",
+        "Tiến độ hiện có (khoảng ôn, hệ số dễ)": "1 ngày, 1.3",
+        "Chế độ (mode)": "-",
+        "Mức chấm (quality)": "good / easy",
+        "Giá trị vào": "-"
+      },
+      "out": {
+        "Khoảng ôn kế": "Tốt 2 ngày, Dễ 3 ngày",
+        "Hệ số dễ": "-",
+        "Mức thuộc": "-",
+        "Lượt đúng / sai": "-",
+        "Lưu tiến độ": "-",
+        "Nhãn hiển thị": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID25",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Thẻ \"đã biết\" ôn đúng lần kế -> khoảng ôn giãn tiếp, lên đã thuộc",
+      "in": {
+        "Hàm được gọi": "scheduleNext()",
+        "Từ vựng": "-",
+        "Tiến độ hiện có (khoảng ôn, hệ số dễ)": "Chưa có (thẻ mới)",
+        "Chế độ (mode)": "-",
+        "Mức chấm (quality)": "known rồi good",
+        "Giá trị vào": "-"
+      },
+      "out": {
+        "Khoảng ôn kế": "14 ngày rồi 35 ngày",
+        "Hệ số dễ": "-",
+        "Mức thuộc": "reviewing rồi mastered",
+        "Lượt đúng / sai": "-",
+        "Lưu tiến độ": "-",
+        "Nhãn hiển thị": "-",
+        "Lỗi": "Không có"
+      },
+      "same_as": "srs.spec.ts::ôn đúng lần đó thì khoảng ôn giãn tiếp và lên \"đã thuộc\""
+    },
+    {
+      "id": "UTCID26",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Nhãn khoảng ôn 0 / 29 / 30 ngày",
+      "in": {
+        "Hàm được gọi": "intervalLabel()",
+        "Từ vựng": "-",
+        "Tiến độ hiện có (khoảng ôn, hệ số dễ)": "-",
+        "Chế độ (mode)": "-",
+        "Mức chấm (quality)": "-",
+        "Giá trị vào": "Khoảng ôn 0 / 29 / 30 ngày"
+      },
+      "out": {
+        "Khoảng ôn kế": "-",
+        "Hệ số dễ": "-",
+        "Mức thuộc": "-",
+        "Lượt đúng / sai": "-",
+        "Lưu tiến độ": "-",
+        "Nhãn hiển thị": "\"10 phút\" / \"29 ngày\" / \"1 tháng\"",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID27",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Nhãn khoảng ôn 364 / 365 / 500 ngày",
+      "in": {
+        "Hàm được gọi": "intervalLabel()",
+        "Từ vựng": "-",
+        "Tiến độ hiện có (khoảng ôn, hệ số dễ)": "-",
+        "Chế độ (mode)": "-",
+        "Mức chấm (quality)": "-",
+        "Giá trị vào": "Khoảng ôn 364 / 365 / 500 ngày"
+      },
+      "out": {
+        "Khoảng ôn kế": "-",
+        "Hệ số dễ": "-",
+        "Mức thuộc": "-",
+        "Lượt đúng / sai": "-",
+        "Lưu tiến độ": "-",
+        "Nhãn hiển thị": "\"12 tháng\" / \"1 năm\" / \"1.4 năm\"",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID28",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Nhãn xem trước dưới các nút chấm của thẻ mới",
+      "in": {
+        "Hàm được gọi": "previewLabels()",
+        "Từ vựng": "-",
+        "Tiến độ hiện có (khoảng ôn, hệ số dễ)": "Chưa có (thẻ mới)",
+        "Chế độ (mode)": "-",
+        "Mức chấm (quality)": "-",
+        "Giá trị vào": "-"
+      },
+      "out": {
+        "Khoảng ôn kế": "-",
+        "Hệ số dễ": "-",
+        "Mức thuộc": "-",
+        "Lượt đúng / sai": "-",
+        "Lưu tiến độ": "-",
+        "Nhãn hiển thị": "Quên 10 phút, Khó 1 ngày, Tốt 2 ngày, Dễ 4 ngày, Đã biết 14 ngày",
+        "Lỗi": "Không có"
+      },
+      "same_as": "srs.spec.ts::nhãn xem trước của thẻ mới có known = 14 ngày"
+    },
+    {
+      "id": "UTCID29",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Nhãn xem trước của thẻ 10 ngày, hệ số 2.5 (Đã biết = Dễ)",
+      "in": {
+        "Hàm được gọi": "previewLabels()",
+        "Từ vựng": "-",
+        "Tiến độ hiện có (khoảng ôn, hệ số dễ)": "10 ngày, 2.5",
+        "Chế độ (mode)": "-",
+        "Mức chấm (quality)": "-",
+        "Giá trị vào": "-"
+      },
+      "out": {
+        "Khoảng ôn kế": "-",
+        "Hệ số dễ": "-",
+        "Mức thuộc": "-",
+        "Lượt đúng / sai": "-",
+        "Lưu tiến độ": "-",
+        "Nhãn hiển thị": "Quên 10 phút, Khó 12 ngày, Tốt 25 ngày, Dễ 1 tháng, Đã biết 1 tháng",
+        "Lỗi": "Không có"
+      }
+    }
+  ],
+  "analysis": [
+    [
+      "Quyền xem từ",
+      "Từ chung đã duyệt / từ cá nhân của mình -> chấm được",
+      "Không tồn tại, đã xóa, chờ duyệt, từ cá nhân người khác -> 404",
+      "-",
+      "-"
+    ],
+    [
+      "Thẻ mới",
+      "Khó 1, Tốt 2, Dễ 4 ngày; Đã biết 14 ngày",
+      "Quên -> 10 phút, không trừ hệ số dễ",
+      "-",
+      "-"
+    ],
+    [
+      "Thẻ đã có tiến độ (flashcard)",
+      "Khó × 1.2, Tốt × hệ số dễ, Dễ × hệ số dễ × 1.3",
+      "Quên -> khoảng ôn 0, học lại sau 10 phút, hệ số dễ -0.2",
+      "Vừa Quên -> học lại như thẻ mới; Đã biết -> tính như Dễ; chưa đến hạn vẫn xếp lịch",
+      "Hệ số dễ chạm 1.3 / 3.0 -> không vượt"
+    ],
+    [
+      "Trắc nghiệm / gõ từ",
+      "Đúng -> Tốt; sai -> Quên",
+      "Sai ở từ chưa đến hạn -> vẫn học lại",
+      "Đúng ở từ chưa đến hạn -> chỉ cộng lượt đúng; gửi easy -> vẫn chấm Tốt",
+      "-"
+    ],
+    [
+      "Khoảng ôn tối thiểu",
+      "Khó / Tốt dài thêm ít nhất 1 ngày; Dễ dài hơn Tốt",
+      "-",
+      "Khoảng 1 ngày: Khó 2 (không phải 1); hệ số 1.3: Tốt 2, Dễ 3",
+      "-"
+    ],
+    [
+      "Mức thuộc",
+      ">= 21 ngày đã thuộc, >= 7 ngày đang ôn, còn lại đang học",
+      "-",
+      "6 / 7 / 20 / 21 ngày",
+      "-"
+    ],
+    [
+      "Nhãn khoảng ôn",
+      "< 30 ngày -> ngày; < 365 -> tháng; còn lại -> năm",
+      "-",
+      "0 -> \"10 phút\"; 29 / 30; 364 / 365 ngày",
+      "-"
+    ]
+  ]
+}

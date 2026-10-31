@@ -27,7 +27,8 @@
     ["30/10/2026", "0.4", "F11", "A", "Thiết kế test case F11 - Xác thực ở gateway và nhật ký quản trị (27 ca) và test tự động", "jwt-auth.guard.ts, audit.interceptor.ts, audit.service.ts; gateway-auth-audit.spec.ts"],
     ["30/10/2026", "0.4", "F12", "A", "Thiết kế test case F12 - Ghi nhận bài làm vào analytics (24 ca) và test tự động", "attempt_consumer.py; test_attempt_consumer.py"],
     ["30/10/2026", "0.4", "F13", "A", "Thiết kế test case F13 - Kiểm câu hỏi AI sinh (32 ca) và test tự động", "question_generator.py; test_question_issues.py"],
-    ["31/10/2026", "0.4", "F14", "A", "Thiết kế test case F14 - Cập nhật tiến độ lộ trình (39 ca) và test tự động", "learning-paths.service.ts; learning-path-progress.spec.ts"]
+    ["31/10/2026", "0.4", "F14", "A", "Thiết kế test case F14 - Cập nhật tiến độ lộ trình (39 ca) và test tự động", "learning-paths.service.ts; learning-path-progress.spec.ts"],
+    ["31/10/2026", "0.4", "F15", "A", "Thiết kế test case F15 - Ôn từ vựng theo lịch SRS (29 ca) và test tự động", "vocabulary.service.ts, srs.ts; vocabulary-srs.spec.ts"]
   ],
   "functions": [
     {"code": "F1", "name": "Chấm điểm và quy đổi điểm TOEIC", "uc": "UC01, UC02, UC03",
@@ -85,6 +86,10 @@
     {"code": "F14", "name": "Cập nhật tiến độ lộ trình", "uc": "UC05",
      "class": "practice-svc: learning-paths/learning-paths.service.ts", "function": "processAttemptSubmitted(), recordProgress(), recordDictationProgress(), completeTaskManually()",
      "desc": "Đánh dấu task theo bài nộp / mastery / nghe chép / học viên tự đánh dấu; xong chặng thì mở chặng kế, xong lộ trình chẩn đoán thì gọi ai-svc lập lộ trình thật",
-     "pre": "Học viên có lộ trình active"}
+     "pre": "Học viên có lộ trình active"},
+    {"code": "F15", "name": "Ôn từ vựng theo lịch ôn ngắt quãng (SRS)", "uc": "FR-16, FR-17",
+     "class": "content-svc: vocabulary/vocabulary.service.ts, vocabulary/srs.ts", "function": "evaluateVocabulary(), scheduleNext(), masteryOf(), intervalLabel(), previewLabels()",
+     "desc": "Chấm thẻ (Quên / Khó / Tốt / Dễ / Đã biết) hoặc trắc nghiệm / gõ từ -> xếp lần ôn kế, hệ số dễ, mức thuộc; chỉ chấm được từ mình được xem",
+     "pre": "Học viên đã đăng nhập, có từ vựng đã duyệt"}
   ]
 }

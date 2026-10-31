@@ -6,7 +6,8 @@ Mỗi spec (specs/F<n>.json) có `test_file` = apps/<service>/<đường dẫn>;
 - NestJS (.ts): npx jest <file> --json --outputFile=…
 - Python (.py): <python> -m pytest <file> --junitxml=…
 Tên test chứa mã UTCIDxx (không phân biệt hoa thường) được gán cho ca đó; một ca có nhiều test thì chỉ P khi
-tất cả đều pass. Ca trong spec không có test nào → báo lỗi và không ghi file kết quả nào.
+tất cả đều pass (test đánh dấu xfail / it.failing tính là F). Ca trong spec không có test nào → báo lỗi và
+không ghi file kết quả nào.
 Ca F giữ Defect ID đã ghi trong results/F<n>.json lần trước (điền tay sau khi chạy); thiếu thì nhắc.
 
 Chạy được trên macOS / Linux / Windows (không cần Excel):
@@ -48,7 +49,8 @@ def run_jest(cwd: Path, rel: str, out: Path) -> list[tuple[str, bool]]:
     if not out.exists():
         raise SystemExit(f"jest không tạo được kết quả cho {rel} (chạy tay `npx jest {rel}` trong {cwd} để xem lỗi)")
     report = json.loads(out.read_text(encoding="utf-8"))
-    return [(a["fullName"], a["status"] == "passed")
+    # it.failing (ca có Defect ID) "pass" khi code vẫn sai → tính F, như xfail của pytest
+    return [(a["fullName"], a["status"] == "passed" and not a.get("failing"))
             for r in report["testResults"] for a in r["assertionResults"]]
 
 

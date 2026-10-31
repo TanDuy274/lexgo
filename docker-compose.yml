@@ -78,6 +78,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+      start_period: 60s   # máy yếu boot RabbitMQ mất ~40s; lỗi ping trong lúc này không bị tính
 
   minio:
     image: bitnamilegacy/minio:latest

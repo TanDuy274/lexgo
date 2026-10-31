@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import { z } from "zod";
 import { Loader2 } from "lucide-react";
 import { CraneIcon } from "@/components/lexgo/crane-icon";
@@ -41,15 +41,31 @@ const loginSchema = z.object({
   password: z.string().min(1, "Vui lòng nhập mật khẩu"),
 });
 
+/** Trang quay lại sau đăng nhập (RequireAuth gửi ?next=); chỉ nhận đường dẫn nội bộ để không thành open redirect */
+function useNextPath() {
+  const next = useSearchParams().get("next");
+  return next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/";
+}
+
 export default function AuthPage() {
+  // useSearchParams cần Suspense khi trang được prerender
+  return (
+    <Suspense>
+      <AuthContent />
+    </Suspense>
+  );
+}
+
+function AuthContent() {
   const router = useRouter();
   const { session } = useAuth();
+  const nextPath = useNextPath();
 
   const [tab, setTab] = useState("login");
 
   useEffect(() => {
-    if (session) router.push("/");
-  }, [session, router]);
+    if (session) router.replace(nextPath);
+  }, [session, router, nextPath]);
 
   return (
     <div className="min-h-screen w-full bg-linear-to-br from-background via-background to-primary/10 flex items-center justify-center px-4 py-10">
@@ -91,6 +107,7 @@ export default function AuthPage() {
 
 function LoginForm() {
   const router = useRouter();
+  const nextPath = useNextPath();
   const { refreshAuth } = useAuth();
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -138,7 +155,7 @@ function LoginForm() {
 
       await refreshAuth();
       toast.success("Đăng nhập thành công");
-      router.push("/");
+      router.replace(nextPath);
     } catch (err) {
       toast.error("Có lỗi xảy ra, vui lòng thử lại");
     } finally {

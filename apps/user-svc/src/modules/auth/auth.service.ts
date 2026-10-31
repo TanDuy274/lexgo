@@ -393,14 +393,27 @@ export class AuthService {
     if (link) {
       user = link.user;
     } else {
-      // Tìm user local theo email (tự động liên kết)
-      const existingUser = await this.userRepo.findOne({
-        where: { email: profile.email },
-        relations: { roles: true },
-      });
+      // Tìm user local theo email (tự động liên kết); đăng ký không hạ chữ thường email nên so không phân biệt hoa thường
+      const existingUser = await this.userRepo
+        .createQueryBuilder('u')
+        .leftJoinAndSelect('u.roles', 'r')
+        .where('LOWER(u.email) = LOWER(:email)', { email: profile.email })
+        .getOne();
 
       if (existingUser) {
         user = existingUser;
+        // Chưa xác minh email = mật khẩu do người không chứng minh được sở hữu email đặt (có thể là kẻ đăng ký
+        // trước bằng email của nạn nhân). Google vừa xác minh email → kích hoạt, bỏ mật khẩu đó và mọi phiên cũ;
+        // chủ thật muốn dùng mật khẩu thì đặt lại ở trang Tài khoản.
+        if (user.status === 'pending_verify') {
+          await this.userRepo.update(
+            { id: user.id },
+            { status: 'active', passwordHash: null },
+          );
+          await this.refreshRepo.delete({ userId: user.id });
+          user.status = 'active';
+          user.passwordHash = null;
+        }
       } else {
         // Tạo user mới với role student mặc định
         let studentRole = await this.roleRepo.findOne({

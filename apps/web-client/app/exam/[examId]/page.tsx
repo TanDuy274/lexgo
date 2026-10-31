@@ -921,18 +921,25 @@ export default function ExamRoom({
                 >
                   <ChevronLeft className="mr-1 h-4 w-4" /> Câu trước
                 </Button>
-                <Button
-                  size="sm"
-                  disabled={
-                    current === totalGroups - 1 ||
-                    (!freeNav && g?.section === "L")
-                  }
-                  onClick={() =>
-                    setCurrent((c) => Math.min(totalGroups - 1, c + 1))
-                  }
-                >
-                  Câu tiếp <ChevronRight className="ml-1 h-4 w-4" />
-                </Button>
+                {/* Câu cuối: nút Câu tiếp thành Nộp bài (mở cùng hộp xác nhận với nút trên header) */}
+                {current === totalGroups - 1 && !isReview ? (
+                  <Button size="sm" onClick={() => setConfirmSubmit(true)}>
+                    Nộp bài
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    disabled={
+                      current === totalGroups - 1 ||
+                      (!freeNav && g?.section === "L")
+                    }
+                    onClick={() =>
+                      setCurrent((c) => Math.min(totalGroups - 1, c + 1))
+                    }
+                  >
+                    Câu tiếp <ChevronRight className="ml-1 h-4 w-4" />
+                  </Button>
+                )}
               </div>
             </div>
           </section>

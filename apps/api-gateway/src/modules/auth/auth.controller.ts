@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import type { Request, Response } from 'express';
+import { randomBytes, timingSafeEqual } from 'crypto';
 import { firstValueFrom } from 'rxjs';
 import { isAxiosError } from 'axios';
 import { Public } from './public.decorator';
@@ -25,7 +26,46 @@ const COOKIE_BASE = {
 /** Payload access token (JwtAuthGuard gắn vào req.user) */
 type JwtUser = { sub: string; username: string; roles?: string[] };
 /** Cặp token user-svc trả về (login, verify-email, change-password) */
-type AuthTokens = { accessToken: string; rawRefreshToken: string | null; expiresAt: string };
+type AuthTokens = {
+  accessToken: string;
+  rawRefreshToken: string | null;
+  expiresAt: string;
+};
+
+/** Địa chỉ web người dùng mở (redirect sau xác minh email / đăng nhập Google) */
+const appUrl = () =>
+  (
+    process.env.APP_PUBLIC_URL ??
+    process.env.FE_URL ??
+    'http://localhost'
+  ).replace(/\/+$/, '');
+
+// ─── Đăng nhập Google (OAuth 2.0 Authorization Code, docs/auth/AUTH_DESIGN.md §6) ───
+const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
+const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+const GOOGLE_USERINFO_URL = 'https://openidconnect.googleapis.com/v1/userinfo';
+/** Cookie giữ state (chống CSRF) + trang quay lại trong lúc người dùng ở trang của Google */
+const OAUTH_COOKIE = 'google_oauth';
+const OAUTH_COOKIE_OPTS = {
+  ...COOKIE_BASE,
+  // lax: Google chuyển về callback bằng điều hướng GET cấp cao nhất nên cookie vẫn được gửi
+  path: '/api/auth/google',
+  maxAge: 10 * 60 * 1000,
+};
+
+const googleEnabled = () =>
+  !!process.env.GOOGLE_CLIENT_ID && !!process.env.GOOGLE_CLIENT_SECRET;
+/** Phải khớp đúng 1 Authorized redirect URI khai trong Google Cloud Console */
+const googleCallbackUrl = () =>
+  process.env.GOOGLE_CALLBACK_URL || `${appUrl()}/api/auth/google/callback`;
+/** Chỉ nhận đường dẫn nội bộ (không thành open redirect) */
+const safeNext = (next: unknown) =>
+  typeof next === 'string' &&
+  next.startsWith('/') &&
+  !next.startsWith('//') &&
+  !next.startsWith('/\\')
+    ? next
+    : '/';
 
 /** IP người dùng gửi kèm sang user-svc để giới hạn tần suất (NFR-9); req.ip đúng nhờ `trust proxy` ở main.ts */
 const clientIp = (req: Request) => ({
@@ -70,14 +110,161 @@ export class AuthController {
   @Public()
   @Get('verify-email')
   verifyEmailLegacy(@Query('token') token: string, @Res() res: Response) {
-    const feUrl = (
-      process.env.APP_PUBLIC_URL ??
-      process.env.FE_URL ??
-      'http://localhost'
-    ).replace(/\/+$/, '');
     return res.redirect(
-      `${feUrl}/verify-email?token=${encodeURIComponent(token ?? '')}`,
+      `${appUrl()}/verify-email?token=${encodeURIComponent(token ?? '')}`,
     );
+  }
+
+  /** GET /api/auth/google/enabled: trang đăng nhập hỏi để biết có hiện nút Google không */
+  @Public()
+  @Get('google/enabled')
+  googleStatus() {
+    return { enabled: googleEnabled() };
+  }
+
+  /**
+   * GET /api/auth/google?next=/exam/... (trình duyệt điều hướng tới, không fetch)
+   * Lưu state + next vào cookie rồi chuyển sang trang chọn tài khoản của Google.
+   */
+  @Public()
+  @Get('google')
+  googleStart(@Query('next') next: string, @Res() res: Response) {
+    if (!googleEnabled()) {
+      return res.redirect(`${appUrl()}/login?error=google_unavailable`);
+    }
+    const state = randomBytes(24).toString('hex');
+    res.cookie(
+      OAUTH_COOKIE,
+      JSON.stringify({ state, next: safeNext(next) }),
+      OAUTH_COOKIE_OPTS,
+    );
+    const params = new URLSearchParams({
+      client_id: process.env.GOOGLE_CLIENT_ID!,
+      redirect_uri: googleCallbackUrl(),
+      response_type: 'code',
+      scope: 'openid email profile',
+      state,
+      prompt: 'select_account',
+    });
+    return res.redirect(`${GOOGLE_AUTH_URL}?${params}`);
+  }
+
+  /**
+   * GET /api/auth/google/callback?code=...&state=...
+   * Đổi code lấy profile Google → user-svc tìm / liên kết / tạo tài khoản → set cookie như login thường.
+   * Lỗi thì về /login?error=<mã> (trang đăng nhập hiện thông báo), không lộ token qua URL.
+   */
+  @Public()
+  @Get('google/callback')
+  async googleCallback(
+    @Query('code') code: string,
+    @Query('state') state: string,
+    @Query('error') googleError: string,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    const fail = (reason: string) =>
+      res.redirect(`${appUrl()}/login?error=${reason}`);
+
+    let saved: { state?: string; next?: string } = {};
+    try {
+      const raw = (req.cookies as Record<string, string> | undefined)?.[
+        OAUTH_COOKIE
+      ];
+      saved = JSON.parse(raw ?? '{}') as typeof saved;
+    } catch {
+      /* cookie hỏng → coi như không có */
+    }
+    res.clearCookie(OAUTH_COOKIE, {
+      ...COOKIE_BASE,
+      path: OAUTH_COOKIE_OPTS.path,
+    });
+
+    // Người dùng bấm Hủy ở trang Google
+    if (googleError) return fail('google_cancelled');
+    if (!googleEnabled() || !code || !state || !saved.state) {
+      return fail('google_failed');
+    }
+    const a = Buffer.from(state);
+    const b = Buffer.from(saved.state);
+    if (a.length !== b.length || !timingSafeEqual(a, b)) {
+      return fail('google_failed');
+    }
+
+    let profile: {
+      sub: string;
+      email?: string;
+      email_verified?: boolean;
+      name?: string;
+      picture?: string;
+    };
+    try {
+      const { data: token } = await firstValueFrom(
+        this.http.post<{ access_token: string }>(
+          GOOGLE_TOKEN_URL,
+          new URLSearchParams({
+            code,
+            client_id: process.env.GOOGLE_CLIENT_ID!,
+            client_secret: process.env.GOOGLE_CLIENT_SECRET!,
+            redirect_uri: googleCallbackUrl(),
+            grant_type: 'authorization_code',
+          }).toString(),
+          {
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            timeout: 10000,
+          },
+        ),
+      );
+      ({ data: profile } = await firstValueFrom(
+        this.http.get<typeof profile>(GOOGLE_USERINFO_URL, {
+          headers: { Authorization: `Bearer ${token.access_token}` },
+          timeout: 10000,
+        }),
+      ));
+    } catch (error) {
+      const detail = isAxiosError(error)
+        ? JSON.stringify(error.response?.data ?? error.message)
+        : String(error);
+      console.error('[google-login] Không đổi được code lấy profile:', detail);
+      return fail('google_failed');
+    }
+
+    // user-svc liên kết theo email → chỉ nhận email Google đã xác minh
+    if (!profile.email || !profile.email_verified) {
+      return fail('google_unverified');
+    }
+
+    try {
+      const { data } = await firstValueFrom(
+        this.http.post<AuthTokens>(
+          `${process.env.USER_SVC_URL}/auth/google-login`,
+          {
+            providerUid: profile.sub,
+            email: profile.email.toLowerCase(),
+            fullName: profile.name || profile.email.split('@')[0],
+            avatarUrl: profile.picture,
+          },
+          {
+            headers: {
+              'x-internal-secret': process.env.INTERNAL_SECRET ?? '',
+              'x-client-ip': req.ip ?? 'unknown',
+            },
+          },
+        ),
+      );
+      this.setAuthCookies(res, data);
+    } catch (error) {
+      // 401 từ user-svc = tài khoản bị khóa
+      if (isAxiosError(error) && error.response?.status === 401) {
+        return fail('google_banned');
+      }
+      console.error(
+        '[google-login] user-svc lỗi:',
+        isAxiosError(error) ? (error.response?.status ?? error.message) : error,
+      );
+      return fail('google_failed');
+    }
+    return res.redirect(`${appUrl()}${safeNext(saved.next)}`);
   }
 
   /**

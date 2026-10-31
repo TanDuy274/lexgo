@@ -1,0 +1,39 @@
+name: Deploy
+
+# Tự động deploy lên máy Ubuntu (demo) sau khi CI trên main chạy xong và đạt.
+# Máy Ubuntu chỉ có IP Tailscale nên GitHub không SSH vào được → dùng self-hosted runner cài NGAY trên máy đó
+# (runner tự kết nối ra GitHub để nhận job). Cài runner: docs/deploy_ubuntu.md.
+# Chạy tay: tab Actions → Deploy → Run workflow.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+# Không cho 2 lần deploy chạy chồng nhau; lần sau chờ lần trước xong (không hủy giữa chừng).
+concurrency:
+  group: deploy-ubuntu
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    # workflow_run chạy cả khi CI lỗi → chỉ deploy khi CI đạt và là push (không phải PR)
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: [self-hosted, linux, lexgo-ubuntu]
+    timeout-minutes: 45
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Deploy bằng Docker Compose
+        env:
+          SRC_DIR: ${{ github.workspace }}
+        run: bash scripts/deploy/deploy.sh

@@ -12,5 +12,6 @@
 | [learning_path_db_design.md](learning_path_db_design.md) | Thiết kế lộ trình học cá nhân hóa |
 | [auth/](auth/) | Thiết kế xác thực (RS256, cookie, RBAC) và hướng dẫn kiểm thử |
 | [api-contracts/](api-contracts/) | Hợp đồng API / sự kiện giữa hai thành viên |
+| [deploy_ubuntu.md](deploy_ubuntu.md) | Deploy / CD lên máy Ubuntu (self-hosted runner), khôi phục dữ liệu |
 
 Kế hoạch và nhật ký làm việc (`ke_hoach_*.md`, `nhat_ky_tien_do_*.md`) là tài liệu nội bộ, không commit.

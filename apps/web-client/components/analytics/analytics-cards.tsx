@@ -182,6 +182,7 @@ function Stat({
 }
 
 const AXIS_TICK = { fontSize: 12, fill: "var(--muted-foreground)" };
+const FEW_POINTS = 15;
 
 /** Một đường (điểm dự đoán), dải mờ = khoảng tin cậy, vạch đứt = mục tiêu. */
 function ScoreChart({
@@ -194,6 +195,10 @@ function ScoreChart({
   const values = points.flatMap((p) => p.band).concat(target ? [target] : []);
   const lo = Math.max(10, Math.floor((Math.min(...values) - 20) / 50) * 50);
   const hi = Math.min(990, Math.ceil((Math.max(...values) + 20) / 50) * 50);
+  // Vạch tròn theo bước 50 (100 khi khoảng rộng) thay vì để recharts chia đều ra 615 / 680 / 745
+  const step = hi - lo > 300 ? 100 : 50;
+  const ticks: number[] = [];
+  for (let y = Math.ceil(lo / step) * step; y <= hi; y += step) ticks.push(y);
   const first = points[0].v;
   const last = points[points.length - 1].v;
   return (
@@ -225,6 +230,7 @@ function ScoreChart({
           />
           <YAxis
             domain={[lo, hi]}
+            ticks={ticks}
             tick={AXIS_TICK}
             tickLine={false}
             axisLine={false}
@@ -271,7 +277,12 @@ function ScoreChart({
             dataKey="v"
             stroke="var(--primary)"
             strokeWidth={2}
-            dot={false}
+            // Ít bài thì chấm từng lần đo, để vài điểm không trông như một đường liền
+            dot={
+              points.length <= FEW_POINTS
+                ? { r: 3.5, fill: "var(--primary)", strokeWidth: 0 }
+                : false
+            }
             activeDot={{ r: 5, stroke: "var(--card)", strokeWidth: 2 }}
             isAnimationActive={false}
           />

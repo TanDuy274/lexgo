@@ -59,10 +59,13 @@ export function scorePoints(
 export function ScoreHero({
   prediction,
   history,
+  historyDays,
   target,
 }: {
   prediction: Loadable<Prediction>;
   history: Loadable<PredictionHistory>;
+  /** Số ngày mà `history` bao phủ (trang có thể nới ra khi 30 ngày gần nhất quá ít bài). */
+  historyDays: number;
   target: number | null;
 }) {
   if (prediction === undefined) {
@@ -142,7 +145,7 @@ export function ScoreHero({
             <Stat label="Reading" value={prediction.reading?.point} />
             {delta != null && (
               <Stat
-                label="30 ngày qua"
+                label={`${historyDays} ngày qua`}
                 value={`${delta >= 0 ? "+" : ""}${delta}`}
                 className={delta >= 0 ? "text-success" : "text-destructive"}
               />

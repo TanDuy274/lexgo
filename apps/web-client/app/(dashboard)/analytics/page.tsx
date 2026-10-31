@@ -19,8 +19,25 @@ import {
   CurrentStage,
   LossSummary,
   ScoreHero,
+  scorePoints,
   SkillsSection,
 } from "@/components/analytics/analytics-cards";
+
+/** Khoảng lịch sử điểm dự đoán, thử lần lượt tới khi đủ 2 điểm để vẽ biểu đồ. */
+const HISTORY_WINDOWS = [30, 90, 365];
+
+/** Người học nghỉ lâu thì 30 ngày gần nhất có thể chỉ còn 0–1 bài → nới khoảng thay vì ẩn biểu đồ. */
+async function loadScoreHistory(): Promise<{
+  history: PredictionHistory;
+  days: number;
+}> {
+  let history: PredictionHistory = { points: [] };
+  for (const days of HISTORY_WINDOWS) {
+    history = await getPredictionHistory(days);
+    if (scorePoints(history).length > 1) return { history, days };
+  }
+  return { history, days: HISTORY_WINDOWS[HISTORY_WINDOWS.length - 1] };
+}
 
 /**
  * Năng lực của tôi: trả lời "tôi đang ở đâu, mạnh / yếu gì". Việc nên làm tiếp nằm ở Lộ trình,
@@ -34,13 +51,17 @@ export default function AnalyticsPage() {
   const [errors, setErrors] = useState<Loadable<ErrorProfile>>(undefined);
   const [path, setPath] = useState<Loadable<LearningPath>>(undefined);
   const [target, setTarget] = useState<number | null>(null);
+  const [historyDays, setHistoryDays] = useState(HISTORY_WINDOWS[0]);
 
   useEffect(() => {
     getMastery()
       .then((m) => setMastery(m.overall ? m : null))
       .catch(() => setMastery(null));
-    getPredictionHistory(30)
-      .then(setHistory)
+    loadScoreHistory()
+      .then(({ history, days }) => {
+        setHistory(history);
+        setHistoryDays(days);
+      })
       .catch(() => setHistory(null));
     getErrorProfile(30)
       .then(setErrors)
@@ -74,7 +95,12 @@ export default function AnalyticsPage() {
         }
       />
 
-      <ScoreHero prediction={prediction} history={history} target={target} />
+      <ScoreHero
+        prediction={prediction}
+        history={history}
+        historyDays={historyDays}
+        target={target}
+      />
 
       <SkillsSection mastery={mastery} />
 

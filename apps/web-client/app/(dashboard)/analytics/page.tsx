@@ -23,10 +23,12 @@ import {
   SkillsSection,
 } from "@/components/analytics/analytics-cards";
 
-/** Khoảng lịch sử điểm dự đoán, thử lần lượt tới khi đủ 2 điểm để vẽ biểu đồ. */
+/** Khoảng lịch sử điểm dự đoán, thử lần lượt tới khi đủ điểm để biểu đồ đọc được xu hướng. */
 const HISTORY_WINDOWS = [30, 90, 365];
+const MIN_TREND_POINTS = 4;
 
-/** Người học nghỉ lâu thì 30 ngày gần nhất có thể chỉ còn 0–1 bài → nới khoảng thay vì ẩn biểu đồ. */
+/** Người học nghỉ lâu thì 30 ngày gần nhất có thể chỉ còn vài bài (2 điểm chỉ ra một đoạn thẳng)
+ *  → nới khoảng. Khoảng rộng nhất chứa nhiều điểm nhất nên là phương án cuối. */
 async function loadScoreHistory(): Promise<{
   history: PredictionHistory;
   days: number;
@@ -34,7 +36,8 @@ async function loadScoreHistory(): Promise<{
   let history: PredictionHistory = { points: [] };
   for (const days of HISTORY_WINDOWS) {
     history = await getPredictionHistory(days);
-    if (scorePoints(history).length > 1) return { history, days };
+    if (scorePoints(history).length >= MIN_TREND_POINTS)
+      return { history, days };
   }
   return { history, days: HISTORY_WINDOWS[HISTORY_WINDOWS.length - 1] };
 }

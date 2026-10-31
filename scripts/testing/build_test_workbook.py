@@ -4,7 +4,7 @@
 FunctionList, Test Report; mỗi chức năng là một bản sao của sheet "UT Lab 1" (ma trận UTCID
 Condition / Confirm / Result), thêm hàng / cột bằng cách chèn để kế thừa định dạng của template.
 
-Đặc tả: scripts/testing/specs/functions.json (thông tin chung + F1–F8) và F<n>.json (test case).
+Đặc tả: scripts/testing/specs/functions.json (thông tin chung + danh sách chức năng) và F<n>.json (test case).
 Ca có trường `same_as` (test có sẵn kiểm cùng ý) thì cột “Test tự động” ghi kèm tên test đó.
 Kết quả chạy (P/F, ngày, Defect ID): scripts/testing/results/F<n>.json nếu có, sinh bằng
 scripts/testing/collect_results.py (chạy được trên mọi máy, không cần Excel).
@@ -342,7 +342,8 @@ def fill_test_report(wb, meta, specs):
     for ref, v in (("B4", meta["project_name"]), ("F4", meta["creator"]), ("B5", meta["project_code"]),
                    ("F5", meta["reviewer"]), ("B6", f"{meta['project_code']}_Test Report_v{meta['version']}"),
                    ("F6", meta["issue_date"]),
-                   ("B7", "Các chức năng chính của hệ thống (F1-F8), ánh xạ tới use case trong báo cáo KLTN")):
+                   ("B7", f"Các chức năng chính của hệ thống ({meta['functions'][0]['code']}-{meta['functions'][-1]['code']}), "
+                         "ánh xạ tới use case trong báo cáo KLTN")):
         ws.Range(ref).Value = v
         plain(ws.Range(ref))
     ws.Range("B4").WrapText = True

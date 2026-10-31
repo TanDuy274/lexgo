@@ -1,0 +1,892 @@
+{
+  "code": "F13",
+  "sheet": "F13_KiemCauAISinh",
+  "name": "Kiểm câu hỏi AI sinh",
+  "uc": "UC07",
+  "class": "ai-svc: services/question_generator.py",
+  "function": "question_issues(), group_issues(), _listening_issues(), _said_as_ordinal(), _quoted_in()",
+  "created_by": "Phan Tấn Duy",
+  "executed_by": "",
+  "loc": 174,
+  "requirement": "Câu / nhóm câu do LLM sinh phải qua bộ kiểm trước khi gửi content-svc; có lỗi thì loại (sinh lại). Từng câu: đúng số đáp án (Part 2: 3, còn lại 4), đúng 1 đáp án đúng, không đáp án trống / trùng (bỏ nhãn \"A.\", không phân biệt hoa thường), không ghi số câu; Part 5 đúng 1 chỗ trống (-------), câu ngữ pháp phải gắn chủ điểm ngữ pháp hợp lệ; Part 2 đúng dạng câu yêu cầu; Part 6 đúng 1 dạng, câu chèn câu có 4 phương án là câu hoàn chỉnh; Part 1 không tả màu (ảnh đen trắng). Nhóm Part 6: đủ 4 câu, mỗi chỗ trống {{1}}-{{4}} đúng 1 lần, không còn chỗ trống kiểu cũ, đúng 1 câu chèn câu, dài 80-260 từ. Bài nghe Part 3: mọi lượt có nhãn M: / W:, 2-3 người nói (đúng số yêu cầu), >= 6 lượt; Part 4 không nhãn người nói, loại bài nói có trong danh mục; câu hàm ý trích nguyên văn trong bài; câu graphic chỉ khi có yêu cầu hình, phương án lấy từ hình, bài nghe không nói thẳng đáp án (kể cả nói dạng số thứ tự).",
+  "precondition": "Câu / nhóm câu dựng sẵn ở dạng LLM trả về (không gọi LLM); chủ điểm ngữ pháp hợp lệ: verb-tense, passive-voice; loại bài nói Part 4: announcement, advertisement, telephone-message",
+  "test_file": "apps/ai-svc/tests/test_question_issues.py",
+  "conditions": [
+    {
+      "label": "Hàm được gọi",
+      "values": [
+        "question_issues()",
+        "group_issues()"
+      ]
+    },
+    {
+      "label": "Part (dạng yêu cầu)",
+      "values": [
+        "Part 5",
+        "Part 2 (wh-question)",
+        "Part 6",
+        "Part 1",
+        "Part 6 (nhóm 4 câu)",
+        "Part 3 (nhóm 3 câu)",
+        "Part 3, yêu cầu 3 người nói",
+        "Part 4 (nhóm 3 câu)",
+        "Part 3, yêu cầu kèm hình (bảng)"
+      ]
+    },
+    {
+      "label": "Đáp án",
+      "values": [
+        "4 đáp án, 1 đúng",
+        "3 đáp án, 1 đúng",
+        "4 đáp án, 2 đúng",
+        "4 đáp án, 0 đúng",
+        "(A) và (C) trùng sau khi bỏ nhãn, hoa thường",
+        "(B) chỉ có nhãn \"B. \"",
+        "(B) tả màu \"red coat\"",
+        "Câu chèn câu: phương án ngắn (\"Thank you.\")",
+        "-"
+      ]
+    },
+    {
+      "label": "Nội dung câu",
+      "values": [
+        "Hợp lệ",
+        "Có \"Question 5\"",
+        "Không có chỗ trống",
+        "Hai chỗ trống",
+        "Câu Yes/No (\"Do you know...\")",
+        "-"
+      ]
+    },
+    {
+      "label": "Dạng câu / chủ điểm",
+      "values": [
+        "grammar, chủ điểm hợp lệ",
+        "grammar, chủ điểm không có trong danh mục",
+        "grammar + vocabulary",
+        "sentence-insertion",
+        "-"
+      ]
+    },
+    {
+      "label": "Đoạn văn Part 6",
+      "values": [
+        "4 chỗ trống, 1 câu chèn câu, ~105 từ",
+        "Thiếu {{3}}, còn \"----\"",
+        "79 từ",
+        "80 từ",
+        "Nhóm chỉ 3 câu",
+        "2 câu chèn câu",
+        "-"
+      ]
+    },
+    {
+      "label": "Bài nghe",
+      "values": [
+        "2 người nói, 6 lượt, có nhãn",
+        "1 lượt có nhãn, 5 lượt không nhãn",
+        "5 lượt",
+        "Part 4 có nhãn \"W:\", loại \"podcast\"",
+        "Có câu trích \"I'll take care of it, ...\"",
+        "Nói \"We meet on Tuesday.\"",
+        "Nói \"We meet in Room 202.\"",
+        "Nói \"the third floor\"",
+        "-"
+      ]
+    },
+    {
+      "label": "Câu hỏi của nhóm",
+      "values": [
+        "main-idea, detail, inference",
+        "Câu hàm ý trích câu không có trong bài",
+        "Câu hàm ý trích câu có trong bài (khác dấu câu)",
+        "Có câu graphic",
+        "Câu graphic: đáp án Room 202 (có trong hình)",
+        "Câu graphic: phương án Room 404 không có trong hình",
+        "Câu graphic: đáp án Floor 3",
+        "-"
+      ]
+    }
+  ],
+  "confirms": [
+    {
+      "label": "Danh sách lỗi trả về",
+      "group": "Return",
+      "values": [
+        "[] (hợp lệ)",
+        "Part 5 cần 4 đáp án (có 3).",
+        "Phải có đúng 1 đáp án đúng (có 2).",
+        "Phải có đúng 1 đáp án đúng (có 0).",
+        "Hai đáp án trùng nhau: (A) và (C).",
+        "Đáp án (B) để trống.",
+        "Nội dung chứa số câu.",
+        "Câu Part 5 cần đúng 1 chỗ trống (-------).",
+        "Câu ngữ pháp chưa gắn được chủ điểm ngữ pháp hợp lệ.",
+        "Câu không thuộc dạng yêu cầu (wh-question): nhận ra là yes-no-question.",
+        "Câu Part 6 cần đúng 1 dạng: grammar, vocabulary hoặc sentence-insertion.",
+        "Câu chèn câu cần 4 phương án là câu hoàn chỉnh.",
+        "Phương án (B) tả màu sắc, ảnh Part 1 là ảnh đen trắng.",
+        "Đoạn văn cần đúng 1 chỗ trống {{3}} (có 0). | Đoạn văn còn chỗ trống kiểu cũ (---- / ____), phải dùng {{1}}…{{4}}.",
+        "Văn bản Part 6 dài 79 từ (chuẩn khoảng 120–170).",
+        "Part 6: nhóm cần đúng 4 câu (có 3).",
+        "Part 6: mỗi đoạn cần đúng 1 câu chèn câu (có 2).",
+        "Mỗi lượt hội thoại phải bắt đầu bằng nhãn \"M:\", \"W:\", \"M2:\" hoặc \"W2:\". | Hội thoại cần 2–3 người nói (có 1).",
+        "Hội thoại quá ngắn (5 lượt).",
+        "Yêu cầu hội thoại 3 người nói (có 2).",
+        "Bài nói Part 4 chỉ có một người nói, không ghi nhãn người nói. | Loại bài nói không có trong danh mục: podcast.",
+        "Câu hàm ý trích câu không có nguyên văn trong bài nghe (trích: “I can handle the report”).",
+        "Nhóm không yêu cầu hình nhưng có hình / câu graphic.",
+        "Phương án (C) \"Room 404\" của câu graphic không có trong hình.",
+        "Bài nghe nói thẳng đáp án câu graphic (\"Room 202\"): không cần nhìn hình.",
+        "Bài nghe nói thẳng đáp án câu graphic (\"Floor 3\"): không cần nhìn hình."
+      ]
+    },
+    {
+      "label": "Kết luận",
+      "group": "Return",
+      "values": [
+        "Đạt, giữ câu",
+        "Loại (sinh lại)"
+      ]
+    },
+    {
+      "label": "Ngoại lệ",
+      "group": "Exception",
+      "values": [
+        "Không ném lỗi"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "UTCID01",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Câu Part 5 hợp lệ -> không lỗi",
+      "in": {
+        "Hàm được gọi": "question_issues()",
+        "Part (dạng yêu cầu)": "Part 5",
+        "Đáp án": "4 đáp án, 1 đúng",
+        "Nội dung câu": "Hợp lệ",
+        "Dạng câu / chủ điểm": "grammar, chủ điểm hợp lệ",
+        "Đoạn văn Part 6": "-",
+        "Bài nghe": "-",
+        "Câu hỏi của nhóm": "-"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "[] (hợp lệ)",
+        "Kết luận": "Đạt, giữ câu",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID02",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Câu Part 5 chỉ có 3 đáp án",
+      "in": {
+        "Hàm được gọi": "question_issues()",
+        "Part (dạng yêu cầu)": "Part 5",
+        "Đáp án": "3 đáp án, 1 đúng",
+        "Nội dung câu": "Hợp lệ",
+        "Dạng câu / chủ điểm": "grammar, chủ điểm hợp lệ",
+        "Đoạn văn Part 6": "-",
+        "Bài nghe": "-",
+        "Câu hỏi của nhóm": "-"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "Part 5 cần 4 đáp án (có 3).",
+        "Kết luận": "Loại (sinh lại)",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID03",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Câu Part 2 dạng wh-question với 3 đáp án -> hợp lệ",
+      "in": {
+        "Hàm được gọi": "question_issues()",
+        "Part (dạng yêu cầu)": "Part 2 (wh-question)",
+        "Đáp án": "3 đáp án, 1 đúng",
+        "Nội dung câu": "Hợp lệ",
+        "Dạng câu / chủ điểm": "-",
+        "Đoạn văn Part 6": "-",
+        "Bài nghe": "-",
+        "Câu hỏi của nhóm": "-"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "[] (hợp lệ)",
+        "Kết luận": "Đạt, giữ câu",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID04",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Hai đáp án đúng",
+      "in": {
+        "Hàm được gọi": "question_issues()",
+        "Part (dạng yêu cầu)": "Part 5",
+        "Đáp án": "4 đáp án, 2 đúng",
+        "Nội dung câu": "Hợp lệ",
+        "Dạng câu / chủ điểm": "grammar, chủ điểm hợp lệ",
+        "Đoạn văn Part 6": "-",
+        "Bài nghe": "-",
+        "Câu hỏi của nhóm": "-"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "Phải có đúng 1 đáp án đúng (có 2).",
+        "Kết luận": "Loại (sinh lại)",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID05",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Không có đáp án đúng",
+      "in": {
+        "Hàm được gọi": "question_issues()",
+        "Part (dạng yêu cầu)": "Part 5",
+        "Đáp án": "4 đáp án, 0 đúng",
+        "Nội dung câu": "Hợp lệ",
+        "Dạng câu / chủ điểm": "grammar, chủ điểm hợp lệ",
+        "Đoạn văn Part 6": "-",
+        "Bài nghe": "-",
+        "Câu hỏi của nhóm": "-"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "Phải có đúng 1 đáp án đúng (có 0).",
+        "Kết luận": "Loại (sinh lại)",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID06",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Hai đáp án trùng sau khi bỏ nhãn \"C.\", khoảng trắng và hoa thường",
+      "in": {
+        "Hàm được gọi": "question_issues()",
+        "Part (dạng yêu cầu)": "Part 5",
+        "Đáp án": "(A) và (C) trùng sau khi bỏ nhãn, hoa thường",
+        "Nội dung câu": "Hợp lệ",
+        "Dạng câu / chủ điểm": "grammar, chủ điểm hợp lệ",
+        "Đoạn văn Part 6": "-",
+        "Bài nghe": "-",
+        "Câu hỏi của nhóm": "-"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "Hai đáp án trùng nhau: (A) và (C).",
+        "Kết luận": "Loại (sinh lại)",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID07",
+      "type": "B",
+      "cls": "IB",
+      "desc": "Đáp án chỉ có nhãn, không có nội dung",
+      "in": {
+        "Hàm được gọi": "question_issues()",
+        "Part (dạng yêu cầu)": "Part 5",
+        "Đáp án": "(B) chỉ có nhãn \"B. \"",
+        "Nội dung câu": "Hợp lệ",
+        "Dạng câu / chủ điểm": "grammar, chủ điểm hợp lệ",
+        "Đoạn văn Part 6": "-",
+        "Bài nghe": "-",
+        "Câu hỏi của nhóm": "-"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "Đáp án (B) để trống.",
+        "Kết luận": "Loại (sinh lại)",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID08",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Nội dung ghi số câu \"Question 5\"",
+      "in": {
+        "Hàm được gọi": "question_issues()",
+        "Part (dạng yêu cầu)": "Part 5",
+        "Đáp án": "4 đáp án, 1 đúng",
+        "Nội dung câu": "Có \"Question 5\"",
+        "Dạng câu / chủ điểm": "grammar, chủ điểm hợp lệ",
+        "Đoạn văn Part 6": "-",
+        "Bài nghe": "-",
+        "Câu hỏi của nhóm": "-"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "Nội dung chứa số câu.",
+        "Kết luận": "Loại (sinh lại)",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID09",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Câu Part 5 không có chỗ trống / có 2 chỗ trống",
+      "in": {
+        "Hàm được gọi": "question_issues()",
+        "Part (dạng yêu cầu)": "Part 5",
+        "Đáp án": "4 đáp án, 1 đúng",
+        "Nội dung câu": "Hai chỗ trống",
+        "Dạng câu / chủ điểm": "grammar, chủ điểm hợp lệ",
+        "Đoạn văn Part 6": "-",
+        "Bài nghe": "-",
+        "Câu hỏi của nhóm": "-"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "Câu Part 5 cần đúng 1 chỗ trống (-------).",
+        "Kết luận": "Loại (sinh lại)",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID10",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Câu ngữ pháp Part 5 gắn chủ điểm không có trong danh mục -> phải bị loại",
+      "in": {
+        "Hàm được gọi": "question_issues()",
+        "Part (dạng yêu cầu)": "Part 5",
+        "Đáp án": "4 đáp án, 1 đúng",
+        "Nội dung câu": "Hợp lệ",
+        "Dạng câu / chủ điểm": "grammar, chủ điểm không có trong danh mục",
+        "Đoạn văn Part 6": "-",
+        "Bài nghe": "-",
+        "Câu hỏi của nhóm": "-"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "Câu ngữ pháp chưa gắn được chủ điểm ngữ pháp hợp lệ.",
+        "Kết luận": "Loại (sinh lại)",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID11",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Câu Part 2 yêu cầu wh-question nhưng LLM viết câu Yes/No",
+      "in": {
+        "Hàm được gọi": "question_issues()",
+        "Part (dạng yêu cầu)": "Part 2 (wh-question)",
+        "Đáp án": "3 đáp án, 1 đúng",
+        "Nội dung câu": "Câu Yes/No (\"Do you know...\")",
+        "Dạng câu / chủ điểm": "-",
+        "Đoạn văn Part 6": "-",
+        "Bài nghe": "-",
+        "Câu hỏi của nhóm": "-"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "Câu không thuộc dạng yêu cầu (wh-question): nhận ra là yes-no-question.",
+        "Kết luận": "Loại (sinh lại)",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID12",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Câu Part 6 gắn 2 dạng",
+      "in": {
+        "Hàm được gọi": "question_issues()",
+        "Part (dạng yêu cầu)": "Part 6",
+        "Đáp án": "4 đáp án, 1 đúng",
+        "Nội dung câu": "Hợp lệ",
+        "Dạng câu / chủ điểm": "grammar + vocabulary",
+        "Đoạn văn Part 6": "-",
+        "Bài nghe": "-",
+        "Câu hỏi của nhóm": "-"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "Câu Part 6 cần đúng 1 dạng: grammar, vocabulary hoặc sentence-insertion.",
+        "Kết luận": "Loại (sinh lại)",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID13",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Câu ngữ pháp Part 6 gắn chủ điểm không có trong danh mục",
+      "in": {
+        "Hàm được gọi": "question_issues()",
+        "Part (dạng yêu cầu)": "Part 6",
+        "Đáp án": "4 đáp án, 1 đúng",
+        "Nội dung câu": "Hợp lệ",
+        "Dạng câu / chủ điểm": "grammar, chủ điểm không có trong danh mục",
+        "Đoạn văn Part 6": "-",
+        "Bài nghe": "-",
+        "Câu hỏi của nhóm": "-"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "Câu ngữ pháp chưa gắn được chủ điểm ngữ pháp hợp lệ.",
+        "Kết luận": "Loại (sinh lại)",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID14",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Câu chèn câu Part 6 có phương án không phải câu hoàn chỉnh",
+      "in": {
+        "Hàm được gọi": "question_issues()",
+        "Part (dạng yêu cầu)": "Part 6",
+        "Đáp án": "Câu chèn câu: phương án ngắn (\"Thank you.\")",
+        "Nội dung câu": "Hợp lệ",
+        "Dạng câu / chủ điểm": "sentence-insertion",
+        "Đoạn văn Part 6": "-",
+        "Bài nghe": "-",
+        "Câu hỏi của nhóm": "-"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "Câu chèn câu cần 4 phương án là câu hoàn chỉnh.",
+        "Kết luận": "Loại (sinh lại)",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID15",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Phương án Part 1 tả màu sắc (ảnh đen trắng)",
+      "in": {
+        "Hàm được gọi": "question_issues()",
+        "Part (dạng yêu cầu)": "Part 1",
+        "Đáp án": "(B) tả màu \"red coat\"",
+        "Nội dung câu": "-",
+        "Dạng câu / chủ điểm": "-",
+        "Đoạn văn Part 6": "-",
+        "Bài nghe": "-",
+        "Câu hỏi của nhóm": "-"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "Phương án (B) tả màu sắc, ảnh Part 1 là ảnh đen trắng.",
+        "Kết luận": "Loại (sinh lại)",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID16",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Nhóm Part 6 hợp lệ -> không lỗi",
+      "in": {
+        "Hàm được gọi": "group_issues()",
+        "Part (dạng yêu cầu)": "Part 6 (nhóm 4 câu)",
+        "Đáp án": "-",
+        "Nội dung câu": "-",
+        "Dạng câu / chủ điểm": "-",
+        "Đoạn văn Part 6": "4 chỗ trống, 1 câu chèn câu, ~105 từ",
+        "Bài nghe": "-",
+        "Câu hỏi của nhóm": "-"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "[] (hợp lệ)",
+        "Kết luận": "Đạt, giữ câu",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID17",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Đoạn văn Part 6 thiếu {{3}} và còn chỗ trống kiểu cũ \"----\"",
+      "in": {
+        "Hàm được gọi": "group_issues()",
+        "Part (dạng yêu cầu)": "Part 6 (nhóm 4 câu)",
+        "Đáp án": "-",
+        "Nội dung câu": "-",
+        "Dạng câu / chủ điểm": "-",
+        "Đoạn văn Part 6": "Thiếu {{3}}, còn \"----\"",
+        "Bài nghe": "-",
+        "Câu hỏi của nhóm": "-"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "Đoạn văn cần đúng 1 chỗ trống {{3}} (có 0). | Đoạn văn còn chỗ trống kiểu cũ (---- / ____), phải dùng {{1}}…{{4}}.",
+        "Kết luận": "Loại (sinh lại)",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID18",
+      "type": "B",
+      "cls": "IB",
+      "desc": "Đoạn văn Part 6 dài 79 từ (dưới mức tối thiểu 80); 80 từ -> hợp lệ",
+      "in": {
+        "Hàm được gọi": "group_issues()",
+        "Part (dạng yêu cầu)": "Part 6 (nhóm 4 câu)",
+        "Đáp án": "-",
+        "Nội dung câu": "-",
+        "Dạng câu / chủ điểm": "-",
+        "Đoạn văn Part 6": "79 từ",
+        "Bài nghe": "-",
+        "Câu hỏi của nhóm": "-"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "Văn bản Part 6 dài 79 từ (chuẩn khoảng 120–170).",
+        "Kết luận": "Loại (sinh lại)",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID19",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Nhóm Part 6 chỉ có 3 câu",
+      "in": {
+        "Hàm được gọi": "group_issues()",
+        "Part (dạng yêu cầu)": "Part 6 (nhóm 4 câu)",
+        "Đáp án": "-",
+        "Nội dung câu": "-",
+        "Dạng câu / chủ điểm": "-",
+        "Đoạn văn Part 6": "Nhóm chỉ 3 câu",
+        "Bài nghe": "-",
+        "Câu hỏi của nhóm": "-"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "Part 6: nhóm cần đúng 4 câu (có 3).",
+        "Kết luận": "Loại (sinh lại)",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID20",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Nhóm Part 6 có 2 câu chèn câu",
+      "in": {
+        "Hàm được gọi": "group_issues()",
+        "Part (dạng yêu cầu)": "Part 6 (nhóm 4 câu)",
+        "Đáp án": "-",
+        "Nội dung câu": "-",
+        "Dạng câu / chủ điểm": "-",
+        "Đoạn văn Part 6": "2 câu chèn câu",
+        "Bài nghe": "-",
+        "Câu hỏi của nhóm": "-"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "Part 6: mỗi đoạn cần đúng 1 câu chèn câu (có 2).",
+        "Kết luận": "Loại (sinh lại)",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID21",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Hội thoại Part 3 hợp lệ -> không lỗi",
+      "in": {
+        "Hàm được gọi": "group_issues()",
+        "Part (dạng yêu cầu)": "Part 3 (nhóm 3 câu)",
+        "Đáp án": "-",
+        "Nội dung câu": "-",
+        "Dạng câu / chủ điểm": "-",
+        "Đoạn văn Part 6": "-",
+        "Bài nghe": "2 người nói, 6 lượt, có nhãn",
+        "Câu hỏi của nhóm": "main-idea, detail, inference"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "[] (hợp lệ)",
+        "Kết luận": "Đạt, giữ câu",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID22",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Hội thoại có lượt không ghi nhãn người nói, chỉ 1 người nói",
+      "in": {
+        "Hàm được gọi": "group_issues()",
+        "Part (dạng yêu cầu)": "Part 3 (nhóm 3 câu)",
+        "Đáp án": "-",
+        "Nội dung câu": "-",
+        "Dạng câu / chủ điểm": "-",
+        "Đoạn văn Part 6": "-",
+        "Bài nghe": "1 lượt có nhãn, 5 lượt không nhãn",
+        "Câu hỏi của nhóm": "main-idea, detail, inference"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "Mỗi lượt hội thoại phải bắt đầu bằng nhãn \"M:\", \"W:\", \"M2:\" hoặc \"W2:\". | Hội thoại cần 2–3 người nói (có 1).",
+        "Kết luận": "Loại (sinh lại)",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID23",
+      "type": "B",
+      "cls": "IB",
+      "desc": "Hội thoại 5 lượt (tối thiểu 6)",
+      "in": {
+        "Hàm được gọi": "group_issues()",
+        "Part (dạng yêu cầu)": "Part 3 (nhóm 3 câu)",
+        "Đáp án": "-",
+        "Nội dung câu": "-",
+        "Dạng câu / chủ điểm": "-",
+        "Đoạn văn Part 6": "-",
+        "Bài nghe": "5 lượt",
+        "Câu hỏi của nhóm": "main-idea, detail, inference"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "Hội thoại quá ngắn (5 lượt).",
+        "Kết luận": "Loại (sinh lại)",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID24",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Yêu cầu hội thoại 3 người nói nhưng chỉ có 2",
+      "in": {
+        "Hàm được gọi": "group_issues()",
+        "Part (dạng yêu cầu)": "Part 3, yêu cầu 3 người nói",
+        "Đáp án": "-",
+        "Nội dung câu": "-",
+        "Dạng câu / chủ điểm": "-",
+        "Đoạn văn Part 6": "-",
+        "Bài nghe": "2 người nói, 6 lượt, có nhãn",
+        "Câu hỏi của nhóm": "main-idea, detail, inference"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "Yêu cầu hội thoại 3 người nói (có 2).",
+        "Kết luận": "Loại (sinh lại)",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID25",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Bài nói Part 4 ghi nhãn người nói, loại bài nói không có trong danh mục",
+      "in": {
+        "Hàm được gọi": "group_issues()",
+        "Part (dạng yêu cầu)": "Part 4 (nhóm 3 câu)",
+        "Đáp án": "-",
+        "Nội dung câu": "-",
+        "Dạng câu / chủ điểm": "-",
+        "Đoạn văn Part 6": "-",
+        "Bài nghe": "Part 4 có nhãn \"W:\", loại \"podcast\"",
+        "Câu hỏi của nhóm": "main-idea, detail, inference"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "Bài nói Part 4 chỉ có một người nói, không ghi nhãn người nói. | Loại bài nói không có trong danh mục: podcast.",
+        "Kết luận": "Loại (sinh lại)",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID26",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Câu hàm ý trích câu không có trong bài nghe",
+      "in": {
+        "Hàm được gọi": "group_issues()",
+        "Part (dạng yêu cầu)": "Part 3 (nhóm 3 câu)",
+        "Đáp án": "-",
+        "Nội dung câu": "-",
+        "Dạng câu / chủ điểm": "-",
+        "Đoạn văn Part 6": "-",
+        "Bài nghe": "2 người nói, 6 lượt, có nhãn",
+        "Câu hỏi của nhóm": "Câu hàm ý trích câu không có trong bài"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "Câu hàm ý trích câu không có nguyên văn trong bài nghe (trích: “I can handle the report”).",
+        "Kết luận": "Loại (sinh lại)",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID27",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Câu hàm ý trích câu có trong bài nhưng khác dấu câu / dấu nháy -> hợp lệ",
+      "in": {
+        "Hàm được gọi": "group_issues()",
+        "Part (dạng yêu cầu)": "Part 3 (nhóm 3 câu)",
+        "Đáp án": "-",
+        "Nội dung câu": "-",
+        "Dạng câu / chủ điểm": "-",
+        "Đoạn văn Part 6": "-",
+        "Bài nghe": "Có câu trích \"I'll take care of it, ...\"",
+        "Câu hỏi của nhóm": "Câu hàm ý trích câu có trong bài (khác dấu câu)"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "[] (hợp lệ)",
+        "Kết luận": "Đạt, giữ câu",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID28",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Có câu graphic khi không yêu cầu hình",
+      "in": {
+        "Hàm được gọi": "group_issues()",
+        "Part (dạng yêu cầu)": "Part 3 (nhóm 3 câu)",
+        "Đáp án": "-",
+        "Nội dung câu": "-",
+        "Dạng câu / chủ điểm": "-",
+        "Đoạn văn Part 6": "-",
+        "Bài nghe": "2 người nói, 6 lượt, có nhãn",
+        "Câu hỏi của nhóm": "Có câu graphic"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "Nhóm không yêu cầu hình nhưng có hình / câu graphic.",
+        "Kết luận": "Loại (sinh lại)",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID29",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Câu graphic hợp lệ: phương án lấy từ bảng, bài nghe không nói thẳng đáp án",
+      "in": {
+        "Hàm được gọi": "group_issues()",
+        "Part (dạng yêu cầu)": "Part 3, yêu cầu kèm hình (bảng)",
+        "Đáp án": "-",
+        "Nội dung câu": "-",
+        "Dạng câu / chủ điểm": "-",
+        "Đoạn văn Part 6": "-",
+        "Bài nghe": "Nói \"We meet on Tuesday.\"",
+        "Câu hỏi của nhóm": "Câu graphic: đáp án Room 202 (có trong hình)"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "[] (hợp lệ)",
+        "Kết luận": "Đạt, giữ câu",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID30",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Phương án câu graphic không có trong hình",
+      "in": {
+        "Hàm được gọi": "group_issues()",
+        "Part (dạng yêu cầu)": "Part 3, yêu cầu kèm hình (bảng)",
+        "Đáp án": "-",
+        "Nội dung câu": "-",
+        "Dạng câu / chủ điểm": "-",
+        "Đoạn văn Part 6": "-",
+        "Bài nghe": "Nói \"We meet on Tuesday.\"",
+        "Câu hỏi của nhóm": "Câu graphic: phương án Room 404 không có trong hình"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "Phương án (C) \"Room 404\" của câu graphic không có trong hình.",
+        "Kết luận": "Loại (sinh lại)",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID31",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Bài nghe nói thẳng đáp án câu graphic",
+      "in": {
+        "Hàm được gọi": "group_issues()",
+        "Part (dạng yêu cầu)": "Part 3, yêu cầu kèm hình (bảng)",
+        "Đáp án": "-",
+        "Nội dung câu": "-",
+        "Dạng câu / chủ điểm": "-",
+        "Đoạn văn Part 6": "-",
+        "Bài nghe": "Nói \"We meet in Room 202.\"",
+        "Câu hỏi của nhóm": "Câu graphic: đáp án Room 202 (có trong hình)"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "Bài nghe nói thẳng đáp án câu graphic (\"Room 202\"): không cần nhìn hình.",
+        "Kết luận": "Loại (sinh lại)",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    },
+    {
+      "id": "UTCID32",
+      "type": "B",
+      "cls": "IB",
+      "desc": "Đáp án \"Floor 3\", bài nghe nói \"the third floor\" -> vẫn là nói thẳng đáp án",
+      "in": {
+        "Hàm được gọi": "group_issues()",
+        "Part (dạng yêu cầu)": "Part 3, yêu cầu kèm hình (bảng)",
+        "Đáp án": "-",
+        "Nội dung câu": "-",
+        "Dạng câu / chủ điểm": "-",
+        "Đoạn văn Part 6": "-",
+        "Bài nghe": "Nói \"the third floor\"",
+        "Câu hỏi của nhóm": "Câu graphic: đáp án Floor 3"
+      },
+      "out": {
+        "Danh sách lỗi trả về": "Bài nghe nói thẳng đáp án câu graphic (\"Floor 3\"): không cần nhìn hình.",
+        "Kết luận": "Loại (sinh lại)",
+        "Ngoại lệ": "Không ném lỗi"
+      }
+    }
+  ],
+  "analysis": [
+    [
+      "Số đáp án / đáp án đúng",
+      "Part 2: 3, còn lại 4; đúng 1 đáp án đúng",
+      "Sai số đáp án; 0 hoặc 2 đáp án đúng",
+      "Part 2 với 3 đáp án",
+      "-"
+    ],
+    [
+      "Nội dung đáp án",
+      "Khác nhau, có nội dung",
+      "Trùng nhau (sau khi bỏ nhãn, hoa thường)",
+      "-",
+      "Chỉ có nhãn \"B. \" -> trống"
+    ],
+    [
+      "Nội dung câu",
+      "Không ghi số câu; P5 đúng 1 chỗ trống",
+      "Có \"Question 5\"; P5 0 hoặc 2 chỗ trống",
+      "-",
+      "-"
+    ],
+    [
+      "Dạng câu / chủ điểm",
+      "Đúng dạng yêu cầu; câu ngữ pháp có chủ điểm hợp lệ",
+      "P2 sai dạng; P6 2 dạng; chủ điểm không có trong danh mục; P1 tả màu",
+      "-",
+      "-"
+    ],
+    [
+      "Nhóm Part 6",
+      "4 câu, {{1}}-{{4}} mỗi chỗ 1 lần, 1 câu chèn câu",
+      "Thiếu chỗ trống, chỗ trống kiểu cũ, 3 câu, 2 câu chèn câu",
+      "80 từ",
+      "79 từ"
+    ],
+    [
+      "Bài nghe Part 3 / 4",
+      "P3: nhãn M:/W:, 2-3 người, >= 6 lượt; P4: không nhãn, loại có trong danh mục",
+      "Thiếu nhãn, 1 người nói, sai số người yêu cầu; P4 có nhãn",
+      "-",
+      "5 lượt"
+    ],
+    [
+      "Câu hàm ý",
+      "Câu trích có nguyên văn trong bài",
+      "Câu trích không có trong bài",
+      "Khác dấu câu / dấu nháy -> vẫn hợp lệ",
+      "-"
+    ],
+    [
+      "Câu graphic",
+      "Có yêu cầu hình; phương án lấy từ hình; bài nghe không nói đáp án",
+      "Không yêu cầu hình; phương án ngoài hình; nói thẳng đáp án",
+      "-",
+      "Nói đáp án dạng số thứ tự (\"third floor\")"
+    ]
+  ]
+}

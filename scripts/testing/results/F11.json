@@ -1,0 +1,141 @@
+{
+  "executed_by": "Phan Tấn Duy",
+  "test_file": "apps/api-gateway/src/modules/audit/gateway-auth-audit.spec.ts",
+  "cases": {
+    "UTCID01": {
+      "status": "P",
+      "date": "30/10/2026",
+      "defect": ""
+    },
+    "UTCID02": {
+      "status": "P",
+      "date": "30/10/2026",
+      "defect": ""
+    },
+    "UTCID03": {
+      "status": "P",
+      "date": "30/10/2026",
+      "defect": ""
+    },
+    "UTCID04": {
+      "status": "P",
+      "date": "30/10/2026",
+      "defect": ""
+    },
+    "UTCID05": {
+      "status": "P",
+      "date": "30/10/2026",
+      "defect": ""
+    },
+    "UTCID06": {
+      "status": "P",
+      "date": "30/10/2026",
+      "defect": ""
+    },
+    "UTCID07": {
+      "status": "P",
+      "date": "30/10/2026",
+      "defect": ""
+    },
+    "UTCID08": {
+      "status": "P",
+      "date": "30/10/2026",
+      "defect": ""
+    },
+    "UTCID09": {
+      "status": "P",
+      "date": "30/10/2026",
+      "defect": ""
+    },
+    "UTCID10": {
+      "status": "P",
+      "date": "30/10/2026",
+      "defect": ""
+    },
+    "UTCID11": {
+      "status": "P",
+      "date": "30/10/2026",
+      "defect": ""
+    },
+    "UTCID12": {
+      "status": "P",
+      "date": "30/10/2026",
+      "defect": ""
+    },
+    "UTCID13": {
+      "status": "P",
+      "date": "30/10/2026",
+      "defect": ""
+    },
+    "UTCID14": {
+      "status": "P",
+      "date": "30/10/2026",
+      "defect": ""
+    },
+    "UTCID15": {
+      "status": "P",
+      "date": "30/10/2026",
+      "defect": ""
+    },
+    "UTCID16": {
+      "status": "P",
+      "date": "30/10/2026",
+      "defect": ""
+    },
+    "UTCID17": {
+      "status": "P",
+      "date": "30/10/2026",
+      "defect": ""
+    },
+    "UTCID18": {
+      "status": "P",
+      "date": "30/10/2026",
+      "defect": ""
+    },
+    "UTCID19": {
+      "status": "P",
+      "date": "30/10/2026",
+      "defect": ""
+    },
+    "UTCID20": {
+      "status": "P",
+      "date": "30/10/2026",
+      "defect": ""
+    },
+    "UTCID21": {
+      "status": "P",
+      "date": "30/10/2026",
+      "defect": ""
+    },
+    "UTCID22": {
+      "status": "P",
+      "date": "30/10/2026",
+      "defect": ""
+    },
+    "UTCID23": {
+      "status": "P",
+      "date": "30/10/2026",
+      "defect": ""
+    },
+    "UTCID24": {
+      "status": "P",
+      "date": "30/10/2026",
+      "defect": ""
+    },
+    "UTCID25": {
+      "status": "P",
+      "date": "30/10/2026",
+      "defect": ""
+    },
+    "UTCID26": {
+      "status": "P",
+      "date": "30/10/2026",
+      "defect": ""
+    },
+    "UTCID27": {
+      "status": "P",
+      "date": "30/10/2026",
+      "defect": ""
+    }
+  }
+}

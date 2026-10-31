@@ -1,12 +1,13 @@
 """
-Chạy test tự động của từng chức năng (F1–F8) và ghi kết quả vào scripts/testing/results/F<n>.json
+Chạy test tự động của từng chức năng (F1, F2, …) và ghi kết quả vào scripts/testing/results/F<n>.json
 (Status P/F, ngày chạy, Defect ID) để build_test_workbook.py điền vào hàng Result của sheet.
 
 Mỗi spec (specs/F<n>.json) có `test_file` = apps/<service>/<đường dẫn>; script chạy file đó trong apps/<service>:
 - NestJS (.ts): npx jest <file> --json --outputFile=…
 - Python (.py): <python> -m pytest <file> --junitxml=…
 Tên test chứa mã UTCIDxx (không phân biệt hoa thường) được gán cho ca đó; một ca có nhiều test thì chỉ P khi
-tất cả đều pass. Ca trong spec không có test nào → báo lỗi và không ghi file kết quả nào.
+tất cả đều pass (test đánh dấu xfail / it.failing tính là F). Ca trong spec không có test nào → báo lỗi và
+không ghi file kết quả nào.
 Ca F giữ Defect ID đã ghi trong results/F<n>.json lần trước (điền tay sau khi chạy); thiếu thì nhắc.
 
 Chạy được trên macOS / Linux / Windows (không cần Excel):
@@ -48,7 +49,8 @@ def run_jest(cwd: Path, rel: str, out: Path) -> list[tuple[str, bool]]:
     if not out.exists():
         raise SystemExit(f"jest không tạo được kết quả cho {rel} (chạy tay `npx jest {rel}` trong {cwd} để xem lỗi)")
     report = json.loads(out.read_text(encoding="utf-8"))
-    return [(a["fullName"], a["status"] == "passed")
+    # it.failing (ca có Defect ID) "pass" khi code vẫn sai → tính F, như xfail của pytest
+    return [(a["fullName"], a["status"] == "passed" and not a.get("failing"))
             for r in report["testResults"] for a in r["assertionResults"]]
 
 
@@ -103,7 +105,7 @@ def collect(spec: dict, pythons: dict[str, str], executed_by: str, today: str) -
 
 def main():
     meta = json.loads((SPECS / "functions.json").read_text(encoding="utf-8"))
-    ap = argparse.ArgumentParser(description="Chạy test F1–F8 và ghi scripts/testing/results/F<n>.json")
+    ap = argparse.ArgumentParser(description="Chạy test các chức năng và ghi scripts/testing/results/F<n>.json")
     ap.add_argument("codes", nargs="*", help="Mã chức năng (mặc định: mọi chức năng có spec)")
     ap.add_argument("--python", action="append", default=[], metavar="SERVICE=PATH",
                     help="Interpreter cho một service Python, vd. analytics-svc=.venv/bin/python")

@@ -1,0 +1,1059 @@
+{
+  "code": "F14",
+  "sheet": "F14_TienDoLoTrinh",
+  "name": "Cập nhật tiến độ lộ trình",
+  "uc": "UC05",
+  "class": "practice-svc: learning-paths/learning-paths.service.ts",
+  "function": "processAttemptSubmitted(), recordProgress(), recordDictationProgress(), completeTaskManually(), advanceIfModuleDone(), requestReplan()",
+  "created_by": "Phan Tấn Duy",
+  "executed_by": "",
+  "loc": 337,
+  "requirement": "practice-svc giữ tiến độ lộ trình active của học viên, chỉ xét chặng đang mở. Nộp đề: task Mini / Full test chưa xong trùng đề -> xong, ghi điểm (chưa đóng chặng). C4 (analytics gọi sau khi cập nhật mastery): mỗi chiều chỉ xét task luyện mục tiêu đang làm (chưa xong, thứ tự nhỏ nhất); mastery >= mục tiêu -> xong (bất kể scope), ghi mastery làm tròn 2 chữ số; chưa đạt mà luyện đúng chiều (scope targeted) với >= min(5, n_questions) câu (dạng câu Nghe: 1 câu) -> +1 lượt, đủ 3 lượt -> vẫn xong. C4b (content-svc gọi): task nghe chép trùng đề + Part ghi số câu đã làm, đủ mốc -> xong. C7: học viên tự đánh dấu task ôn từ vựng / bài học; taskId sai hoặc ngoài lộ trình -> 404, task luyện mục tiêu / nghe chép -> 422. Mọi task của chặng xong -> đóng chặng (có điều kiện, chống đóng 2 lần), mở chặng kế; chặng cuối -> lộ trình completed; riêng lộ trình chẩn đoán gọi ai-svc lập lộ trình thật (C5, lỗi mạng / 5xx thử lại 1 lần sau 5 giây, 4xx không thử lại).",
+  "precondition": "Lộ trình active (mục tiêu 650): chặng 1 đang mở gồm t1 (luyện Part 5, mục tiêu 60%), t2 (Part 5, 70%), t3 (chủ điểm 12, chỉ 3 câu, 55%), t4 (dạng câu Nghe 4, 50%), t5 (Mini test đề T), t6 (nghe chép đề T Part 3, mốc 12 câu), t7 (ôn từ vựng), t8 (bài học); chặng 2 đang khóa. Repo, transaction và ai-svc giả lập",
+  "test_file": "apps/practice-svc/src/modules/learning-paths/learning-path-progress.spec.ts",
+  "conditions": [
+    {
+      "label": "Hàm được gọi",
+      "values": [
+        "processAttemptSubmitted()",
+        "recordProgress()",
+        "recordDictationProgress()",
+        "completeTaskManually()"
+      ]
+    },
+    {
+      "label": "Lộ trình của học viên",
+      "values": [
+        "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Không có lộ trình active",
+        "Active, chặng 1 là chặng cuối",
+        "Chẩn đoán (chỉ có Full test), mục tiêu 650",
+        "Chẩn đoán, không có mục tiêu điểm"
+      ]
+    },
+    {
+      "label": "Task liên quan",
+      "values": [
+        "t5 (Mini test đề T) chưa xong",
+        "Không có task khớp",
+        "t5 đã xong (điểm 500)",
+        "Chỉ có t6 (nghe chép đề T)",
+        "t5 là task cuối chưa xong của chặng",
+        "Mini test đề T2 ở chặng 2 (khóa)",
+        "t1 (Part 5, mục tiêu 60%), t2 (Part 5, 70%) chưa xong",
+        "t1 đã có 2 lượt",
+        "t3 (chủ điểm 12, chỉ 3 câu, mục tiêu 55%)",
+        "t4 (dạng câu Nghe 4, mục tiêu 50%)",
+        "Mọi task chặng 1 đã xong",
+        "t1 là task cuối chưa xong",
+        "Full test đã xong (task duy nhất)",
+        "Mọi task chặng 1 đã xong, request khác vừa đóng chặng",
+        "t6 (nghe chép đề T Part 3, mốc 12 câu) chưa làm",
+        "t6 là task cuối chưa xong của chặng",
+        "t7 (ôn từ vựng) chưa xong",
+        "t8 (bài học) là task cuối chưa xong",
+        "t7 đã xong",
+        "t1 (luyện mục tiêu)",
+        "t6 (nghe chép)",
+        "t9 (ôn từ vựng) ở chặng 2 (khóa)",
+        "-"
+      ]
+    },
+    {
+      "label": "Dữ liệu gửi vào",
+      "values": [
+        "Đề T, điểm 650",
+        "Đề T2, điểm 650",
+        "Part 5: 75.456%, 10 câu",
+        "Part 5: 62%, 40 câu",
+        "Part 5: 50%, 5 câu",
+        "Part 5: 50%, 4 câu",
+        "Chủ điểm 12: 40%, 3 câu",
+        "Dạng câu 4: 30%, 1 câu",
+        "Part 5: 50%, 40 câu",
+        "Part 5: \"abc\", 10 câu",
+        "Part 7: 90%, 10 câu",
+        "Không có userId",
+        "Part 5: 90%, 10 câu",
+        "mastery rỗng",
+        "Part 5: 75%, 10 câu",
+        "Đề T Part 3: done 7",
+        "Đề T Part 3: done 12",
+        "Đề T Part 4: done 12",
+        "tests không phải mảng",
+        "Đề T Part 3: done \"x\"",
+        "taskId = t7",
+        "taskId = t8",
+        "taskId = \"abc\"",
+        "taskId = UUID ngoài lộ trình",
+        "taskId = t1",
+        "taskId = t6",
+        "taskId = t9"
+      ]
+    },
+    {
+      "label": "Phạm vi bài (scope)",
+      "values": [
+        "targeted",
+        "full",
+        "-"
+      ]
+    },
+    {
+      "label": "Phản hồi ai-svc (C5)",
+      "values": [
+        "202",
+        "503 rồi 202",
+        "400",
+        "-"
+      ]
+    }
+  ],
+  "confirms": [
+    {
+      "label": "Task sau khi xử lý",
+      "group": "Return",
+      "values": [
+        "t5 xong, điểm 650",
+        "Không đổi, không lưu",
+        "Giữ điểm 500, không lưu",
+        "t1 xong, điểm 75.46; t2 giữ nguyên",
+        "t1 xong, điểm 62",
+        "t1 lượt 1, chưa xong",
+        "t1 lượt 3, xong, điểm 50",
+        "t3 lượt 1, chưa xong",
+        "t4 lượt 1, chưa xong",
+        "t1 xong, điểm 75",
+        "t6 đang làm, tiến độ 7, ghi startedAt",
+        "t6 xong, tiến độ 12",
+        "t7 xong",
+        "t8 xong",
+        "t9 xong"
+      ]
+    },
+    {
+      "label": "Giá trị trả về",
+      "group": "Return",
+      "values": [
+        "true",
+        "false",
+        "completedTaskIds [t1]",
+        "completedTaskIds []",
+        "Rỗng (không task nào xong, không đóng chặng)",
+        "Rỗng, không đọc lộ trình",
+        "moduleCompleted = true",
+        "completedTaskIds [t1], moduleCompleted, pathCompleted = true, replanRequested = false",
+        "moduleCompleted, pathCompleted, replanRequested = true",
+        "moduleCompleted, pathCompleted = true, replanRequested = false",
+        "completedTaskIds [t6], moduleCompleted = true",
+        "Task đã cập nhật",
+        "Task như cũ",
+        "-"
+      ]
+    },
+    {
+      "label": "Chặng / lộ trình",
+      "group": "Return",
+      "values": [
+        "Không đổi",
+        "Chưa đóng (để C4 đóng)",
+        "Chặng 1 xong, mở chặng 2 (bỏ khóa task)",
+        "Lộ trình completed",
+        "Không đóng lần 2, không mở chặng 2",
+        "Không xét đóng chặng"
+      ]
+    },
+    {
+      "label": "Gọi ai-svc lập lại lộ trình (C5)",
+      "group": "Return",
+      "values": [
+        "Không",
+        "1 lần (reason module_completed, reason_detail \"Làm bài chẩn đoán\", goal 650)",
+        "2 lần (thử lại sau 5 giây)",
+        "1 lần (4xx không thử lại)"
+      ]
+    },
+    {
+      "label": "Lỗi",
+      "group": "Exception",
+      "values": [
+        "Không có",
+        "404 \"Không tìm thấy task trong lộ trình hiện tại\"",
+        "422 \"Task luyện mục tiêu chỉ hoàn thành khi mastery đạt mục tiêu\"",
+        "422 \"Task nghe chép tự hoàn thành khi nghe chép đủ số câu\""
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "UTCID01",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Nộp đúng đề của task Mini test -> task xong, ghi điểm bài",
+      "in": {
+        "Hàm được gọi": "processAttemptSubmitted()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "t5 (Mini test đề T) chưa xong",
+        "Dữ liệu gửi vào": "Đề T, điểm 650",
+        "Phạm vi bài (scope)": "-",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "t5 xong, điểm 650",
+        "Giá trị trả về": "true",
+        "Chặng / lộ trình": "Không đổi",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID02",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Không có lộ trình active -> false, không lưu",
+      "in": {
+        "Hàm được gọi": "processAttemptSubmitted()",
+        "Lộ trình của học viên": "Không có lộ trình active",
+        "Task liên quan": "-",
+        "Dữ liệu gửi vào": "Đề T, điểm 650",
+        "Phạm vi bài (scope)": "-",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "Không đổi, không lưu",
+        "Giá trị trả về": "false",
+        "Chặng / lộ trình": "Không đổi",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID03",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Đề không khớp task nào -> false, không lưu",
+      "in": {
+        "Hàm được gọi": "processAttemptSubmitted()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "Không có task khớp",
+        "Dữ liệu gửi vào": "Đề T2, điểm 650",
+        "Phạm vi bài (scope)": "-",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "Không đổi, không lưu",
+        "Giá trị trả về": "false",
+        "Chặng / lộ trình": "Không đổi",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID04",
+      "type": "B",
+      "cls": "IB",
+      "desc": "Task đề đã xong -> false, giữ điểm cũ",
+      "in": {
+        "Hàm được gọi": "processAttemptSubmitted()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "t5 đã xong (điểm 500)",
+        "Dữ liệu gửi vào": "Đề T, điểm 650",
+        "Phạm vi bài (scope)": "-",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "Giữ điểm 500, không lưu",
+        "Giá trị trả về": "false",
+        "Chặng / lộ trình": "Không đổi",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID05",
+      "type": "B",
+      "cls": "IB",
+      "desc": "Chỉ có task nghe chép trỏ tới đề -> không đánh dấu (nghe chép xong theo số câu)",
+      "in": {
+        "Hàm được gọi": "processAttemptSubmitted()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "Chỉ có t6 (nghe chép đề T)",
+        "Dữ liệu gửi vào": "Đề T, điểm 650",
+        "Phạm vi bài (scope)": "-",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "Không đổi, không lưu",
+        "Giá trị trả về": "false",
+        "Chặng / lộ trình": "Không đổi",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID06",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Task đề là task cuối chưa xong -> task xong nhưng chưa đóng chặng (để C4 đóng)",
+      "in": {
+        "Hàm được gọi": "processAttemptSubmitted()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "t5 là task cuối chưa xong của chặng",
+        "Dữ liệu gửi vào": "Đề T, điểm 650",
+        "Phạm vi bài (scope)": "-",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "t5 xong, điểm 650",
+        "Giá trị trả về": "true",
+        "Chặng / lộ trình": "Chưa đóng (để C4 đóng)",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID07",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Task đề nằm ở chặng còn khóa -> false, không lưu",
+      "in": {
+        "Hàm được gọi": "processAttemptSubmitted()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "Mini test đề T2 ở chặng 2 (khóa)",
+        "Dữ liệu gửi vào": "Đề T2, điểm 650",
+        "Phạm vi bài (scope)": "-",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "Không đổi, không lưu",
+        "Giá trị trả về": "false",
+        "Chặng / lộ trình": "Không đổi",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID08",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Mastery Part 5 vượt mục tiêu cả t1 lẫn t2 -> chỉ đóng t1, điểm làm tròn 2 chữ số",
+      "in": {
+        "Hàm được gọi": "recordProgress()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "t1 (Part 5, mục tiêu 60%), t2 (Part 5, 70%) chưa xong",
+        "Dữ liệu gửi vào": "Part 5: 75.456%, 10 câu",
+        "Phạm vi bài (scope)": "targeted",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "t1 xong, điểm 75.46; t2 giữ nguyên",
+        "Giá trị trả về": "completedTaskIds [t1]",
+        "Chặng / lộ trình": "Không đổi",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID09",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Full test đạt mục tiêu -> vẫn đóng task (đạt mục tiêu bất kể scope)",
+      "in": {
+        "Hàm được gọi": "recordProgress()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "t1 (Part 5, mục tiêu 60%), t2 (Part 5, 70%) chưa xong",
+        "Dữ liệu gửi vào": "Part 5: 62%, 40 câu",
+        "Phạm vi bài (scope)": "full",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "t1 xong, điểm 62",
+        "Giá trị trả về": "completedTaskIds [t1]",
+        "Chặng / lộ trình": "Không đổi",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID10",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Luyện đúng chiều 5 câu, chưa đạt mục tiêu -> tính 1 lượt, task chưa xong",
+      "in": {
+        "Hàm được gọi": "recordProgress()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "t1 (Part 5, mục tiêu 60%), t2 (Part 5, 70%) chưa xong",
+        "Dữ liệu gửi vào": "Part 5: 50%, 5 câu",
+        "Phạm vi bài (scope)": "targeted",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "t1 lượt 1, chưa xong",
+        "Giá trị trả về": "completedTaskIds []",
+        "Chặng / lộ trình": "Không đổi",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID11",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Task đã có 2 lượt, thêm lượt thứ 3 chưa đạt -> vẫn đóng task, ghi mastery thật",
+      "in": {
+        "Hàm được gọi": "recordProgress()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "t1 đã có 2 lượt",
+        "Dữ liệu gửi vào": "Part 5: 50%, 5 câu",
+        "Phạm vi bài (scope)": "targeted",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "t1 lượt 3, xong, điểm 50",
+        "Giá trị trả về": "completedTaskIds [t1]",
+        "Chặng / lộ trình": "Không đổi",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID12",
+      "type": "B",
+      "cls": "IB",
+      "desc": "Luyện đúng chiều nhưng chỉ 4 câu -> không tính lượt, không lưu",
+      "in": {
+        "Hàm được gọi": "recordProgress()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "t1 (Part 5, mục tiêu 60%), t2 (Part 5, 70%) chưa xong",
+        "Dữ liệu gửi vào": "Part 5: 50%, 4 câu",
+        "Phạm vi bài (scope)": "targeted",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "Không đổi, không lưu",
+        "Giá trị trả về": "completedTaskIds []",
+        "Chặng / lộ trình": "Không đổi",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID13",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Chủ điểm chỉ có 3 câu, bài có 3 câu -> tính lượt (ngưỡng min(5, n_questions))",
+      "in": {
+        "Hàm được gọi": "recordProgress()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "t3 (chủ điểm 12, chỉ 3 câu, mục tiêu 55%)",
+        "Dữ liệu gửi vào": "Chủ điểm 12: 40%, 3 câu",
+        "Phạm vi bài (scope)": "targeted",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "t3 lượt 1, chưa xong",
+        "Giá trị trả về": "completedTaskIds []",
+        "Chặng / lộ trình": "Không đổi",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID14",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Dạng câu Nghe, bài có 1 câu đúng dạng -> tính lượt",
+      "in": {
+        "Hàm được gọi": "recordProgress()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "t4 (dạng câu Nghe 4, mục tiêu 50%)",
+        "Dữ liệu gửi vào": "Dạng câu 4: 30%, 1 câu",
+        "Phạm vi bài (scope)": "targeted",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "t4 lượt 1, chưa xong",
+        "Giá trị trả về": "completedTaskIds []",
+        "Chặng / lộ trình": "Không đổi",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID15",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Full test chưa đạt mục tiêu (40 câu Part 5) -> không tính lượt",
+      "in": {
+        "Hàm được gọi": "recordProgress()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "t1 (Part 5, mục tiêu 60%), t2 (Part 5, 70%) chưa xong",
+        "Dữ liệu gửi vào": "Part 5: 50%, 40 câu",
+        "Phạm vi bài (scope)": "full",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "Không đổi, không lưu",
+        "Giá trị trả về": "completedTaskIds []",
+        "Chặng / lộ trình": "Không đổi",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID16",
+      "type": "A",
+      "cls": "IP",
+      "desc": "masteryPct không phải số -> bỏ qua chiều đó",
+      "in": {
+        "Hàm được gọi": "recordProgress()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "t1 (Part 5, mục tiêu 60%), t2 (Part 5, 70%) chưa xong",
+        "Dữ liệu gửi vào": "Part 5: \"abc\", 10 câu",
+        "Phạm vi bài (scope)": "targeted",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "Không đổi, không lưu",
+        "Giá trị trả về": "Rỗng (không task nào xong, không đóng chặng)",
+        "Chặng / lộ trình": "Không đổi",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID17",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Chiều không có task trong chặng (Part 7) -> không đổi gì",
+      "in": {
+        "Hàm được gọi": "recordProgress()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "Không có task khớp",
+        "Dữ liệu gửi vào": "Part 7: 90%, 10 câu",
+        "Phạm vi bài (scope)": "targeted",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "Không đổi, không lưu",
+        "Giá trị trả về": "Rỗng (không task nào xong, không đóng chặng)",
+        "Chặng / lộ trình": "Không đổi",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID18",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Không có userId -> kết quả rỗng, không đọc lộ trình",
+      "in": {
+        "Hàm được gọi": "recordProgress()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "-",
+        "Dữ liệu gửi vào": "Không có userId",
+        "Phạm vi bài (scope)": "-",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "Không đổi, không lưu",
+        "Giá trị trả về": "Rỗng, không đọc lộ trình",
+        "Chặng / lộ trình": "Không đổi",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID19",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Không có lộ trình active -> kết quả rỗng",
+      "in": {
+        "Hàm được gọi": "recordProgress()",
+        "Lộ trình của học viên": "Không có lộ trình active",
+        "Task liên quan": "-",
+        "Dữ liệu gửi vào": "Part 5: 90%, 10 câu",
+        "Phạm vi bài (scope)": "targeted",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "Không đổi, không lưu",
+        "Giá trị trả về": "Rỗng (không task nào xong, không đóng chặng)",
+        "Chặng / lộ trình": "Không đổi",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID20",
+      "type": "N",
+      "cls": "VP",
+      "desc": "mastery rỗng, mọi task chặng 1 đã xong (Mini test đánh dấu lúc nộp) -> đóng chặng 1, mở chặng 2",
+      "in": {
+        "Hàm được gọi": "recordProgress()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "Mọi task chặng 1 đã xong",
+        "Dữ liệu gửi vào": "mastery rỗng",
+        "Phạm vi bài (scope)": "full",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "Không đổi, không lưu",
+        "Giá trị trả về": "moduleCompleted = true",
+        "Chặng / lộ trình": "Chặng 1 xong, mở chặng 2 (bỏ khóa task)",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID21",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Xong task cuối của chặng cuối (lộ trình thường) -> lộ trình completed, không gọi ai-svc",
+      "in": {
+        "Hàm được gọi": "recordProgress()",
+        "Lộ trình của học viên": "Active, chặng 1 là chặng cuối",
+        "Task liên quan": "t1 là task cuối chưa xong",
+        "Dữ liệu gửi vào": "Part 5: 75%, 10 câu",
+        "Phạm vi bài (scope)": "targeted",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "t1 xong, điểm 75",
+        "Giá trị trả về": "completedTaskIds [t1], moduleCompleted, pathCompleted = true, replanRequested = false",
+        "Chặng / lộ trình": "Lộ trình completed",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID22",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Xong lộ trình chẩn đoán -> lộ trình completed, gọi ai-svc lập lộ trình thật (C5)",
+      "in": {
+        "Hàm được gọi": "recordProgress()",
+        "Lộ trình của học viên": "Chẩn đoán (chỉ có Full test), mục tiêu 650",
+        "Task liên quan": "Full test đã xong (task duy nhất)",
+        "Dữ liệu gửi vào": "mastery rỗng",
+        "Phạm vi bài (scope)": "full",
+        "Phản hồi ai-svc (C5)": "202"
+      },
+      "out": {
+        "Task sau khi xử lý": "Không đổi, không lưu",
+        "Giá trị trả về": "moduleCompleted, pathCompleted, replanRequested = true",
+        "Chặng / lộ trình": "Lộ trình completed",
+        "Gọi ai-svc lập lại lộ trình (C5)": "1 lần (reason module_completed, reason_detail \"Làm bài chẩn đoán\", goal 650)",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID23",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Lộ trình chẩn đoán không có mục tiêu điểm -> không gọi ai-svc, replanRequested = false",
+      "in": {
+        "Hàm được gọi": "recordProgress()",
+        "Lộ trình của học viên": "Chẩn đoán, không có mục tiêu điểm",
+        "Task liên quan": "Full test đã xong (task duy nhất)",
+        "Dữ liệu gửi vào": "mastery rỗng",
+        "Phạm vi bài (scope)": "full",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "Không đổi, không lưu",
+        "Giá trị trả về": "moduleCompleted, pathCompleted = true, replanRequested = false",
+        "Chặng / lộ trình": "Lộ trình completed",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID24",
+      "type": "B",
+      "cls": "VB",
+      "desc": "ai-svc trả 503 -> thử lại 1 lần sau 5 giây",
+      "in": {
+        "Hàm được gọi": "recordProgress()",
+        "Lộ trình của học viên": "Chẩn đoán (chỉ có Full test), mục tiêu 650",
+        "Task liên quan": "Full test đã xong (task duy nhất)",
+        "Dữ liệu gửi vào": "mastery rỗng",
+        "Phạm vi bài (scope)": "full",
+        "Phản hồi ai-svc (C5)": "503 rồi 202"
+      },
+      "out": {
+        "Task sau khi xử lý": "Không đổi, không lưu",
+        "Giá trị trả về": "moduleCompleted, pathCompleted, replanRequested = true",
+        "Chặng / lộ trình": "Lộ trình completed",
+        "Gọi ai-svc lập lại lộ trình (C5)": "2 lần (thử lại sau 5 giây)",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID25",
+      "type": "A",
+      "cls": "IP",
+      "desc": "ai-svc trả 400 -> không thử lại",
+      "in": {
+        "Hàm được gọi": "recordProgress()",
+        "Lộ trình của học viên": "Chẩn đoán (chỉ có Full test), mục tiêu 650",
+        "Task liên quan": "Full test đã xong (task duy nhất)",
+        "Dữ liệu gửi vào": "mastery rỗng",
+        "Phạm vi bài (scope)": "full",
+        "Phản hồi ai-svc (C5)": "400"
+      },
+      "out": {
+        "Task sau khi xử lý": "Không đổi, không lưu",
+        "Giá trị trả về": "moduleCompleted, pathCompleted, replanRequested = true",
+        "Chặng / lộ trình": "Lộ trình completed",
+        "Gọi ai-svc lập lại lộ trình (C5)": "1 lần (4xx không thử lại)",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID26",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Request khác vừa đóng chặng -> không đóng lần 2, không mở chặng kế",
+      "in": {
+        "Hàm được gọi": "recordProgress()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "Mọi task chặng 1 đã xong, request khác vừa đóng chặng",
+        "Dữ liệu gửi vào": "mastery rỗng",
+        "Phạm vi bài (scope)": "full",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "Không đổi, không lưu",
+        "Giá trị trả về": "Rỗng (không task nào xong, không đóng chặng)",
+        "Chặng / lộ trình": "Không đóng lần 2, không mở chặng 2",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID27",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Đã nghe chép 7/12 câu -> task đang làm, ghi tiến độ 7, ghi thời điểm bắt đầu",
+      "in": {
+        "Hàm được gọi": "recordDictationProgress()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "t6 (nghe chép đề T Part 3, mốc 12 câu) chưa làm",
+        "Dữ liệu gửi vào": "Đề T Part 3: done 7",
+        "Phạm vi bài (scope)": "-",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "t6 đang làm, tiến độ 7, ghi startedAt",
+        "Giá trị trả về": "completedTaskIds []",
+        "Chặng / lộ trình": "Không đổi",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID28",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Đủ mốc 12 câu, là task cuối của chặng -> task xong, đóng chặng 1, mở chặng 2",
+      "in": {
+        "Hàm được gọi": "recordDictationProgress()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "t6 là task cuối chưa xong của chặng",
+        "Dữ liệu gửi vào": "Đề T Part 3: done 12",
+        "Phạm vi bài (scope)": "-",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "t6 xong, tiến độ 12",
+        "Giá trị trả về": "completedTaskIds [t6], moduleCompleted = true",
+        "Chặng / lộ trình": "Chặng 1 xong, mở chặng 2 (bỏ khóa task)",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID29",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Báo Part 4 của đề (task là Part 3) -> không lưu, không xét đóng chặng",
+      "in": {
+        "Hàm được gọi": "recordDictationProgress()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "t6 (nghe chép đề T Part 3, mốc 12 câu) chưa làm",
+        "Dữ liệu gửi vào": "Đề T Part 4: done 12",
+        "Phạm vi bài (scope)": "-",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "Không đổi, không lưu",
+        "Giá trị trả về": "Rỗng (không task nào xong, không đóng chặng)",
+        "Chặng / lộ trình": "Không xét đóng chặng",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID30",
+      "type": "A",
+      "cls": "IP",
+      "desc": "tests không phải mảng -> kết quả rỗng, không đọc lộ trình",
+      "in": {
+        "Hàm được gọi": "recordDictationProgress()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "-",
+        "Dữ liệu gửi vào": "tests không phải mảng",
+        "Phạm vi bài (scope)": "-",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "Không đổi, không lưu",
+        "Giá trị trả về": "Rỗng, không đọc lộ trình",
+        "Chặng / lộ trình": "Không đổi",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID31",
+      "type": "A",
+      "cls": "IP",
+      "desc": "done không phải số -> bỏ qua",
+      "in": {
+        "Hàm được gọi": "recordDictationProgress()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "t6 (nghe chép đề T Part 3, mốc 12 câu) chưa làm",
+        "Dữ liệu gửi vào": "Đề T Part 3: done \"x\"",
+        "Phạm vi bài (scope)": "-",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "Không đổi, không lưu",
+        "Giá trị trả về": "Rỗng (không task nào xong, không đóng chặng)",
+        "Chặng / lộ trình": "Không đổi",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID32",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Đánh dấu xong task ôn từ vựng -> task xong, chặng chưa đóng",
+      "in": {
+        "Hàm được gọi": "completeTaskManually()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "t7 (ôn từ vựng) chưa xong",
+        "Dữ liệu gửi vào": "taskId = t7",
+        "Phạm vi bài (scope)": "-",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "t7 xong",
+        "Giá trị trả về": "Task đã cập nhật",
+        "Chặng / lộ trình": "Không đổi",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID33",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Đánh dấu xong bài học là task cuối của chặng -> đóng chặng 1, mở chặng 2",
+      "in": {
+        "Hàm được gọi": "completeTaskManually()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "t8 (bài học) là task cuối chưa xong",
+        "Dữ liệu gửi vào": "taskId = t8",
+        "Phạm vi bài (scope)": "-",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "t8 xong",
+        "Giá trị trả về": "Task đã cập nhật",
+        "Chặng / lộ trình": "Chặng 1 xong, mở chặng 2 (bỏ khóa task)",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID34",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Task đã xong -> trả task như cũ, không lưu lại",
+      "in": {
+        "Hàm được gọi": "completeTaskManually()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "t7 đã xong",
+        "Dữ liệu gửi vào": "taskId = t7",
+        "Phạm vi bài (scope)": "-",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "Không đổi, không lưu",
+        "Giá trị trả về": "Task như cũ",
+        "Chặng / lộ trình": "Không đổi",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID35",
+      "type": "A",
+      "cls": "IP",
+      "desc": "taskId không phải UUID -> 404, không đọc lộ trình",
+      "in": {
+        "Hàm được gọi": "completeTaskManually()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "-",
+        "Dữ liệu gửi vào": "taskId = \"abc\"",
+        "Phạm vi bài (scope)": "-",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "Không đổi, không lưu",
+        "Giá trị trả về": "-",
+        "Chặng / lộ trình": "Không đổi",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "404 \"Không tìm thấy task trong lộ trình hiện tại\""
+      }
+    },
+    {
+      "id": "UTCID36",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Task không thuộc lộ trình active -> 404",
+      "in": {
+        "Hàm được gọi": "completeTaskManually()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "Không có task khớp",
+        "Dữ liệu gửi vào": "taskId = UUID ngoài lộ trình",
+        "Phạm vi bài (scope)": "-",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "Không đổi, không lưu",
+        "Giá trị trả về": "-",
+        "Chặng / lộ trình": "Không đổi",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "404 \"Không tìm thấy task trong lộ trình hiện tại\""
+      }
+    },
+    {
+      "id": "UTCID37",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Task luyện mục tiêu -> 422, không đổi trạng thái",
+      "in": {
+        "Hàm được gọi": "completeTaskManually()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "t1 (luyện mục tiêu)",
+        "Dữ liệu gửi vào": "taskId = t1",
+        "Phạm vi bài (scope)": "-",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "Không đổi, không lưu",
+        "Giá trị trả về": "-",
+        "Chặng / lộ trình": "Không đổi",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "422 \"Task luyện mục tiêu chỉ hoàn thành khi mastery đạt mục tiêu\""
+      }
+    },
+    {
+      "id": "UTCID38",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Task nghe chép -> 422, không đổi trạng thái",
+      "in": {
+        "Hàm được gọi": "completeTaskManually()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "t6 (nghe chép)",
+        "Dữ liệu gửi vào": "taskId = t6",
+        "Phạm vi bài (scope)": "-",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "Không đổi, không lưu",
+        "Giá trị trả về": "-",
+        "Chặng / lộ trình": "Không đổi",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "422 \"Task nghe chép tự hoàn thành khi nghe chép đủ số câu\""
+      }
+    },
+    {
+      "id": "UTCID39",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Task thuộc chặng còn khóa -> đánh dấu xong, không xét đóng chặng",
+      "in": {
+        "Hàm được gọi": "completeTaskManually()",
+        "Lộ trình của học viên": "Active, chặng 1 đang mở, chặng 2 khóa",
+        "Task liên quan": "t9 (ôn từ vựng) ở chặng 2 (khóa)",
+        "Dữ liệu gửi vào": "taskId = t9",
+        "Phạm vi bài (scope)": "-",
+        "Phản hồi ai-svc (C5)": "-"
+      },
+      "out": {
+        "Task sau khi xử lý": "t9 xong",
+        "Giá trị trả về": "Task đã cập nhật",
+        "Chặng / lộ trình": "Không xét đóng chặng",
+        "Gọi ai-svc lập lại lộ trình (C5)": "Không",
+        "Lỗi": "Không có"
+      }
+    }
+  ],
+  "analysis": [
+    [
+      "processAttemptSubmitted()",
+      "Đề khớp task Mini / Full test chưa xong -> task xong, ghi điểm",
+      "Không có lộ trình / đề không khớp / task ở chặng khóa -> false",
+      "Task đề là task cuối -> xong nhưng chưa đóng chặng",
+      "Task đã xong / chỉ có task nghe chép cùng đề -> không đánh dấu"
+    ],
+    [
+      "Mastery so với mục tiêu",
+      "masteryPct >= mục tiêu -> task xong (bất kể scope)",
+      "masteryPct không phải số / chiều không có task -> bỏ qua",
+      "Vượt mục tiêu nhiều task cùng chiều -> chỉ đóng task đầu",
+      "-"
+    ],
+    [
+      "Tính lượt luyện",
+      "scope targeted, >= min(5, n_questions) câu -> +1 lượt",
+      "Full test -> không tính lượt",
+      "Lượt thứ 3 -> đóng task; chủ điểm 3 câu: đủ 3 câu; dạng câu Nghe: đủ 1 câu",
+      "4 câu -> không tính"
+    ],
+    [
+      "Đóng chặng / lộ trình",
+      "Mọi task xong -> đóng chặng, mở chặng kế",
+      "Request khác đã đóng -> không đóng lần 2",
+      "Chặng cuối -> lộ trình completed",
+      "-"
+    ],
+    [
+      "Lập lại lộ trình (C5)",
+      "Lộ trình chẩn đoán xong -> gọi ai-svc",
+      "Lộ trình thường / không có mục tiêu điểm -> không gọi",
+      "ai-svc 5xx -> thử lại 1 lần sau 5 giây",
+      "ai-svc 4xx -> không thử lại"
+    ],
+    [
+      "Nghe chép (C4b)",
+      "Khớp đề + Part -> ghi tiến độ, task đang làm",
+      "Không khớp Part / done không phải số / tests không phải mảng -> bỏ qua",
+      "done = mốc -> task xong, xét đóng chặng",
+      "-"
+    ],
+    [
+      "Tự đánh dấu (C7)",
+      "Ôn từ vựng / bài học -> xong",
+      "taskId sai / ngoài lộ trình -> 404; luyện mục tiêu / nghe chép -> 422",
+      "Task đã xong -> trả như cũ; task ở chặng khóa -> xong, không đóng chặng",
+      "-"
+    ]
+  ]
+}

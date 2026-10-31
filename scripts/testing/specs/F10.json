@@ -1,0 +1,1117 @@
+{
+  "code": "F10",
+  "sheet": "F10_PhienMatKhau",
+  "name": "Phiên đăng nhập và mật khẩu",
+  "uc": "dùng chung",
+  "class": "user-svc: auth/auth.service.ts, rate-limit.service.ts",
+  "function": "refresh(), logout(), register(), forgotPassword(), resetPassword(), changePassword()",
+  "created_by": "Phan Tấn Duy",
+  "executed_by": "",
+  "loc": 241,
+  "requirement": "Refresh token xoay vòng: mỗi lần làm mới cấp cặp token mới và đánh dấu token cũ đã dùng; token cũ dùng lại trong 10 giây (nhiều tab cùng làm mới) chỉ nhận access token mới, ngoài 10 giây hoặc không có token thay thế thì coi như bị đánh cắp: xóa mọi phiên. Tài khoản bị khóa không làm mới được và mất mọi phiên. Đăng xuất xóa phiên đang dùng. Đăng ký: mật khẩu xác nhận khớp, username / email chưa dùng, vai trò student, mật khẩu băm argon2; bật xác minh email thì chờ xác minh và gửi link (lỗi mail không chặn đăng ký); tối đa 5 lần / giờ / IP. Quên mật khẩu luôn trả cùng một thông báo (chống dò tài khoản), link hết hạn sau 30 phút, cách nhau tối thiểu 60 giây. Đặt lại mật khẩu: token dùng một lần, thu hồi mọi phiên, xóa đếm đăng nhập sai, kích hoạt tài khoản chờ xác minh. Đổi mật khẩu: đúng mật khẩu hiện tại (sai trả 400, 5 lần -> 429), mới khác cũ; tài khoản Google đặt lần đầu không cần mật khẩu cũ; xong thu hồi phiên cũ, cấp phiên mới.",
+  "precondition": "Tài khoản seed: student01 (active), banned01 (bị khóa), pending01 (chờ xác minh), google01 (chưa có mật khẩu), mật khẩu Lexgo@2026 băm argon2; DB và Redis giả trong bộ nhớ; JwtService, MailService giả; grace period 10 giây",
+  "test_file": "apps/user-svc/src/modules/auth/auth.session.spec.ts",
+  "conditions": [
+    {
+      "label": "Hàm được gọi",
+      "values": [
+        "refresh()",
+        "logout()",
+        "register()",
+        "forgotPassword()",
+        "resetPassword()",
+        "changePassword()"
+      ]
+    },
+    {
+      "label": "Tài khoản",
+      "values": [
+        "student01 (active, có mật khẩu)",
+        "banned01 (bị khóa)",
+        "pending01 (chờ xác minh)",
+        "google01 (chỉ đăng nhập Google)",
+        "Tài khoản mới newbie01",
+        "Email chưa đăng ký"
+      ]
+    },
+    {
+      "label": "Token / link gửi lên",
+      "values": [
+        "Refresh token hợp lệ, chưa dùng",
+        "Không gửi",
+        "Token không có trong DB",
+        "Refresh token hết hạn",
+        "Refresh token đã dùng 5 giây trước, có token thay thế",
+        "Refresh token đã dùng đúng 10 giây trước, có token thay thế",
+        "Refresh token đã dùng 11 giây trước, có token thay thế",
+        "Refresh token đã dùng 2 giây trước, không có token thay thế",
+        "Link đặt lại còn hạn",
+        "Link đặt lại đã hết hạn",
+        "-"
+      ]
+    },
+    {
+      "label": "Thông tin nhập",
+      "values": [
+        "Hợp lệ",
+        "Mật khẩu xác nhận không khớp",
+        "username đã có",
+        "email đã có",
+        "Sai mật khẩu hiện tại",
+        "Mật khẩu mới trùng mật khẩu hiện tại",
+        "Không nhập mật khẩu hiện tại",
+        "-"
+      ]
+    },
+    {
+      "label": "Bộ đếm giới hạn (Redis)",
+      "precondition": true,
+      "values": [
+        "Chưa có",
+        "IP đã đăng ký 5 lần trong giờ",
+        "Đã sai đổi mật khẩu 5 lần",
+        "Vừa yêu cầu quên mật khẩu (< 60 giây)",
+        "Đếm đăng nhập sai: 4 (username), 2 (email)"
+      ]
+    },
+    {
+      "label": "Xác minh email (EMAIL_VERIFICATION_REQUIRED)",
+      "precondition": true,
+      "values": [
+        "Tắt",
+        "Bật",
+        "-"
+      ]
+    },
+    {
+      "label": "Vai trò student trong DB",
+      "precondition": true,
+      "values": [
+        "Có",
+        "Chưa có",
+        "-"
+      ]
+    },
+    {
+      "label": "Gửi mail",
+      "values": [
+        "Thành công",
+        "Lỗi SMTP",
+        "-"
+      ]
+    }
+  ],
+  "confirms": [
+    {
+      "label": "Token trả về",
+      "group": "Return",
+      "values": [
+        "Access + refresh mới",
+        "Access mới, refresh null (giữ cookie)",
+        "Không có",
+        "-"
+      ]
+    },
+    {
+      "label": "Phiên (refresh token) trong DB",
+      "group": "Return",
+      "values": [
+        "Token cũ đánh dấu đã dùng + thêm token mới",
+        "Giữ nguyên",
+        "Xóa mọi phiên",
+        "Chỉ xóa phiên đang dùng",
+        "Xóa mọi phiên cũ, còn phiên mới",
+        "-"
+      ]
+    },
+    {
+      "label": "Tài khoản sau xử lý",
+      "group": "Return",
+      "values": [
+        "Tạo mới: active, student, mật khẩu băm",
+        "Tạo mới: pending_verify, lưu token xác minh (băm)",
+        "Tạo vai trò student rồi gán",
+        "Không tạo",
+        "Mật khẩu mới",
+        "Mật khẩu mới, chuyển sang active",
+        "Giữ mật khẩu cũ",
+        "-"
+      ]
+    },
+    {
+      "label": "Token đặt lại mật khẩu",
+      "group": "Return",
+      "values": [
+        "Lưu (băm), hết hạn sau 30 phút",
+        "Không lưu",
+        "Xóa (dùng một lần)",
+        "Giữ nguyên",
+        "-"
+      ]
+    },
+    {
+      "label": "Mail",
+      "group": "Return",
+      "values": [
+        "Gửi link xác minh",
+        "Gửi link đặt lại mật khẩu",
+        "Không gửi",
+        "Gửi lỗi, chỉ ghi log",
+        "Chỉ gửi lần đầu",
+        "-"
+      ]
+    },
+    {
+      "label": "Bộ đếm sau xử lý",
+      "group": "Return",
+      "values": [
+        "Xóa đếm đăng nhập sai (username, email)",
+        "Đếm sai đổi mật khẩu = 1",
+        "-"
+      ]
+    },
+    {
+      "label": "Thông báo trả về",
+      "group": "Return",
+      "values": [
+        "\"Đăng ký thành công, bạn có thể đăng nhập ngay\"",
+        "\"Đăng ký thành công. Vui lòng kiểm tra email để xác minh tài khoản\"",
+        "Thông báo chung \"Nếu email đã đăng ký, chúng tôi đã gửi link đặt lại mật khẩu...\"",
+        "\"Đã đặt mật khẩu mới. Bạn có thể đăng nhập ngay.\"",
+        "{ success: true }",
+        "-"
+      ]
+    },
+    {
+      "label": "Lỗi",
+      "group": "Exception",
+      "values": [
+        "Không có",
+        "401 \"Refresh token không được để trống\"",
+        "401 \"Refresh token không hợp lệ\"",
+        "401 \"Refresh token đã hết hạn\"",
+        "401 \"Tài khoản đã bị khóa\"",
+        "401 \"Phiên đăng nhập không hợp lệ, vui lòng đăng nhập lại\"",
+        "401 \"Link đặt lại mật khẩu không hợp lệ hoặc đã hết hạn\"",
+        "409 \"Mật khẩu xác nhận không khớp\"",
+        "409 \"username hoặc email đã được sử dụng\"",
+        "409 \"Vui lòng đợi một chút trước khi yêu cầu gửi lại email\"",
+        "400 \"Mật khẩu hiện tại không đúng\"",
+        "400 \"Mật khẩu mới phải khác mật khẩu hiện tại\"",
+        "400 \"Mật khẩu nhập lại không khớp\"",
+        "429 \"Bạn đã thử quá nhiều lần. Vui lòng thử lại sau ...\""
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "UTCID01",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Refresh token hợp lệ, chưa dùng -> cặp token mới, token cũ đánh dấu đã dùng (trỏ tới token mới)",
+      "in": {
+        "Hàm được gọi": "refresh()",
+        "Tài khoản": "student01 (active, có mật khẩu)",
+        "Token / link gửi lên": "Refresh token hợp lệ, chưa dùng",
+        "Thông tin nhập": "-",
+        "Bộ đếm giới hạn (Redis)": "Chưa có",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "-",
+        "Vai trò student trong DB": "-",
+        "Gửi mail": "-"
+      },
+      "out": {
+        "Token trả về": "Access + refresh mới",
+        "Phiên (refresh token) trong DB": "Token cũ đánh dấu đã dùng + thêm token mới",
+        "Tài khoản sau xử lý": "-",
+        "Token đặt lại mật khẩu": "-",
+        "Mail": "-",
+        "Bộ đếm sau xử lý": "-",
+        "Thông báo trả về": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID02",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Không gửi refresh token -> 401",
+      "in": {
+        "Hàm được gọi": "refresh()",
+        "Tài khoản": "student01 (active, có mật khẩu)",
+        "Token / link gửi lên": "Không gửi",
+        "Thông tin nhập": "-",
+        "Bộ đếm giới hạn (Redis)": "Chưa có",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "-",
+        "Vai trò student trong DB": "-",
+        "Gửi mail": "-"
+      },
+      "out": {
+        "Token trả về": "Không có",
+        "Phiên (refresh token) trong DB": "-",
+        "Tài khoản sau xử lý": "-",
+        "Token đặt lại mật khẩu": "-",
+        "Mail": "-",
+        "Bộ đếm sau xử lý": "-",
+        "Thông báo trả về": "-",
+        "Lỗi": "401 \"Refresh token không được để trống\""
+      }
+    },
+    {
+      "id": "UTCID03",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Refresh token không có trong DB -> 401, phiên khác giữ nguyên",
+      "in": {
+        "Hàm được gọi": "refresh()",
+        "Tài khoản": "student01 (active, có mật khẩu)",
+        "Token / link gửi lên": "Token không có trong DB",
+        "Thông tin nhập": "-",
+        "Bộ đếm giới hạn (Redis)": "Chưa có",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "-",
+        "Vai trò student trong DB": "-",
+        "Gửi mail": "-"
+      },
+      "out": {
+        "Token trả về": "Không có",
+        "Phiên (refresh token) trong DB": "Giữ nguyên",
+        "Tài khoản sau xử lý": "-",
+        "Token đặt lại mật khẩu": "-",
+        "Mail": "-",
+        "Bộ đếm sau xử lý": "-",
+        "Thông báo trả về": "-",
+        "Lỗi": "401 \"Refresh token không hợp lệ\""
+      }
+    },
+    {
+      "id": "UTCID04",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Refresh token đã hết hạn -> 401",
+      "in": {
+        "Hàm được gọi": "refresh()",
+        "Tài khoản": "student01 (active, có mật khẩu)",
+        "Token / link gửi lên": "Refresh token hết hạn",
+        "Thông tin nhập": "-",
+        "Bộ đếm giới hạn (Redis)": "Chưa có",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "-",
+        "Vai trò student trong DB": "-",
+        "Gửi mail": "-"
+      },
+      "out": {
+        "Token trả về": "Không có",
+        "Phiên (refresh token) trong DB": "Giữ nguyên",
+        "Tài khoản sau xử lý": "-",
+        "Token đặt lại mật khẩu": "-",
+        "Mail": "-",
+        "Bộ đếm sau xử lý": "-",
+        "Thông báo trả về": "-",
+        "Lỗi": "401 \"Refresh token đã hết hạn\""
+      }
+    },
+    {
+      "id": "UTCID05",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Tài khoản bị khóa sau khi đăng nhập -> 401, xóa mọi phiên",
+      "in": {
+        "Hàm được gọi": "refresh()",
+        "Tài khoản": "banned01 (bị khóa)",
+        "Token / link gửi lên": "Refresh token hợp lệ, chưa dùng",
+        "Thông tin nhập": "-",
+        "Bộ đếm giới hạn (Redis)": "Chưa có",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "-",
+        "Vai trò student trong DB": "-",
+        "Gửi mail": "-"
+      },
+      "out": {
+        "Token trả về": "Không có",
+        "Phiên (refresh token) trong DB": "Xóa mọi phiên",
+        "Tài khoản sau xử lý": "-",
+        "Token đặt lại mật khẩu": "-",
+        "Mail": "-",
+        "Bộ đếm sau xử lý": "-",
+        "Thông báo trả về": "-",
+        "Lỗi": "401 \"Tài khoản đã bị khóa\""
+      }
+    },
+    {
+      "id": "UTCID06",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Token vừa dùng 5 giây trước (2 tab cùng làm mới) -> access token mới, refresh null để gateway giữ cookie",
+      "in": {
+        "Hàm được gọi": "refresh()",
+        "Tài khoản": "student01 (active, có mật khẩu)",
+        "Token / link gửi lên": "Refresh token đã dùng 5 giây trước, có token thay thế",
+        "Thông tin nhập": "-",
+        "Bộ đếm giới hạn (Redis)": "Chưa có",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "-",
+        "Vai trò student trong DB": "-",
+        "Gửi mail": "-"
+      },
+      "out": {
+        "Token trả về": "Access mới, refresh null (giữ cookie)",
+        "Phiên (refresh token) trong DB": "Giữ nguyên",
+        "Tài khoản sau xử lý": "-",
+        "Token đặt lại mật khẩu": "-",
+        "Mail": "-",
+        "Bộ đếm sau xử lý": "-",
+        "Thông báo trả về": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID07",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Token dùng đúng 10 giây trước (biên grace period) -> vẫn cấp access token",
+      "in": {
+        "Hàm được gọi": "refresh()",
+        "Tài khoản": "student01 (active, có mật khẩu)",
+        "Token / link gửi lên": "Refresh token đã dùng đúng 10 giây trước, có token thay thế",
+        "Thông tin nhập": "-",
+        "Bộ đếm giới hạn (Redis)": "Chưa có",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "-",
+        "Vai trò student trong DB": "-",
+        "Gửi mail": "-"
+      },
+      "out": {
+        "Token trả về": "Access mới, refresh null (giữ cookie)",
+        "Phiên (refresh token) trong DB": "-",
+        "Tài khoản sau xử lý": "-",
+        "Token đặt lại mật khẩu": "-",
+        "Mail": "-",
+        "Bộ đếm sau xử lý": "-",
+        "Thông báo trả về": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID08",
+      "type": "B",
+      "cls": "IB",
+      "desc": "Token dùng 11 giây trước (dùng lại token cũ) -> nghi bị đánh cắp: xóa mọi phiên, 401",
+      "in": {
+        "Hàm được gọi": "refresh()",
+        "Tài khoản": "student01 (active, có mật khẩu)",
+        "Token / link gửi lên": "Refresh token đã dùng 11 giây trước, có token thay thế",
+        "Thông tin nhập": "-",
+        "Bộ đếm giới hạn (Redis)": "Chưa có",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "-",
+        "Vai trò student trong DB": "-",
+        "Gửi mail": "-"
+      },
+      "out": {
+        "Token trả về": "Không có",
+        "Phiên (refresh token) trong DB": "Xóa mọi phiên",
+        "Tài khoản sau xử lý": "-",
+        "Token đặt lại mật khẩu": "-",
+        "Mail": "-",
+        "Bộ đếm sau xử lý": "-",
+        "Thông báo trả về": "-",
+        "Lỗi": "401 \"Phiên đăng nhập không hợp lệ, vui lòng đăng nhập lại\""
+      }
+    },
+    {
+      "id": "UTCID09",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Token đã dùng trong grace nhưng không có token thay thế -> xử lý như dùng lại: xóa mọi phiên, 401",
+      "in": {
+        "Hàm được gọi": "refresh()",
+        "Tài khoản": "student01 (active, có mật khẩu)",
+        "Token / link gửi lên": "Refresh token đã dùng 2 giây trước, không có token thay thế",
+        "Thông tin nhập": "-",
+        "Bộ đếm giới hạn (Redis)": "Chưa có",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "-",
+        "Vai trò student trong DB": "-",
+        "Gửi mail": "-"
+      },
+      "out": {
+        "Token trả về": "Không có",
+        "Phiên (refresh token) trong DB": "Xóa mọi phiên",
+        "Tài khoản sau xử lý": "-",
+        "Token đặt lại mật khẩu": "-",
+        "Mail": "-",
+        "Bộ đếm sau xử lý": "-",
+        "Thông báo trả về": "-",
+        "Lỗi": "401 \"Phiên đăng nhập không hợp lệ, vui lòng đăng nhập lại\""
+      }
+    },
+    {
+      "id": "UTCID10",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Đăng xuất -> chỉ xóa phiên của refresh token đang dùng, thiết bị khác giữ phiên",
+      "in": {
+        "Hàm được gọi": "logout()",
+        "Tài khoản": "student01 (active, có mật khẩu)",
+        "Token / link gửi lên": "Refresh token hợp lệ, chưa dùng",
+        "Thông tin nhập": "-",
+        "Bộ đếm giới hạn (Redis)": "Chưa có",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "-",
+        "Vai trò student trong DB": "-",
+        "Gửi mail": "-"
+      },
+      "out": {
+        "Token trả về": "-",
+        "Phiên (refresh token) trong DB": "Chỉ xóa phiên đang dùng",
+        "Tài khoản sau xử lý": "-",
+        "Token đặt lại mật khẩu": "-",
+        "Mail": "-",
+        "Bộ đếm sau xử lý": "-",
+        "Thông báo trả về": "{ success: true }",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID11",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Đăng xuất khi cookie refresh đã mất -> vẫn thành công, không xóa gì",
+      "in": {
+        "Hàm được gọi": "logout()",
+        "Tài khoản": "student01 (active, có mật khẩu)",
+        "Token / link gửi lên": "Không gửi",
+        "Thông tin nhập": "-",
+        "Bộ đếm giới hạn (Redis)": "Chưa có",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "-",
+        "Vai trò student trong DB": "-",
+        "Gửi mail": "-"
+      },
+      "out": {
+        "Token trả về": "-",
+        "Phiên (refresh token) trong DB": "Giữ nguyên",
+        "Tài khoản sau xử lý": "-",
+        "Token đặt lại mật khẩu": "-",
+        "Mail": "-",
+        "Bộ đếm sau xử lý": "-",
+        "Thông báo trả về": "{ success: true }",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID12",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Đăng ký hợp lệ (tắt xác minh email) -> tài khoản active, vai trò student, mật khẩu đã băm, không gửi mail",
+      "in": {
+        "Hàm được gọi": "register()",
+        "Tài khoản": "Tài khoản mới newbie01",
+        "Token / link gửi lên": "-",
+        "Thông tin nhập": "Hợp lệ",
+        "Bộ đếm giới hạn (Redis)": "Chưa có",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "Tắt",
+        "Vai trò student trong DB": "Có",
+        "Gửi mail": "-"
+      },
+      "out": {
+        "Token trả về": "-",
+        "Phiên (refresh token) trong DB": "-",
+        "Tài khoản sau xử lý": "Tạo mới: active, student, mật khẩu băm",
+        "Token đặt lại mật khẩu": "-",
+        "Mail": "Không gửi",
+        "Bộ đếm sau xử lý": "-",
+        "Thông báo trả về": "\"Đăng ký thành công, bạn có thể đăng nhập ngay\"",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID13",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Mật khẩu xác nhận không khớp -> 409, không tạo tài khoản (ghi chú: nên là 400)",
+      "in": {
+        "Hàm được gọi": "register()",
+        "Tài khoản": "Tài khoản mới newbie01",
+        "Token / link gửi lên": "-",
+        "Thông tin nhập": "Mật khẩu xác nhận không khớp",
+        "Bộ đếm giới hạn (Redis)": "Chưa có",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "Tắt",
+        "Vai trò student trong DB": "Có",
+        "Gửi mail": "-"
+      },
+      "out": {
+        "Token trả về": "-",
+        "Phiên (refresh token) trong DB": "-",
+        "Tài khoản sau xử lý": "Không tạo",
+        "Token đặt lại mật khẩu": "-",
+        "Mail": "-",
+        "Bộ đếm sau xử lý": "-",
+        "Thông báo trả về": "-",
+        "Lỗi": "409 \"Mật khẩu xác nhận không khớp\""
+      }
+    },
+    {
+      "id": "UTCID14",
+      "type": "A",
+      "cls": "IP",
+      "desc": "username đã có người dùng -> 409",
+      "in": {
+        "Hàm được gọi": "register()",
+        "Tài khoản": "Tài khoản mới newbie01",
+        "Token / link gửi lên": "-",
+        "Thông tin nhập": "username đã có",
+        "Bộ đếm giới hạn (Redis)": "Chưa có",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "Tắt",
+        "Vai trò student trong DB": "Có",
+        "Gửi mail": "-"
+      },
+      "out": {
+        "Token trả về": "-",
+        "Phiên (refresh token) trong DB": "-",
+        "Tài khoản sau xử lý": "Không tạo",
+        "Token đặt lại mật khẩu": "-",
+        "Mail": "-",
+        "Bộ đếm sau xử lý": "-",
+        "Thông báo trả về": "-",
+        "Lỗi": "409 \"username hoặc email đã được sử dụng\""
+      }
+    },
+    {
+      "id": "UTCID15",
+      "type": "A",
+      "cls": "IP",
+      "desc": "email đã có người dùng -> 409",
+      "in": {
+        "Hàm được gọi": "register()",
+        "Tài khoản": "Tài khoản mới newbie01",
+        "Token / link gửi lên": "-",
+        "Thông tin nhập": "email đã có",
+        "Bộ đếm giới hạn (Redis)": "Chưa có",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "Tắt",
+        "Vai trò student trong DB": "Có",
+        "Gửi mail": "-"
+      },
+      "out": {
+        "Token trả về": "-",
+        "Phiên (refresh token) trong DB": "-",
+        "Tài khoản sau xử lý": "Không tạo",
+        "Token đặt lại mật khẩu": "-",
+        "Mail": "-",
+        "Bộ đếm sau xử lý": "-",
+        "Thông báo trả về": "-",
+        "Lỗi": "409 \"username hoặc email đã được sử dụng\""
+      }
+    },
+    {
+      "id": "UTCID16",
+      "type": "B",
+      "cls": "VB",
+      "desc": "DB chưa có vai trò student -> tự tạo rồi gán",
+      "in": {
+        "Hàm được gọi": "register()",
+        "Tài khoản": "Tài khoản mới newbie01",
+        "Token / link gửi lên": "-",
+        "Thông tin nhập": "Hợp lệ",
+        "Bộ đếm giới hạn (Redis)": "Chưa có",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "Tắt",
+        "Vai trò student trong DB": "Chưa có",
+        "Gửi mail": "-"
+      },
+      "out": {
+        "Token trả về": "-",
+        "Phiên (refresh token) trong DB": "-",
+        "Tài khoản sau xử lý": "Tạo vai trò student rồi gán",
+        "Token đặt lại mật khẩu": "-",
+        "Mail": "-",
+        "Bộ đếm sau xử lý": "-",
+        "Thông báo trả về": "\"Đăng ký thành công, bạn có thể đăng nhập ngay\"",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID17",
+      "type": "B",
+      "cls": "IB",
+      "desc": "Lần đăng ký thứ 6 trong 1 giờ từ cùng IP -> 429",
+      "in": {
+        "Hàm được gọi": "register()",
+        "Tài khoản": "Tài khoản mới newbie01",
+        "Token / link gửi lên": "-",
+        "Thông tin nhập": "Hợp lệ",
+        "Bộ đếm giới hạn (Redis)": "IP đã đăng ký 5 lần trong giờ",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "Tắt",
+        "Vai trò student trong DB": "Có",
+        "Gửi mail": "-"
+      },
+      "out": {
+        "Token trả về": "-",
+        "Phiên (refresh token) trong DB": "-",
+        "Tài khoản sau xử lý": "Không tạo",
+        "Token đặt lại mật khẩu": "-",
+        "Mail": "-",
+        "Bộ đếm sau xử lý": "-",
+        "Thông báo trả về": "-",
+        "Lỗi": "429 \"Bạn đã thử quá nhiều lần. Vui lòng thử lại sau ...\""
+      }
+    },
+    {
+      "id": "UTCID18",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Bật xác minh email -> tài khoản chờ xác minh, lưu token (băm), gửi mail có link /verify-email",
+      "in": {
+        "Hàm được gọi": "register()",
+        "Tài khoản": "Tài khoản mới newbie01",
+        "Token / link gửi lên": "-",
+        "Thông tin nhập": "Hợp lệ",
+        "Bộ đếm giới hạn (Redis)": "Chưa có",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "Bật",
+        "Vai trò student trong DB": "Có",
+        "Gửi mail": "Thành công"
+      },
+      "out": {
+        "Token trả về": "-",
+        "Phiên (refresh token) trong DB": "-",
+        "Tài khoản sau xử lý": "Tạo mới: pending_verify, lưu token xác minh (băm)",
+        "Token đặt lại mật khẩu": "-",
+        "Mail": "Gửi link xác minh",
+        "Bộ đếm sau xử lý": "-",
+        "Thông báo trả về": "\"Đăng ký thành công. Vui lòng kiểm tra email để xác minh tài khoản\"",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID19",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Bật xác minh email, gửi mail lỗi (SMTP) -> vẫn đăng ký thành công, chỉ ghi log",
+      "in": {
+        "Hàm được gọi": "register()",
+        "Tài khoản": "Tài khoản mới newbie01",
+        "Token / link gửi lên": "-",
+        "Thông tin nhập": "Hợp lệ",
+        "Bộ đếm giới hạn (Redis)": "Chưa có",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "Bật",
+        "Vai trò student trong DB": "Có",
+        "Gửi mail": "Lỗi SMTP"
+      },
+      "out": {
+        "Token trả về": "-",
+        "Phiên (refresh token) trong DB": "-",
+        "Tài khoản sau xử lý": "Tạo mới: pending_verify, lưu token xác minh (băm)",
+        "Token đặt lại mật khẩu": "-",
+        "Mail": "Gửi lỗi, chỉ ghi log",
+        "Bộ đếm sau xử lý": "-",
+        "Thông báo trả về": "\"Đăng ký thành công. Vui lòng kiểm tra email để xác minh tài khoản\"",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID20",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Email đã đăng ký -> lưu token (băm) hết hạn sau 30 phút, gửi mail, thông báo chung",
+      "in": {
+        "Hàm được gọi": "forgotPassword()",
+        "Tài khoản": "student01 (active, có mật khẩu)",
+        "Token / link gửi lên": "-",
+        "Thông tin nhập": "-",
+        "Bộ đếm giới hạn (Redis)": "Chưa có",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "-",
+        "Vai trò student trong DB": "-",
+        "Gửi mail": "Thành công"
+      },
+      "out": {
+        "Token trả về": "-",
+        "Phiên (refresh token) trong DB": "-",
+        "Tài khoản sau xử lý": "-",
+        "Token đặt lại mật khẩu": "Lưu (băm), hết hạn sau 30 phút",
+        "Mail": "Gửi link đặt lại mật khẩu",
+        "Bộ đếm sau xử lý": "-",
+        "Thông báo trả về": "Thông báo chung \"Nếu email đã đăng ký, chúng tôi đã gửi link đặt lại mật khẩu...\"",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID21",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Email chưa đăng ký -> cùng thông báo, không lưu token, không gửi mail (chống dò tài khoản)",
+      "in": {
+        "Hàm được gọi": "forgotPassword()",
+        "Tài khoản": "Email chưa đăng ký",
+        "Token / link gửi lên": "-",
+        "Thông tin nhập": "-",
+        "Bộ đếm giới hạn (Redis)": "Chưa có",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "-",
+        "Vai trò student trong DB": "-",
+        "Gửi mail": "Thành công"
+      },
+      "out": {
+        "Token trả về": "-",
+        "Phiên (refresh token) trong DB": "-",
+        "Tài khoản sau xử lý": "-",
+        "Token đặt lại mật khẩu": "Không lưu",
+        "Mail": "Không gửi",
+        "Bộ đếm sau xử lý": "-",
+        "Thông báo trả về": "Thông báo chung \"Nếu email đã đăng ký, chúng tôi đã gửi link đặt lại mật khẩu...\"",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID22",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Tài khoản bị khóa -> cùng thông báo, không gửi mail",
+      "in": {
+        "Hàm được gọi": "forgotPassword()",
+        "Tài khoản": "banned01 (bị khóa)",
+        "Token / link gửi lên": "-",
+        "Thông tin nhập": "-",
+        "Bộ đếm giới hạn (Redis)": "Chưa có",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "-",
+        "Vai trò student trong DB": "-",
+        "Gửi mail": "Thành công"
+      },
+      "out": {
+        "Token trả về": "-",
+        "Phiên (refresh token) trong DB": "-",
+        "Tài khoản sau xử lý": "-",
+        "Token đặt lại mật khẩu": "Không lưu",
+        "Mail": "Không gửi",
+        "Bộ đếm sau xử lý": "-",
+        "Thông báo trả về": "Thông báo chung \"Nếu email đã đăng ký, chúng tôi đã gửi link đặt lại mật khẩu...\"",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID23",
+      "type": "B",
+      "cls": "IB",
+      "desc": "Yêu cầu lại ngay sau lần trước (trong 60 giây) -> 409, không gửi thêm mail",
+      "in": {
+        "Hàm được gọi": "forgotPassword()",
+        "Tài khoản": "student01 (active, có mật khẩu)",
+        "Token / link gửi lên": "-",
+        "Thông tin nhập": "-",
+        "Bộ đếm giới hạn (Redis)": "Vừa yêu cầu quên mật khẩu (< 60 giây)",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "-",
+        "Vai trò student trong DB": "-",
+        "Gửi mail": "Thành công"
+      },
+      "out": {
+        "Token trả về": "-",
+        "Phiên (refresh token) trong DB": "-",
+        "Tài khoản sau xử lý": "-",
+        "Token đặt lại mật khẩu": "-",
+        "Mail": "Chỉ gửi lần đầu",
+        "Bộ đếm sau xử lý": "-",
+        "Thông báo trả về": "-",
+        "Lỗi": "409 \"Vui lòng đợi một chút trước khi yêu cầu gửi lại email\""
+      }
+    },
+    {
+      "id": "UTCID24",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Link hợp lệ -> mật khẩu mới, token dùng một lần (dùng lại -> 401), thu hồi mọi phiên, xóa đếm đăng nhập sai",
+      "in": {
+        "Hàm được gọi": "resetPassword()",
+        "Tài khoản": "student01 (active, có mật khẩu)",
+        "Token / link gửi lên": "Link đặt lại còn hạn",
+        "Thông tin nhập": "Hợp lệ",
+        "Bộ đếm giới hạn (Redis)": "Đếm đăng nhập sai: 4 (username), 2 (email)",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "-",
+        "Vai trò student trong DB": "-",
+        "Gửi mail": "-"
+      },
+      "out": {
+        "Token trả về": "-",
+        "Phiên (refresh token) trong DB": "Xóa mọi phiên",
+        "Tài khoản sau xử lý": "Mật khẩu mới",
+        "Token đặt lại mật khẩu": "Xóa (dùng một lần)",
+        "Mail": "-",
+        "Bộ đếm sau xử lý": "Xóa đếm đăng nhập sai (username, email)",
+        "Thông báo trả về": "\"Đã đặt mật khẩu mới. Bạn có thể đăng nhập ngay.\"",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID25",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Tài khoản đang chờ xác minh email -> đặt mật khẩu xong được kích hoạt",
+      "in": {
+        "Hàm được gọi": "resetPassword()",
+        "Tài khoản": "pending01 (chờ xác minh)",
+        "Token / link gửi lên": "Link đặt lại còn hạn",
+        "Thông tin nhập": "Hợp lệ",
+        "Bộ đếm giới hạn (Redis)": "Chưa có",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "-",
+        "Vai trò student trong DB": "-",
+        "Gửi mail": "-"
+      },
+      "out": {
+        "Token trả về": "-",
+        "Phiên (refresh token) trong DB": "-",
+        "Tài khoản sau xử lý": "Mật khẩu mới, chuyển sang active",
+        "Token đặt lại mật khẩu": "Xóa (dùng một lần)",
+        "Mail": "-",
+        "Bộ đếm sau xử lý": "-",
+        "Thông báo trả về": "\"Đã đặt mật khẩu mới. Bạn có thể đăng nhập ngay.\"",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID26",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Link đã hết hạn -> 401, mật khẩu giữ nguyên",
+      "in": {
+        "Hàm được gọi": "resetPassword()",
+        "Tài khoản": "student01 (active, có mật khẩu)",
+        "Token / link gửi lên": "Link đặt lại đã hết hạn",
+        "Thông tin nhập": "Hợp lệ",
+        "Bộ đếm giới hạn (Redis)": "Chưa có",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "-",
+        "Vai trò student trong DB": "-",
+        "Gửi mail": "-"
+      },
+      "out": {
+        "Token trả về": "-",
+        "Phiên (refresh token) trong DB": "-",
+        "Tài khoản sau xử lý": "Giữ mật khẩu cũ",
+        "Token đặt lại mật khẩu": "-",
+        "Mail": "-",
+        "Bộ đếm sau xử lý": "-",
+        "Thông báo trả về": "-",
+        "Lỗi": "401 \"Link đặt lại mật khẩu không hợp lệ hoặc đã hết hạn\""
+      }
+    },
+    {
+      "id": "UTCID27",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Mật khẩu xác nhận không khớp -> 409, token giữ nguyên",
+      "in": {
+        "Hàm được gọi": "resetPassword()",
+        "Tài khoản": "student01 (active, có mật khẩu)",
+        "Token / link gửi lên": "Link đặt lại còn hạn",
+        "Thông tin nhập": "Mật khẩu xác nhận không khớp",
+        "Bộ đếm giới hạn (Redis)": "Chưa có",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "-",
+        "Vai trò student trong DB": "-",
+        "Gửi mail": "-"
+      },
+      "out": {
+        "Token trả về": "-",
+        "Phiên (refresh token) trong DB": "-",
+        "Tài khoản sau xử lý": "-",
+        "Token đặt lại mật khẩu": "Giữ nguyên",
+        "Mail": "-",
+        "Bộ đếm sau xử lý": "-",
+        "Thông báo trả về": "-",
+        "Lỗi": "409 \"Mật khẩu xác nhận không khớp\""
+      }
+    },
+    {
+      "id": "UTCID28",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Đúng mật khẩu hiện tại -> đổi mật khẩu, thu hồi phiên cũ, cấp phiên mới cho thiết bị đang dùng",
+      "in": {
+        "Hàm được gọi": "changePassword()",
+        "Tài khoản": "student01 (active, có mật khẩu)",
+        "Token / link gửi lên": "-",
+        "Thông tin nhập": "Hợp lệ",
+        "Bộ đếm giới hạn (Redis)": "Chưa có",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "-",
+        "Vai trò student trong DB": "-",
+        "Gửi mail": "-"
+      },
+      "out": {
+        "Token trả về": "Access + refresh mới",
+        "Phiên (refresh token) trong DB": "Xóa mọi phiên cũ, còn phiên mới",
+        "Tài khoản sau xử lý": "Mật khẩu mới",
+        "Token đặt lại mật khẩu": "-",
+        "Mail": "-",
+        "Bộ đếm sau xử lý": "-",
+        "Thông báo trả về": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID29",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Sai mật khẩu hiện tại -> 400 (không phải 401 để web-client không đăng xuất), tăng đếm sai",
+      "in": {
+        "Hàm được gọi": "changePassword()",
+        "Tài khoản": "student01 (active, có mật khẩu)",
+        "Token / link gửi lên": "-",
+        "Thông tin nhập": "Sai mật khẩu hiện tại",
+        "Bộ đếm giới hạn (Redis)": "Chưa có",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "-",
+        "Vai trò student trong DB": "-",
+        "Gửi mail": "-"
+      },
+      "out": {
+        "Token trả về": "Không có",
+        "Phiên (refresh token) trong DB": "-",
+        "Tài khoản sau xử lý": "Giữ mật khẩu cũ",
+        "Token đặt lại mật khẩu": "-",
+        "Mail": "-",
+        "Bộ đếm sau xử lý": "Đếm sai đổi mật khẩu = 1",
+        "Thông báo trả về": "-",
+        "Lỗi": "400 \"Mật khẩu hiện tại không đúng\""
+      }
+    },
+    {
+      "id": "UTCID30",
+      "type": "B",
+      "cls": "IB",
+      "desc": "Đã sai 5 lần -> lần sau bị chặn 429 kể cả khi nhập đúng",
+      "in": {
+        "Hàm được gọi": "changePassword()",
+        "Tài khoản": "student01 (active, có mật khẩu)",
+        "Token / link gửi lên": "-",
+        "Thông tin nhập": "Hợp lệ",
+        "Bộ đếm giới hạn (Redis)": "Đã sai đổi mật khẩu 5 lần",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "-",
+        "Vai trò student trong DB": "-",
+        "Gửi mail": "-"
+      },
+      "out": {
+        "Token trả về": "Không có",
+        "Phiên (refresh token) trong DB": "-",
+        "Tài khoản sau xử lý": "Giữ mật khẩu cũ",
+        "Token đặt lại mật khẩu": "-",
+        "Mail": "-",
+        "Bộ đếm sau xử lý": "-",
+        "Thông báo trả về": "-",
+        "Lỗi": "429 \"Bạn đã thử quá nhiều lần. Vui lòng thử lại sau ...\""
+      }
+    },
+    {
+      "id": "UTCID31",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Mật khẩu mới trùng mật khẩu hiện tại -> 400",
+      "in": {
+        "Hàm được gọi": "changePassword()",
+        "Tài khoản": "student01 (active, có mật khẩu)",
+        "Token / link gửi lên": "-",
+        "Thông tin nhập": "Mật khẩu mới trùng mật khẩu hiện tại",
+        "Bộ đếm giới hạn (Redis)": "Chưa có",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "-",
+        "Vai trò student trong DB": "-",
+        "Gửi mail": "-"
+      },
+      "out": {
+        "Token trả về": "Không có",
+        "Phiên (refresh token) trong DB": "-",
+        "Tài khoản sau xử lý": "-",
+        "Token đặt lại mật khẩu": "-",
+        "Mail": "-",
+        "Bộ đếm sau xử lý": "-",
+        "Thông báo trả về": "-",
+        "Lỗi": "400 \"Mật khẩu mới phải khác mật khẩu hiện tại\""
+      }
+    },
+    {
+      "id": "UTCID32",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Tài khoản chỉ đăng nhập Google -> đặt mật khẩu lần đầu, không cần mật khẩu hiện tại",
+      "in": {
+        "Hàm được gọi": "changePassword()",
+        "Tài khoản": "google01 (chỉ đăng nhập Google)",
+        "Token / link gửi lên": "-",
+        "Thông tin nhập": "Không nhập mật khẩu hiện tại",
+        "Bộ đếm giới hạn (Redis)": "Chưa có",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "-",
+        "Vai trò student trong DB": "-",
+        "Gửi mail": "-"
+      },
+      "out": {
+        "Token trả về": "Access + refresh mới",
+        "Phiên (refresh token) trong DB": "-",
+        "Tài khoản sau xử lý": "Mật khẩu mới",
+        "Token đặt lại mật khẩu": "-",
+        "Mail": "-",
+        "Bộ đếm sau xử lý": "-",
+        "Thông báo trả về": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID33",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Mật khẩu nhập lại không khớp -> 400",
+      "in": {
+        "Hàm được gọi": "changePassword()",
+        "Tài khoản": "student01 (active, có mật khẩu)",
+        "Token / link gửi lên": "-",
+        "Thông tin nhập": "Mật khẩu xác nhận không khớp",
+        "Bộ đếm giới hạn (Redis)": "Chưa có",
+        "Xác minh email (EMAIL_VERIFICATION_REQUIRED)": "-",
+        "Vai trò student trong DB": "-",
+        "Gửi mail": "-"
+      },
+      "out": {
+        "Token trả về": "Không có",
+        "Phiên (refresh token) trong DB": "-",
+        "Tài khoản sau xử lý": "-",
+        "Token đặt lại mật khẩu": "-",
+        "Mail": "-",
+        "Bộ đếm sau xử lý": "-",
+        "Thông báo trả về": "-",
+        "Lỗi": "400 \"Mật khẩu nhập lại không khớp\""
+      }
+    }
+  ],
+  "analysis": [
+    [
+      "Refresh token",
+      "Có trong DB, chưa dùng, còn hạn -> cặp token mới",
+      "Rỗng / không có / hết hạn -> 401; tài khoản bị khóa -> 401 + xóa mọi phiên",
+      "Đã dùng <= 10 giây trước, có token thay thế -> access mới, giữ cookie",
+      "Đã dùng > 10 giây hoặc không có token thay thế -> xóa mọi phiên, 401"
+    ],
+    [
+      "Đăng xuất",
+      "Có token -> xóa phiên đó",
+      "-",
+      "Không có token -> vẫn thành công",
+      "-"
+    ],
+    [
+      "Đăng ký",
+      "Xác nhận khớp, username / email mới",
+      "Không khớp, username / email đã có -> 409",
+      "Chưa có vai trò student -> tự tạo",
+      "Lần thứ 6 / giờ / IP -> 429"
+    ],
+    [
+      "Xác minh email",
+      "Tắt -> active ngay; Bật -> pending_verify + gửi mail",
+      "Mail lỗi -> chỉ ghi log",
+      "-",
+      "-"
+    ],
+    [
+      "Quên mật khẩu",
+      "Email đã đăng ký -> gửi link 30 phút",
+      "Email chưa đăng ký / bị khóa -> cùng thông báo, không gửi",
+      "-",
+      "Gửi lại trong 60 giây -> 409"
+    ],
+    [
+      "Đặt lại mật khẩu",
+      "Link còn hạn, xác nhận khớp -> đổi, thu hồi phiên",
+      "Link hết hạn / đã dùng -> 401; không khớp -> 409",
+      "Tài khoản chờ xác minh -> kích hoạt",
+      "-"
+    ],
+    [
+      "Đổi mật khẩu",
+      "Đúng mật khẩu hiện tại, mới khác cũ",
+      "Sai mật khẩu hiện tại / trùng / nhập lại không khớp -> 400",
+      "Tài khoản Google: không cần mật khẩu cũ",
+      "Đã sai 5 lần -> 429"
+    ]
+  ]
+}

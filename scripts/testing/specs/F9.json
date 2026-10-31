@@ -1,0 +1,834 @@
+{
+  "code": "F9",
+  "sheet": "F9_NopBaiChamDiem",
+  "name": "Nộp bài và chấm đáp án",
+  "uc": "UC01, UC02, UC03",
+  "class": "practice-svc: attempts/attempts.service.ts, scoring/scoring.service.ts, common/clients/content-svc.client.ts",
+  "function": "submitAttempt(), scoreAttempt(), fetchGrading()",
+  "created_by": "Phan Tấn Duy",
+  "executed_by": "",
+  "loc": 285,
+  "requirement": "Khi học viên nộp bài, practice-svc lấy dữ liệu chấm (đáp án theo phiên bản câu, Part, kỹ năng, kho) từ content-svc TRƯỚC khi lưu: content-svc trả 4xx -> 400, 5xx / mất kết nối (sau 1 lần thử lại) -> 503, không lưu gì để học viên nộp lại. Lấy được thì lưu lượt làm (startedAt = submittedAt - totalTimeSpent) và các câu trả lời (bỏ câu thiếu questionId), chấm từng câu: đúng khi lựa chọn mang nhãn trùng đáp án đúng của phiên bản hiện hành, bỏ trống / id lựa chọn lạ là sai, câu chưa có đáp án thì không chấm. Ghi điểm quy đổi (chỉ kỹ năng có trong phạm vi bài, tổng khi có cả Nghe và Đọc), cập nhật lộ trình (lỗi chỉ ghi log), gửi event attempt.submitted cho analytics-svc, bài mở từ gợi ý AI Coach (recommendationId là UUID) thì báo ai-svc.",
+  "precondition": "Đề 4 câu không gắn kỳ thi (điểm theo công thức dự phòng): q1 (Part 1, đáp án B), q2 (Part 1, A), q3 (Part 5, C), q4 (Part 5, A); content-svc, ai-svc, repo, RabbitMQ và LearningPathsService giả lập",
+  "test_file": "apps/practice-svc/src/modules/attempts/attempt-submit.spec.ts",
+  "conditions": [
+    {
+      "label": "Hàm được gọi",
+      "values": [
+        "submitAttempt()",
+        "scoreAttempt(): lượt không tồn tại",
+        "scoreAttempt(): chấm lại, không truyền dữ liệu chấm",
+        "fetchGrading()"
+      ]
+    },
+    {
+      "label": "Phản hồi content-svc (/internal/grading)",
+      "values": [
+        "200",
+        "404",
+        "503 cả 2 lần",
+        "Mất kết nối cả 2 lần",
+        "503 rồi 200",
+        "200, q2 chưa có đáp án"
+      ]
+    },
+    {
+      "label": "Câu trả lời / câu hỏi gửi lên",
+      "values": [
+        "q1 đúng, q2 sai, q3 đúng, q4 bỏ trống",
+        "q1 đúng, q2 sai, q3 đúng, q4 bỏ trống + 1 câu thiếu questionId",
+        "Không có câu nào",
+        "q1, q2",
+        "q1 chọn id lựa chọn cũ",
+        "q1 đúng, q2 chọn A",
+        "q1, q2, q1 (trùng), không có đề",
+        "q1",
+        "-"
+      ]
+    },
+    {
+      "label": "Phạm vi bài (scope)",
+      "values": [
+        "full",
+        "listening",
+        "-"
+      ]
+    },
+    {
+      "label": "Thời gian làm (totalTimeSpent)",
+      "values": [
+        "Không gửi",
+        "600 giây",
+        "-"
+      ]
+    },
+    {
+      "label": "recommendationId",
+      "values": [
+        "Không gửi",
+        "UUID",
+        "\"rec-123\"",
+        "-"
+      ]
+    },
+    {
+      "label": "Cập nhật lộ trình",
+      "values": [
+        "Thành công",
+        "Lỗi",
+        "-"
+      ]
+    }
+  ],
+  "confirms": [
+    {
+      "label": "Lượt làm và câu trả lời được lưu",
+      "group": "Return",
+      "values": [
+        "Lưu lượt + 4 câu",
+        "Lưu lượt + 2 câu",
+        "Lưu lượt + 1 câu",
+        "Lưu lượt, không có câu",
+        "Không lưu",
+        "-"
+      ]
+    },
+    {
+      "label": "Kết quả chấm",
+      "group": "Return",
+      "values": [
+        "q1 đúng, q2 sai, q3 đúng, q4 sai",
+        "q1 đúng, lưu phiên bản rev-2, điểm câu 1",
+        "q2 sai, điểm câu 0",
+        "q4 (bỏ trống) sai",
+        "q1 sai",
+        "q1 đúng; q2 không chấm, không vào event",
+        "-"
+      ]
+    },
+    {
+      "label": "Điểm quy đổi (Nghe / Đọc / Tổng)",
+      "group": "Return",
+      "values": [
+        "250 / 250 / 500",
+        "250 / - / -",
+        "Không có điểm",
+        "-"
+      ]
+    },
+    {
+      "label": "Event attempt.submitted",
+      "group": "Return",
+      "values": [
+        "Gửi kèm kết quả 4 câu và điểm",
+        "Gửi, answers rỗng, không có điểm",
+        "Gửi, totalTimeSpent 600",
+        "Gửi, totalTimeSpent 0",
+        "Gửi",
+        "Không gửi",
+        "-"
+      ]
+    },
+    {
+      "label": "Gọi content-svc",
+      "group": "Return",
+      "values": [
+        "1 lần",
+        "2 lần (thử lại 1 lần)",
+        "1 lần, questionIds q1-q4",
+        "Lần 2: testId + q1-q4",
+        "questionIds [q1, q2], không có testId",
+        "-"
+      ]
+    },
+    {
+      "label": "Báo ai-svc gợi ý đã làm xong",
+      "group": "Return",
+      "values": [
+        "Có (user_id, attempt_id)",
+        "Không",
+        "-"
+      ]
+    },
+    {
+      "label": "Thời điểm bắt đầu (startedAt)",
+      "group": "Return",
+      "values": [
+        "submittedAt - 600 giây",
+        "= submittedAt",
+        "-"
+      ]
+    },
+    {
+      "label": "Lỗi",
+      "group": "Exception",
+      "values": [
+        "Không có",
+        "400 \"Bài nộp không hợp lệ (đề hoặc câu hỏi không đúng).\"",
+        "503 \"Chưa chấm được bài vì dịch vụ nội dung không phản hồi. Bài làm vẫn được giữ, bạn nộp lại sau ít phút.\"",
+        "ContentSvcError 404",
+        "ContentSvcError status 0"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "UTCID01",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Nộp đủ 4 câu -> lưu bài, chấm 1/2 Nghe + 1/2 Đọc, gửi attempt.submitted, cập nhật lộ trình với tổng 500",
+      "in": {
+        "Hàm được gọi": "submitAttempt()",
+        "Phản hồi content-svc (/internal/grading)": "200",
+        "Câu trả lời / câu hỏi gửi lên": "q1 đúng, q2 sai, q3 đúng, q4 bỏ trống",
+        "Phạm vi bài (scope)": "full",
+        "Thời gian làm (totalTimeSpent)": "Không gửi",
+        "recommendationId": "Không gửi",
+        "Cập nhật lộ trình": "Thành công"
+      },
+      "out": {
+        "Lượt làm và câu trả lời được lưu": "Lưu lượt + 4 câu",
+        "Kết quả chấm": "q1 đúng, q2 sai, q3 đúng, q4 sai",
+        "Điểm quy đổi (Nghe / Đọc / Tổng)": "250 / 250 / 500",
+        "Event attempt.submitted": "Gửi kèm kết quả 4 câu và điểm",
+        "Gọi content-svc": "1 lần",
+        "Báo ai-svc gợi ý đã làm xong": "-",
+        "Thời điểm bắt đầu (startedAt)": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID02",
+      "type": "A",
+      "cls": "IP",
+      "desc": "content-svc trả 404 (đề / câu không đúng) -> 400, không thử lại, không lưu gì",
+      "in": {
+        "Hàm được gọi": "submitAttempt()",
+        "Phản hồi content-svc (/internal/grading)": "404",
+        "Câu trả lời / câu hỏi gửi lên": "q1 đúng, q2 sai, q3 đúng, q4 bỏ trống",
+        "Phạm vi bài (scope)": "full",
+        "Thời gian làm (totalTimeSpent)": "Không gửi",
+        "recommendationId": "Không gửi",
+        "Cập nhật lộ trình": "Thành công"
+      },
+      "out": {
+        "Lượt làm và câu trả lời được lưu": "Không lưu",
+        "Kết quả chấm": "-",
+        "Điểm quy đổi (Nghe / Đọc / Tổng)": "-",
+        "Event attempt.submitted": "Không gửi",
+        "Gọi content-svc": "1 lần",
+        "Báo ai-svc gợi ý đã làm xong": "-",
+        "Thời điểm bắt đầu (startedAt)": "-",
+        "Lỗi": "400 \"Bài nộp không hợp lệ (đề hoặc câu hỏi không đúng).\""
+      }
+    },
+    {
+      "id": "UTCID03",
+      "type": "A",
+      "cls": "IP",
+      "desc": "content-svc trả 503 cả lần đầu lẫn lần thử lại -> 503, không lưu gì",
+      "in": {
+        "Hàm được gọi": "submitAttempt()",
+        "Phản hồi content-svc (/internal/grading)": "503 cả 2 lần",
+        "Câu trả lời / câu hỏi gửi lên": "q1 đúng, q2 sai, q3 đúng, q4 bỏ trống",
+        "Phạm vi bài (scope)": "full",
+        "Thời gian làm (totalTimeSpent)": "Không gửi",
+        "recommendationId": "Không gửi",
+        "Cập nhật lộ trình": "Thành công"
+      },
+      "out": {
+        "Lượt làm và câu trả lời được lưu": "Không lưu",
+        "Kết quả chấm": "-",
+        "Điểm quy đổi (Nghe / Đọc / Tổng)": "-",
+        "Event attempt.submitted": "Không gửi",
+        "Gọi content-svc": "2 lần (thử lại 1 lần)",
+        "Báo ai-svc gợi ý đã làm xong": "-",
+        "Thời điểm bắt đầu (startedAt)": "-",
+        "Lỗi": "503 \"Chưa chấm được bài vì dịch vụ nội dung không phản hồi. Bài làm vẫn được giữ, bạn nộp lại sau ít phút.\""
+      }
+    },
+    {
+      "id": "UTCID04",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Không gọi được content-svc (mất kết nối) -> 503, không lưu gì",
+      "in": {
+        "Hàm được gọi": "submitAttempt()",
+        "Phản hồi content-svc (/internal/grading)": "Mất kết nối cả 2 lần",
+        "Câu trả lời / câu hỏi gửi lên": "q1 đúng, q2 sai, q3 đúng, q4 bỏ trống",
+        "Phạm vi bài (scope)": "full",
+        "Thời gian làm (totalTimeSpent)": "Không gửi",
+        "recommendationId": "Không gửi",
+        "Cập nhật lộ trình": "Thành công"
+      },
+      "out": {
+        "Lượt làm và câu trả lời được lưu": "Không lưu",
+        "Kết quả chấm": "-",
+        "Điểm quy đổi (Nghe / Đọc / Tổng)": "-",
+        "Event attempt.submitted": "Không gửi",
+        "Gọi content-svc": "2 lần (thử lại 1 lần)",
+        "Báo ai-svc gợi ý đã làm xong": "-",
+        "Thời điểm bắt đầu (startedAt)": "-",
+        "Lỗi": "503 \"Chưa chấm được bài vì dịch vụ nội dung không phản hồi. Bài làm vẫn được giữ, bạn nộp lại sau ít phút.\""
+      }
+    },
+    {
+      "id": "UTCID05",
+      "type": "B",
+      "cls": "VB",
+      "desc": "content-svc 503 lần đầu, lần thử lại 200 -> nộp bình thường",
+      "in": {
+        "Hàm được gọi": "submitAttempt()",
+        "Phản hồi content-svc (/internal/grading)": "503 rồi 200",
+        "Câu trả lời / câu hỏi gửi lên": "q1 đúng, q2 sai, q3 đúng, q4 bỏ trống",
+        "Phạm vi bài (scope)": "full",
+        "Thời gian làm (totalTimeSpent)": "Không gửi",
+        "recommendationId": "Không gửi",
+        "Cập nhật lộ trình": "Thành công"
+      },
+      "out": {
+        "Lượt làm và câu trả lời được lưu": "Lưu lượt + 4 câu",
+        "Kết quả chấm": "-",
+        "Điểm quy đổi (Nghe / Đọc / Tổng)": "-",
+        "Event attempt.submitted": "Gửi",
+        "Gọi content-svc": "2 lần (thử lại 1 lần)",
+        "Báo ai-svc gợi ý đã làm xong": "-",
+        "Thời điểm bắt đầu (startedAt)": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID06",
+      "type": "B",
+      "cls": "IB",
+      "desc": "Có câu thiếu questionId -> bỏ câu đó, không gửi id rỗng sang content-svc",
+      "in": {
+        "Hàm được gọi": "submitAttempt()",
+        "Phản hồi content-svc (/internal/grading)": "200",
+        "Câu trả lời / câu hỏi gửi lên": "q1 đúng, q2 sai, q3 đúng, q4 bỏ trống + 1 câu thiếu questionId",
+        "Phạm vi bài (scope)": "full",
+        "Thời gian làm (totalTimeSpent)": "Không gửi",
+        "recommendationId": "Không gửi",
+        "Cập nhật lộ trình": "Thành công"
+      },
+      "out": {
+        "Lượt làm và câu trả lời được lưu": "Lưu lượt + 4 câu",
+        "Kết quả chấm": "-",
+        "Điểm quy đổi (Nghe / Đọc / Tổng)": "-",
+        "Event attempt.submitted": "Gửi",
+        "Gọi content-svc": "1 lần, questionIds q1-q4",
+        "Báo ai-svc gợi ý đã làm xong": "-",
+        "Thời điểm bắt đầu (startedAt)": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID07",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Không trả lời câu nào -> vẫn lưu lượt làm, không có điểm, event gửi answers rỗng",
+      "in": {
+        "Hàm được gọi": "submitAttempt()",
+        "Phản hồi content-svc (/internal/grading)": "200",
+        "Câu trả lời / câu hỏi gửi lên": "Không có câu nào",
+        "Phạm vi bài (scope)": "full",
+        "Thời gian làm (totalTimeSpent)": "Không gửi",
+        "recommendationId": "Không gửi",
+        "Cập nhật lộ trình": "Thành công"
+      },
+      "out": {
+        "Lượt làm và câu trả lời được lưu": "Lưu lượt, không có câu",
+        "Kết quả chấm": "-",
+        "Điểm quy đổi (Nghe / Đọc / Tổng)": "Không có điểm",
+        "Event attempt.submitted": "Gửi, answers rỗng, không có điểm",
+        "Gọi content-svc": "-",
+        "Báo ai-svc gợi ý đã làm xong": "-",
+        "Thời điểm bắt đầu (startedAt)": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID08",
+      "type": "N",
+      "cls": "VP",
+      "desc": "totalTimeSpent = 600 -> startedAt sớm hơn submittedAt 600 giây",
+      "in": {
+        "Hàm được gọi": "submitAttempt()",
+        "Phản hồi content-svc (/internal/grading)": "200",
+        "Câu trả lời / câu hỏi gửi lên": "q1 đúng, q2 sai, q3 đúng, q4 bỏ trống",
+        "Phạm vi bài (scope)": "full",
+        "Thời gian làm (totalTimeSpent)": "600 giây",
+        "recommendationId": "Không gửi",
+        "Cập nhật lộ trình": "Thành công"
+      },
+      "out": {
+        "Lượt làm và câu trả lời được lưu": "Lưu lượt + 4 câu",
+        "Kết quả chấm": "-",
+        "Điểm quy đổi (Nghe / Đọc / Tổng)": "-",
+        "Event attempt.submitted": "Gửi, totalTimeSpent 600",
+        "Gọi content-svc": "-",
+        "Báo ai-svc gợi ý đã làm xong": "-",
+        "Thời điểm bắt đầu (startedAt)": "submittedAt - 600 giây",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID09",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Không gửi totalTimeSpent -> startedAt = submittedAt, thời gian 0",
+      "in": {
+        "Hàm được gọi": "submitAttempt()",
+        "Phản hồi content-svc (/internal/grading)": "200",
+        "Câu trả lời / câu hỏi gửi lên": "q1 đúng, q2 sai, q3 đúng, q4 bỏ trống",
+        "Phạm vi bài (scope)": "full",
+        "Thời gian làm (totalTimeSpent)": "Không gửi",
+        "recommendationId": "Không gửi",
+        "Cập nhật lộ trình": "Thành công"
+      },
+      "out": {
+        "Lượt làm và câu trả lời được lưu": "Lưu lượt + 4 câu",
+        "Kết quả chấm": "-",
+        "Điểm quy đổi (Nghe / Đọc / Tổng)": "-",
+        "Event attempt.submitted": "Gửi, totalTimeSpent 0",
+        "Gọi content-svc": "-",
+        "Báo ai-svc gợi ý đã làm xong": "-",
+        "Thời điểm bắt đầu (startedAt)": "= submittedAt",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID10",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Cập nhật lộ trình lỗi -> chỉ ghi log, bài vẫn nộp và vẫn gửi event",
+      "in": {
+        "Hàm được gọi": "submitAttempt()",
+        "Phản hồi content-svc (/internal/grading)": "200",
+        "Câu trả lời / câu hỏi gửi lên": "q1 đúng, q2 sai, q3 đúng, q4 bỏ trống",
+        "Phạm vi bài (scope)": "full",
+        "Thời gian làm (totalTimeSpent)": "Không gửi",
+        "recommendationId": "Không gửi",
+        "Cập nhật lộ trình": "Lỗi"
+      },
+      "out": {
+        "Lượt làm và câu trả lời được lưu": "Lưu lượt + 4 câu",
+        "Kết quả chấm": "-",
+        "Điểm quy đổi (Nghe / Đọc / Tổng)": "-",
+        "Event attempt.submitted": "Gửi",
+        "Gọi content-svc": "-",
+        "Báo ai-svc gợi ý đã làm xong": "-",
+        "Thời điểm bắt đầu (startedAt)": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID11",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Bài mở từ gợi ý AI Coach (recommendationId là UUID) -> báo ai-svc đã làm xong",
+      "in": {
+        "Hàm được gọi": "submitAttempt()",
+        "Phản hồi content-svc (/internal/grading)": "200",
+        "Câu trả lời / câu hỏi gửi lên": "q1 đúng, q2 sai, q3 đúng, q4 bỏ trống",
+        "Phạm vi bài (scope)": "full",
+        "Thời gian làm (totalTimeSpent)": "Không gửi",
+        "recommendationId": "UUID",
+        "Cập nhật lộ trình": "Thành công"
+      },
+      "out": {
+        "Lượt làm và câu trả lời được lưu": "Lưu lượt + 4 câu",
+        "Kết quả chấm": "-",
+        "Điểm quy đổi (Nghe / Đọc / Tổng)": "-",
+        "Event attempt.submitted": "Gửi",
+        "Gọi content-svc": "-",
+        "Báo ai-svc gợi ý đã làm xong": "Có (user_id, attempt_id)",
+        "Thời điểm bắt đầu (startedAt)": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID12",
+      "type": "A",
+      "cls": "IP",
+      "desc": "recommendationId không phải UUID -> không gọi ai-svc",
+      "in": {
+        "Hàm được gọi": "submitAttempt()",
+        "Phản hồi content-svc (/internal/grading)": "200",
+        "Câu trả lời / câu hỏi gửi lên": "q1 đúng, q2 sai, q3 đúng, q4 bỏ trống",
+        "Phạm vi bài (scope)": "full",
+        "Thời gian làm (totalTimeSpent)": "Không gửi",
+        "recommendationId": "\"rec-123\"",
+        "Cập nhật lộ trình": "Thành công"
+      },
+      "out": {
+        "Lượt làm và câu trả lời được lưu": "Lưu lượt + 4 câu",
+        "Kết quả chấm": "-",
+        "Điểm quy đổi (Nghe / Đọc / Tổng)": "-",
+        "Event attempt.submitted": "Gửi",
+        "Gọi content-svc": "-",
+        "Báo ai-svc gợi ý đã làm xong": "Không",
+        "Thời điểm bắt đầu (startedAt)": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID13",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Chọn lựa chọn mang nhãn đúng của phiên bản -> đúng, lưu phiên bản câu + Part, kỹ năng, kho",
+      "in": {
+        "Hàm được gọi": "submitAttempt()",
+        "Phản hồi content-svc (/internal/grading)": "200",
+        "Câu trả lời / câu hỏi gửi lên": "q1 đúng, q2 sai, q3 đúng, q4 bỏ trống",
+        "Phạm vi bài (scope)": "full",
+        "Thời gian làm (totalTimeSpent)": "Không gửi",
+        "recommendationId": "Không gửi",
+        "Cập nhật lộ trình": "Thành công"
+      },
+      "out": {
+        "Lượt làm và câu trả lời được lưu": "Lưu lượt + 4 câu",
+        "Kết quả chấm": "q1 đúng, lưu phiên bản rev-2, điểm câu 1",
+        "Điểm quy đổi (Nghe / Đọc / Tổng)": "-",
+        "Event attempt.submitted": "Gửi",
+        "Gọi content-svc": "-",
+        "Báo ai-svc gợi ý đã làm xong": "-",
+        "Thời điểm bắt đầu (startedAt)": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID14",
+      "type": "A",
+      "cls": "IP",
+      "desc": "Chọn lựa chọn sai nhãn -> sai, điểm câu 0",
+      "in": {
+        "Hàm được gọi": "submitAttempt()",
+        "Phản hồi content-svc (/internal/grading)": "200",
+        "Câu trả lời / câu hỏi gửi lên": "q1 đúng, q2 sai, q3 đúng, q4 bỏ trống",
+        "Phạm vi bài (scope)": "full",
+        "Thời gian làm (totalTimeSpent)": "Không gửi",
+        "recommendationId": "Không gửi",
+        "Cập nhật lộ trình": "Thành công"
+      },
+      "out": {
+        "Lượt làm và câu trả lời được lưu": "Lưu lượt + 4 câu",
+        "Kết quả chấm": "q2 sai, điểm câu 0",
+        "Điểm quy đổi (Nghe / Đọc / Tổng)": "-",
+        "Event attempt.submitted": "Gửi",
+        "Gọi content-svc": "-",
+        "Báo ai-svc gợi ý đã làm xong": "-",
+        "Thời điểm bắt đầu (startedAt)": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID15",
+      "type": "B",
+      "cls": "IB",
+      "desc": "Bỏ trống câu -> tính là sai",
+      "in": {
+        "Hàm được gọi": "submitAttempt()",
+        "Phản hồi content-svc (/internal/grading)": "200",
+        "Câu trả lời / câu hỏi gửi lên": "q1 đúng, q2 sai, q3 đúng, q4 bỏ trống",
+        "Phạm vi bài (scope)": "full",
+        "Thời gian làm (totalTimeSpent)": "Không gửi",
+        "recommendationId": "Không gửi",
+        "Cập nhật lộ trình": "Thành công"
+      },
+      "out": {
+        "Lượt làm và câu trả lời được lưu": "Lưu lượt + 4 câu",
+        "Kết quả chấm": "q4 (bỏ trống) sai",
+        "Điểm quy đổi (Nghe / Đọc / Tổng)": "-",
+        "Event attempt.submitted": "Gửi",
+        "Gọi content-svc": "-",
+        "Báo ai-svc gợi ý đã làm xong": "-",
+        "Thời điểm bắt đầu (startedAt)": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID16",
+      "type": "B",
+      "cls": "IB",
+      "desc": "id lựa chọn không thuộc phiên bản hiện hành (lựa chọn cũ) -> sai",
+      "in": {
+        "Hàm được gọi": "submitAttempt()",
+        "Phản hồi content-svc (/internal/grading)": "200",
+        "Câu trả lời / câu hỏi gửi lên": "q1 chọn id lựa chọn cũ",
+        "Phạm vi bài (scope)": "full",
+        "Thời gian làm (totalTimeSpent)": "Không gửi",
+        "recommendationId": "Không gửi",
+        "Cập nhật lộ trình": "Thành công"
+      },
+      "out": {
+        "Lượt làm và câu trả lời được lưu": "Lưu lượt + 1 câu",
+        "Kết quả chấm": "q1 sai",
+        "Điểm quy đổi (Nghe / Đọc / Tổng)": "-",
+        "Event attempt.submitted": "Gửi",
+        "Gọi content-svc": "-",
+        "Báo ai-svc gợi ý đã làm xong": "-",
+        "Thời điểm bắt đầu (startedAt)": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID17",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Câu chưa có đáp án (correctLabel null) -> không chấm, không vào event",
+      "in": {
+        "Hàm được gọi": "submitAttempt()",
+        "Phản hồi content-svc (/internal/grading)": "200, q2 chưa có đáp án",
+        "Câu trả lời / câu hỏi gửi lên": "q1 đúng, q2 chọn A",
+        "Phạm vi bài (scope)": "full",
+        "Thời gian làm (totalTimeSpent)": "Không gửi",
+        "recommendationId": "Không gửi",
+        "Cập nhật lộ trình": "Thành công"
+      },
+      "out": {
+        "Lượt làm và câu trả lời được lưu": "Lưu lượt + 2 câu",
+        "Kết quả chấm": "q1 đúng; q2 không chấm, không vào event",
+        "Điểm quy đổi (Nghe / Đọc / Tổng)": "-",
+        "Event attempt.submitted": "Gửi",
+        "Gọi content-svc": "-",
+        "Báo ai-svc gợi ý đã làm xong": "-",
+        "Thời điểm bắt đầu (startedAt)": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID18",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Chỉ làm phần Nghe -> chỉ ghi điểm Nghe, không có tổng",
+      "in": {
+        "Hàm được gọi": "submitAttempt()",
+        "Phản hồi content-svc (/internal/grading)": "200",
+        "Câu trả lời / câu hỏi gửi lên": "q1, q2",
+        "Phạm vi bài (scope)": "listening",
+        "Thời gian làm (totalTimeSpent)": "Không gửi",
+        "recommendationId": "Không gửi",
+        "Cập nhật lộ trình": "Thành công"
+      },
+      "out": {
+        "Lượt làm và câu trả lời được lưu": "Lưu lượt + 2 câu",
+        "Kết quả chấm": "-",
+        "Điểm quy đổi (Nghe / Đọc / Tổng)": "250 / - / -",
+        "Event attempt.submitted": "Gửi",
+        "Gọi content-svc": "-",
+        "Báo ai-svc gợi ý đã làm xong": "-",
+        "Thời điểm bắt đầu (startedAt)": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID19",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Full test -> ghi 3 dòng điểm Nghe, Đọc, tổng",
+      "in": {
+        "Hàm được gọi": "submitAttempt()",
+        "Phản hồi content-svc (/internal/grading)": "200",
+        "Câu trả lời / câu hỏi gửi lên": "q1 đúng, q2 sai, q3 đúng, q4 bỏ trống",
+        "Phạm vi bài (scope)": "full",
+        "Thời gian làm (totalTimeSpent)": "Không gửi",
+        "recommendationId": "Không gửi",
+        "Cập nhật lộ trình": "Thành công"
+      },
+      "out": {
+        "Lượt làm và câu trả lời được lưu": "Lưu lượt + 4 câu",
+        "Kết quả chấm": "-",
+        "Điểm quy đổi (Nghe / Đọc / Tổng)": "250 / 250 / 500",
+        "Event attempt.submitted": "Gửi",
+        "Gọi content-svc": "-",
+        "Báo ai-svc gợi ý đã làm xong": "-",
+        "Thời điểm bắt đầu (startedAt)": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID20",
+      "type": "A",
+      "cls": "IP",
+      "desc": "scoreAttempt() với lượt không tồn tại -> không chấm, không ghi điểm",
+      "in": {
+        "Hàm được gọi": "scoreAttempt(): lượt không tồn tại",
+        "Phản hồi content-svc (/internal/grading)": "200",
+        "Câu trả lời / câu hỏi gửi lên": "-",
+        "Phạm vi bài (scope)": "-",
+        "Thời gian làm (totalTimeSpent)": "-",
+        "recommendationId": "-",
+        "Cập nhật lộ trình": "-"
+      },
+      "out": {
+        "Lượt làm và câu trả lời được lưu": "-",
+        "Kết quả chấm": "-",
+        "Điểm quy đổi (Nghe / Đọc / Tổng)": "Không có điểm",
+        "Event attempt.submitted": "-",
+        "Gọi content-svc": "-",
+        "Báo ai-svc gợi ý đã làm xong": "-",
+        "Thời điểm bắt đầu (startedAt)": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID21",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Chấm lại không truyền dữ liệu chấm -> tự gọi content-svc với đề + câu của lượt",
+      "in": {
+        "Hàm được gọi": "scoreAttempt(): chấm lại, không truyền dữ liệu chấm",
+        "Phản hồi content-svc (/internal/grading)": "200",
+        "Câu trả lời / câu hỏi gửi lên": "q1 đúng, q2 sai, q3 đúng, q4 bỏ trống",
+        "Phạm vi bài (scope)": "-",
+        "Thời gian làm (totalTimeSpent)": "-",
+        "recommendationId": "-",
+        "Cập nhật lộ trình": "-"
+      },
+      "out": {
+        "Lượt làm và câu trả lời được lưu": "-",
+        "Kết quả chấm": "-",
+        "Điểm quy đổi (Nghe / Đọc / Tổng)": "-",
+        "Event attempt.submitted": "-",
+        "Gọi content-svc": "Lần 2: testId + q1-q4",
+        "Báo ai-svc gợi ý đã làm xong": "-",
+        "Thời điểm bắt đầu (startedAt)": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID22",
+      "type": "B",
+      "cls": "VB",
+      "desc": "fetchGrading(): id câu trùng -> gửi một lần; không có đề -> không gửi testId",
+      "in": {
+        "Hàm được gọi": "fetchGrading()",
+        "Phản hồi content-svc (/internal/grading)": "200",
+        "Câu trả lời / câu hỏi gửi lên": "q1, q2, q1 (trùng), không có đề",
+        "Phạm vi bài (scope)": "-",
+        "Thời gian làm (totalTimeSpent)": "-",
+        "recommendationId": "-",
+        "Cập nhật lộ trình": "-"
+      },
+      "out": {
+        "Lượt làm và câu trả lời được lưu": "-",
+        "Kết quả chấm": "-",
+        "Điểm quy đổi (Nghe / Đọc / Tổng)": "-",
+        "Event attempt.submitted": "-",
+        "Gọi content-svc": "questionIds [q1, q2], không có testId",
+        "Báo ai-svc gợi ý đã làm xong": "-",
+        "Thời điểm bắt đầu (startedAt)": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID23",
+      "type": "A",
+      "cls": "IP",
+      "desc": "fetchGrading(): content-svc trả 404 -> ném lỗi ngay, không thử lại",
+      "in": {
+        "Hàm được gọi": "fetchGrading()",
+        "Phản hồi content-svc (/internal/grading)": "404",
+        "Câu trả lời / câu hỏi gửi lên": "q1",
+        "Phạm vi bài (scope)": "-",
+        "Thời gian làm (totalTimeSpent)": "-",
+        "recommendationId": "-",
+        "Cập nhật lộ trình": "-"
+      },
+      "out": {
+        "Lượt làm và câu trả lời được lưu": "-",
+        "Kết quả chấm": "-",
+        "Điểm quy đổi (Nghe / Đọc / Tổng)": "-",
+        "Event attempt.submitted": "-",
+        "Gọi content-svc": "1 lần",
+        "Báo ai-svc gợi ý đã làm xong": "-",
+        "Thời điểm bắt đầu (startedAt)": "-",
+        "Lỗi": "ContentSvcError 404"
+      }
+    },
+    {
+      "id": "UTCID24",
+      "type": "A",
+      "cls": "IP",
+      "desc": "fetchGrading(): mất kết nối cả 2 lần -> lỗi status 0",
+      "in": {
+        "Hàm được gọi": "fetchGrading()",
+        "Phản hồi content-svc (/internal/grading)": "Mất kết nối cả 2 lần",
+        "Câu trả lời / câu hỏi gửi lên": "q1",
+        "Phạm vi bài (scope)": "-",
+        "Thời gian làm (totalTimeSpent)": "-",
+        "recommendationId": "-",
+        "Cập nhật lộ trình": "-"
+      },
+      "out": {
+        "Lượt làm và câu trả lời được lưu": "-",
+        "Kết quả chấm": "-",
+        "Điểm quy đổi (Nghe / Đọc / Tổng)": "-",
+        "Event attempt.submitted": "-",
+        "Gọi content-svc": "2 lần (thử lại 1 lần)",
+        "Báo ai-svc gợi ý đã làm xong": "-",
+        "Thời điểm bắt đầu (startedAt)": "-",
+        "Lỗi": "ContentSvcError status 0"
+      }
+    }
+  ],
+  "analysis": [
+    [
+      "Phản hồi content-svc",
+      "200 -> chấm bài",
+      "404 -> 400, không lưu; 503 / mất kết nối (sau 1 lần thử lại) -> 503, không lưu",
+      "503 lần đầu, 200 lần thử lại -> nộp được",
+      "-"
+    ],
+    [
+      "Câu trả lời gửi lên",
+      "Có questionId",
+      "-",
+      "Không có câu nào -> vẫn lưu lượt làm",
+      "Thiếu questionId -> bỏ câu"
+    ],
+    [
+      "Chấm từng câu",
+      "Nhãn lựa chọn = đáp án đúng của phiên bản -> đúng",
+      "Sai nhãn -> sai",
+      "Câu chưa có đáp án -> không chấm",
+      "Bỏ trống, id lựa chọn lạ -> sai"
+    ],
+    [
+      "Điểm quy đổi",
+      "Kỹ năng trong phạm vi bài -> có điểm; có cả Nghe và Đọc -> có tổng",
+      "-",
+      "Chỉ Nghe -> không có điểm Đọc, không có tổng",
+      "-"
+    ],
+    [
+      "totalTimeSpent",
+      "Có -> startedAt = submittedAt - thời gian",
+      "-",
+      "Không gửi -> startedAt = submittedAt",
+      "-"
+    ],
+    [
+      "Cập nhật lộ trình, gửi event",
+      "Thành công",
+      "Lỗi lộ trình -> chỉ ghi log, vẫn gửi event",
+      "-",
+      "-"
+    ],
+    [
+      "recommendationId",
+      "UUID -> báo ai-svc",
+      "Không phải UUID -> bỏ qua",
+      "-",
+      "-"
+    ],
+    [
+      "fetchGrading()",
+      "id câu không trùng",
+      "4xx -> lỗi ngay; 5xx / mất kết nối -> thử lại 1 lần rồi lỗi",
+      "id trùng -> gửi một lần",
+      "-"
+    ]
+  ]
+}

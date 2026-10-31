@@ -26,7 +26,7 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: [self-hosted, linux, lexgo-ubuntu]
-    timeout-minutes: 45
+    timeout-minutes: 90   # lần build đầu (không có cache) trên máy demo mất > 45 phút
     environment: production
     steps:
       - uses: actions/checkout@v4

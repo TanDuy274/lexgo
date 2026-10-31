@@ -2,6 +2,8 @@
 -- (docker-entrypoint-initdb.d chỉ chạy khi /var/lib/postgresql/data đang trống)
 
 CREATE EXTENSION IF NOT EXISTS vector;
+-- Migration TypeORM dùng uuid_generate_v4() (user-svc, practice-svc); user của service không có quyền tạo extension
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
 CREATE SCHEMA IF NOT EXISTS user_svc;
 CREATE SCHEMA IF NOT EXISTS content_svc;

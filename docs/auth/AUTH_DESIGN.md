@@ -242,17 +242,20 @@ sequenceDiagram
     participant Google
     participant US as user-svc
 
-    FE->>GW: GET /api/auth/google  (redirect, không phải fetch)
-    GW->>Google: Redirect tới Google consent screen
+    FE->>GW: GET /api/auth/google?next=/...  (điều hướng, không phải fetch)
+    GW->>GW: Lưu state + next vào cookie google_oauth (httpOnly, 10 phút)
+    GW->>Google: Redirect tới Google consent screen (kèm state)
     Google-->>GW: Redirect về /api/auth/google/callback?code=xxx
-    GW->>Google: Đổi code lấy profile (passport-google-oauth20 tự xử lý)
-    GW->>US: POST /internal/auth/google-login {providerUid, email, fullName, avatarUrl}
+    GW->>GW: So state với cookie (sai → /login?error=google_failed)
+    GW->>Google: Đổi code lấy access token, đọc userinfo (bắt buộc email_verified)
+    GW->>US: POST /auth/google-login + x-internal-secret {providerUid, email, fullName, avatarUrl}
     US->>US: Tìm oauth_accounts theo (provider, providerUid)
     alt Đã từng login Google trước đây
         US->>US: Lấy user đã liên kết
     else Chưa từng — kiểm tra email đã có tài khoản local chưa
         alt Email đã tồn tại (đăng ký local trước đó)
             US->>US: Liên kết oauth_accounts vào user đó (KHÔNG tạo user mới)
+            US->>US: Nếu user đang pending_verify → active, xoá mật khẩu + mọi phiên cũ
         else Email chưa tồn tại
             US->>US: Tạo user mới (status=active, password_hash=null, username tự sinh)
             US->>US: Tạo oauth_accounts liên kết
@@ -261,8 +264,12 @@ sequenceDiagram
     US->>US: Phát hành access_token + refresh_token (giống luồng login thường)
     US-->>GW: 200 { accessToken, refreshToken, user }
     GW->>GW: Set-Cookie (giống luồng login thường)
-    GW-->>FE: Redirect về FE_URL/ (đã có cookie, không lộ token qua URL)
+    GW-->>FE: Redirect về APP_PUBLIC_URL + next (đã có cookie, không lộ token qua URL)
 ```
+
+**Cài đặt:** gateway tự gọi OAuth 2.0 của Google bằng `HttpService` (không dùng passport), bật khi có `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` (`GET /api/auth/google/enabled` cho trang đăng nhập biết có hiện nút không). Redirect URI = `APP_PUBLIC_URL/api/auth/google/callback` (hoặc `GOOGLE_CALLBACK_URL`). Lỗi trả về `/login?error=google_cancelled | google_failed | google_unverified | google_banned | google_unavailable`.
+
+**Tài khoản chưa xác minh email:** mật khẩu của tài khoản `pending_verify` có thể do người khác đặt (đăng ký trước bằng email của nạn nhân). Khi liên kết Google vào tài khoản đó, user-svc xoá mật khẩu và mọi phiên cũ; chủ thật đặt lại mật khẩu ở trang Tài khoản. Bảo vệ này chỉ có khi `EMAIL_VERIFICATION_REQUIRED=true`.
 
 **Lưu ý:** vì Google luôn trả `email` đã được Google xác minh (`email_verified=true` ngầm định với luồng OAuth chuẩn), việc tự động liên kết tài khoản theo email là an toàn — không có rủi ro ai đó giả mạo email người khác qua Google OAuth.
 

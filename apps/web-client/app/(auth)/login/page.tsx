@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
 import { LogoWordmark } from "@/components/lexgo/logo";
 import { ResendVerification } from "@/components/auth/ResendVerification";
+import { GoogleSignIn, GOOGLE_ERRORS } from "@/components/auth/GoogleSignIn";
 
 const registerSchema = z
   .object({
@@ -67,6 +68,14 @@ function AuthContent() {
     if (session) router.replace(nextPath);
   }, [session, router, nextPath]);
 
+  // Luồng Google lỗi thì gateway chuyển về /login?error=<mã>: báo một lần rồi bỏ mã khỏi URL (giữ next)
+  const errorCode = useSearchParams().get("error");
+  useEffect(() => {
+    if (!errorCode) return;
+    toast.error(GOOGLE_ERRORS[errorCode] ?? GOOGLE_ERRORS.google_failed, { id: "google-login" });
+    router.replace(nextPath === "/" ? "/login" : `/login?next=${encodeURIComponent(nextPath)}`);
+  }, [errorCode, nextPath, router]);
+
   return (
     <div className="min-h-screen w-full bg-linear-to-br from-background via-background to-primary/10 flex items-center justify-center px-4 py-10">
       <div className="w-full max-w-md">
@@ -95,6 +104,8 @@ function AuthContent() {
               <RegisterForm onRegistered={() => setTab("login")} />
             </TabsContent>
           </Tabs>
+
+          <GoogleSignIn next={nextPath} />
         </div>
 
         <p className="mt-4 text-center text-xs text-muted-foreground">

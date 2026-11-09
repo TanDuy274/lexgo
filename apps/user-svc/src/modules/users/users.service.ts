@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -9,6 +10,17 @@ import { User } from './entities/user.entity';
 import { Role } from '../auth/entities/role.entity';
 
 const ALLOWED_ROLES = ['admin', 'content_manager', 'student'];
+
+/**
+ * Quyền user.manage cấp được cho vai trò khác ngoài admin (ma trận phân quyền), nhưng chỉ admin
+ * mới đụng được tới tài khoản admin hoặc gán vai trò admin — nếu không, người được cấp user.manage
+ * tự nâng mình thành admin được.
+ */
+function assertCanTouchAdmin(callerRoles: string[], reason: string) {
+  if (!callerRoles.includes('admin')) {
+    throw new ForbiddenException(reason);
+  }
+}
 
 /** Ngày theo giờ Việt Nam (UTC+7, không đổi giờ mùa hè): created_at lưu giờ UTC, DB chạy UTC */
 const LOCAL_DAY = `(created_at + interval '7 hours')::date`;
@@ -147,10 +159,23 @@ export class UusersService {
     };
   }
 
-  async updateStatus(userId: string, status: string) {
-    const user = await this.userRepository.findOne({ where: { id: userId } });
+  async updateStatus(
+    userId: string,
+    status: string,
+    callerRoles: string[] = [],
+  ) {
+    const user = await this.userRepository.findOne({
+      where: { id: userId },
+      relations: { roles: true },
+    });
     if (!user) {
       throw new NotFoundException('User not found');
+    }
+    if ((user.roles ?? []).some((r) => r.name === 'admin')) {
+      assertCanTouchAdmin(
+        callerRoles,
+        'Chỉ admin được khóa / mở khóa tài khoản admin',
+      );
     }
 
     const validStatus =
@@ -165,7 +190,11 @@ export class UusersService {
     };
   }
 
-  async updateRole(userId: string, roleName: string) {
+  async updateRole(
+    userId: string,
+    roleName: string,
+    callerRoles: string[] = [],
+  ) {
     const user = await this.userRepository.findOne({
       where: { id: userId },
       relations: { roles: true },
@@ -179,6 +208,15 @@ export class UusersService {
     if (!ALLOWED_ROLES.includes(roleName)) {
       throw new BadRequestException(
         `Vai trò không hợp lệ (chỉ nhận: ${ALLOWED_ROLES.join(', ')})`,
+      );
+    }
+    if (
+      roleName === 'admin' ||
+      (user.roles ?? []).some((r) => r.name === 'admin')
+    ) {
+      assertCanTouchAdmin(
+        callerRoles,
+        'Chỉ admin được gán hoặc gỡ vai trò admin',
       );
     }
     let role = await this.roleRepository.findOne({ where: { name: roleName } });

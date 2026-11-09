@@ -89,6 +89,19 @@ const DAY = 24 * 60 * 60 * 1000;
 
 type Account = Partial<User> & { roleNames: string[] };
 
+/** Ma trận vai trò–quyền mặc định (rút gọn, theo migration SeedPermissions) thay cho PermissionsService đọc DB */
+const ROLE_PERMISSIONS: Record<string, string[]> = {
+  admin: ['admin.portal', 'question.review', 'role.manage', 'user.manage'],
+  content_manager: ['admin.portal', 'question.manage'],
+  student: ['practice.submit'],
+};
+const fakePermissions = {
+  forRoles: (roles: string[]) =>
+    Promise.resolve(
+      [...new Set(roles.flatMap((r) => ROLE_PERMISSIONS[r] ?? []))].sort(),
+    ),
+};
+
 describe('F5 – Đăng nhập và phân quyền', () => {
   let passwordHash: string;
   let users: User[];
@@ -211,6 +224,7 @@ describe('F5 – Đăng nhập và phân quyền', () => {
         { sign: jwtSign } as unknown as JwtService,
         {} as MailService,
         rateLimit,
+        fakePermissions as never,
       );
     service = makeService(AuthService);
   });
@@ -225,6 +239,7 @@ describe('F5 – Đăng nhập và phân quyền', () => {
       username: 'student01',
       fullName: 'student01',
       roles: ['student'],
+      permissions: ['practice.submit'],
     });
     expect(jwtSign).toHaveBeenCalledWith(
       expect.objectContaining({ sub: 'id-student01', roles: ['student'] }),
@@ -244,6 +259,13 @@ describe('F5 – Đăng nhập và phân quyền', () => {
   it('UTCID03: admin vào trang quản trị → cấp token', async () => {
     const r = await login('admin01', PASSWORD, { portal: 'admin' });
     expect(r.user.roles).toEqual(['admin']);
+    // JWT mang claim permissions để các service kiểm quyền (PermissionsGuard)
+    expect(jwtSign).toHaveBeenCalledWith(
+      expect.objectContaining({
+        roles: ['admin'],
+        permissions: ROLE_PERMISSIONS.admin.slice().sort(),
+      }),
+    );
   });
 
   it('UTCID04: content_manager vào trang quản trị → cấp token', async () => {

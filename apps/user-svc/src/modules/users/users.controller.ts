@@ -58,7 +58,11 @@ export class UusersController {
     @Req() req: any,
   ) {
     this.assertNotSelf(req, id);
-    return this.uusersService.updateStatus(id, status);
+    return this.uusersService.updateStatus(
+      id,
+      status,
+      req.user?.roles ?? [],
+    );
   }
 
   @Patch('admin/:id/role')
@@ -68,7 +72,7 @@ export class UusersController {
     @Req() req: any,
   ) {
     this.assertNotSelf(req, id);
-    return this.uusersService.updateRole(id, role);
+    return this.uusersService.updateRole(id, role, req.user?.roles ?? []);
   }
 
   /** Admin không tự khóa / tự hạ quyền mình, tránh hệ thống mất admin cuối cùng */

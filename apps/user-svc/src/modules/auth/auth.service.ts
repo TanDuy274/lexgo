@@ -25,8 +25,8 @@ import { ResetPasswordDto } from './dto/reset-password.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { MailService } from '../mail/mail.service';
 import { LIMITS, RateLimitService } from './rate-limit.service';
+import { PermissionsService } from './permissions.service';
 
-const ADMIN_ROLES = ['admin', 'content_manager'];
 // true: tài khoản mới chờ xác minh email (gửi qua Gmail, cấu hình MAIL_* trong .env).
 // false: kích hoạt ngay khi đăng ký — dùng khi chưa cấu hình mail, để người dùng mới không bị kẹt ở pending_verify.
 const EMAIL_VERIFICATION_REQUIRED =
@@ -54,6 +54,7 @@ export class AuthService {
     private jwtService: JwtService,
     private mailService: MailService,
     private rateLimit: RateLimitService,
+    private permissions: PermissionsService,
   ) {
     this.redis = new Redis(process.env.REDIS_URL ?? 'redis://localhost:6379');
   }
@@ -237,18 +238,16 @@ export class AuthService {
     await this.rateLimit.reset(failKey);
 
     const roleNames = user.roles.map((r) => r.name);
+    const permissions = await this.permissions.forRoles(roleNames);
 
-    // Phòng thủ backend: chặn student truy cập admin portal
-    if (
-      dto.portal === 'admin' &&
-      !roleNames.some((r) => ADMIN_ROLES.includes(r))
-    ) {
+    // FR-5, phòng thủ backend: vai trò không có quyền admin.portal (mặc định: student) không vào cổng quản trị
+    if (dto.portal === 'admin' && !permissions.includes('admin.portal')) {
       throw new ForbiddenException(
         'Tài khoản của bạn không có quyền truy cập trang quản trị',
       );
     }
 
-    return this.issueTokenPair(user, roleNames, dto.rememberMe);
+    return this.issueTokenPair(user, roleNames, dto.rememberMe, permissions);
   }
 
   // ─────────────── QUÊN MẬT KHẨU ───────────────
@@ -495,12 +494,17 @@ export class AuthService {
         });
         if (newRecord) {
           const roleNames = record.user.roles.map((r) => r.name);
-          const accessToken = this.signAccessToken(record.user, roleNames);
+          const permissions = await this.permissions.forRoles(roleNames);
+          const accessToken = this.signAccessToken(
+            record.user,
+            roleNames,
+            permissions,
+          );
           return {
             accessToken,
             rawRefreshToken: null, // gateway signal: đừng ghi đè refresh_token cookie
             expiresAt: newRecord.expiresAt,
-            user: this.toPublicUser(record.user, roleNames),
+            user: this.toPublicUser(record.user, roleNames, permissions),
           };
         }
       }
@@ -544,8 +548,11 @@ export class AuthService {
     user: User,
     roleNames: string[],
     rememberMe = false,
+    knownPermissions?: string[],
   ) {
-    const accessToken = this.signAccessToken(user, roleNames);
+    const permissions =
+      knownPermissions ?? (await this.permissions.forRoles(roleNames));
+    const accessToken = this.signAccessToken(user, roleNames, permissions);
     const rawRefreshToken = crypto.randomBytes(48).toString('hex');
     const days = rememberMe
       ? 30
@@ -564,11 +571,15 @@ export class AuthService {
       accessToken,
       rawRefreshToken,
       expiresAt,
-      user: this.toPublicUser(user, roleNames),
+      user: this.toPublicUser(user, roleNames, permissions),
     };
   }
 
-  private signAccessToken(user: User, roleNames: string[]) {
+  private signAccessToken(
+    user: User,
+    roleNames: string[],
+    permissions: string[],
+  ) {
     return this.jwtService.sign({
       sub: user.id,
       username: user.username,
@@ -577,15 +588,22 @@ export class AuthService {
       // Thanh trên cùng của web-client hiện ảnh đại diện từ payload; sửa hồ sơ xong FE gọi /auth/refresh để lấy token mới
       avatarUrl: user.avatarUrl ?? null,
       roles: roleNames,
+      // RBAC: quyền theo ma trận vai trò–quyền lúc cấp token; các service kiểm claim này (PermissionsGuard)
+      permissions,
     });
   }
 
-  private toPublicUser(user: User, roleNames: string[]) {
+  private toPublicUser(
+    user: User,
+    roleNames: string[],
+    permissions: string[],
+  ) {
     return {
       id: user.id,
       username: user.username,
       fullName: user.fullName,
       roles: roleNames,
+      permissions,
     };
   }
 

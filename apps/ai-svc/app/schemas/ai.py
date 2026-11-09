@@ -25,6 +25,8 @@ class ExplainQuestionRequest(BaseModel):
     group_order: Optional[int] = None
     # False = LLM không dùng kho tri thức (so sánh trong đánh giá E2)
     use_rag: bool = True
+    # FR-18: nhãn học viên đã chọn (sai) → giải thích tập trung vào vì sao lựa chọn đó sai
+    chosen_label: Optional[str] = None
 
 
 class ExplainSource(BaseModel):

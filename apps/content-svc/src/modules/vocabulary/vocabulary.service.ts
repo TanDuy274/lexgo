@@ -735,6 +735,53 @@ export class VocabularyService {
   }
 
   /** Điều kiện SQL tương ứng canSeeWord cho học viên (alias `v`) */
+  /**
+   * Từ kho chung (đã duyệt, ≥ 4 ký tự) có mặt trong nội dung / phương án / đoạn văn của các câu cho trước,
+   * xếp theo số câu chứa từ (FR-16: ôn từ của câu làm sai). Khớp nguyên từ, không phân biệt hoa thường.
+   */
+  async wordsInQuestions(ids: string[]) {
+    const valid = [
+      ...new Set(
+        ids.filter((id) =>
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+            id,
+          ),
+        ),
+      ),
+    ].slice(0, 200);
+    if (!valid.length) return [];
+    const rows: {
+      id: string;
+      word: string;
+      part_of_speech: string | null;
+      meaning_vi: string | null;
+      n_questions: string;
+    }[] = await this.vocabRepo.manager.query(
+      `WITH txt AS (
+         SELECT concat_ws(' ', q.content, p.content,
+                  (SELECT string_agg(c.content, ' ') FROM content_svc.choices c WHERE c.question_id = q.id)) AS t
+         FROM content_svc.questions q
+         LEFT JOIN content_svc.passages p ON p.id = q.passage_id
+         WHERE q.id = ANY($1::uuid[])
+       )
+       SELECT v.id, v.word, v.part_of_speech, v.meaning_vi, count(*) AS n_questions
+       FROM content_svc.vocabulary v
+       JOIN txt ON txt.t ~* ('\\m' || regexp_replace(v.word, '([.^$*+?()\\[\\]{}|\\\\-])', '\\\\\\1', 'g') || '\\M')
+       WHERE v.owner_id IS NULL AND v.review_status = 'approved' AND length(v.word) >= 4
+       GROUP BY v.id
+       ORDER BY n_questions DESC, v.word
+       LIMIT 30`,
+      [valid],
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      word: r.word,
+      partOfSpeech: r.part_of_speech,
+      meaningVi: r.meaning_vi,
+      nQuestions: Number(r.n_questions),
+    }));
+  }
+
   private learnerVisibleSql(alias = 'v') {
     return `((${alias}.owner_id IS NULL AND ${alias}.review_status = 'approved') OR ${alias}.owner_id = :viewerId)`;
   }

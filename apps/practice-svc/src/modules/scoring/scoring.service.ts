@@ -155,6 +155,8 @@ export class UscoringService {
         grammarTopicId: q.grammarTopicIds[0],
         grammarTopicIds: q.grammarTopicIds,
         vocabTopicId: q.vocabTopicId,
+        // Đủ mọi chủ đề từ vựng của câu (vocabTopicId chỉ giữ để tương thích consumer cũ)
+        vocabTopicIds: q.vocabTopicIds ?? [],
         // Dạng câu → analytics tính năng lực Listening theo dạng câu (Part 1–4)
         formatIds: q.formatIds ?? [],
         difficulty: q.difficulty,

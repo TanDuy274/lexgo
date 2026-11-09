@@ -56,6 +56,18 @@ export function QuestionListPane({
   // (luyện: sau khi chọn; xem lại: luôn). Chế độ thi không bao giờ gọi.
   const [answerKey, setAnswerKey] = useState<Record<string, string>>({});
   const correctOf = (qd: QuestionData) => qd.correct ?? answerKey[qd.id];
+  /** Lựa chọn sai của học viên (đang hiện phiên bản cũ thì bỏ: AI giải thích theo bản hiện tại) */
+  const wrongChoiceOf = (qd: QuestionData) => {
+    const picked = answers[qd.n];
+    const correct = correctOf(qd);
+    return isReview &&
+      qd.revisedVersion == null &&
+      picked &&
+      correct &&
+      picked !== correct
+      ? picked
+      : undefined;
+  };
   const needKey = isPractice
     ? g.questions
         .filter(
@@ -111,7 +123,10 @@ export function QuestionListPane({
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.choices) throw new Error(data?.message);
       const byLabel: Record<string, string> = {};
-      for (const c of data.choices as { label: string; translation: string | null }[])
+      for (const c of data.choices as {
+        label: string;
+        translation: string | null;
+      }[])
         if (c.translation) byLabel[c.label] = c.translation;
       setFetchedOptTrans((prev) => ({ ...prev, [qd.id]: byLabel }));
       setOptTransStatus((prev) => {
@@ -135,13 +150,17 @@ export function QuestionListPane({
     )
       fetchOptTrans(qd);
   };
-  /** `ai`: hỏi AI giải thích thêm (RAG + nguồn tham chiếu), sinh lần đầu rồi server cache lại */
-  const fetchExplanation = async (id: string, ai: boolean) => {
+  /** `ai`: hỏi AI giải thích thêm (RAG + nguồn tham chiếu), sinh lần đầu rồi server cache lại.
+   *  `chosen`: lựa chọn sai của học viên → AI giải thích vì sao lựa chọn đó sai (FR-18) */
+  const fetchExplanation = async (id: string, ai: boolean, chosen?: string) => {
     setLoadingAi((prev) => ({ ...prev, [id]: true }));
     try {
       const { apiFetch } = await import("@/lib/api");
+      const query = ai
+        ? `?ai=1${chosen ? `&chosen=${encodeURIComponent(chosen)}` : ""}`
+        : "";
       const res = await apiFetch(
-        `/api/content-svc/questions/${id}/explain${ai ? "?ai=1" : ""}`,
+        `/api/content-svc/questions/${id}/explain${query}`,
         {
           method: "POST",
         },
@@ -182,6 +201,13 @@ export function QuestionListPane({
             className="question-container space-y-4 border-b pb-6 last:border-0 last:pb-0"
           >
             {/* Render question content for part 3, 4, 6, 7 in the right pane */}
+            {isReview && qd.revisedVersion != null && (
+              <p className="text-xs text-muted-foreground">
+                Câu {qd.n} đã được chỉnh sửa sau khi bạn làm; đang hiện phiên
+                bản lúc làm bài (v
+                {qd.revisedVersion}).
+              </p>
+            )}
             {!(g.partCode === "part_5" || g.partCode === "P5") && (
               <div className="text-[15px] font-medium text-foreground whitespace-pre-wrap">
                 {!(
@@ -286,25 +312,28 @@ export function QuestionListPane({
                 </div>
 
                 {isPart12 && (
-                <div className="flex items-center space-x-2">
-                  <Switch
-                    id={`script-${qd.id}`}
-                    checked={showScript[qd.id] || false}
-                    onCheckedChange={() =>
-                      setShowScript((prev) => ({ ...prev, [qd.id]: !prev[qd.id] }))
-                    }
-                    disabled={!isGroupCompleted}
-                  />
-                  <label
-                    htmlFor={`script-${qd.id}`}
-                    className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
-                  >
-                    Transcript
-                  </label>
-                </div>
-              )}
+                  <div className="flex items-center space-x-2">
+                    <Switch
+                      id={`script-${qd.id}`}
+                      checked={showScript[qd.id] || false}
+                      onCheckedChange={() =>
+                        setShowScript((prev) => ({
+                          ...prev,
+                          [qd.id]: !prev[qd.id],
+                        }))
+                      }
+                      disabled={!isGroupCompleted}
+                    />
+                    <label
+                      htmlFor={`script-${qd.id}`}
+                      className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                    >
+                      Transcript
+                    </label>
+                  </div>
+                )}
 
-              {/* Luôn hiện nút AI Giải thích nếu đã làm xong câu */}
+                {/* Luôn hiện nút AI Giải thích nếu đã làm xong câu */}
                 <div className="flex items-center space-x-2">
                   <Switch
                     id={`exp-${qd.id}`}
@@ -326,15 +355,20 @@ export function QuestionListPane({
             <div className="space-y-4">
               {isPart12 && showScript[qd.id] && (
                 <div className="mt-4 rounded-lg border bg-muted/30 p-3">
-                  <div className="mb-1 text-xs font-semibold text-primary">Transcript:</div>
+                  <div className="mb-1 text-xs font-semibold text-primary">
+                    Transcript:
+                  </div>
                   <div className="space-y-1 text-sm">
-                    {qd.content && <div className="font-medium">{qd.content}</div>}
+                    {qd.content && (
+                      <div className="font-medium">{qd.content}</div>
+                    )}
                     {qd.options.map((opt) => (
                       <div
                         key={`script-${opt.k}`}
                         className={cn(
                           "text-muted-foreground",
-                          correctOf(qd) === opt.k && "font-semibold text-success",
+                          correctOf(qd) === opt.k &&
+                            "font-semibold text-success",
                         )}
                       >
                         <span className="mr-1 font-semibold">{opt.k}.</span>
@@ -459,7 +493,9 @@ export function QuestionListPane({
                       (authorExps[qd.id] || qd.explanation)?.trim() && (
                         <button
                           type="button"
-                          onClick={() => fetchExplanation(qd.id, true)}
+                          onClick={() =>
+                            fetchExplanation(qd.id, true, wrongChoiceOf(qd))
+                          }
                           className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-muted"
                         >
                           <CraneIcon className="size-3.5 text-secondary" />
@@ -513,7 +549,9 @@ function SaveAnswerWordButton({
         res.alreadySaved
           ? `"${word}" đã có trong Sổ tay lưu trữ`
           : `Đã lưu "${word}" vào Sổ tay lưu trữ${
-              res.source === "personal" ? ". Mở Từ vựng của tôi để thêm nghĩa." : ""
+              res.source === "personal"
+                ? ". Mở Từ vựng của tôi để thêm nghĩa."
+                : ""
             }`,
       );
     } catch (e) {

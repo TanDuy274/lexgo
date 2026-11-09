@@ -190,6 +190,18 @@ export class QuestionsController {
     return this.questionsService.answerKey(body?.ids ?? []);
   }
 
+  /**
+   * POST /questions/revisions/lookup { ids: revisionId[] } → { [revisionId]: snapshot } (FR-15).
+   * Xem lại bài làm theo đúng phiên bản câu lúc làm: chỉ trả các revision đã cũ (câu đã sửa sau đó);
+   * câu chưa sửa thì trang xem lại dùng bản hiện tại. Cùng mức bảo vệ với /answer-key.
+   */
+  @Post('revisions/lookup')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard)
+  revisionSnapshots(@Body() body: { ids?: string[] }) {
+    return this.questionsService.revisionSnapshots(body?.ids ?? []);
+  }
+
   @Post('check')
   @UseGuards(JwtAuthGuard, PermissionsGuard)
   @Permissions('question.manage')
@@ -296,8 +308,9 @@ export class QuestionsController {
   explainQuestion(
     @Param('id', ParseUUIDPipe) id: string,
     @Query('ai') ai?: string,
+    @Query('chosen') chosen?: string,
   ) {
-    return this.questionsService.explainQuestion(id, ai === '1');
+    return this.questionsService.explainQuestion(id, ai === '1', chosen);
   }
 
   /**

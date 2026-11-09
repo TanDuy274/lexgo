@@ -12,6 +12,7 @@ import {
   ParseUUIDPipe,
   UnauthorizedException,
   UseGuards,
+  HttpCode,
 } from '@nestjs/common';
 import { VocabularyService } from './vocabulary.service';
 import { CreateVocabularyDto } from './dto/create-vocabulary.dto';
@@ -47,6 +48,17 @@ export class VocabularyController {
   @Permissions('vocabulary.manage')
   batchCreate(@Body() dtos: CreateVocabularyDto[]) {
     return this.vocabularyService.batchCreate(dtos);
+  }
+
+  /**
+   * POST /vocabulary/from-questions { ids } — từ trong kho chung (đã duyệt) xuất hiện trong các câu
+   * (học viên làm sai) → gợi ý ôn sau bài (FR-16). Chỉ đọc; tối đa 200 câu, trả tối đa 30 từ.
+   */
+  @Post('from-questions')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard)
+  fromQuestions(@Body() body: { ids?: string[] }) {
+    return this.vocabularyService.wordsInQuestions(body?.ids ?? []);
   }
 
   @Get('existing-words')

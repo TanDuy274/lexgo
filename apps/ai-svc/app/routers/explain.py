@@ -54,7 +54,7 @@ def explain_answer(payload: ExplainRequest, db: Session = Depends(get_db)):
 def explain_question(payload: ExplainQuestionRequest):
     explanation, sources, model = explain_with_rag(
         payload.question_content, payload.choices, payload.part_code, payload.grammar_topic_codes,
-        payload.passage_content, payload.group_order, payload.use_rag,
+        payload.passage_content, payload.group_order, payload.use_rag, payload.chosen_label,
     )
     return ExplainResponse(ai_explanation=explanation, model_used=model, sources=sources)
 

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CraneIcon } from "@/components/lexgo/crane-icon";
+import { WrongWordsCard } from "@/components/practice/WrongWordsCard";
 import {
   DetailedAnalysis,
   MasteryChanges,
@@ -251,6 +252,10 @@ export default function ResultPage() {
       </Card>
 
       {ready && <WrongSummary report={ready} questionNumbers={numbers} />}
+
+      <WrongWordsCard
+        questionIds={answered.filter((a) => !a.isCorrect).map((a) => a.questionId)}
+      />
 
       <div className="flex flex-wrap items-center gap-2">
         {next && (

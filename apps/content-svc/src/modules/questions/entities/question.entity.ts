@@ -72,6 +72,15 @@ export class Question {
   @Column({ name: 'ai_explanation', type: 'text', nullable: true })
   aiExplanation!: string;
 
+  /** Giải thích AI theo lựa chọn sai của học viên, khóa = nhãn (FR-18). Cache như ai_explanation. */
+  @Column({
+    name: 'ai_choice_explanations',
+    type: 'jsonb',
+    default: () => "'{}'",
+    select: false,
+  })
+  aiChoiceExplanations!: Record<string, string>;
+
   @Column({ name: 'current_version_no', default: 1 })
   currentVersionNo!: number;
 

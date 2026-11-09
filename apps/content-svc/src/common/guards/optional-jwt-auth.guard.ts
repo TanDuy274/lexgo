@@ -37,9 +37,10 @@ export class OptionalJwtAuthGuard implements CanActivate {
         });
         // Token cấp trước RBAC theo quyền (chưa có claim `permissions`): coi như hết hạn (401)
         // để client tự gọi /auth/refresh lấy token mới, thay vì bị 403 như mất quyền
-        if (!Array.isArray(payload?.permissions)) throw new Error('stale token');
+        if (!Array.isArray(payload?.permissions))
+          throw new Error('stale token');
         (req as any).user = payload; // { sub, username, roles, permissions }
-      } catch (error) {
+      } catch {
         throw new UnauthorizedException('Token đã hết hạn hoặc không hợp lệ');
       }
     }

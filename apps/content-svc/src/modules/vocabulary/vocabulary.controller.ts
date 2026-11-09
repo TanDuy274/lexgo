@@ -165,7 +165,10 @@ export class VocabularyController {
   @Get()
   @UseGuards(OptionalJwtAuthGuard)
   findAll(@Query() filter: VocabularyFilterDto, @Req() req: any) {
-    return this.vocabularyService.findAllVocab(filter, req.user?.permissions ?? []);
+    return this.vocabularyService.findAllVocab(
+      filter,
+      req.user?.permissions ?? [],
+    );
   }
 
   // ── Học & ôn tập (route tĩnh khai báo trước ':id', nếu không bị ParseUUIDPipe chặn 400) ──

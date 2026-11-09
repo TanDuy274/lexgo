@@ -196,8 +196,13 @@ export class LearningPathsService {
             fail(`${tw}.reference_id (uuid) bắt buộc với ${t.task_type}`);
           }
           if (t.task_type === 'dictation') {
-            if (t.dimension_type !== 'part' || ![1, 2, 3, 4].includes(t.dimension_id)) {
-              fail(`${tw}: dictation cần dimension_type = part, dimension_id 1–4`);
+            if (
+              t.dimension_type !== 'part' ||
+              ![1, 2, 3, 4].includes(t.dimension_id)
+            ) {
+              fail(
+                `${tw}: dictation cần dimension_type = part, dimension_id 1–4`,
+              );
             }
             if (!t.dimension_name) fail(`${tw}.dimension_name bắt buộc`);
             if (!Number.isInteger(t.n_questions) || t.n_questions <= 0) {
@@ -396,7 +401,9 @@ export class LearningPathsService {
    * Task `dictation` đang mở (chặng in_progress) trùng đề + Part: ghi tiến độ vào score_achieved, đủ mốc
    * n_questions thì xong, rồi xét đóng chặng như C4.
    */
-  async recordDictationProgress(payload: DictationProgressPayload): Promise<ProgressResult> {
+  async recordDictationProgress(
+    payload: DictationProgressPayload,
+  ): Promise<ProgressResult> {
     const result: ProgressResult = {
       completedTaskIds: [],
       moduleCompleted: false,

@@ -8,9 +8,7 @@ import { PassageType } from '../taxonomy/entities/passage-type.entity';
 import { Question } from '../questions/entities/question.entity';
 
 @Module({
-  imports: [
-    TypeOrmModule.forFeature([Passage, Part, PassageType, Question]),
-  ],
+  imports: [TypeOrmModule.forFeature([Passage, Part, PassageType, Question])],
   controllers: [PassagesController],
   providers: [PassagesService],
   exports: [PassagesService],

@@ -16,7 +16,9 @@ export class JwtAuthGuard implements CanActivate {
     const authHeader = req.headers['authorization'];
 
     if (!authHeader?.startsWith('Bearer ')) {
-      throw new UnauthorizedException('Thiếu token hoặc định dạng không hợp lệ');
+      throw new UnauthorizedException(
+        'Thiếu token hoặc định dạng không hợp lệ',
+      );
     }
 
     const token = authHeader.slice(7);

@@ -6,8 +6,14 @@ export class GetPresignedUrlDto {
 
   @IsString()
   @IsIn([
-    'audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/ogg',
-    'image/jpeg', 'image/png', 'image/webp', 'image/gif',
+    'audio/mpeg',
+    'audio/mp3',
+    'audio/wav',
+    'audio/ogg',
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'image/gif',
     'application/pdf',
   ])
   contentType: string;

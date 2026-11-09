@@ -26,7 +26,9 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     if (!token) {
-      throw new UnauthorizedException('Thiếu token hoặc định dạng không hợp lệ');
+      throw new UnauthorizedException(
+        'Thiếu token hoặc định dạng không hợp lệ',
+      );
     }
 
     try {

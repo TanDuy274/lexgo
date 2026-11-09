@@ -32,8 +32,11 @@ export class PassagesService {
     const part = await this.partRepo.findOne({ where: { id: dto.partId } });
     if (!part) throw new NotFoundException(`Part ${dto.partId} not found`);
 
-    const type = await this.passageTypeRepo.findOne({ where: { id: dto.typeId } });
-    if (!type) throw new NotFoundException(`PassageType ${dto.typeId} not found`);
+    const type = await this.passageTypeRepo.findOne({
+      where: { id: dto.typeId },
+    });
+    if (!type)
+      throw new NotFoundException(`PassageType ${dto.typeId} not found`);
 
     const passage = this.passageRepo.create({
       part,
@@ -49,7 +52,7 @@ export class PassagesService {
   }
 
   async findAll(partId?: number, typeId?: number, pagination?: PaginationDto) {
-    const page  = pagination?.page  ?? 1;
+    const page = pagination?.page ?? 1;
     const limit = pagination?.limit ?? 20;
 
     const qb = this.passageRepo
@@ -60,26 +63,29 @@ export class PassagesService {
     if (partId) qb.andWhere('part.id = :partId', { partId });
     if (typeId) qb.andWhere('type.id = :typeId', { typeId });
 
-    qb.orderBy('passage.createdAt', 'DESC').addOrderBy('passage.id', 'ASC').skip((page - 1) * limit).take(limit);
+    qb.orderBy('passage.createdAt', 'DESC')
+      .addOrderBy('passage.id', 'ASC')
+      .skip((page - 1) * limit)
+      .take(limit);
 
     const [data, total] = await qb.getManyAndCount();
 
     if (data.length > 0) {
-      const passageIds = data.map(p => p.id);
+      const passageIds = data.map((p) => p.id);
       const questions = await this.questionRepo.find({
         where: { passage: { id: In(passageIds) } },
         select: { id: true, reviewStatus: true, passage: { id: true } },
-        relations: { passage: true }
+        relations: { passage: true },
       });
 
       for (const p of data) {
-        const qs = questions.filter(q => q.passage?.id === p.id);
+        const qs = questions.filter((q) => q.passage?.id === p.id);
         (p as any).questionCount = qs.length;
         if (qs.length === 0) {
           (p as any).reviewStatus = 'approved'; // Default to approved if no questions
-        } else if (qs.some(q => q.reviewStatus === 'pending')) {
+        } else if (qs.some((q) => q.reviewStatus === 'pending')) {
           (p as any).reviewStatus = 'pending';
-        } else if (qs.some(q => q.reviewStatus === 'rejected')) {
+        } else if (qs.some((q) => q.reviewStatus === 'rejected')) {
           (p as any).reviewStatus = 'rejected';
         } else {
           (p as any).reviewStatus = 'approved';
@@ -106,14 +112,19 @@ export class PassagesService {
 
     let reviewStatus = 'approved';
     if (questions.length > 0) {
-      if (questions.some(q => q.reviewStatus === 'pending')) {
+      if (questions.some((q) => q.reviewStatus === 'pending')) {
         reviewStatus = 'pending';
-      } else if (questions.some(q => q.reviewStatus === 'rejected')) {
+      } else if (questions.some((q) => q.reviewStatus === 'rejected')) {
         reviewStatus = 'rejected';
       }
     }
 
-    return { ...passage, questions, reviewStatus, questionCount: questions.length };
+    return {
+      ...passage,
+      questions,
+      reviewStatus,
+      questionCount: questions.length,
+    };
   }
 
   async update(id: string, dto: UpdatePassageDto) {
@@ -125,28 +136,34 @@ export class PassagesService {
       (passage as any).part = part;
     }
     if (dto.typeId !== undefined) {
-      const type = await this.passageTypeRepo.findOne({ where: { id: dto.typeId } });
-      if (!type) throw new NotFoundException(`PassageType ${dto.typeId} not found`);
+      const type = await this.passageTypeRepo.findOne({
+        where: { id: dto.typeId },
+      });
+      if (!type)
+        throw new NotFoundException(`PassageType ${dto.typeId} not found`);
       (passage as any).type = type;
     }
 
     Object.assign(passage, {
-      content:    dto.content    !== undefined ? dto.content : passage.content,
-      audioUrl:   dto.audioUrl   !== undefined ? dto.audioUrl : passage.audioUrl,
-      transcript: dto.transcript !== undefined ? dto.transcript : passage.transcript,
-      imageUrl:   dto.imageUrl   !== undefined ? dto.imageUrl : passage.imageUrl,
+      content: dto.content !== undefined ? dto.content : passage.content,
+      audioUrl: dto.audioUrl !== undefined ? dto.audioUrl : passage.audioUrl,
+      transcript:
+        dto.transcript !== undefined ? dto.transcript : passage.transcript,
+      imageUrl: dto.imageUrl !== undefined ? dto.imageUrl : passage.imageUrl,
     });
 
     return this.passageRepo.save(passage);
   }
 
   async remove(id: string) {
-    const passage = await this.findOne(id);
+    await this.findOne(id); // ném 404 nếu không có
 
     // Xóa mềm các câu hỏi liên quan trước khi xóa passage
-    const questions = await this.questionRepo.find({ where: { passage: { id } } });
+    const questions = await this.questionRepo.find({
+      where: { passage: { id } },
+    });
     if (questions.length > 0) {
-      await this.questionRepo.softDelete(questions.map(q => q.id));
+      await this.questionRepo.softDelete(questions.map((q) => q.id));
     }
 
     await this.passageRepo.softDelete(id);
@@ -154,25 +171,27 @@ export class PassagesService {
   }
 
   async review(id: string, dto: ReviewQuestionDto, reviewerId: string) {
-    const passage = await this.findOne(id);
-    
-    const questions = await this.questionRepo.find({ where: { passage: { id } } });
+    await this.findOne(id); // ném 404 nếu không có
+
+    const questions = await this.questionRepo.find({
+      where: { passage: { id } },
+    });
     if (questions.length === 0) {
       throw new BadRequestException('Passage không có câu hỏi nào để duyệt');
     }
 
     for (const q of questions) {
-      q.reviewStatus = dto.status as any;
+      q.reviewStatus = dto.status;
       q.reviewedBy = reviewerId;
       // You can process dto.reason here if there's a column for it
     }
 
     await this.questionRepo.save(questions);
 
-    return { 
+    return {
       message: `Đã ${dto.status === 'approved' ? 'duyệt' : 'từ chối'} passage và ${questions.length} câu hỏi thành công`,
       passageId: id,
-      updatedQuestions: questions.length 
+      updatedQuestions: questions.length,
     };
   }
 }

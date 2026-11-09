@@ -2,9 +2,14 @@ import { Client } from 'minio';
 import AppDataSource from '../../data-source';
 
 const minioEndpointRaw = process.env.MINIO_ENDPOINT || 'localhost';
-const minioUrl = minioEndpointRaw.startsWith('http') ? new URL(minioEndpointRaw) : null;
+const minioUrl = minioEndpointRaw.startsWith('http')
+  ? new URL(minioEndpointRaw)
+  : null;
 const MINIO_ENDPOINT = minioUrl ? minioUrl.hostname : minioEndpointRaw;
-const MINIO_PORT = minioUrl && minioUrl.port ? parseInt(minioUrl.port) : parseInt(process.env.MINIO_PORT || '9000');
+const MINIO_PORT =
+  minioUrl && minioUrl.port
+    ? parseInt(minioUrl.port)
+    : parseInt(process.env.MINIO_PORT || '9000');
 const MINIO_ACCESS_KEY = process.env.MINIO_ACCESS_KEY || 'toeic';
 const MINIO_SECRET_KEY = process.env.MINIO_SECRET_KEY || 'toeic_pass';
 const BUCKET_NAME = 'toeic-media';
@@ -28,7 +33,7 @@ async function clearMinio() {
 
     const objectsStream = minioClient.listObjects(BUCKET_NAME, '', true);
     const objectsToRemove: string[] = [];
-    
+
     for await (const obj of objectsStream) {
       objectsToRemove.push(obj.name);
     }
@@ -47,7 +52,7 @@ async function clearMinio() {
 async function clearDatabase() {
   console.log('🗄️ Đang dọn dẹp Database PostgreSQL...');
   await AppDataSource.initialize();
-  
+
   const queryRunner = AppDataSource.createQueryRunner();
   await queryRunner.connect();
 
@@ -64,7 +69,7 @@ async function clearDatabase() {
       'content_svc.parts',
       'content_svc.exams',
       'content_svc.passage_types',
-      'content_svc.question_types'
+      'content_svc.question_types',
     ];
 
     for (const table of tables) {

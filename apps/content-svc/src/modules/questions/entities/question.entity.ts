@@ -58,7 +58,7 @@ export class Question {
   translation!: string;
 
   @Column({ name: 'audio_url', type: 'text', nullable: true })
-  audioUrl!: string;
+  audioUrl!: string | null;
 
   @Column({ name: 'image_url', type: 'text', nullable: true })
   imageUrl!: string;

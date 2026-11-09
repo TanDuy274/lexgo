@@ -13,7 +13,10 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { LearningPathsService } from './learning-paths.service';
-import type { DictationProgressPayload, ProgressPayload } from './learning-paths.service';
+import type {
+  DictationProgressPayload,
+  ProgressPayload,
+} from './learning-paths.service';
 import { InternalSecretGuard } from '../../common/guards/internal-secret.guard';
 
 @Controller('learning-paths')

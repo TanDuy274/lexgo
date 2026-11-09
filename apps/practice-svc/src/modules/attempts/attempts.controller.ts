@@ -45,13 +45,18 @@ export class UattemptsController {
   @UseGuards(JwtAuthGuard)
   @Get('analytics/dashboard')
   async getDashboardAnalytics(
-    @Req() req: any, 
+    @Req() req: any,
     @Query('timeframe') timeframe?: string,
     @Query('from') from?: string,
-    @Query('to') to?: string
+    @Query('to') to?: string,
   ) {
     const userId = req.user.sub;
-    return this.uattemptsService.getDashboardAnalytics(userId, timeframe, from, to);
+    return this.uattemptsService.getDashboardAnalytics(
+      userId,
+      timeframe,
+      from,
+      to,
+    );
   }
 
   @UseGuards(JwtAuthGuard)

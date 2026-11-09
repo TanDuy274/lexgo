@@ -5,7 +5,9 @@ import { Controller, Get } from '@nestjs/common';
 @Controller('bff/dashboard')
 export class DashboardController {
   @Get()
-  async getDashboard() {
-    return { message: 'TODO: gộp dữ liệu từ analytics-svc, ai-svc, practice-svc' };
+  getDashboard() {
+    return {
+      message: 'TODO: gộp dữ liệu từ analytics-svc, ai-svc, practice-svc',
+    };
   }
 }

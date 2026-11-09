@@ -51,7 +51,9 @@ export class VocabularySetsController {
       req.user?.sub,
       creatorMode,
       req.user?.permissions ?? [],
-      sourceTestId && /^[0-9a-f-]{36}$/i.test(sourceTestId) ? sourceTestId : undefined,
+      sourceTestId && /^[0-9a-f-]{36}$/i.test(sourceTestId)
+        ? sourceTestId
+        : undefined,
     );
   }
 

@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from './entities/user.entity';
@@ -7,7 +11,9 @@ import { UpdateProfileDto } from './dto/update-profile.dto';
 /** Hồ sơ của chính người đang đăng nhập (họ tên, ảnh đại diện). Đổi mật khẩu thuộc module auth. */
 @Injectable()
 export class ProfileService {
-  constructor(@InjectRepository(User) private readonly userRepo: Repository<User>) {}
+  constructor(
+    @InjectRepository(User) private readonly userRepo: Repository<User>,
+  ) {}
 
   async get(userId: string) {
     const user = await this.userRepo.findOne({
@@ -43,14 +49,17 @@ export class ProfileService {
         'i',
       );
       if (dto.avatarUrl !== null && !own.test(dto.avatarUrl)) {
-        throw new BadRequestException('Ảnh đại diện không hợp lệ, vui lòng tải ảnh lên lại');
+        throw new BadRequestException(
+          'Ảnh đại diện không hợp lệ, vui lòng tải ảnh lên lại',
+        );
       }
       patch.avatarUrl = dto.avatarUrl as string;
     }
     if (patch.fullName !== undefined && !patch.fullName) {
       throw new BadRequestException('Họ và tên không được để trống');
     }
-    if (Object.keys(patch).length) await this.userRepo.update({ id: userId }, patch);
+    if (Object.keys(patch).length)
+      await this.userRepo.update({ id: userId }, patch);
     return this.get(userId);
   }
 }

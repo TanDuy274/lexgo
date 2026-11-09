@@ -207,9 +207,13 @@ export class DictationService {
    * Lộ trình (practice-svc) dùng để đóng task `dictation` khi đạt mốc số câu.
    */
   async progressByTest(userId: string, trackId: string) {
-    const rows: { testId: string; partId: number; done: number; sentences: number }[] =
-      await this.trackRepo.manager.query(
-        `WITH links AS (${TRACK_LINKS}),
+    const rows: {
+      testId: string;
+      partId: number;
+      done: number;
+      sentences: number;
+    }[] = await this.trackRepo.manager.query(
+      `WITH links AS (${TRACK_LINKS}),
          mine AS (
            SELECT track_id, count(*)::int AS done
            FROM content_svc.dictation_progress WHERE user_id = $1 GROUP BY track_id
@@ -222,8 +226,8 @@ export class DictationService {
          WHERE ${VISIBLE_TEST}
            AND (l.test_id, l.part_id) IN (SELECT test_id, part_id FROM links WHERE track_id = $2)
          GROUP BY l.test_id, l.part_id`,
-        [userId, trackId],
-      );
+      [userId, trackId],
+    );
     return rows;
   }
 
@@ -231,7 +235,11 @@ export class DictationService {
    * Báo lộ trình (practice-svc C4b) tiến độ nghe chép sau mỗi câu. Không chờ, không ném lỗi: lộ trình hỏng không
    * được làm hỏng việc lưu tiến độ; lỗi mạng / 5xx thử lại 1 lần sau 5 giây.
    */
-  private async notifyLearningPath(userId: string, trackId: string, retriesLeft = 1) {
+  private async notifyLearningPath(
+    userId: string,
+    trackId: string,
+    retriesLeft = 1,
+  ) {
     let failure: string;
     try {
       const tests = await this.progressByTest(userId, trackId);
@@ -255,9 +263,14 @@ export class DictationService {
       failure = String(err);
     }
     if (retriesLeft > 0) {
-      setTimeout(() => void this.notifyLearningPath(userId, trackId, retriesLeft - 1), 5000);
+      setTimeout(
+        () => void this.notifyLearningPath(userId, trackId, retriesLeft - 1),
+        5000,
+      );
     } else {
-      this.logger.warn(`Không báo được tiến độ nghe chép cho lộ trình (user ${userId}): ${failure}`);
+      this.logger.warn(
+        `Không báo được tiến độ nghe chép cho lộ trình (user ${userId}): ${failure}`,
+      );
     }
   }
 

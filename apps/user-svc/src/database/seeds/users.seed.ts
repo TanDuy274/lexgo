@@ -43,12 +43,15 @@ async function seed() {
     const defaultPassword = 'password123';
     const passwordHash = await hash(defaultPassword);
 
-    await q.query(`
+    await q.query(
+      `
       INSERT INTO ${DB_SCHEMA}.users (username, email, password_hash, full_name, status) VALUES
         ('admin', 'admin@example.com', $1, 'System Admin', 'active'),
         ('content', 'content@example.com', $1, 'Content Manager', 'active')
       ON CONFLICT (email) DO NOTHING
-    `, [passwordHash]);
+    `,
+      [passwordHash],
+    );
 
     const usersRes = await q.query(`
       SELECT id, email FROM ${DB_SCHEMA}.users 
@@ -65,16 +68,22 @@ async function seed() {
       const roleId = roleMap[roleName];
       if (!userId || !roleId) return;
 
-      const existing = await q.query(`
+      const existing = await q.query(
+        `
         SELECT 1 FROM ${DB_SCHEMA}.user_roles 
         WHERE user_id = $1 AND role_id = $2
-      `, [userId, roleId]);
+      `,
+        [userId, roleId],
+      );
 
       if (existing.length === 0) {
-        await q.query(`
+        await q.query(
+          `
           INSERT INTO ${DB_SCHEMA}.user_roles (user_id, role_id) 
           VALUES ($1, $2)
-        `, [userId, roleId]);
+        `,
+          [userId, roleId],
+        );
       }
     };
 

@@ -28,7 +28,8 @@ export const defaultLevel = (language = 'en') => {
   return levels[Math.floor((levels.length - 1) / 2)];
 };
 export const levelFits = (language: string | undefined, level?: string) =>
-  !!level && (LEVELS_BY_LANGUAGE[language ?? 'en'] ?? CEFR_LEVELS).includes(level);
+  !!level &&
+  (LEVELS_BY_LANGUAGE[language ?? 'en'] ?? CEFR_LEVELS).includes(level);
 
 export class RelatedWordDto {
   @IsNotEmpty()

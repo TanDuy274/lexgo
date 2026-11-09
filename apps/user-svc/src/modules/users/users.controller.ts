@@ -61,11 +61,7 @@ export class UusersController {
     @Req() req: any,
   ) {
     this.assertNotSelf(req, id);
-    return this.uusersService.updateStatus(
-      id,
-      status,
-      req.user?.roles ?? [],
-    );
+    return this.uusersService.updateStatus(id, status, req.user?.roles ?? []);
   }
 
   @Patch('admin/:id/role')

@@ -22,7 +22,9 @@ export class MailService {
         ? nodemailer.createTransport({ service: 'gmail', auth: { user, pass } })
         : null;
     if (!this.transporter) {
-      this.logger.warn('Chưa cấu hình MAIL_USER / MAIL_APP_PASSWORD — mail chỉ được in ra log');
+      this.logger.warn(
+        'Chưa cấu hình MAIL_USER / MAIL_APP_PASSWORD — mail chỉ được in ra log',
+      );
     }
   }
 
@@ -30,7 +32,11 @@ export class MailService {
     return this.transporter !== null;
   }
 
-  async sendVerificationEmail(to: string, fullName: string | null, link: string) {
+  async sendVerificationEmail(
+    to: string,
+    fullName: string | null,
+    link: string,
+  ) {
     if (!this.transporter) {
       this.logger.log(`[DEV] Link xác minh cho ${to}: ${link}`);
       return;
@@ -63,7 +69,12 @@ export class MailService {
     this.logger.log(`Đã gửi mail xác minh tới ${to}`);
   }
 
-  async sendPasswordResetEmail(to: string, fullName: string | null, link: string, minutes: number) {
+  async sendPasswordResetEmail(
+    to: string,
+    fullName: string | null,
+    link: string,
+    minutes: number,
+  ) {
     if (!this.transporter) {
       this.logger.log(`[DEV] Link đặt lại mật khẩu cho ${to}: ${link}`);
       return;

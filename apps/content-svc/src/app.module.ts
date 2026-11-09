@@ -32,4 +32,3 @@ import { DictationModule } from './modules/dictation/dictation.module';
   providers: [AppService],
 })
 export class AppModule {}
-

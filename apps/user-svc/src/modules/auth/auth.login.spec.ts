@@ -108,6 +108,7 @@ describe('F5 – Đăng nhập và phân quyền', () => {
   let service: AuthService;
   let rateLimit: RateLimitService;
   let jwtSign: jest.Mock;
+  let warnSpy: jest.SpyInstance;
   let refreshSave: jest.Mock;
   /** Dựng AuthService (có thể là bản nạp lại module, xem UTCID18) với repo / Redis giả của ca hiện tại */
   let makeService: (Ctor: typeof AuthService) => AuthService;
@@ -126,7 +127,7 @@ describe('F5 – Đăng nhập và phân quyền', () => {
     usernameOrEmail: string,
     password = PASSWORD,
     extra: Partial<LoginDto> = {},
-  ) => service.login({ usernameOrEmail, password, ...extra } as LoginDto, IP);
+  ) => service.login({ usernameOrEmail, password, ...extra }, IP);
 
   /** Lỗi HTTP mà login() ném ra: [mã, thông báo]. Nhận theo hình dạng HttpException (không dùng instanceof):
    *  bản module nạp lại ở UTCID18 ném lỗi của một bản @nestjs/common khác. */
@@ -161,7 +162,9 @@ describe('F5 – Đăng nhập và phân quyền', () => {
     delete process.env.AUTH_RATE_LIMIT_ENABLED;
     FakeRedis.store.clear();
     FakeRedis.failing = false;
-    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    warnSpy = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
 
     users = [
       makeUser({
@@ -188,7 +191,7 @@ describe('F5 – Đăng nhập và phân quyền', () => {
       makeUser({
         username: 'google01',
         email: 'google01@gmail.com',
-        passwordHash: null as unknown as string,
+        passwordHash: null,
         roleNames: ['student'],
       }),
       makeUser({
@@ -360,7 +363,7 @@ describe('F5 – Đăng nhập và phân quyền', () => {
   it('UTCID15: Redis lỗi → bỏ qua giới hạn, vẫn đăng nhập được', async () => {
     FakeRedis.failing = true;
     await expect(login('student01')).resolves.toHaveProperty('accessToken');
-    expect(Logger.prototype.warn).toHaveBeenCalled();
+    expect(warnSpy).toHaveBeenCalled();
     expect(FakeRedis.store.size).toBe(0); // không đếm được lượt nào
   });
 

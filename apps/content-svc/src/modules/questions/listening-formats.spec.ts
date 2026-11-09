@@ -1,8 +1,4 @@
-import {
-  P2_FORMATS,
-  part2Format,
-  part2FormatCodes,
-} from './listening-formats';
+import { P2_FORMATS, part2Format, part2FormatCodes } from './listening-formats';
 
 // Bảng ví dụ dùng CHUNG với ai-svc (tests/test_part2_formats.py): hai bản luật phải cho cùng kết quả.
 // Sửa luật ở một bên thì sửa bảng ở cả hai bên.

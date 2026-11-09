@@ -1,4 +1,14 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Delete,
+  Body,
+  Param,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { TaxonomyService } from './taxonomy.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
@@ -58,14 +68,19 @@ export class TaxonomyController {
   @Post('vocab-topics')
   @UseGuards(JwtAuthGuard, PermissionsGuard)
   @Permissions('taxonomy.manage')
-  createVocabTopic(@Body() data: { code: string; name: string; language?: string }) {
+  createVocabTopic(
+    @Body() data: { code: string; name: string; language?: string },
+  ) {
     return this.taxonomyService.createVocabTopic(data);
   }
 
   @Patch('vocab-topics/:id')
   @UseGuards(JwtAuthGuard, PermissionsGuard)
   @Permissions('taxonomy.manage')
-  updateVocabTopic(@Param('id') id: string, @Body() data: { code?: string; name?: string; language?: string }) {
+  updateVocabTopic(
+    @Param('id') id: string,
+    @Body() data: { code?: string; name?: string; language?: string },
+  ) {
     return this.taxonomyService.updateVocabTopic(+id, data);
   }
 

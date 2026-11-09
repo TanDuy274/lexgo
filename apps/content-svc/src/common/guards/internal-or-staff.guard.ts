@@ -32,9 +32,7 @@ export class InternalOrStaffGuard implements CanActivate {
 
     this.jwtGuard.canActivate(context); // ném 401 nếu thiếu / sai token
     if (!(req.user?.permissions ?? []).includes(REQUIRED_PERMISSION)) {
-      throw new ForbiddenException(
-        'Bạn không có quyền thao tác kho tri thức',
-      );
+      throw new ForbiddenException('Bạn không có quyền thao tác kho tri thức');
     }
     return true;
   }

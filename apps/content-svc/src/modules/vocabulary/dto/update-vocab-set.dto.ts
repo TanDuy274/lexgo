@@ -1,5 +1,16 @@
-import { IsString, IsOptional, IsNotEmpty, IsInt, IsUUID, IsIn, MaxLength } from 'class-validator';
-import { SET_STATUSES, type VocabSetStatus } from '../entities/vocabulary-set.entity';
+import {
+  IsString,
+  IsOptional,
+  IsNotEmpty,
+  IsInt,
+  IsUUID,
+  IsIn,
+  MaxLength,
+} from 'class-validator';
+import {
+  SET_STATUSES,
+  type VocabSetStatus,
+} from '../entities/vocabulary-set.entity';
 
 export class UpdateVocabSetDto {
   @IsOptional()

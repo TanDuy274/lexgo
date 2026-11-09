@@ -2,7 +2,6 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
-  ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import {
@@ -379,12 +378,9 @@ export class QuestionsService {
       newPassage.content = (p.content ??
         (docs.length ? docs.map((d) => d.content).join('\n\n') : null)) as any;
       newPassage.documents = docs.length ? docs : null;
-      newPassage.format = (p.format ??
-        (docs.length === 2
-          ? 'double'
-          : docs.length === 3
-            ? 'triple'
-            : null)) as any;
+      newPassage.format =
+        p.format ??
+        (docs.length === 2 ? 'double' : docs.length === 3 ? 'triple' : null);
       newPassage.transcript = p.transcript ?? (undefined as any);
       newPassage.translation = p.translation ?? (undefined as any);
       newPassage.audioUrl = p.audioUrl ?? (undefined as any);
@@ -437,7 +433,7 @@ export class QuestionsService {
       question.createdBy = createdBy;
       if (item.embedding) question.embedding = `[${item.embedding.join(',')}]`;
       if (!passage) question.code = await nextItemCode(em, part.code);
-      question.reviewStatus = 'pending' as any;
+      question.reviewStatus = 'pending';
       question.part = part;
       question.questionType = questionType;
       if (passage) {
@@ -1034,7 +1030,7 @@ export class QuestionsService {
       });
       const currentChoices = await em.findBy(Choice, {
         question: { id },
-      } as any);
+      });
 
       if (dto.choices !== undefined) {
         const partCode =
@@ -1140,7 +1136,7 @@ export class QuestionsService {
       const updatedQuestion = await this._findOneWithRelations(id, em);
       const updatedChoices = await em.findBy(Choice, {
         question: { id },
-      } as any);
+      });
       return this._toAdminDto(updatedQuestion, updatedChoices);
     });
   }
@@ -1385,7 +1381,8 @@ export class QuestionsService {
             })),
           }),
         });
-        if (!response.ok) throw new Error(`AI Service returned ${response.status}`);
+        if (!response.ok)
+          throw new Error(`AI Service returned ${response.status}`);
         const data = (await response.json()) as {
           translations: Record<string, string>;
         };
@@ -1548,6 +1545,8 @@ export class QuestionsService {
       // Giải thích chỉ điền khi đang trống, không ghi đè nội dung người soạn
       if (dto.explanation?.trim() && !question.explanation?.trim())
         question.explanation = dto.explanation.trim();
+      // Bỏ explanation khỏi phần nhãn (đã xử lý riêng ở trên)
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { explanation: _skip, ...labels } = dto;
       Object.assign(question, await this._resolveTaxonomies(labels as any, em));
       await em.save(question);

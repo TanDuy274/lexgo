@@ -51,9 +51,14 @@ async function run() {
       continue;
     }
     for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.mp3'))) {
-      await minio.fPutObject(BUCKET, `${folder}/${file}`, path.join(dir, file), {
-        'Content-Type': 'audio/mpeg',
-      });
+      await minio.fPutObject(
+        BUCKET,
+        `${folder}/${file}`,
+        path.join(dir, file),
+        {
+          'Content-Type': 'audio/mpeg',
+        },
+      );
       console.log(`  ${BUCKET}/${folder}/${file}`);
       count++;
     }

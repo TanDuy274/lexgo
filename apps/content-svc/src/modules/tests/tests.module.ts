@@ -11,7 +11,14 @@ import { Exam } from '../taxonomy/entities/exam.entity';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Test, TestQuestion, TestPassage, Question, Choice, Exam]),
+    TypeOrmModule.forFeature([
+      Test,
+      TestQuestion,
+      TestPassage,
+      Question,
+      Choice,
+      Exam,
+    ]),
   ],
   controllers: [TestsController],
   providers: [TestsService],

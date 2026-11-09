@@ -1,4 +1,12 @@
-import { Body, Controller, Get, Post, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { UploadService } from './upload.service';
 import { GetPresignedUrlDto } from './dto/get-presigned-url.dto';
 import { UploadAvatarDto } from './dto/upload-avatar.dto';
@@ -40,7 +48,10 @@ export class UploadController {
    */
   @Post('avatar')
   @UseGuards(JwtAuthGuard)
-  uploadAvatar(@Body() dto: UploadAvatarDto, @Req() req: { user: { sub: string } }) {
+  uploadAvatar(
+    @Body() dto: UploadAvatarDto,
+    @Req() req: { user: { sub: string } },
+  ) {
     return this.uploadService.uploadAvatar(req.user.sub, dto.image);
   }
 }

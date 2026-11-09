@@ -16,7 +16,11 @@ export class AiProxyController {
         this.httpService.request({
           method: req.method,
           url: targetUrl,
-          headers: { ...req.headers, host: undefined, 'content-length': undefined },
+          headers: {
+            ...req.headers,
+            host: undefined,
+            'content-length': undefined,
+          },
           data: Object.keys(req.body || {}).length > 0 ? req.body : undefined,
         }),
       );

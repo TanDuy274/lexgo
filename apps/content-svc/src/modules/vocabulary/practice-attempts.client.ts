@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 
-const PRACTICE_SVC_URL = process.env.PRACTICE_SVC_URL ?? 'http://practice-svc:3003';
+const PRACTICE_SVC_URL =
+  process.env.PRACTICE_SVC_URL ?? 'http://practice-svc:3003';
 const logger = new Logger('PracticeAttemptsClient');
 
 /**
@@ -8,13 +9,18 @@ const logger = new Logger('PracticeAttemptsClient');
  * chỉ học viên đã làm đề mới học từ của đề (tránh lộ đề).
  * Không gọi được (lỗi mạng, endpoint chưa có) → coi như chưa làm, bộ vẫn khoá.
  */
-export async function completedTests(userId: string | undefined, testIds: string[]): Promise<Set<string>> {
+export async function completedTests(
+  userId: string | undefined,
+  testIds: string[],
+): Promise<Set<string>> {
   const ids = [...new Set(testIds.filter(Boolean))];
   if (!userId || ids.length === 0) return new Set();
   try {
     const url = `${PRACTICE_SVC_URL}/attempts/internal/user/${userId}/completed-tests?testIds=${ids.join(',')}`;
     const res = await fetch(url, {
-      headers: { 'x-internal-secret': process.env.INTERNAL_SECRET ?? 'change-me-in-env' },
+      headers: {
+        'x-internal-secret': process.env.INTERNAL_SECRET ?? 'change-me-in-env',
+      },
       signal: AbortSignal.timeout(3000),
     });
     if (!res.ok) {
@@ -24,7 +30,9 @@ export async function completedTests(userId: string | undefined, testIds: string
     const data = (await res.json()) as { completed?: string[] };
     return new Set(data.completed ?? []);
   } catch (e) {
-    logger.warn(`Không gọi được practice-svc (${(e as Error).message}): bộ từ của đề đo giữ khoá`);
+    logger.warn(
+      `Không gọi được practice-svc (${(e as Error).message}): bộ từ của đề đo giữ khoá`,
+    );
     return new Set();
   }
 }

@@ -20,7 +20,6 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import { Permissions } from '../../common/decorators/permissions.decorator';
 
-
 @Controller('passages')
 export class PassagesController {
   constructor(private readonly passagesService: PassagesService) {}

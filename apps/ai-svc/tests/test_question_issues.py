@@ -82,8 +82,6 @@ def test_utcid09_part5_needs_exactly_one_blank(content):
         "Câu Part 5 cần đúng 1 chỗ trống (-------)."]
 
 
-@pytest.mark.xfail(strict=True, reason="DEF-F13-01: kiểm chủ điểm ngữ pháp bị thụt vào nhánh Part 2 (commit 2825113), "
-                                       "câu ngữ pháp Part 5 không còn được kiểm")
 def test_utcid10_part5_grammar_question_without_valid_topic():
     item = p5(grammar=["made-up-topic"])
     assert question_issues(item, "P5", None, GRAMMAR) == ["Câu ngữ pháp chưa gắn được chủ điểm ngữ pháp hợp lệ."]

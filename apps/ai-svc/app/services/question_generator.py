@@ -456,12 +456,13 @@ def question_issues(q: QuestionLLM, part_code: str, fmt: Optional[str], grammar_
     if part_code == "P5":
         if (q.content or "").count("-------") != 1:
             issues.append("Câu Part 5 cần đúng 1 chỗ trống (-------).")
-    if part_code == "P2" and fmt and part2_format(q.content) != fmt:
-        # Cùng luật với content-svc (listening-formats.ts) sẽ gắn nhãn khi lưu: câu sai dạng yêu cầu thì loại
-        issues.append(f"Câu không thuộc dạng yêu cầu ({fmt}): nhận ra là {part2_format(q.content)}.")
+        # DEF-F13-01: đoạn này từng bị thụt nhầm vào nhánh Part 2 (commit 2825113) nên câu ngữ pháp P5 không được kiểm
         is_grammar = "grammar" in q.question_format_codes or (fmt == "grammar")
         if is_grammar and not any(c in grammar_codes for c in q.grammar_topic_codes):
             issues.append("Câu ngữ pháp chưa gắn được chủ điểm ngữ pháp hợp lệ.")
+    if part_code == "P2" and fmt and part2_format(q.content) != fmt:
+        # Cùng luật với content-svc (listening-formats.ts) sẽ gắn nhãn khi lưu: câu sai dạng yêu cầu thì loại
+        issues.append(f"Câu không thuộc dạng yêu cầu ({fmt}): nhận ra là {part2_format(q.content)}.")
     if part_code == "P6":
         kinds = [c for c in q.question_format_codes if c in _P6_FORMATS]
         if len(kinds) != 1:

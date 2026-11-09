@@ -79,7 +79,11 @@ def _parse_submitted_at(value) -> datetime:
     if value:
         try:
             dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-            return dt.replace(tzinfo=None)  # cột TIMESTAMP WITHOUT TIME ZONE, coi như UTC
+            # Cột TIMESTAMP WITHOUT TIME ZONE lưu giờ UTC: có múi giờ thì đổi sang UTC trước khi bỏ tzinfo
+            # (DEF-F12-01: trước đây bỏ thẳng +07:00 nên 10:00 giờ VN bị lưu thành 10:00 UTC, lệch 7 tiếng)
+            if dt.tzinfo is not None:
+                dt = dt.astimezone(timezone.utc)
+            return dt.replace(tzinfo=None)
         except ValueError:
             pass
     return datetime.utcnow()

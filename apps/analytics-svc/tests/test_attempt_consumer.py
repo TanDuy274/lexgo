@@ -383,7 +383,6 @@ def test_utcid20_submitted_at_z_is_utc():
     assert consumer._parse_submitted_at("2026-10-30T03:00:00.000Z") == datetime(2026, 10, 30, 3, 0)
 
 
-@pytest.mark.xfail(strict=True, reason="DEF-F12-01: múi giờ +07:00 bị bỏ đi thay vì đổi sang UTC")
 def test_utcid21_submitted_at_with_offset_is_converted_to_utc():
     assert consumer._parse_submitted_at("2026-10-30T10:00:00+07:00") == datetime(2026, 10, 30, 3, 0)
 

@@ -364,8 +364,9 @@ export class LearningPathsService {
     const advance = await this.advanceIfModuleDone(path, module);
     result.moduleCompleted = advance !== 'none';
     result.pathCompleted = advance === 'path_completed';
+    // Cùng điều kiện với requestReplan(): thiếu target_score thì không gửi yêu cầu lập lại (DEF-F14-01)
     result.replanRequested =
-      result.pathCompleted && this.isDiagnosticPath(path);
+      result.pathCompleted && this.isDiagnosticPath(path) && !!path.targetScore;
 
     if (result.completedTaskIds.length || result.moduleCompleted) {
       this.logger.log(

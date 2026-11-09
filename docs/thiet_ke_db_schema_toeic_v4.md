@@ -380,7 +380,7 @@ CREATE TABLE vocabulary_set_items (
 
 ## 5. Domain: Knowledge Base cho RAG (`content_svc`, module `knowledge-base`)
 
-Kho tri thức (ngữ pháp, mẹo làm bài) để ai-svc truy xuất khi sinh giải thích. Admin quản lý qua web-admin. Seed bằng `apps/ai-svc/scripts/seed_rag.py`. ai-svc truy vấn qua `POST /internal/knowledge-base/search` của content-svc (header `x-internal-secret`), không đọc thẳng schema.
+Kho tri thức (ngữ pháp, mẹo làm bài) để ai-svc truy xuất khi sinh giải thích. Admin quản lý qua web-admin. Seed bằng `npm run seed:knowledge` (content-svc). ai-svc truy vấn qua `POST /internal/knowledge-base/search` của content-svc (header `x-internal-secret`), không đọc thẳng schema.
 
 ```sql
 CREATE TABLE knowledge_bases (

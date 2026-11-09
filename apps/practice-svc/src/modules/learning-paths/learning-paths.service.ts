@@ -15,6 +15,7 @@ import {
 import { LearningPath } from './entities/learning-path.entity';
 import { LearningPathModule as LPModule } from './entities/learning-path-module.entity';
 import { LearningPathTask } from './entities/learning-path-task.entity';
+import { internalSecret, AI_SVC_URL } from '../../common/internal-call';
 
 /**
  * Lộ trình thích ứng — hợp đồng docs/api-contracts/adaptive-path.md (C3, C4, C5, C7, C8).
@@ -577,7 +578,7 @@ export class LearningPathsService {
         daily_minutes: path.dailyMinutes,
       },
     };
-    const url = `${process.env.AI_SVC_URL ?? 'http://ai-svc:8000'}/roadmaps/internal/replan`;
+    const url = `${AI_SVC_URL}/roadmaps/internal/replan`;
 
     // Fire-and-forget: ai-svc trả 202 rồi tự chạy nền; lỗi chỉ log, lộ trình cũ vẫn dùng được.
     const send = () =>
@@ -585,8 +586,7 @@ export class LearningPathsService {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-internal-secret':
-            process.env.INTERNAL_SECRET ?? 'lexgo-internal-secret-2026',
+          'x-internal-secret': internalSecret(),
         },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(5000),
@@ -618,49 +618,5 @@ export class LearningPathsService {
       }
     };
     void attempt(1);
-  }
-
-  // ───────────────────────── Luồng cũ ─────────────────────────
-
-  async generateReviewTest(
-    userId: string,
-    payload: { topicId?: number; partId?: number; type: 'grammar' | 'part' },
-  ) {
-    // Determine payload for ai-svc
-    const aiPayload = {
-      exam_id: 1, // Default TOEIC
-      part_id: payload.partId || 5, // Default Part 5 for grammar if not specified
-      part_code: `P${payload.partId || 5}`,
-      count: 10,
-      difficulty: 'medium',
-      grammar_topic_ids:
-        payload.type === 'grammar' && payload.topicId ? [payload.topicId] : [],
-      vocab_topic_ids: [],
-      question_format_ids: [],
-      requested_by: userId,
-    };
-
-    try {
-      const response = await fetch('http://ai-svc:8000/generate/question', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(aiPayload),
-      });
-
-      if (!response.ok) {
-        throw new Error(
-          `Failed to generate review test: ${response.statusText}`,
-        );
-      }
-
-      const data = await response.json();
-      return {
-        success: true,
-        job_id: data.job_id,
-      };
-    } catch (err) {
-      console.error('Error generating review test:', err);
-      throw err;
-    }
   }
 }

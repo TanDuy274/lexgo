@@ -262,19 +262,6 @@ export class TestsController {
   }
 
   /**
-   * POST /tests/generate-from-questions
-   * Tạo bài thi từ danh sách câu hỏi AI sinh ra.
-   */
-  @Post('generate-from-questions')
-  @UseGuards(JwtAuthGuard)
-  generateFromQuestions(
-    @Body('questionIds') questionIds: string[],
-    @Req() req: any,
-  ) {
-    return this.testsService.generateFromQuestions(questionIds, req.user.sub);
-  }
-
-  /**
    * PATCH /tests/:id/questions/reorder
    * Sắp xếp lại thứ tự câu hỏi (hỗ trợ drag-and-drop ở admin UI).
    * Truyền toàn bộ danh sách câu hỏi với orderNo mong muốn.

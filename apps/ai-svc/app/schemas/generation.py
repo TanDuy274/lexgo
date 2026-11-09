@@ -81,20 +81,6 @@ class GenerateQuestionRequest(BaseModel):
     with_graphic: bool = Field(False, description="P3/P4: mỗi nhóm kèm 1 hình (bảng / biểu đồ) và 1 câu 'Look at the graphic'")
 
 
-class QuestionToMerge(BaseModel):
-    order_no: int
-    content: str
-
-class PassageToMerge(BaseModel):
-    passage_id: str
-    intro_text: str
-    original_audio_url: str
-    questions: list[QuestionToMerge] = []
-
-class GenerateTestAudioRequest(BaseModel):
-    test_id: str
-    passages: list[PassageToMerge]
-
 class GenerateVocabularyRequest(BaseModel):
     # Action type controls the flow: magic_fill, extract_from_test, generate
     action_type: str = Field(default="magic_fill")

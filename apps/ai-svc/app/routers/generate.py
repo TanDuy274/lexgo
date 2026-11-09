@@ -33,7 +33,6 @@ from app.schemas.generation import (
     GenerateQuestionRequest,
     GenerateJobResponse,
     GenerateJobStatusResponse,
-    GenerateTestAudioRequest,
     GenerateVocabularyRequest,
     GenerateVocabularyAudioRequest,
 )
@@ -125,17 +124,6 @@ async def trigger_generate_batch(
         job.batch_id = batch_id
         job_ids.append(str((await _enqueue(db, job)).job_id))
     return {"batch_id": str(batch_id), "job_ids": job_ids}
-
-
-@router.post("/test-audio", response_model=GenerateJobResponse, status_code=202)
-async def trigger_generate_test_audio(
-    payload: GenerateTestAudioRequest,
-    db: Session = Depends(get_db),
-    _: dict = Depends(require_staff),
-):
-    """Ghép audio cả đề (tốn TTS): chỉ admin / người soạn."""
-    return await _enqueue(db, AiGenerationJob(
-        job_type="generate_test_audio", input_payload=payload.model_dump(mode="json"), status="queued"))
 
 
 @router.post("/vocabulary", response_model=GenerateJobResponse, status_code=202)

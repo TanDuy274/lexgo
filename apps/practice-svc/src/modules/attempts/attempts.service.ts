@@ -21,6 +21,11 @@ import {
   grammarTopicNames,
   type GradingData,
 } from '../../common/clients/content-svc.client';
+import {
+  internalSecret,
+  AI_SVC_URL,
+  ANALYTICS_SVC_URL,
+} from '../../common/internal-call';
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -171,7 +176,7 @@ export class UattemptsService {
     userId: string,
     attemptId: string,
   ) {
-    const url = `${process.env.AI_SVC_URL ?? 'http://ai-svc:8000'}/coach/internal/recommendations/${recommendationId}/completed`;
+    const url = `${AI_SVC_URL}/coach/internal/recommendations/${recommendationId}/completed`;
     const send = async (retriesLeft: number) => {
       let failure: string;
       try {
@@ -179,8 +184,7 @@ export class UattemptsService {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'x-internal-secret':
-              process.env.INTERNAL_SECRET ?? 'lexgo-internal-secret-2026',
+            'x-internal-secret': internalSecret(),
           },
           body: JSON.stringify({ user_id: userId, attempt_id: attemptId }),
           signal: AbortSignal.timeout(5000),
@@ -515,17 +519,16 @@ export class UattemptsService {
       }
       // analytics-svc chỉ cho chính chủ hoặc service nội bộ đọc /users/{id}/*
       const internalHeaders = {
-        'x-internal-secret':
-          process.env.INTERNAL_SECRET ?? 'lexgo-internal-secret-2026',
+        'x-internal-secret': internalSecret(),
       };
       const dashRes = await fetch(
-        `http://analytics-svc:8000/users/${userId}/dashboard-analytics`,
+        `${ANALYTICS_SVC_URL}/users/${userId}/dashboard-analytics`,
         { headers: internalHeaders },
       );
       const dashData = await dashRes.json();
 
       const statsRes = await fetch(
-        `http://analytics-svc:8000/users/${userId}/skill-stats`,
+        `${ANALYTICS_SVC_URL}/users/${userId}/skill-stats`,
         { headers: internalHeaders },
       );
       const statsData = await statsRes.json();

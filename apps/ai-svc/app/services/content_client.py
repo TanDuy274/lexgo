@@ -218,22 +218,6 @@ class ContentServiceClient:
                                       json={"items": items}, headers=self._headers)
             resp.raise_for_status()
 
-    async def update_test_audio(self, test_id: str, passages: list[dict]) -> None:
-        """
-        Gọi content-svc webhook để cập nhật kết quả ghép audio của đề thi.
-        """
-        try:
-            async with httpx.AsyncClient(timeout=30) as client:
-                resp = await client.patch(
-                    f"{self._base_url}/tests/{test_id}/audio-webhook",
-                    json={"passages": passages},
-                    headers=self._headers,
-                )
-                resp.raise_for_status()
-        except Exception as exc:
-            logger.error(f"Failed to update test audio for test {test_id}: {exc}")
-            raise
-
     async def get_existing_words(self, topic_id: Optional[int] = None) -> list[str]:
         """
         Lấy danh sách các từ vựng đã có trong DB (theo topic_id nếu có) để chống trùng.

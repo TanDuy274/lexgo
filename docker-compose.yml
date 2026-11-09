@@ -270,6 +270,7 @@ services:
       CONTENT_SVC_URL: http://content-svc:3002
       # Lộ trình thích ứng: gọi ai-svc lập lại lộ trình khi xong chặng (C5); route internal* bắt buộc secret
       AI_SVC_URL: http://ai-svc:8000
+      ANALYTICS_SVC_URL: http://analytics-svc:8000
       INTERNAL_SECRET: ${INTERNAL_SECRET:-lexgo-internal-secret-2026}
     # ports:
     #   - "3003:3003"   # CHỈ bật tạm khi cần debug 1 instance trực tiếp

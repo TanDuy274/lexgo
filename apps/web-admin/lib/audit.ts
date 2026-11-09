@@ -58,7 +58,6 @@ const RULES: Rule[] = [
   [/^content-svc POST \/tests\/:id\/autofill$/, "Tự điền câu vào đề"],
   [/^content-svc POST \/tests\/:id\/duplicate$/, "Nhân bản đề"],
   [/^content-svc POST \/tests\/:id\/release$/, "Phát hành đề"],
-  [/^content-svc POST \/tests\/generate-from-questions$/, "Tạo đề từ câu hỏi đã chọn"],
   [/^content-svc POST \/tests\/generate-targeted$/, "Tạo bài luyện theo chủ đề"],
   [/^content-svc POST \/tests\/?$/, "Tạo đề"],
   [/^content-svc PATCH \/tests\/:id$/, "Sửa đề"],

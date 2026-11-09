@@ -273,6 +273,7 @@ async function rejection(p: Promise<unknown>): Promise<unknown> {
 }
 
 beforeEach(() => {
+  process.env.INTERNAL_SECRET = 'test-internal-secret';
   jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
   jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
   jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
@@ -672,7 +673,7 @@ describe('F14 – Cập nhật tiến độ lộ trình', () => {
       expect(init.method).toBe('POST');
       expect(
         (init.headers as Record<string, string>)['x-internal-secret'],
-      ).toBeTruthy();
+      ).toBe('test-internal-secret');
       expect(JSON.parse(init.body as string)).toEqual({
         user_id: USER,
         goal_id: GOAL,

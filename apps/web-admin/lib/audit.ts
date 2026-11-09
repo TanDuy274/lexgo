@@ -35,6 +35,7 @@ const RULES: Rule[] = [
   [/^auth POST \/change-password$/, "Đổi mật khẩu của mình"],
   [/^user-svc PATCH \/users\/admin\/:id\/status$/, (d) => (d.status === "locked" || d.status === "banned" ? "Khóa tài khoản" : "Mở khóa tài khoản")],
   [/^user-svc PATCH \/users\/admin\/:id\/role$/, (d) => `Đổi vai trò thành ${ROLE[String(d.role)] ?? d.role}`],
+  [/^user-svc PUT \/roles\/:id\/permissions$/, "Sửa quyền của vai trò"],
 
   [/^content-svc PATCH \/questions\/:id\/review$/, review("câu hỏi")],
   [/^content-svc PATCH \/questions\/pool$/, "Chuyển kho câu hỏi"],

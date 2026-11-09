@@ -2,6 +2,8 @@
 
 import { useState, useEffect } from 'react';
 import { fetchApi } from '@/lib/api';
+import { useCurrentUser } from '@/lib/current-user';
+import { can } from '@/lib/permissions';
 import { Plus, Search, Sparkles, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -149,6 +151,9 @@ export function VocabularyWordsTab({ onChanged }: { onChanged?: () => void }) {
       setDeletingId(null);
     }
   };
+
+  // Nút duyệt nhanh trên bảng theo quyền vocabulary.review
+  const canReview = can(useCurrentUser(), 'vocabulary.review');
 
   const handleReview = async (id: string, action: 'approved' | 'rejected') => {
     try {
@@ -342,7 +347,7 @@ export function VocabularyWordsTab({ onChanged }: { onChanged?: () => void }) {
           onSelect={handleSelectWord}
           onSelectAll={handleSelectAll}
           onView={setViewingItem}
-          onReview={handleReview}
+          onReview={canReview ? handleReview : undefined}
         />
       </div>
       <AdminPagination page={page} totalPages={meta?.totalPages ?? 1} onPageChange={setPage} />

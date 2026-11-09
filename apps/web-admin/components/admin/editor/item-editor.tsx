@@ -35,6 +35,7 @@ import { ReviewBadge } from "@/components/admin/status";
 import { ItemPreview } from "@/components/admin/bank/item-preview";
 import { ApiError, fetchApi } from "@/lib/api";
 import { useCurrentUser } from "@/lib/current-user";
+import { can } from "@/lib/permissions";
 import {
   DIFFICULTY_LABELS,
   GROUP_PARTS,
@@ -85,7 +86,8 @@ export function ItemEditor({
 }) {
   const router = useRouter();
   const user = useCurrentUser();
-  const isAdmin = !!user?.roles.includes("admin");
+  // Duyệt / từ chối theo quyền question.review
+  const isAdmin = can(user, "question.review");
   const [parts, setParts] = useState<Part[]>([]);
   const [types, setTypes] = useState<PassageType[]>([]);
   const [taxonomy, setTaxonomy] = useState<Taxonomy>({

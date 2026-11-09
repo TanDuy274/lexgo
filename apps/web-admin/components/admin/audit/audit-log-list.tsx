@@ -40,6 +40,7 @@ const DETAIL_LABEL: Record<string, string> = {
   itemsCount: "Số mục",
   wordsCount: "Số từ",
   attempted: "Tên đăng nhập đã nhập",
+  permissions: "Quyền sau khi sửa",
 };
 
 /** Ngày (YYYY-MM-DD theo giờ máy người xem) → mốc ISO: `to` lấy hết ngày đó */
@@ -220,7 +221,8 @@ function Row({ log }: { log: AuditLog }) {
           <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
             {chips.map(([k, v]) => (
               <span key={k}>
-                {DETAIL_LABEL[k]}: <span className="text-foreground">{String(v)}</span>
+                {DETAIL_LABEL[k]}:{" "}
+                <span className="text-foreground">{Array.isArray(v) ? v.join(", ") || "(không còn quyền nào)" : String(v)}</span>
               </span>
             ))}
           </div>

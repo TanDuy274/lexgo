@@ -70,8 +70,9 @@ export default function LoginPage() {
         });
 
         // Cookie dùng chung với web-client: phiên đang có có thể là của học viên → ở lại trang đăng nhập
-        const roles: string[] = res.ok ? ((await res.json())?.user?.roles ?? []) : [];
-        if (roles.includes('admin') || roles.includes('content_manager')) {
+        const user = res.ok ? (await res.json())?.user : null;
+        // Vào cổng quản trị theo quyền admin.portal (refresh luôn trả token mới có claim permissions)
+        if (Array.isArray(user?.permissions) && user.permissions.includes('admin.portal')) {
           router.push('/dashboard');
         }
       } catch {

@@ -49,6 +49,7 @@ import { FilterMenu } from "@/components/admin/filter-menu";
 import { StatItem } from "@/components/admin/stat-item";
 import { ApiError, fetchApi } from "@/lib/api";
 import { useCurrentUser } from "@/lib/current-user";
+import { can } from "@/lib/permissions";
 import {
   DIFFICULTY_LABELS,
   GROUP_PARTS,
@@ -86,7 +87,8 @@ export function QuestionBank() {
   const pathname = usePathname();
   const sp = useSearchParams();
   const user = useCurrentUser();
-  const isAdmin = !!user?.roles.includes("admin");
+  // Nút duyệt / từ chối theo quyền question.review (mặc định chỉ admin)
+  const isAdmin = can(user, "question.review");
 
   // Bộ lọc nằm trên URL để Tổng quan dẫn thẳng tới danh sách đã lọc
   const part = (PART_CODES.includes(sp.get("part") as PartCode) ? sp.get("part") : "P1") as PartCode;

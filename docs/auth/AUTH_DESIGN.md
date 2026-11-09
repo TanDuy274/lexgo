@@ -223,11 +223,12 @@ sequenceDiagram
   "sub": "<user_id>",
   "username": "hau123",
   "roles": ["student"],
+  "permissions": ["practice.submit"],
   "iat": ...,
   "exp": ...
 }
 ```
-→ Claim `roles` được nhúng thẳng vào token để mọi service (kể cả `content-svc`, `practice-svc`...) biết quyền của user **mà không cần gọi lại `user-svc`** — đúng nguyên tắc xác thực stateless đã chốt từ đầu (ADR-1).
+→ Claim `roles` và `permissions` được nhúng thẳng vào token để mọi service (kể cả `content-svc`, `practice-svc`...) biết quyền của user **mà không cần gọi lại `user-svc`** — đúng nguyên tắc xác thực stateless đã chốt từ đầu (ADR-1). `permissions` là hợp quyền của các vai trò theo ma trận vai trò–quyền lúc cấp token (mục 10.1).
 
 **Lỗi trả về:** dùng chung 1 thông báo "Sai thông tin đăng nhập" cho cả trường hợp sai username/email lẫn sai password — tránh lộ thông tin tài khoản nào tồn tại (chống user-enumeration).
 
@@ -341,15 +342,15 @@ GW → xoá cả 3 cookie (Set-Cookie với Max-Age=0)
 ```
                  user-svc (1 nơi duy nhất phát hành token)
                           │
-           JWT chứa claim "roles": ["student"] hoặc ["admin"]...
+     JWT chứa claim "roles" + "permissions" (ma trận vai trò–quyền)
                           │
          cookie dùng chung (cùng origin, set bởi api-gateway)
                           │
         ┌─────────────────┴─────────────────┐
         ▼                                     ▼
    web-client                            web-admin
-   Ai login xong cũng vào được      Sau login, FE tự check claim "roles":
-   (route guard chỉ cần             - có admin/content_manager → cho vào
+   Ai login xong cũng vào được      Sau login, FE tự check claim "permissions":
+   (route guard chỉ cần             - có admin.portal → cho vào, menu theo quyền
     "đã đăng nhập")                  - không có → chặn UI, báo "không có quyền"
 ```
 
@@ -358,9 +359,42 @@ GW → xoá cả 3 cookie (Set-Cookie với Max-Age=0)
 | Lớp | Vai trò | Có phải bảo mật thật không? |
 |---|---|---|
 | **FE (web-admin check role sau login)** | UX — không hiện giao diện admin cho sai người | ❌ KHÔNG — chỉ là trải nghiệm, FE luôn có thể bị bypass (sửa code JS, gọi API trực tiếp) |
-| **Backend (`RolesGuard` + `@Roles(...)` trên từng endpoint)** | Chặn thật sự | ✅ CÓ — đây là lớp duy nhất đáng tin cậy |
+| **Backend (`PermissionsGuard` + `@Permissions(...)` trên từng endpoint, `require_permission` ở FastAPI)** | Chặn thật sự | ✅ CÓ — đây là lớp duy nhất đáng tin cậy |
 
-→ Mọi endpoint quản trị (duyệt câu hỏi, quản lý user, xem toàn bộ analytics...) ở `content-svc`/`practice-svc`/`user-svc` đều phải có `RolesGuard` kiểm tra claim `roles` trong JWT, **bất kể request tới từ `web-admin` hay bất kỳ đâu khác** (Postman, script...). Không được giả định "request tới `content-svc` chắc chắn đã qua kiểm tra ở `web-admin`".
+→ Mọi endpoint quản trị (duyệt câu hỏi, quản lý user, xem toàn bộ analytics...) ở mọi service đều phải kiểm claim `permissions` trong JWT, **bất kể request tới từ `web-admin` hay bất kỳ đâu khác** (Postman, script...). Không được giả định "request tới `content-svc` chắc chắn đã qua kiểm tra ở `web-admin`".
+
+### 10.1. Ma trận vai trò–quyền (RBAC theo quyền, làm 09/11)
+
+Mỗi tài khoản có vai trò (`user_roles`), mỗi vai trò có một tập quyền (`role_permissions`). Code chỉ kiểm **quyền**, không kiểm tên vai trò, nên đổi việc vai trò nào được làm gì không cần sửa code: admin tick ở web-admin **Hệ thống → Phân quyền**.
+
+- **Danh mục quyền** do migration `SeedPermissions` của user-svc nạp (kèm ma trận mặc định giữ đúng phân quyền trước đó). Thêm quyền mới: viết migration mới và nhớ gán cho `admin`.
+- **Cấp token:** user-svc tính hợp quyền của các vai trò, chép vào claim `permissions`. Ma trận vừa sửa có hiệu lực từ lần cấp / refresh token kế tiếp (tối đa `JWT_EXPIRES_IN` = 15 phút).
+- **Kiểm quyền:** NestJS `@Permissions('a', 'b')` + `PermissionsGuard` (đủ **một** trong các quyền); FastAPI `require_permission(...)` / `has_permission(...)` (`app/core/auth.py`). Quyền cũng quyết định dữ liệu thấy được bên trong service (đề nháp, đáp án, từ chờ duyệt…).
+- **Token cũ** (cấp trước khi có claim `permissions`): JWT guard của mọi service trả **401** để client tự gọi `/auth/refresh`, thay vì 403 như mất quyền.
+- **Chống leo thang:** hàng `admin` của ma trận cố định (không sửa được); `role.manage` chỉ admin giữ, không cấp cho vai trò khác; chỉ admin được gán / gỡ vai trò admin và khóa / mở khóa tài khoản admin (kể cả khi vai trò khác được cấp `user.manage`).
+- **Nhật ký:** `PUT /roles/:id/permissions` đi qua `AuditInterceptor` (ghi nguyên danh sách quyền mới); tài khoản được cấp `admin.portal` cũng được ghi nhật ký như nhân sự.
+
+| Quyền | Ý nghĩa | admin | content_manager | student |
+|---|---|:-:|:-:|:-:|
+| `admin.portal` | Đăng nhập cổng quản trị (FR-5) | ✓ | ✓ | |
+| `question.manage` | Soạn / sửa / xóa câu hỏi, đoạn văn, nhóm câu; tải media | ✓ | ✓ | |
+| `question.review` | Duyệt / từ chối câu hỏi, đoạn văn | ✓ | | |
+| `test.manage` | Tạo, sửa, ráp, xóa đề; xem đề nháp | ✓ | ✓ | |
+| `test.publish` | Publish, phát hành, lưu trữ đề | ✓ | ✓ | |
+| `vocabulary.manage` | Soạn / sửa / xóa từ vựng, bộ từ hệ thống | ✓ | ✓ | |
+| `vocabulary.review` | Duyệt từ vựng | ✓ | | |
+| `taxonomy.manage` | Quản lý phân loại | ✓ | ✓ | |
+| `knowledge_base.manage` | Kho tri thức RAG | ✓ | ✓ | |
+| `ai.generate` | Sinh bằng AI, AI hỗ trợ soạn câu | ✓ | ✓ | |
+| `ai.maintain` | Bảo trì AI (embedding) | ✓ | | |
+| `learner.view` | Xem dữ liệu học tập của học viên khác | ✓ | ✓ | |
+| `analytics.view` | Số liệu toàn nền tảng | ✓ | | |
+| `practice.submit` | Nộp bài làm thật (vào thống kê) | | | ✓ |
+| `user.view` / `user.manage` | Xem / khóa, đổi vai trò người dùng | ✓ | | |
+| `audit.view` | Xem nhật ký quản trị | ✓ | | |
+| `role.manage` | Sửa ma trận phân quyền (chỉ admin) | ✓ | | |
+
+Admin không có `practice.submit` để bài làm của nhân sự không lẫn vào thống kê (xem đề bằng chế độ xem trước).
 
 **Vì sao KHÔNG tách 2 endpoint login riêng cho 2 app:** vì danh tính là một — cùng 1 user có thể được cấp thêm quyền `content_manager` sau này mà không cần đăng ký tài khoản khác. Tách 2 hệ thống login sẽ phải xử lý đồng bộ 2 nơi mỗi khi đổi quyền, phức tạp không cần thiết.
 
@@ -406,6 +440,8 @@ GW → xoá cả 3 cookie (Set-Cookie với Max-Age=0)
 | POST | `/auth/refresh` | Cookie `refresh_token` | Cấp lại cặp token mới |
 | POST | `/auth/logout` | Cookie `access_token` | Xoá refresh token + cookie |
 | GET | `/auth/me` | Cookie `access_token` | Trả thông tin user hiện tại (cho FE khởi tạo state khi F5 trang) |
+| GET | `/user-svc/roles` | Quyền `role.manage` | Danh mục quyền + quyền hiện có của từng vai trò (`editable: false` với admin) |
+| PUT | `/user-svc/roles/:id/permissions` | Quyền `role.manage` | `{ permissions: string[] }`: thay toàn bộ quyền của vai trò. Vai trò admin → 403; cấp `role.manage` hoặc mã lạ → 400 |
 | GET | `/user-svc/users/me` | Cookie `access_token` | Hồ sơ của chính mình (họ tên, ảnh, `hasPassword`, tài khoản liên kết) |
 | PATCH | `/user-svc/users/me` | Cookie `access_token` | Sửa họ tên / ảnh đại diện (`avatarUrl` chỉ nhận URL trong `avatars/<id của mình>/`, `null` = bỏ ảnh). Xong FE gọi `/auth/refresh` để token mang tên / ảnh mới (JWT có claim `avatarUrl`) |
 | POST | `/content-svc/upload/avatar` | Cookie `access_token` | `{ image: dataURL }` → `{ url }`: content-svc tự lưu vào MinIO `avatars/<userId>/<uuid>.<ext>`, nhận diện ảnh bằng chữ ký đầu file (PNG / JPEG / WebP), tối đa 256 KB. web-client cắt vuông, thu về 256×256 trước khi gửi |
@@ -470,6 +506,6 @@ RATE_LIMIT_MAX_GLOBAL=100 # cho các route còn lại, mỗi phút
 - [ ] `api-gateway`: `@nestjs/throttler` cho `/auth/login`, `/auth/register`
 - [ ] `api-gateway`: double-submit CSRF token + kiểm tra `Origin`/`Referer` cho request POST/PUT/PATCH/DELETE
 - [ ] `web-client`/`web-admin`: interceptor tự refresh token khi gặp 401 + client-side request queue (gộp nhiều request 401 thành 1 lần gọi `/refresh`)
-- [ ] `web-admin`: check claim `roles` sau login, chặn UI nếu không đủ quyền
-- [ ] Mọi service: `RolesGuard` + `@Roles(...)` cho các endpoint quản trị
+- [x] `web-admin`: menu, nút và trang theo claim `permissions` (`lib/permissions.ts`, `PermissionGate`); trang Phân quyền
+- [x] Mọi service: kiểm quyền theo ma trận vai trò–quyền (mục 10.1) cho các endpoint quản trị
 - [ ] (Tuỳ chọn, nếu còn thời gian) Redis account lockout

@@ -3,11 +3,12 @@
 import { useEffect, useState } from "react";
 import { fetchApi } from "@/lib/api";
 
-/** Payload JWT mà gateway trả ở /auth/me. */
-export type CurrentUser = { sub: string; username: string; roles: string[] };
+/** Payload JWT mà gateway trả ở /auth/me (`permissions`: quyền theo ma trận vai trò–quyền, xem lib/permissions.ts). */
+export type CurrentUser = { sub: string; username: string; roles: string[]; permissions?: string[] };
 
+/** `undefined`: đang tải; `null`: không lấy được (chưa đăng nhập / lỗi). */
 export function useCurrentUser() {
-  const [user, setUser] = useState<CurrentUser | null>(null);
+  const [user, setUser] = useState<CurrentUser | null | undefined>(undefined);
   useEffect(() => {
     fetchApi("/auth/me")
       .then((u) => setUser(u?.sub ? u : null))

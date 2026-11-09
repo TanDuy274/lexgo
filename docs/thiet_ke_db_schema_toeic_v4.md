@@ -123,9 +123,12 @@ CREATE TABLE roles (
 
 CREATE TABLE permissions (
     id SERIAL PRIMARY KEY,
-    code VARCHAR UNIQUE NOT NULL,           -- question.create, test.publish, user.ban...
-    description VARCHAR
+    code VARCHAR UNIQUE NOT NULL,           -- question.manage, test.publish, user.manage...
+    description VARCHAR                     -- nhãn tiếng Việt (trang Phân quyền)
 );
+-- Danh mục quyền + ma trận mặc định do migration SeedPermissions nạp; admin sửa role_permissions
+-- ở web-admin (Hệ thống → Phân quyền). Quyền được chép vào claim `permissions` của JWT
+-- (docs/auth/AUTH_DESIGN.md §10.1).
 
 CREATE TABLE role_permissions (
     role_id INT REFERENCES roles(id) ON DELETE CASCADE,

@@ -14,13 +14,20 @@ from app.services.explainer import explain_with_rag
 
 router = APIRouter()
 
+
+def require_internal(x_internal_secret: str | None = Header(default=None)) -> None:
+    """Các route ở đây gọi LLM với nội dung do bên gọi gửi: chỉ dịch vụ nội bộ (content-svc) được gọi,
+    nếu không học viên nào cũng dùng hạn mức LLM với prompt tùy ý được (gateway proxy nguyên /ai-svc/*)."""
+    if x_internal_secret != settings.internal_secret:
+        raise HTTPException(status_code=403, detail="Chỉ dịch vụ nội bộ được gọi")
+
 SYSTEM_PROMPT = (
     "Bạn là gia sư TOEIC. Giải thích ngắn gọn, dễ hiểu bằng tiếng Việt vì sao đáp án đúng là "
     "đáp án đã cho, và vì sao lựa chọn của học viên (nếu sai) không đúng."
 )
 
 
-@router.post("/explain", response_model=ExplainResponse)
+@router.post("/explain", response_model=ExplainResponse, dependencies=[Depends(require_internal)])
 def explain_answer(payload: ExplainRequest, db: Session = Depends(get_db)):
     # TODO: retrieve context liên quan qua content-svc (RAG) trước khi đưa vào prompt,
     # hiện tại demo chỉ dùng thẳng nội dung câu hỏi — chưa retrieval thật.
@@ -43,7 +50,7 @@ def explain_answer(payload: ExplainRequest, db: Session = Depends(get_db)):
     return ExplainResponse(ai_explanation=explanation, model_used=llm_client.last_model)
 
 
-@router.post("/explain-question", response_model=ExplainResponse)
+@router.post("/explain-question", response_model=ExplainResponse, dependencies=[Depends(require_internal)])
 def explain_question(payload: ExplainQuestionRequest):
     explanation, sources, model = explain_with_rag(
         payload.question_content, payload.choices, payload.part_code, payload.grammar_topic_codes,
@@ -66,11 +73,9 @@ class TranslateChoicesRequest(BaseModel):
     choices: list[dict]  # [{label, content}]
 
 
-@router.post("/translate-choices")
-def translate_choices(payload: TranslateChoicesRequest, x_internal_secret: str | None = Header(default=None)):
+@router.post("/translate-choices", dependencies=[Depends(require_internal)])
+def translate_choices(payload: TranslateChoicesRequest):
     """Dịch các phương án chưa có bản dịch; content-svc lưu kết quả vào DB nên mỗi phương án chỉ dịch một lần."""
-    if x_internal_secret != settings.internal_secret:
-        raise HTTPException(status_code=403, detail="Chỉ dịch vụ nội bộ được gọi")
     wanted = {str(c.get("label")): str(c.get("content") or "").strip() for c in payload.choices if c.get("label")}
     wanted = {k: v for k, v in wanted.items() if v}
     if not wanted:

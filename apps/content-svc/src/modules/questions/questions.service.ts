@@ -1311,7 +1311,10 @@ export class QuestionsService {
     try {
       const response = await fetch(`${aiSvcUrl}/explain-question`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-internal-secret': process.env.INTERNAL_SECRET ?? '',
+        },
         body: JSON.stringify({
           question_content: question.content,
           choices: choices

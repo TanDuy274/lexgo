@@ -295,6 +295,19 @@ describe('F11 – Xác thực và nhật ký quản trị ở gateway', () => {
       expect(audit.send).not.toHaveBeenCalled();
     });
 
+    it('UTCID28: vai trò khác được cấp quyền admin.portal (ma trận phân quyền) PUT → vẫn ghi', async () => {
+      const granted = { ...STUDENT, permissions: ['admin.portal'] };
+      finish(
+        await run('PUT', '/user-svc/roles/3/permissions', granted, {}, 200),
+      );
+      expect(audit.send.mock.calls[0][0]).toMatchObject({
+        actorUsername: 'student01',
+        service: 'user-svc',
+        method: 'PUT',
+        path: '/roles/3/permissions',
+      });
+    });
+
     it('UTCID14: admin GET (chỉ xem) → không ghi', async () => {
       finish(await run('GET', '/content-svc/questions', ADMIN, {}, 200));
       expect(audit.send).not.toHaveBeenCalled();
@@ -385,6 +398,19 @@ describe('F11 – Xác thực và nhật ký quản trị ở gateway', () => {
       expect(AuditService.pickDetail([{ a: 1 }, { a: 2 }])).toEqual({
         itemsCount: 2,
       });
+    });
+
+    it('UTCID29: sửa ma trận phân quyền → ghi nguyên danh sách mã quyền (tối đa 50, mỗi mã 60 ký tự)', () => {
+      expect(
+        AuditService.pickDetail({
+          permissions: ['question.manage', 7, 'test.publish'],
+        }),
+      ).toEqual({ permissions: ['question.manage', 'test.publish'] });
+      const many = AuditService.pickDetail({
+        permissions: Array.from({ length: 60 }, () => 'x'.repeat(80)),
+      }) as { permissions: string[] };
+      expect(many.permissions).toHaveLength(50);
+      expect(many.permissions[0]).toHaveLength(60);
     });
 
     it('UTCID25: giá trị query dài hơn 100 ký tự → bỏ, đúng 100 ký tự → giữ', () => {

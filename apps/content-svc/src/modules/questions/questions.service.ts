@@ -471,10 +471,9 @@ export class QuestionsService {
   // ──────────────────────────────────────────────
   // FIND ALL — với filter + pagination + role-based visibility
   // ──────────────────────────────────────────────
-  async findAll(filter: QuestionFilterDto, userRoles: string[] = []) {
+  async findAll(filter: QuestionFilterDto, perms: string[] = []) {
     const { page = 1, limit = 20 } = filter;
-    const isPrivileged =
-      userRoles.includes('admin') || userRoles.includes('content_manager');
+    const isPrivileged = perms.includes('question.manage');
 
     const qb = this.questionRepo
       .createQueryBuilder('q')
@@ -1013,10 +1012,9 @@ export class QuestionsService {
   // ──────────────────────────────────────────────
   // FIND ONE
   // ──────────────────────────────────────────────
-  async findOne(id: string, userRoles: string[] = []) {
+  async findOne(id: string, perms: string[] = []) {
     const question = await this._findOneWithRelations(id);
-    const isPrivileged =
-      userRoles.includes('admin') || userRoles.includes('content_manager');
+    const isPrivileged = perms.includes('question.manage');
 
     const choices = await this.choiceRepo.find({ where: { question: { id } } });
 

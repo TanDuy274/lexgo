@@ -23,7 +23,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.core.auth import get_current_user
+from app.core.auth import require_permission
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.llm_client import llm_client
@@ -48,16 +48,9 @@ STUCK_AFTER = timedelta(minutes=30)
 GROUP_PARTS = ("P3", "P4", "P6", "P7")
 
 
-def require_staff(user: dict = Depends(get_current_user)) -> dict:
-    if not {"admin", "content_manager"} & set(user.get("roles") or []):
-        raise HTTPException(status_code=403, detail="Chỉ quản trị viên / người soạn nội dung dùng được chức năng sinh bằng AI")
-    return user
-
-
-def require_admin(user: dict = Depends(get_current_user)) -> dict:
-    if "admin" not in (user.get("roles") or []):
-        raise HTTPException(status_code=403, detail="Chỉ quản trị viên")
-    return user
+# RBAC theo quyền (claim `permissions` của JWT, ma trận vai trò–quyền ở user-svc)
+require_staff = require_permission("ai.generate")
+require_admin = require_permission("ai.maintain")
 
 
 async def _enqueue(db: Session, job: AiGenerationJob) -> GenerateJobResponse:

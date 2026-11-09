@@ -186,9 +186,9 @@ export class TestsService {
   // READ — LIST
   // ──────────────────────────────────────────────
 
-  async findAll(filter: TestFilterDto, userRoles: string[] = []) {
+  async findAll(filter: TestFilterDto, perms: string[] = []) {
     const { page = 1, limit = 20 } = filter;
-    const isPrivileged = this._isPrivileged(userRoles);
+    const isPrivileged = this._isPrivileged(perms);
 
     const qb = this.testRepo.createQueryBuilder('t');
 
@@ -266,13 +266,13 @@ export class TestsService {
   // READ — ONE (kèm câu hỏi theo thứ tự)
   // ──────────────────────────────────────────────
 
-  async findOne(id: string, userRoles: string[] = []) {
+  async findOne(id: string, perms: string[] = []) {
     const test = await this.testRepo.findOne({ where: { id } });
     if (!test) throw new NotFoundException(`Test ${id} not found`);
 
     const exam = await this.examRepo.findOne({ where: { id: test.examId } });
 
-    const isPrivileged = this._isPrivileged(userRoles);
+    const isPrivileged = this._isPrivileged(perms);
     if (!isPrivileged && test.status !== 'published') {
       throw new NotFoundException(`Test ${id} not found`);
     }
@@ -401,12 +401,12 @@ export class TestsService {
   async changeStatus(
     id: string,
     status: 'draft' | 'published' | 'archived',
-    userRoles: string[] = [],
+    perms: string[] = [],
   ) {
     const test = await this.testRepo.findOne({ where: { id } });
     if (!test) throw new NotFoundException(`Test ${id} not found`);
 
-    if (status === 'published' && !this._isPrivileged(userRoles)) {
+    if (status === 'published' && !perms.includes('test.publish')) {
       throw new BadRequestException('Không có quyền publish đề thi');
     }
     if (test.status === 'published' && status === 'draft') {
@@ -1047,8 +1047,9 @@ export class TestsService {
   // PRIVATE HELPERS
   // ──────────────────────────────────────────────
 
-  private _isPrivileged(roles: string[]) {
-    return roles.includes('admin') || roles.includes('content_manager');
+  /** Người soạn đề (quyền test.manage): thấy đề nháp / lưu trữ và đáp án đúng */
+  private _isPrivileged(perms: string[]) {
+    return perms.includes('test.manage');
   }
 
   /** Thông báo khi có câu trong `questionIds` sai kho so với đề `test` (question-pool.ts). */

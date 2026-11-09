@@ -7,7 +7,6 @@ import {
 import type { Request, Response } from 'express';
 import { AuditService } from './audit.service';
 
-const STAFF_ROLES = ['admin', 'content_manager'];
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 /**
  * Không ghi: gợi ý / bản nháp AI và AI Coach (không đổi dữ liệu), lấy URL tải file tạm, các POST chỉ đọc
@@ -26,7 +25,8 @@ const SKIP = [
 ];
 
 /**
- * FR-25: ghi nhật ký mọi request thay đổi dữ liệu (POST / PUT / PATCH / DELETE) của tài khoản admin / content_manager,
+ * FR-25: ghi nhật ký mọi request thay đổi dữ liệu (POST / PUT / PATCH / DELETE) của tài khoản nhân sự
+ * (admin / content_manager, hoặc vai trò được cấp admin.portal),
  * ở mọi service đi qua gateway. Ghi sau khi response đã gửi (biết được mã kết quả, kể cả bị từ chối).
  * Người làm lấy từ req.user do JwtAuthGuard gắn (kể cả route @Public như proxy content-svc).
  */
@@ -38,7 +38,12 @@ export class AuditInterceptor implements NestInterceptor {
     // req.user do JwtAuthGuard gắn (payload JWT)
     const req = context.switchToHttp().getRequest<
       Request & {
-        user?: { sub?: string; username?: string; roles?: string[] };
+        user?: {
+          sub?: string;
+          username?: string;
+          roles?: string[];
+          permissions?: string[];
+        };
       }
     >();
     const user = req.user;
@@ -46,7 +51,8 @@ export class AuditInterceptor implements NestInterceptor {
 
     if (
       MUTATING.has(req.method) &&
-      user?.roles?.some((r) => STAFF_ROLES.includes(r)) &&
+      user &&
+      AuditService.isStaff(user) &&
       !SKIP.some((re) => re.test(fullPath))
     ) {
       const [, service = '', ...rest] = fullPath.split('/');

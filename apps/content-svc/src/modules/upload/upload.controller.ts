@@ -3,8 +3,8 @@ import { UploadService } from './upload.service';
 import { GetPresignedUrlDto } from './dto/get-presigned-url.dto';
 import { UploadAvatarDto } from './dto/upload-avatar.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../../common/guards/roles.guard';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { PermissionsGuard } from '../../common/guards/permissions.guard';
+import { Permissions } from '../../common/decorators/permissions.decorator';
 
 /**
  * UploadController — Cấp pre-signed URL để FE upload file trực tiếp lên MinIO.
@@ -23,8 +23,8 @@ export class UploadController {
    * 3. Lưu objectUrl vào form để submit cùng question/passage
    */
   @Get('presigned-url')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('question.manage', 'vocabulary.manage', 'knowledge_base.manage')
   getPresignedUrl(@Query() dto: GetPresignedUrlDto) {
     return this.uploadService.getPresignedUrl(
       dto.filename,

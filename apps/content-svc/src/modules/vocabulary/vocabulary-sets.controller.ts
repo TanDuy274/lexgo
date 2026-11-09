@@ -16,8 +16,8 @@ import { CreateVocabSetDto } from './dto/create-vocab-set.dto';
 import { UpdateVocabSetDto } from './dto/update-vocab-set.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../../common/guards/optional-jwt-auth.guard';
-import { RolesGuard } from '../../common/guards/roles.guard';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { PermissionsGuard } from '../../common/guards/permissions.guard';
+import { Permissions } from '../../common/decorators/permissions.decorator';
 
 import { QuickSaveVocabDto } from './dto/quick-save-vocab.dto';
 import { SetWordsDto } from './dto/set-words.dto';
@@ -35,8 +35,8 @@ export class VocabularySetsController {
   @Post()
   @UseGuards(JwtAuthGuard)
   create(@Body() dto: CreateVocabSetDto, @Req() req: any) {
-    const roles: string[] = req.user?.roles ?? [];
-    return this.vocabularyService.createSet(dto, req.user.sub, roles);
+    const perms: string[] = req.user?.permissions ?? [];
+    return this.vocabularyService.createSet(dto, req.user.sub, perms);
   }
 
   /** creatorMode: me = bộ của tôi · system = chỉ bộ hệ thống (trang admin) · bỏ trống = hệ thống + của tôi */
@@ -50,7 +50,7 @@ export class VocabularySetsController {
     return this.vocabularyService.findAllSets(
       req.user?.sub,
       creatorMode,
-      req.user?.roles ?? [],
+      req.user?.permissions ?? [],
       sourceTestId && /^[0-9a-f-]{36}$/i.test(sourceTestId) ? sourceTestId : undefined,
     );
   }
@@ -59,8 +59,8 @@ export class VocabularySetsController {
   @UseGuards(OptionalJwtAuthGuard)
   findOne(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
     const userId = req.user?.sub;
-    const roles: string[] = req.user?.roles ?? [];
-    return this.vocabularyService.findOneSet(id, userId, roles);
+    const perms: string[] = req.user?.permissions ?? [];
+    return this.vocabularyService.findOneSet(id, userId, perms);
   }
 
   @Patch(':id')
@@ -71,16 +71,16 @@ export class VocabularySetsController {
     @Req() req: any,
   ) {
     const userId = req.user.sub;
-    const roles: string[] = req.user.roles ?? [];
-    return this.vocabularyService.updateSet(id, dto, userId, roles);
+    const perms: string[] = req.user.permissions ?? [];
+    return this.vocabularyService.updateSet(id, dto, userId, perms);
   }
 
   @Delete(':id')
   @UseGuards(JwtAuthGuard)
   remove(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
     const userId = req.user.sub;
-    const roles: string[] = req.user.roles ?? [];
-    return this.vocabularyService.removeSet(id, userId, roles);
+    const perms: string[] = req.user.permissions ?? [];
+    return this.vocabularyService.removeSet(id, userId, perms);
   }
 
   @Post(':id/words')
@@ -91,19 +91,19 @@ export class VocabularySetsController {
     @Req() req: any,
   ) {
     const userId = req.user.sub;
-    const roles: string[] = req.user.roles ?? [];
+    const perms: string[] = req.user.permissions ?? [];
     return this.vocabularyService.addWordsToSet(
       id,
       dto.vocabularyIds,
       userId,
-      roles,
+      perms,
     );
   }
 
   /** Duyệt mọi từ đang chờ duyệt trong bộ (cùng quyền duyệt hàng loạt) */
   @Post(':id/approve-pending')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('vocabulary.review')
   approvePending(@Param('id', ParseUUIDPipe) id: string) {
     return this.vocabularyService.approvePendingInSet(id);
   }
@@ -116,7 +116,7 @@ export class VocabularySetsController {
     @Req() req: any,
   ) {
     const userId = req.user.sub;
-    const roles: string[] = req.user.roles ?? [];
-    return this.vocabularyService.removeWordFromSet(id, vocabId, userId, roles);
+    const perms: string[] = req.user.permissions ?? [];
+    return this.vocabularyService.removeWordFromSet(id, vocabId, userId, perms);
   }
 }

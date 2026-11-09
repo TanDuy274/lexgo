@@ -8,11 +8,11 @@ học viên thấy ở trang Năng lực.
 from collections import defaultdict
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.core.auth import get_current_user
+from app.core.auth import require_permission
 from app.core.database import get_db
 from app.models.mastery import AnswerEvent, SkillMastery
 from app.routers import me
@@ -31,10 +31,8 @@ MAX_TOPICS = 5
 MIN_TOPIC_ANSWERS = 20  # chủ đề quá ít câu trả lời thì % trung bình chưa đáng tin
 
 
-def require_admin(payload: dict = Depends(get_current_user)) -> dict:
-    if "admin" not in (payload.get("roles") or []):
-        raise HTTPException(status_code=403, detail="Chỉ admin mới được xem số liệu toàn nền tảng")
-    return payload
+# Số liệu toàn nền tảng: quyền analytics.view (mặc định chỉ admin) theo ma trận vai trò–quyền
+require_admin = require_permission("analytics.view")
 
 
 @router.get("/admin/overview")

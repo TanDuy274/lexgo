@@ -24,7 +24,12 @@ const COOKIE_BASE = {
 };
 
 /** Payload access token (JwtAuthGuard gắn vào req.user) */
-type JwtUser = { sub: string; username: string; roles?: string[] };
+type JwtUser = {
+  sub: string;
+  username: string;
+  roles?: string[];
+  permissions?: string[];
+};
 /** Cặp token user-svc trả về (login, verify-email, change-password) */
 type AuthTokens = {
   accessToken: string;
@@ -369,7 +374,7 @@ export class AuthController {
       if (error instanceof HttpException) statusCode = error.getStatus();
       throw error;
     } finally {
-      if (user.roles?.some((r) => r === 'admin' || r === 'content_manager')) {
+      if (AuditService.isStaff(user)) {
         const { ip, userAgent } = AuditService.context(req);
         this.audit.send({
           actorId: user.sub,

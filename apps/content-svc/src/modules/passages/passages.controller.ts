@@ -17,8 +17,8 @@ import { UpdatePassageDto } from './dto/update-passage.dto';
 import { ReviewQuestionDto } from '../questions/dto/review-question.dto';
 import { PaginationDto } from '../../common/dto/pagination.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../../common/guards/roles.guard';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { PermissionsGuard } from '../../common/guards/permissions.guard';
+import { Permissions } from '../../common/decorators/permissions.decorator';
 
 
 @Controller('passages')
@@ -26,16 +26,16 @@ export class PassagesController {
   constructor(private readonly passagesService: PassagesService) {}
 
   @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('question.manage')
   create(@Body() dto: CreatePassageDto) {
     return this.passagesService.create(dto);
   }
 
   // Trả kèm đáp án đúng (isCorrect) nên chỉ dành cho người soạn nội dung; học viên lấy câu qua /tests/:id
   @Get()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('question.manage')
   findAll(
     @Query('partId') partId?: string,
     @Query('typeId') typeId?: string,
@@ -49,15 +49,15 @@ export class PassagesController {
   }
 
   @Get(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('question.manage')
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.passagesService.findOne(id);
   }
 
   @Patch(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('question.manage')
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdatePassageDto,
@@ -66,8 +66,8 @@ export class PassagesController {
   }
 
   @Patch(':id/review')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('question.review')
   review(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ReviewQuestionDto,
@@ -77,8 +77,8 @@ export class PassagesController {
   }
 
   @Delete(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('question.manage')
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.passagesService.remove(id);
   }

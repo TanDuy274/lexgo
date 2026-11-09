@@ -48,6 +48,9 @@ const COUNT_KEYS = [
   'words',
   'vocabularyIds',
 ];
+/** Trường mảng mã ngắn, ghi nguyên danh sách (vd. sửa ma trận phân quyền: quyền mới của vai trò) */
+const LIST_KEYS = ['permissions'];
+const STAFF_ROLES = ['admin', 'content_manager'];
 
 /**
  * FR-25: gửi một dòng nhật ký sang user-svc (POST /audit-logs/internal, x-internal-secret).
@@ -81,6 +84,17 @@ export class AuditService {
       );
   }
 
+  /**
+   * Tài khoản nhân sự (ghi nhật ký FR-25): vai trò admin / content_manager, hoặc vai trò khác được cấp
+   * quyền vào cổng quản trị (admin.portal) qua ma trận phân quyền.
+   */
+  static isStaff(user?: { roles?: string[]; permissions?: string[] }) {
+    return (
+      !!user?.roles?.some((r) => STAFF_ROLES.includes(r)) ||
+      !!user?.permissions?.includes('admin.portal')
+    );
+  }
+
   /** Phần chung lấy từ request: IP, trình duyệt, cổng (web-admin gửi x-admin-request) */
   static context(req: Request) {
     return {
@@ -104,6 +118,14 @@ export class AuditService {
     for (const k of COUNT_KEYS) {
       if (Array.isArray(src[k]))
         detail[`${k}Count`] = (src[k] as unknown[]).length;
+    }
+    for (const k of LIST_KEYS) {
+      const v = src[k];
+      if (Array.isArray(v))
+        detail[k] = v
+          .filter((x): x is string => typeof x === 'string')
+          .slice(0, 50)
+          .map((x) => x.slice(0, 60));
     }
     if (Array.isArray(body)) detail.itemsCount = body.length;
     const q = Object.entries(query).filter(

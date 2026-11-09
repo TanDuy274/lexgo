@@ -24,7 +24,6 @@ import { paginate } from '../../common/dto/pagination.dto';
 import { UserVocabularyProgress } from './entities/user-vocabulary-progress.entity';
 import { previewLabels, scheduleNext } from './srs';
 
-const STAFF_ROLES = ['admin', 'content_manager'];
 /** Bản dịch ví dụ + từ liên quan có trong dto (bỏ dòng trống, bỏ trùng); trường không gửi thì không đụng */
 function richDetails(dto: Partial<CreateVocabularyDto>) {
   const words = (list?: { word: string; partOfSpeech?: string | null; meaningVi?: string }[]) => {
@@ -72,8 +71,8 @@ function ipaVariants(v?: Record<string, string | null> | null) {
 /** Phiên âm chính (giọng Mỹ, không có thì giọng Anh) từ các biến thể; rỗng thì undefined */
 const primaryIpa = (v: Record<string, string>) => v.us ?? v.uk;
 
-const isStaff = (roles: string[] = []) =>
-  roles.some((r) => STAFF_ROLES.includes(r));
+/** Người soạn từ vựng (quyền vocabulary.manage): thấy từ chờ duyệt, quản lý bộ từ hệ thống */
+const isStaff = (perms: string[] = []) => perms.includes('vocabulary.manage');
 
 /** Bộ lưu nhanh của mỗi học viên (tự tạo khi lưu từ đầu tiên) */
 export const NOTEBOOK_SET_NAME = 'Sổ tay lưu trữ';
@@ -144,7 +143,7 @@ export class VocabularyService {
   // ──────────────────────────────────────────────
 
   /** Admin tạo thì duyệt luôn; content manager tạo thì vào hàng đợi duyệt. */
-  async createVocab(dto: CreateVocabularyDto, roles: string[] = []) {
+  async createVocab(dto: CreateVocabularyDto, perms: string[] = []) {
     const topic = await this.topicRepo.findOne({ where: { id: dto.topicId } });
     if (!topic)
       throw new NotFoundException(`Không tìm thấy chủ đề ${dto.topicId}`);
@@ -178,7 +177,8 @@ export class VocabularyService {
       topic,
       difficulty: dto.difficulty ?? defaultLevel(language),
       isAiGenerated: false,
-      reviewStatus: roles.includes('admin') ? 'approved' : 'pending',
+      // Người có quyền duyệt tạo từ thì duyệt luôn
+      reviewStatus: perms.includes('vocabulary.review') ? 'approved' : 'pending',
       ownerId: null,
     });
 
@@ -320,7 +320,7 @@ export class VocabularyService {
   }
 
   /** Danh sách kho chung. Học viên / khách chỉ thấy từ đã duyệt; từ cá nhân không bao giờ nằm ở đây. */
-  async findAllVocab(filter: VocabularyFilterDto, userRoles: string[] = []) {
+  async findAllVocab(filter: VocabularyFilterDto, perms: string[] = []) {
     const { page = 1, limit = 20 } = filter;
 
     const qb = this.vocabRepo
@@ -328,7 +328,7 @@ export class VocabularyService {
       .leftJoinAndSelect('v.topic', 'topic')
       .where('v.owner_id IS NULL');
 
-    if (!isStaff(userRoles)) {
+    if (!isStaff(perms)) {
       qb.andWhere('v.reviewStatus = :status', { status: 'approved' });
     } else if (filter.reviewStatus) {
       qb.andWhere('v.reviewStatus = :status', { status: filter.reviewStatus });
@@ -351,7 +351,7 @@ export class VocabularyService {
     if (filter.missingAudio === 'true') {
       qb.andWhere("(v.audioUrl IS NULL OR v.audioUrl = '')");
     }
-    const staff = isStaff(userRoles);
+    const staff = isStaff(perms);
     if (staff && filter.missing === 'example')
       qb.andWhere("(v.exampleSentence IS NULL OR v.exampleSentence = '')");
     if (staff && filter.missing === 'sets')
@@ -435,12 +435,12 @@ export class VocabularyService {
     );
   }
 
-  async findOneVocab(id: string, userId?: string, userRoles: string[] = []) {
+  async findOneVocab(id: string, userId?: string, perms: string[] = []) {
     const vocab = await this.vocabRepo.findOne({
       where: { id },
       relations: { topic: true },
     });
-    if (!vocab || !this.canSeeWord(vocab, userId, userRoles)) {
+    if (!vocab || !this.canSeeWord(vocab, userId, perms)) {
       throw new NotFoundException(`Không tìm thấy từ vựng ${id}`);
     }
     return vocab;
@@ -645,9 +645,9 @@ export class VocabularyService {
   // ──────────────────────────────────────────────
 
   /** Từ kho chung đã duyệt, hoặc từ cá nhân của chính người xem. Staff xem được mọi từ kho chung. */
-  private canSeeWord(v: Vocabulary, userId?: string, roles: string[] = []) {
+  private canSeeWord(v: Vocabulary, userId?: string, perms: string[] = []) {
     if (v.ownerId) return v.ownerId === userId;
-    return v.reviewStatus === 'approved' || isStaff(roles);
+    return v.reviewStatus === 'approved' || isStaff(perms);
   }
 
   /** Điều kiện SQL tương ứng canSeeWord cho học viên (alias `v`) */
@@ -711,10 +711,10 @@ export class VocabularyService {
   async getStudySession(
     setId: string,
     userId: string,
-    roles: string[],
+    perms: string[],
     newLimit = 20,
   ) {
-    const { words, pm } = await this.loadSetWords(setId, userId, roles);
+    const { words, pm } = await this.loadSetWords(setId, userId, perms);
     const now = Date.now();
     const dueAt = (w: Vocabulary) =>
       pm.get(w.id)?.nextReviewAt?.getTime() ?? Infinity;
@@ -965,16 +965,16 @@ export class VocabularyService {
   // BỘ TỪ
   // ──────────────────────────────────────────────
 
-  /** Bộ hệ thống: chỉ staff. Bộ cá nhân: chủ sở hữu (admin cũng được). */
+  /** Bộ hệ thống: người soạn (vocabulary.manage). Bộ cá nhân: chủ sở hữu, hoặc người duyệt (vocabulary.review). */
   private assertCanManageSet(
     set: VocabularySet,
     userId: string,
-    roles: string[],
+    perms: string[],
   ) {
     const ok =
       set.createdBy === null
-        ? isStaff(roles)
-        : set.createdBy === userId || roles.includes('admin');
+        ? isStaff(perms)
+        : set.createdBy === userId || perms.includes('vocabulary.review');
     if (!ok)
       throw new ForbiddenException('Bạn không có quyền quản lý bộ từ vựng này');
   }
@@ -982,10 +982,10 @@ export class VocabularyService {
   async createSet(
     dto: CreateVocabSetDto,
     userId: string,
-    userRoles: string[] = [],
+    perms: string[] = [],
   ) {
     if (!dto.name?.trim()) throw new BadRequestException('Tên bộ từ không được để trống');
-    const isSystem = isStaff(userRoles) && !!dto.isSystem;
+    const isSystem = isStaff(perms) && !!dto.isSystem;
     const set = this.setRepo.create({
       name: dto.name.trim(),
       description: dto.description,
@@ -1001,7 +1001,7 @@ export class VocabularyService {
     });
     await this.setRepo.save(set);
     if (dto.vocabularyIds?.length) {
-      await this.addWordsToSet(set.id, dto.vocabularyIds, userId, userRoles);
+      await this.addWordsToSet(set.id, dto.vocabularyIds, userId, perms);
     }
     return set;
   }
@@ -1013,12 +1013,12 @@ export class VocabularyService {
   async findAllSets(
     userId?: string,
     creatorMode?: 'me' | 'all' | 'system',
-    roles: string[] = [],
+    perms: string[] = [],
     sourceTestId?: string,
   ) {
     const viewer = userId ?? null;
     // Trang admin: staff xem mọi bộ hệ thống (cả nháp) và đếm cả từ chưa duyệt để quản lý
-    const manage = creatorMode === 'system' && isStaff(roles);
+    const manage = creatorMode === 'system' && isStaff(perms);
     const system = manage
       ? 's.created_by IS NULL'
       : `(s.created_by IS NULL AND s.status = 'published')`;
@@ -1087,28 +1087,28 @@ export class VocabularyService {
   private async loadSetWords(
     id: string,
     userId?: string,
-    userRoles: string[] = [],
+    perms: string[] = [],
   ) {
     const set = await this.setRepo.findOne({
       where: { id },
       relations: { vocabularies: { topic: true } },
     });
     if (!set) throw new NotFoundException(`Không tìm thấy bộ từ vựng ${id}`);
-    if (set.createdBy === null && set.status !== 'published' && !isStaff(userRoles))
+    if (set.createdBy === null && set.status !== 'published' && !isStaff(perms))
       throw new NotFoundException(`Không tìm thấy bộ từ vựng ${id}`);
-    await this.assertTestDone(set, userId, userRoles);
+    await this.assertTestDone(set, userId, perms);
 
     if (
       set.createdBy !== null &&
       set.createdBy !== userId &&
-      !userRoles.includes('admin')
+      !perms.includes('vocabulary.review')
     ) {
       throw new ForbiddenException(
         'Bạn không có quyền truy cập bộ từ vựng này',
       );
     }
 
-    const staff = isStaff(userRoles);
+    const staff = isStaff(perms);
     const words = set.vocabularies
       .filter((v) => (staff && !v.ownerId) || this.canSeeWord(v, userId))
       .sort((a, b) => a.word.localeCompare(b.word));
@@ -1121,13 +1121,13 @@ export class VocabularyService {
     return { set, words, pm };
   }
 
-  async findOneSet(id: string, userId?: string, userRoles: string[] = []) {
-    const { set, words, pm } = await this.loadSetWords(id, userId, userRoles);
+  async findOneSet(id: string, userId?: string, perms: string[] = []) {
+    const { set, words, pm } = await this.loadSetWords(id, userId, perms);
     const canManage =
       !!userId &&
       (set.createdBy === null
-        ? isStaff(userRoles)
-        : set.createdBy === userId || userRoles.includes('admin'));
+        ? isStaff(perms)
+        : set.createdBy === userId || perms.includes('vocabulary.review'));
 
     return {
       ...set,
@@ -1140,11 +1140,11 @@ export class VocabularyService {
     id: string,
     dto: UpdateVocabSetDto,
     userId: string,
-    userRoles: string[] = [],
+    perms: string[] = [],
   ) {
     const set = await this.setRepo.findOne({ where: { id } });
     if (!set) throw new NotFoundException(`Không tìm thấy bộ từ vựng ${id}`);
-    this.assertCanManageSet(set, userId, userRoles);
+    this.assertCanManageSet(set, userId, perms);
 
     if (dto.name !== undefined) {
       if (!dto.name.trim()) throw new BadRequestException('Tên bộ từ không được để trống');
@@ -1176,8 +1176,8 @@ export class VocabularyService {
   }
 
   /** Bộ từ của đề đo chỉ mở cho học viên đã nộp bài đề đó (staff luôn mở) */
-  private async assertTestDone(set: VocabularySet, userId?: string, roles: string[] = []) {
-    if (!set.sourceTestId || isStaff(roles)) return;
+  private async assertTestDone(set: VocabularySet, userId?: string, perms: string[] = []) {
+    if (!set.sourceTestId || isStaff(perms)) return;
     const [t] = await this.setRepo.manager.query(
       `SELECT t.title, ${measurementTestSql('t')} AS measurement FROM content_svc.tests t WHERE t.id = $1`,
       [set.sourceTestId],
@@ -1223,10 +1223,10 @@ export class VocabularyService {
     return { approved: Array.isArray(res) ? (res[1] ?? 0) : 0 };
   }
 
-  async removeSet(id: string, userId: string, userRoles: string[] = []) {
+  async removeSet(id: string, userId: string, perms: string[] = []) {
     const set = await this.setRepo.findOne({ where: { id } });
     if (!set) throw new NotFoundException(`Không tìm thấy bộ từ vựng ${id}`);
-    this.assertCanManageSet(set, userId, userRoles);
+    this.assertCanManageSet(set, userId, perms);
 
     await this.setRepo.remove(set);
     return { message: 'Đã xóa bộ từ vựng', id };
@@ -1240,14 +1240,14 @@ export class VocabularyService {
     id: string,
     vocabIds: string[],
     userId: string,
-    userRoles: string[] = [],
+    perms: string[] = [],
   ) {
     const set = await this.setRepo.findOne({
       where: { id },
       relations: { vocabularies: true },
     });
     if (!set) throw new NotFoundException(`Không tìm thấy bộ từ vựng ${id}`);
-    this.assertCanManageSet(set, userId, userRoles);
+    this.assertCanManageSet(set, userId, perms);
 
     const ids = [...new Set(vocabIds)];
     const words = await this.vocabRepo.findBy({ id: In(ids) });
@@ -1294,14 +1294,14 @@ export class VocabularyService {
     id: string,
     vocabId: string,
     userId: string,
-    userRoles: string[] = [],
+    perms: string[] = [],
   ) {
     const set = await this.setRepo.findOne({
       where: { id },
       relations: { vocabularies: true },
     });
     if (!set) throw new NotFoundException(`Không tìm thấy bộ từ vựng ${id}`);
-    this.assertCanManageSet(set, userId, userRoles);
+    this.assertCanManageSet(set, userId, perms);
 
     const before = set.vocabularies.length;
     set.vocabularies = set.vocabularies.filter((v) => v.id !== vocabId);

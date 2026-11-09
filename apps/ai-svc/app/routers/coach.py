@@ -44,7 +44,7 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.core.auth import get_current_user
+from app.core.auth import get_current_user, require_permission
 from app.core.config import settings
 from app.core.database import SessionLocal, get_db
 from app.core.llm_client import llm_client
@@ -1533,11 +1533,9 @@ def today_brief(user: dict = Depends(get_current_user), db: Session = Depends(ge
 
 
 @router.get("/recommendations/stats")
-def recommendation_stats(user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
+def recommendation_stats(_: dict = Depends(require_permission("analytics.view")), db: Session = Depends(get_db)):
     """FR-20: số gợi ý Coach đưa ra, tỉ lệ người học bấm theo và tỉ lệ làm xong (nộp bài mở từ gợi ý),
     chia theo nguồn gợi ý (cho admin)."""
-    if "admin" not in (user.get("roles") or []):
-        raise HTTPException(status_code=403, detail="Chỉ admin xem được")
     rows = (db.query(RecommendationLog.source, func.count(),
                      func.count().filter(RecommendationLog.was_accepted.is_(True)),
                      func.count().filter(RecommendationLog.completed_at.isnot(None)))

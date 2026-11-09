@@ -159,12 +159,12 @@ describe('PermissionsGuard', () => {
     expect(guard(undefined, undefined)()).toBe(true);
   });
 
-  it('đủ mọi quyền yêu cầu → cho qua', () => {
-    expect(guard(['a', 'b'], { permissions: ['a', 'b', 'c'] })()).toBe(true);
+  it('có một trong các quyền yêu cầu → cho qua', () => {
+    expect(guard(['a', 'b'], { permissions: ['b', 'c'] })()).toBe(true);
   });
 
-  it('thiếu một quyền → 403', () => {
-    expect(guard(['a', 'b'], { permissions: ['a'] })).toThrow(
+  it('không có quyền nào trong danh sách → 403', () => {
+    expect(guard(['a', 'b'], { permissions: ['c'] })).toThrow(
       ForbiddenException,
     );
   });

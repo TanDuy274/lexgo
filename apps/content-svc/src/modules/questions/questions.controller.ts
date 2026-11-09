@@ -32,8 +32,8 @@ import { CheckDraftDto } from './dto/check-draft.dto';
 import { ChangePoolDto } from './dto/change-pool.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../../common/guards/optional-jwt-auth.guard';
-import { RolesGuard } from '../../common/guards/roles.guard';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { PermissionsGuard } from '../../common/guards/permissions.guard';
+import { Permissions } from '../../common/decorators/permissions.decorator';
 
 @Controller('questions')
 export class QuestionsController {
@@ -41,8 +41,8 @@ export class QuestionsController {
 
   /** POST /api/questions — Tạo câu hỏi mới (admin, content_manager) */
   @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('question.manage')
   create(@Body() dto: CreateQuestionDto, @Req() req: any) {
     return this.questionsService.create(dto, req.user.sub);
   }
@@ -68,8 +68,8 @@ export class QuestionsController {
    * Nhận cùng bộ lọc với GET /questions: số câu / nhóm từng Part đếm theo bộ lọc (tab Part của Ngân hàng).
    */
   @Get('stats')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('question.manage')
   stats(@Query() filter: QuestionFilterDto) {
     return this.questionsService.stats(filter);
   }
@@ -144,32 +144,32 @@ export class QuestionsController {
 
   /** GET /api/questions/groups — Ngân hàng Part 3/4/6/7: nhóm câu theo đoạn văn/bài nghe (admin, content_manager) */
   @Get('groups')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('question.manage')
   findGroups(@Query() filter: QuestionFilterDto) {
     return this.questionsService.findGroups(filter);
   }
 
   /** GET /api/questions/groups/:passageId — một nhóm câu cho trình soạn */
   @Get('groups/:passageId')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('question.manage')
   getGroup(@Param('passageId', ParseUUIDPipe) passageId: string) {
     return this.questionsService.getGroup(passageId);
   }
 
   /** POST /api/questions/groups — tạo nhóm câu (đoạn văn / bài nghe + câu con) trong một lần */
   @Post('groups')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('question.manage')
   createGroup(@Body() dto: SaveGroupDto, @Req() req: any) {
     return this.questionsService.saveGroup(null, dto, req.user.sub);
   }
 
   /** PUT /api/questions/groups/:passageId — lưu lại cả nhóm câu */
   @Put('groups/:passageId')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('question.manage')
   saveGroup(
     @Param('passageId', ParseUUIDPipe) passageId: string,
     @Body() dto: SaveGroupDto,
@@ -191,8 +191,8 @@ export class QuestionsController {
   }
 
   @Post('check')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('question.manage')
   check(@Body() dto: CheckDraftDto) {
     return this.questionsService.check(dto);
   }
@@ -209,9 +209,9 @@ export class QuestionsController {
     @Req() req: any,
     @Headers('x-internal-secret') secret?: string,
   ) {
-    const roles: string[] = req.user?.roles ?? [];
-    this.assertStaffOrInternal(roles, secret);
-    return this.questionsService.findAll(filter, roles);
+    const perms: string[] = req.user?.permissions ?? [];
+    this.assertStaffOrInternal(perms, secret);
+    return this.questionsService.findAll(filter, perms);
   }
 
   /** GET /api/questions/:id — Chi tiết câu hỏi (cùng quyền như danh sách) */
@@ -222,13 +222,14 @@ export class QuestionsController {
     @Req() req: any,
     @Headers('x-internal-secret') secret?: string,
   ) {
-    const roles: string[] = req.user?.roles ?? [];
-    this.assertStaffOrInternal(roles, secret);
-    return this.questionsService.findOne(id, roles);
+    const perms: string[] = req.user?.permissions ?? [];
+    this.assertStaffOrInternal(perms, secret);
+    return this.questionsService.findOne(id, perms);
   }
 
-  private assertStaffOrInternal(roles: string[], secret?: string) {
-    if (roles.includes('admin') || roles.includes('content_manager')) return;
+  /** Ngân hàng câu hỏi: người có quyền question.manage, hoặc gọi nội bộ (x-internal-secret) */
+  private assertStaffOrInternal(perms: string[], secret?: string) {
+    if (perms.includes('question.manage')) return;
     if (secret) return this.assertInternal(secret);
     throw new ForbiddenException(
       'Chỉ quản trị viên / người soạn nội dung xem được ngân hàng câu hỏi',
@@ -240,16 +241,16 @@ export class QuestionsController {
    * Khai báo trước `:id` để không bị ParseUUIDPipe của route đó bắt.
    */
   @Patch('pool')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('question.manage')
   changePool(@Body() dto: ChangePoolDto) {
     return this.questionsService.changePool(dto.questionIds, dto.pool);
   }
 
   /** PATCH /api/questions/:id — Cập nhật (auto-versioning) */
   @Patch(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('question.manage')
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateQuestionDto,
@@ -260,16 +261,16 @@ export class QuestionsController {
 
   /** DELETE /api/questions/:id — Soft delete */
   @Delete(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('question.manage')
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.questionsService.remove(id);
   }
 
   /** PATCH /api/questions/:id/review — Admin duyệt/từ chối */
   @Patch(':id/review')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('question.review')
   review(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ReviewQuestionDto,
@@ -280,8 +281,8 @@ export class QuestionsController {
 
   /** GET /api/questions/:id/revisions — Lịch sử phiên bản */
   @Get(':id/revisions')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('question.manage')
   getRevisions(@Param('id', ParseUUIDPipe) id: string) {
     return this.questionsService.findRevisions(id);
   }

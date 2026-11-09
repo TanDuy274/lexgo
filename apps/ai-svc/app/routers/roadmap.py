@@ -5,7 +5,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.core.auth import get_current_user
+from app.core.auth import get_current_user, has_permission
 from app.core.database import get_db
 from app.services.path_planner import build_and_save_plan, claim_manual_replan
 from app.models.ai import LearningRoadmap, RecommendationLog
@@ -15,8 +15,8 @@ router = APIRouter()
 
 
 def _assert_self_or_staff(user: dict, user_id) -> None:
-    """Route nhận user_id trên URL / body: chỉ chính chủ hoặc admin / content manager được gọi."""
-    if str(user_id) != str(user.get("sub")) and not {"admin", "content_manager"} & set(user.get("roles") or []):
+    """Route nhận user_id trên URL / body: chỉ chính chủ hoặc người có quyền learner.view được gọi."""
+    if str(user_id) != str(user.get("sub")) and not has_permission(user, "learner.view"):
         raise HTTPException(status_code=403, detail="Không có quyền với dữ liệu của người dùng khác")
 
 

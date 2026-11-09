@@ -32,7 +32,7 @@ export class PermissionsGuard implements CanActivate {
       throw new UnauthorizedException('Phiên đăng nhập cũ, cần làm mới token');
     }
     const granted = user.permissions as string[];
-    if (!required.every((p) => granted.includes(p))) {
+    if (!required.some((p) => granted.includes(p))) {
       throw new ForbiddenException('Bạn không có quyền thực hiện thao tác này');
     }
     return true;

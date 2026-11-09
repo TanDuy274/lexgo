@@ -8,11 +8,12 @@ import { JwtService } from '@nestjs/jwt';
 import type { Request } from 'express';
 import { JwtAuthGuard } from './jwt-auth.guard';
 
-const STAFF_ROLES = ['admin', 'content_manager'];
+/** Kho tri thức (RAG) theo ma trận vai trò–quyền */
+const REQUIRED_PERMISSION = 'knowledge_base.manage';
 
 /**
  * Cho qua nếu là gọi nội bộ (header x-internal-secret, từ ai-svc / script seed),
- * còn lại phải có JWT với vai trò admin hoặc content_manager.
+ * còn lại phải có JWT có quyền knowledge_base.manage.
  */
 @Injectable()
 export class InternalOrStaffGuard implements CanActivate {
@@ -25,15 +26,14 @@ export class InternalOrStaffGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const req = context
       .switchToHttp()
-      .getRequest<Request & { user?: { roles?: string[] } }>();
+      .getRequest<Request & { user?: { permissions?: string[] } }>();
     const expected = process.env.INTERNAL_SECRET ?? 'change-me-in-env';
     if (req.headers['x-internal-secret'] === expected) return true;
 
     this.jwtGuard.canActivate(context); // ném 401 nếu thiếu / sai token
-    const roles: string[] = req.user?.roles ?? [];
-    if (!roles.some((r) => STAFF_ROLES.includes(r))) {
+    if (!(req.user?.permissions ?? []).includes(REQUIRED_PERMISSION)) {
       throw new ForbiddenException(
-        'Chỉ admin hoặc content manager được thao tác kho tri thức',
+        'Bạn không có quyền thao tác kho tri thức',
       );
     }
     return true;

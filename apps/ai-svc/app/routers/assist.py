@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.core.auth import get_current_user
+from app.core.auth import require_permission
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.llm_client import llm_client
@@ -33,10 +33,8 @@ router = APIRouter()
 CONTENT_SVC_URL = os.getenv("CONTENT_SVC_URL", "http://content-svc:3002")
 
 
-def require_staff(user: dict = Depends(get_current_user)) -> dict:
-    if not {"admin", "content_manager"} & set(user.get("roles") or []):
-        raise HTTPException(status_code=403, detail="Chỉ người soạn nội dung được dùng AI hỗ trợ soạn câu")
-    return user
+# AI hỗ trợ soạn câu dùng chung quyền với sinh bằng AI
+require_staff = require_permission("ai.generate")
 
 
 class Choice(BaseModel):

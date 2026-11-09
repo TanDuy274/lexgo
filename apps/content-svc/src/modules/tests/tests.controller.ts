@@ -22,8 +22,8 @@ import { TestFilterDto } from './dto/test-filter.dto';
 import { GenerateTargetedDto } from './dto/generate-targeted.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../../common/guards/optional-jwt-auth.guard';
-import { RolesGuard } from '../../common/guards/roles.guard';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { PermissionsGuard } from '../../common/guards/permissions.guard';
+import { Permissions } from '../../common/decorators/permissions.decorator';
 
 @Controller('tests')
 export class TestsController {
@@ -35,8 +35,8 @@ export class TestsController {
    * Quyền: admin, content_manager
    */
   @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('test.manage')
   create(@Body() dto: CreateTestDto, @Req() req: any) {
     return this.testsService.create(dto, req.user.sub);
   }
@@ -50,8 +50,8 @@ export class TestsController {
   @Get()
   @UseGuards(OptionalJwtAuthGuard)
   findAll(@Query() filter: TestFilterDto, @Req() req: any) {
-    const roles: string[] = req.user?.roles ?? [];
-    return this.testsService.findAll(filter, roles);
+    const perms: string[] = req.user?.permissions ?? [];
+    return this.testsService.findAll(filter, perms);
   }
 
   /**
@@ -61,8 +61,8 @@ export class TestsController {
    * Quyền: admin, content_manager
    */
   @Get('practice-coverage')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('test.manage')
   practiceCoverage() {
     return this.testsService.practiceCoverage();
   }
@@ -85,8 +85,8 @@ export class TestsController {
    * Quyền: admin, content_manager
    */
   @Get('exam-coverage')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('test.manage')
   examCoverage() {
     return this.testsService.examCoverage();
   }
@@ -100,8 +100,8 @@ export class TestsController {
   @Get(':id')
   @UseGuards(OptionalJwtAuthGuard)
   findOne(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
-    const roles: string[] = req.user?.roles ?? [];
-    return this.testsService.findOne(id, roles);
+    const perms: string[] = req.user?.permissions ?? [];
+    return this.testsService.findOne(id, perms);
   }
 
   /**
@@ -110,8 +110,8 @@ export class TestsController {
    * Quyền: admin, content_manager
    */
   @Patch(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('test.manage')
   update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateTestDto) {
     return this.testsService.update(id, dto);
   }
@@ -124,15 +124,15 @@ export class TestsController {
    * Quyền: admin, content_manager
    */
   @Patch(':id/status')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('test.publish')
   changeStatus(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateTestStatusDto,
     @Req() req: any,
   ) {
-    const roles: string[] = req.user?.roles ?? [];
-    return this.testsService.changeStatus(id, dto.status, roles);
+    const perms: string[] = req.user?.permissions ?? [];
+    return this.testsService.changeStatus(id, dto.status, perms);
   }
 
   /**
@@ -142,8 +142,8 @@ export class TestsController {
    * Quyền: admin, content_manager
    */
   @Post(':id/release')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('test.publish')
   release(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ReleaseTestDto,
@@ -158,8 +158,8 @@ export class TestsController {
    * Quyền: admin, content_manager
    */
   @Post(':id/duplicate')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('test.manage')
   duplicate(
     @Param('id', ParseUUIDPipe) id: string,
     @Body('title') title: string | undefined,
@@ -174,8 +174,8 @@ export class TestsController {
    * Quyền: admin, content_manager
    */
   @Post(':id/autofill')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('test.manage')
   autofill(@Param('id', ParseUUIDPipe) id: string) {
     return this.testsService.autofill(id);
   }
@@ -186,8 +186,8 @@ export class TestsController {
    * Quyền: admin, content_manager
    */
   @Get(':id/builder')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('test.manage')
   builder(@Param('id', ParseUUIDPipe) id: string) {
     return this.testsService.builder(id);
   }
@@ -198,8 +198,8 @@ export class TestsController {
    * Quyền: admin, content_manager
    */
   @Post(':id/questions/remove')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('test.manage')
   removeQuestions(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: AddQuestionsDto,
@@ -213,8 +213,8 @@ export class TestsController {
    * Quyền: admin, content_manager
    */
   @Get(':id/publish-check')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('test.manage')
   publishCheck(@Param('id', ParseUUIDPipe) id: string) {
     return this.testsService.publishCheck(id);
   }
@@ -225,8 +225,8 @@ export class TestsController {
    * Quyền: admin
    */
   @Delete(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('test.manage')
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.testsService.remove(id);
   }
@@ -252,8 +252,8 @@ export class TestsController {
    * Quyền: admin, content_manager
    */
   @Post(':id/questions')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('test.manage')
   addQuestions(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: AddQuestionsDto,
@@ -281,8 +281,8 @@ export class TestsController {
    * Quyền: admin, content_manager
    */
   @Patch(':id/questions/reorder')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('test.manage')
   reorderQuestions(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ReorderQuestionsDto,
@@ -296,8 +296,8 @@ export class TestsController {
    * Quyền: admin, content_manager
    */
   @Delete(':id/questions/:questionId')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('test.manage')
   removeQuestion(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('questionId', ParseUUIDPipe) questionId: string,

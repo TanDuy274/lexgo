@@ -1,8 +1,8 @@
 import { Controller, Get, Post, Patch, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { TaxonomyService } from './taxonomy.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../../common/guards/roles.guard';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { PermissionsGuard } from '../../common/guards/permissions.guard';
+import { Permissions } from '../../common/decorators/permissions.decorator';
 
 /**
  * TaxonomyController — Public endpoints để FE lấy lookup data cho dropdowns/filters.
@@ -49,29 +49,29 @@ export class TaxonomyController {
 
   /** Số câu / đoạn đang dùng mỗi nhãn, câu thiếu nhãn theo Part (trang Phân loại) */
   @Get('usage')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('taxonomy.manage')
   getUsage() {
     return this.taxonomyService.usage();
   }
 
   @Post('vocab-topics')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('taxonomy.manage')
   createVocabTopic(@Body() data: { code: string; name: string; language?: string }) {
     return this.taxonomyService.createVocabTopic(data);
   }
 
   @Patch('vocab-topics/:id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('taxonomy.manage')
   updateVocabTopic(@Param('id') id: string, @Body() data: { code?: string; name?: string; language?: string }) {
     return this.taxonomyService.updateVocabTopic(+id, data);
   }
 
   @Delete('vocab-topics/:id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('taxonomy.manage')
   deleteVocabTopic(@Param('id') id: string) {
     return this.taxonomyService.deleteVocabTopic(+id);
   }

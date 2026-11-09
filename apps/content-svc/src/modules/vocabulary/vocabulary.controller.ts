@@ -26,8 +26,8 @@ import { StudyQueryDto } from './dto/study-query.dto';
 import { UpdatePersonalVocabDto } from './dto/update-personal-vocab.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../../common/guards/optional-jwt-auth.guard';
-import { RolesGuard } from '../../common/guards/roles.guard';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { PermissionsGuard } from '../../common/guards/permissions.guard';
+import { Permissions } from '../../common/decorators/permissions.decorator';
 
 @Controller('vocabulary')
 export class VocabularyController {
@@ -36,22 +36,22 @@ export class VocabularyController {
   // ── Kho chung (staff) ──
 
   @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('vocabulary.manage')
   create(@Body() dto: CreateVocabularyDto, @Req() req: any) {
-    return this.vocabularyService.createVocab(dto, req.user.roles ?? []);
+    return this.vocabularyService.createVocab(dto, req.user.permissions ?? []);
   }
 
   @Post('batch')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('vocabulary.manage')
   batchCreate(@Body() dtos: CreateVocabularyDto[]) {
     return this.vocabularyService.batchCreate(dtos);
   }
 
   @Get('existing-words')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('vocabulary.manage')
   getExistingWords(@Query('topicId') topicId?: number) {
     return this.vocabularyService.getExistingWords(topicId);
   }
@@ -148,16 +148,16 @@ export class VocabularyController {
 
   /** Admin: dải số liệu kho từ (thiếu audio / ví dụ, chưa vào bộ, số học viên) */
   @Get('admin/stats')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('vocabulary.manage')
   adminStats() {
     return this.vocabularyService.adminStats();
   }
 
   /** Admin: từ học viên tự lưu nhiều mà kho chung chưa có */
   @Get('admin/popular-saved')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('vocabulary.manage')
   popularSaved(@Query('limit') limit?: string) {
     return this.vocabularyService.popularSavedWords(Number(limit) || 20);
   }
@@ -165,7 +165,7 @@ export class VocabularyController {
   @Get()
   @UseGuards(OptionalJwtAuthGuard)
   findAll(@Query() filter: VocabularyFilterDto, @Req() req: any) {
-    return this.vocabularyService.findAllVocab(filter, req.user?.roles ?? []);
+    return this.vocabularyService.findAllVocab(filter, req.user?.permissions ?? []);
   }
 
   // ── Học & ôn tập (route tĩnh khai báo trước ':id', nếu không bị ParseUUIDPipe chặn 400) ──
@@ -190,7 +190,7 @@ export class VocabularyController {
     return this.vocabularyService.getStudySession(
       query.setId,
       req.user.sub,
-      req.user.roles ?? [],
+      req.user.permissions ?? [],
       query.newLimit,
     );
   }
@@ -207,8 +207,8 @@ export class VocabularyController {
   }
 
   @Patch('review/bulk')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('vocabulary.review')
   bulkReview(@Body() dto: BulkReviewVocabularyDto) {
     return this.vocabularyService.bulkReview(dto.ids, dto.status);
   }
@@ -230,13 +230,13 @@ export class VocabularyController {
     return this.vocabularyService.findOneVocab(
       id,
       req.user?.sub,
-      req.user?.roles ?? [],
+      req.user?.permissions ?? [],
     );
   }
 
   @Patch(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('vocabulary.manage')
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateVocabularyDto,
@@ -245,8 +245,8 @@ export class VocabularyController {
   }
 
   @Patch(':id/review')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('vocabulary.review')
   review(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ReviewVocabularyDto,
@@ -255,8 +255,8 @@ export class VocabularyController {
   }
 
   @Delete(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('vocabulary.manage')
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.vocabularyService.removeVocab(id);
   }

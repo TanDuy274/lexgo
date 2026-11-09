@@ -145,15 +145,20 @@ export function RoleMatrix() {
             ))}
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-sm">
+          // Bảng tự cuộn trong khung: hàng tiêu đề neo trên, cột "Quyền" neo trái. Ô neo dùng nền đặc
+          // (bg-muted / bg-card) và viền bằng box-shadow, vì viền của ô sticky mất khi cuộn.
+          <div className="max-h-[70vh] overflow-auto">
+            <table className="w-full min-w-[720px] table-fixed text-sm">
               <thead>
-                <tr className="h-10 border-b bg-muted/60 text-left text-xs font-semibold text-muted-foreground">
-                  <th className="px-4">Quyền</th>
+                <tr className="h-10 text-left text-xs font-semibold text-muted-foreground">
+                  <th className="sticky top-0 left-0 z-30 bg-muted px-4 shadow-[inset_-1px_-1px_0_var(--border)]">Quyền</th>
                   {data.roles.map((r) => (
-                    <th key={r.id} className="w-36 px-2 text-center">
-                      <span className="inline-flex items-center gap-1">
-                        {!r.editable && <Lock className="size-3" aria-label="Cố định" />}
+                    <th key={r.id} className="sticky top-0 z-20 w-40 bg-muted px-2 shadow-[inset_0_-1px_0_var(--border)]">
+                      {/* Ổ khóa đặt tuyệt đối để tên vai trò vẫn căn đúng giữa cột, thẳng hàng với ô tick */}
+                      <span className="relative mx-auto block w-fit">
+                        {!r.editable && (
+                          <Lock className="absolute top-1/2 -left-4 size-3 -translate-y-1/2" aria-label="Cố định" />
+                        )}
                         {ROLE_LABEL[r.name] ?? r.name}
                       </span>
                     </th>
@@ -165,12 +170,13 @@ export function RoleMatrix() {
                   <Fragment key={g.label}>
                     <tr className="border-b bg-muted/30">
                       <td colSpan={data.roles.length + 1} className="px-4 py-1.5 text-xs font-semibold text-muted-foreground">
-                        {g.label}
+                        {/* Tên nhóm cũng giữ ở mép trái khi cuộn ngang */}
+                        <span className="sticky left-4">{g.label}</span>
                       </td>
                     </tr>
                     {g.items.map((p) => (
-                      <tr key={p.code} className="border-b last:border-0 hover:bg-muted/30">
-                        <td className="px-4 py-2">
+                      <tr key={p.code} className="group border-b last:border-0 hover:bg-muted/30">
+                        <td className="sticky left-0 z-10 bg-card px-4 py-2 shadow-[inset_-1px_0_0_var(--border)] group-hover:bg-[color-mix(in_oklch,var(--card),var(--muted)_30%)]">
                           <div>{p.description ?? p.code}</div>
                           <div className="font-mono text-[11px] text-muted-foreground">{p.code}</div>
                         </td>
@@ -179,13 +185,15 @@ export function RoleMatrix() {
                           const checked = (r.editable ? draft[r.id] : r.permissions)?.includes(p.code) ?? false;
                           const changed = r.editable && checked !== r.permissions.includes(p.code);
                           return (
-                            <td key={r.id} className={cn("px-2 py-2 text-center", changed && "bg-warning/15")}>
-                              <Checkbox
-                                aria-label={`${ROLE_LABEL[r.name] ?? r.name}: ${p.description ?? p.code}`}
-                                checked={checked}
-                                disabled={locked || saving}
-                                onCheckedChange={(c) => toggle(r.id, p.code, !!c)}
-                              />
+                            <td key={r.id} className={cn("px-2 py-2", changed && "bg-warning/15")}>
+                              <div className="flex justify-center">
+                                <Checkbox
+                                  aria-label={`${ROLE_LABEL[r.name] ?? r.name}: ${p.description ?? p.code}`}
+                                  checked={checked}
+                                  disabled={locked || saving}
+                                  onCheckedChange={(c) => toggle(r.id, p.code, !!c)}
+                                />
+                              </div>
                             </td>
                           );
                         })}

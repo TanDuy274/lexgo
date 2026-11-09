@@ -85,7 +85,3 @@ export async function resetDictationProgress(testId: string, partId: number) {
   });
   if (!res.ok) throw new Error(`reset ${res.status}`);
 }
-
-export function dictationHref(testId: string, partId: number) {
-  return `/practice/dictation/${testId}?part=${partId}`;
-}

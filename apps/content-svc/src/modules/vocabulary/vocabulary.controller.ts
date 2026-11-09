@@ -61,13 +61,6 @@ export class VocabularyController {
     return this.vocabularyService.wordsInQuestions(body?.ids ?? []);
   }
 
-  @Get('existing-words')
-  @UseGuards(JwtAuthGuard, PermissionsGuard)
-  @Permissions('vocabulary.manage')
-  getExistingWords(@Query('topicId') topicId?: number) {
-    return this.vocabularyService.getExistingWords(topicId);
-  }
-
   @Get('internal/existing-words')
   getExistingWordsInternal(
     @Headers('x-internal-secret') secret: string,

@@ -106,15 +106,6 @@ export class Vocabulary {
   })
   reviewStatus!: string;
 
-  // Không đọc mặc định: chuỗi 1536 số, không màn nào dùng (giảm payload danh sách / bộ từ)
-  @Column({
-    type: 'vector' as any,
-    length: 1536,
-    nullable: true,
-    select: false,
-  })
-  embedding!: string; // lưu dạng chuỗi "[0.1,0.2,...]", parse/serialize thủ công khi đọc/ghi
-
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
 

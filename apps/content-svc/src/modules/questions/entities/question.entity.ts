@@ -15,7 +15,6 @@ import { Passage } from './passage.entity';
 import { GrammarTopic } from '../../taxonomy/entities/grammar-topic.entity';
 import { VocabTopic } from '../../taxonomy/entities/vocab-topic.entity';
 import { QuestionFormat } from '../../taxonomy/entities/question-format.entity';
-import { Vocabulary } from '../../vocabulary/entities/vocabulary.entity';
 import { Choice } from './choice.entity';
 import { OneToMany } from 'typeorm';
 
@@ -178,12 +177,4 @@ export class Question {
     inverseJoinColumn: { name: 'format_id', referencedColumnName: 'id' },
   })
   questionFormats!: QuestionFormat[];
-
-  @ManyToMany(() => Vocabulary)
-  @JoinTable({
-    name: 'question_vocabulary',
-    joinColumn: { name: 'question_id', referencedColumnName: 'id' },
-    inverseJoinColumn: { name: 'vocabulary_id', referencedColumnName: 'id' },
-  })
-  vocabularies!: Vocabulary[];
 }

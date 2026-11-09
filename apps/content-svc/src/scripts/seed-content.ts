@@ -505,7 +505,6 @@ const BANK_TABLES = [
   'question_grammar_topics',
   'question_vocab_topics',
   'question_question_formats',
-  'question_vocabulary',
   'question_revisions',
   'choices',
   'questions',

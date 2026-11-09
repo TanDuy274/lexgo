@@ -386,7 +386,6 @@ Mỗi tài khoản có vai trò (`user_roles`), mỗi vai trò có một tập q
 | `taxonomy.manage` | Quản lý phân loại | ✓ | ✓ | |
 | `knowledge_base.manage` | Kho tri thức RAG | ✓ | ✓ | |
 | `ai.generate` | Sinh bằng AI, AI hỗ trợ soạn câu | ✓ | ✓ | |
-| `ai.maintain` | Bảo trì AI (embedding) | ✓ | | |
 | `learner.view` | Xem dữ liệu học tập của học viên khác | ✓ | ✓ | |
 | `analytics.view` | Số liệu toàn nền tảng | ✓ | | |
 | `practice.submit` | Nộp bài làm thật (vào thống kê) | | | ✓ |

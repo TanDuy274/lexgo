@@ -147,8 +147,6 @@ services:
       dockerfile: Dockerfile
     container_name: toeic_web_client
     restart: unless-stopped
-    environment:
-      NEXT_PUBLIC_API_URL: /api    # gọi qua Traefik public entrypoint (cùng origin), không gọi thẳng api-gateway
     volumes:
       - ./apps/web-client:/app
       - /app/node_modules
@@ -170,10 +168,6 @@ services:
     restart: unless-stopped
     environment:
       NEXT_PUBLIC_API_URL: /api
-      # Route server của admin (vd. /admin/api/knowledge-base) gọi thẳng service trong mạng Docker.
-      # Khai báo ở đây để đè giá trị localhost trong apps/web-admin/.env.local (chỉ dùng khi chạy trên host).
-      CONTENT_SVC_URL: http://content-svc:3002
-      AI_SVC_URL: http://ai-svc:8000
     volumes:
       - ./apps/web-admin:/app
       - /app/node_modules
@@ -198,7 +192,7 @@ services:
     environment:
       PORT: 3001
       DATABASE_URL: postgresql://user_svc:${USER_SVC_DB_PASSWORD:-user_svc_pass}@postgres:5432/${POSTGRES_DB:-toeic_db}?schema=user_svc  # ⚠️ TypeORM KHÔNG tự đọc ?schema= — phải khai báo "schema: 'user_svc'" trong DataSourceOptions, xem README
-      REDIS_URL: redis://redis:6379    # cache refresh token / session
+      REDIS_URL: redis://redis:6379    # bộ đếm giới hạn tần suất đăng nhập / gửi mail (refresh token nằm trong DB)
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-toeic}:${RABBITMQ_PASS:-toeic_pass}@rabbitmq:5672
       # Route nội bộ /auth/google-login bắt buộc secret (profile do bên gọi tự khai)
       INTERNAL_SECRET: ${INTERNAL_SECRET:-lexgo-internal-secret-2026}
@@ -232,7 +226,6 @@ services:
       MINIO_ENDPOINT: http://minio:9000
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-toeic}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-toeic_pass}
-      REDIS_URL: redis://redis:6379    # cache câu hỏi/đề thi hay truy vấn
       # Secret dùng để xác thực request nội bộ từ ai-svc
       INTERNAL_SECRET: ${INTERNAL_SECRET:-lexgo-internal-secret-2026}
       # Báo tiến độ nghe chép cho lộ trình (task `dictation`, practice-svc /learning-paths/internal/dictation-progress)

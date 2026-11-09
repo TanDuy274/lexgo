@@ -43,16 +43,6 @@ export class UusersController {
     return this.uusersService.stats(Number(days) || 14);
   }
 
-  @Get('admin/list')
-  findAdminUsers(
-    @Query('search') search?: string,
-    @Query('role') role?: string,
-    @Query('page') page?: number,
-    @Query('limit') limit?: number,
-  ) {
-    return this.uusersService.findAll({ search, role, page, limit });
-  }
-
   @Patch('admin/:id/status')
   @Permissions('user.manage')
   updateStatus(

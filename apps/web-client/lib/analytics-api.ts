@@ -33,15 +33,6 @@ export type Mastery = {
   updated_at: string | null;
 };
 
-export type MasteryHistory = {
-  dimension: "part" | "grammar_topic";
-  series: {
-    dimension_id: number;
-    name: string;
-    points: { t: string; mastery_pct: number; n_answers: number; attempt_id: string }[];
-  }[];
-};
-
 /** `n_answers` chỉ có ở `listening`/`reading` (số câu của kỹ năng đó), không có ở `total`. */
 export type ScoreRange = { point: number; low: number; high: number; n_answers?: number };
 
@@ -74,13 +65,6 @@ export type PredictionHistory = {
 };
 
 export type ErrorType ="knowledge_gap" | "guess_careless" | "slip" | "slow_correct";
-
-export const ERROR_TYPE_LABEL: Record<ErrorType, string> = {
-  knowledge_gap: "Hổng kiến thức",
-  guess_careless: "Đoán / ẩu",
-  slip: "Sơ suất",
-  slow_correct: "Đúng nhưng chậm",
-};
 
 export type Recurring = { dimension_id: number; name: string; wrong_in_last_10: number };
 
@@ -164,16 +148,6 @@ async function getJson<T>(path: string, mock: () => T): Promise<T> {
 }
 
 export const getMastery = () => getJson<Mastery>("/mastery", () => mocks.mastery);
-
-export function getMasteryHistory(
-  dimension: "part" | "grammar_topic",
-  opts: { ids?: number[]; days?: number } = {},
-) {
-  const q = new URLSearchParams({ dimension });
-  if (opts.ids?.length) q.set("ids", opts.ids.join(","));
-  if (opts.days) q.set("days", String(opts.days));
-  return getJson<MasteryHistory>(`/mastery/history?${q}`, () => mocks.history(dimension));
-}
 
 export function getPrediction(target?: number | null) {
   const q = target ? `?target=${target}` : "";

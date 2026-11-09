@@ -32,11 +32,6 @@ export class TaxonomyController {
     return this.taxonomyService.findAllParts(examId ? +examId : undefined);
   }
 
-  @Get('question-types')
-  getQuestionTypes() {
-    return this.taxonomyService.findAllQuestionTypes();
-  }
-
   @Get('question-formats')
   getQuestionFormats() {
     return this.taxonomyService.findAllQuestionFormats();

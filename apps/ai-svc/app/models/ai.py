@@ -10,31 +10,6 @@ from app.core.database import Base
 # schema content_svc — giữ đúng ranh giới service dù cùng chung 1 Postgres instance.
 
 
-class AiErrorAnalysis(Base):
-    __tablename__ = "ai_error_analyses"
-
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    attempt_answer_id = Column(UUID(as_uuid=True), nullable=False, index=True)
-    user_id = Column(UUID(as_uuid=True), nullable=False, index=True)
-    error_type = Column(String(100))
-    ai_explanation = Column(Text)
-    retrieved_context_ids = Column(ARRAY(UUID(as_uuid=True)))
-    model_used = Column(String(50))
-    created_at = Column(TIMESTAMP(timezone=False), server_default=func.now())
-
-
-class LearningRoadmap(Base):
-    __tablename__ = "learning_roadmaps"
-
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id = Column(UUID(as_uuid=True), nullable=False, index=True)
-    exam_id = Column(String(20))
-    goal_score = Column(String(20))
-    generated_plan = Column(JSONB)
-    status = Column(String(20), default="active")  # active, completed, replaced
-    created_at = Column(TIMESTAMP(timezone=False), server_default=func.now())
-
-
 class RecommendationLog(Base):
     __tablename__ = "recommendation_logs"
 

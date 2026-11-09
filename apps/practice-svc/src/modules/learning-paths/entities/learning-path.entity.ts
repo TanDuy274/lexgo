@@ -32,9 +32,6 @@ export class LearningPath {
   @Column({ name: 'end_date', type: 'date', nullable: true })
   endDate!: Date;
 
-  @Column({ name: 'ai_prompt_reference', type: 'text', nullable: true })
-  aiPromptReference!: string;
-
   @Column({ name: 'ai_model_version', length: 50, nullable: true })
   aiModelVersion!: string;
 

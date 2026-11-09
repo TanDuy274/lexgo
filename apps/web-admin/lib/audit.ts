@@ -45,7 +45,6 @@ const RULES: Rule[] = [
   [/^content-svc POST \/questions\/?$/, "Tạo câu hỏi"],
   [/^content-svc PATCH \/questions\/:id$/, "Sửa câu hỏi"],
   [/^content-svc DELETE \/questions\/:id$/, "Xóa câu hỏi"],
-  [/^content-svc PATCH \/passages\/:id\/review$/, review("đoạn văn")],
   [/^content-svc POST \/passages\/?$/, "Tạo đoạn văn"],
   [/^content-svc PATCH \/passages\/:id$/, "Sửa đoạn văn"],
   [/^content-svc DELETE \/passages\/:id$/, "Xóa đoạn văn"],

@@ -208,18 +208,6 @@ export class TestsController {
   }
 
   /**
-   * GET /tests/:id/publish-check
-   * Danh sách lỗi chặn publish (rỗng = publish được).
-   * Quyền: admin, content_manager
-   */
-  @Get(':id/publish-check')
-  @UseGuards(JwtAuthGuard, PermissionsGuard)
-  @Permissions('test.manage')
-  publishCheck(@Param('id', ParseUUIDPipe) id: string) {
-    return this.testsService.publishCheck(id);
-  }
-
-  /**
    * DELETE /tests/:id
    * Soft delete đề thi.
    * Quyền: admin
@@ -275,20 +263,5 @@ export class TestsController {
     @Body() dto: ReorderQuestionsDto,
   ) {
     return this.testsService.reorderQuestions(id, dto);
-  }
-
-  /**
-   * DELETE /tests/:id/questions/:questionId
-   * Gỡ câu hỏi khỏi đề thi.
-   * Quyền: admin, content_manager
-   */
-  @Delete(':id/questions/:questionId')
-  @UseGuards(JwtAuthGuard, PermissionsGuard)
-  @Permissions('test.manage')
-  removeQuestion(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Param('questionId', ParseUUIDPipe) questionId: string,
-  ) {
-    return this.testsService.removeQuestion(id, questionId);
   }
 }

@@ -875,42 +875,6 @@ export class TestsService {
   // REMOVE QUESTION
   // ──────────────────────────────────────────────
 
-  /**
-   * Xóa câu hỏi khỏi đề và compact lại order_no liên tục.
-   */
-  async removeQuestion(id: string, questionId: string) {
-    const test = await this.testRepo.findOne({ where: { id } });
-    if (!test) throw new NotFoundException(`Test ${id} not found`);
-    this._assertEditable(test);
-
-    const pivot = await this.testQuestionRepo.findOne({
-      where: { testId: id, questionId },
-    });
-    if (!pivot) {
-      throw new NotFoundException(
-        `Question ${questionId} không có trong đề thi này`,
-      );
-    }
-
-    await this.testQuestionRepo.delete({ testId: id, questionId });
-
-    // Compact lại order_no
-    const remaining = await this.testQuestionRepo.find({
-      where: { testId: id },
-      order: { orderNo: 'ASC' },
-    });
-    for (let i = 0; i < remaining.length; i++) {
-      remaining[i].orderNo = i + 1;
-    }
-    if (remaining.length > 0) {
-      await this.testQuestionRepo.save(remaining);
-    }
-
-    await this._refreshDerived(id);
-
-    return { message: 'Question removed from test', testId: id, questionId };
-  }
-
   /** Gỡ nhiều câu khỏi đề nháp rồi đánh lại số liên tục. */
   async removeQuestions(id: string, questionIds: string[]) {
     const test = await this.testRepo.findOne({ where: { id } });

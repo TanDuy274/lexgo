@@ -26,13 +26,10 @@ DECLARE
     'analytics_svc.score_predictions',
     'analytics_svc.skill_mastery',
     'analytics_svc.skill_mastery_history',
-    'analytics_svc.user_format_stats',
     'analytics_svc.user_skill_stats',
     -- ai-svc
-    'ai_svc.ai_error_analyses',
     'ai_svc.ai_generation_jobs',
     'ai_svc.ai_label_feedback',
-    'ai_svc.learning_roadmaps',
     'ai_svc.recommendation_logs',
     -- content-svc: tiến độ học từ vựng và nghe chép của người học
     'content_svc.user_vocabulary_progress',

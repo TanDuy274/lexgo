@@ -25,7 +25,6 @@ import { UattemptsService } from './attempts.service';
 import type { SubmitAttemptDto } from './dto/submit-attempt.dto';
 import type { Attempt } from './entities/attempt.entity';
 import type { AttemptAnswer } from './entities/attempt-answer.entity';
-import type { AttemptAnswerGrading } from './entities/attempt-answer-grading.entity';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const TEST = '22222222-2222-4222-8222-222222222222';
@@ -143,9 +142,6 @@ function world(content: Reply[] = [json(200, grading())]) {
     }),
     find: jest.fn(() => Promise.resolve(answers)),
   };
-  const gradingRepo = {
-    create: jest.fn((x: Partial<AttemptAnswerGrading>) => ({ ...x })),
-  };
   const manager = {
     save: jest.fn((entity: { name: string }, rows: unknown[]) => {
       saved.push({ entity: entity.name, rows });
@@ -166,7 +162,6 @@ function world(content: Reply[] = [json(200, grading())]) {
     dataSource as unknown as DataSource,
     attemptRepo as unknown as Repository<Attempt>,
     answerRepo as unknown as Repository<AttemptAnswer>,
-    gradingRepo as unknown as Repository<AttemptAnswerGrading>,
   );
   const service = new UattemptsService(
     attemptRepo as unknown as Repository<Attempt>,
@@ -418,30 +413,16 @@ describe('F9 – Nộp bài và chấm đáp án', () => {
         skill: 'listening',
         pool: 'practice',
       });
-      const g = w
-        .savedOf('AttemptAnswerGrading')
-        .find(
-          (r) => (r as { attemptAnswer: AttemptAnswer }).attemptAnswer === q1,
-        );
-      expect(g).toMatchObject({
-        rawScore: 1,
-        maxRawScore: 1,
-        feedback: 'Correct',
-      });
+      // Trắc nghiệm không ghi attempt_answer_gradings (bảng dành cho câu chấm chủ quan, NFR-4)
+      expect(w.savedOf('AttemptAnswerGrading')).toHaveLength(0);
     });
 
-    it('UTCID14: chọn sai nhãn → sai, điểm câu 0', async () => {
+    it('UTCID14: chọn sai nhãn → sai', async () => {
       const w = world();
       await w.service.submitAttempt(dto(), USER);
 
       const q2 = answerOf(w, 'q2');
       expect(q2.isCorrect).toBe(false);
-      const g = w
-        .savedOf('AttemptAnswerGrading')
-        .find(
-          (r) => (r as { attemptAnswer: AttemptAnswer }).attemptAnswer === q2,
-        );
-      expect(g).toMatchObject({ rawScore: 0, feedback: 'Incorrect' });
     });
 
     it('UTCID15: bỏ trống câu → tính là sai', async () => {
@@ -482,7 +463,7 @@ describe('F9 – Nộp bài và chấm đáp án', () => {
       );
 
       expect(answerOf(w, 'q2').isCorrect).toBeUndefined();
-      expect(w.savedOf('AttemptAnswerGrading')).toHaveLength(1);
+      expect(answerOf(w, 'q1').isCorrect).toBe(true);
       const detailed = (
         res.scores as { detailedAnswers: { questionId: string }[] }
       ).detailedAnswers;

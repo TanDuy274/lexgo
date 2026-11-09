@@ -14,7 +14,7 @@ import { TestPassage } from './test-passage.entity';
  *
  * - type: full_test | mini_test | part_practice (khớp với schema DB v4)
  * - Quan hệ với Question qua pivot entity TestQuestion (giữ thêm order_no).
- * - totalQuestions: tự cập nhật trong service sau mỗi addQuestions/removeQuestion.
+ * - totalQuestions: tự cập nhật trong service sau mỗi addQuestions/removeQuestions.
  */
 @Entity('tests', { schema: 'content_svc' })
 export class Test {

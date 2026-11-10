@@ -203,6 +203,7 @@ describe('F10 – Phiên đăng nhập và mật khẩu', () => {
         jwt as unknown as JwtService,
         mail as unknown as MailService,
         rateLimit,
+        { forRoles: () => Promise.resolve(['practice.submit']) } as never,
       );
     service = makeService(AuthService);
   });

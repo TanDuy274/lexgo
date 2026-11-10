@@ -15,6 +15,7 @@ import {
   Dumbbell,
   Lock,
   ScrollText,
+  KeyRound,
 } from "lucide-react";
 
 import {
@@ -34,6 +35,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { LogoMark } from "@/components/lexgo/logo";
 import { fetchApi } from "@/lib/api";
 import { useCurrentUser, roleLabel } from "@/lib/current-user";
+import { can, pagePermission } from "@/lib/permissions";
 
 type Item = {
   title: string;
@@ -41,11 +43,10 @@ type Item = {
   icon: ComponentType<{ className?: string }>;
   /** Khóa số lượng chờ duyệt hiện cạnh mục */
   badge?: "questions" | "vocabulary";
-  /** Chỉ hiện với admin (backend cũng chặn vai trò khác) */
-  adminOnly?: boolean;
 };
 
-// Menu 8 mục theo docs/pham_vi_admin.md §2, thêm "Nhật ký quản trị" (FR-25, chỉ admin)
+// Menu 8 mục theo docs/pham_vi_admin.md §2, thêm "Phân quyền" và "Nhật ký quản trị" (FR-25).
+// Mục chỉ hiện khi có quyền mở trang (lib/permissions.ts); backend vẫn tự kiểm quyền.
 const groups: { label?: string; items: Item[] }[] = [
   { items: [{ title: "Tổng quan", url: "/dashboard", icon: LayoutDashboard }] },
   {
@@ -73,7 +74,8 @@ const groups: { label?: string; items: Item[] }[] = [
     items: [
       { title: "Người dùng", url: "/dashboard/users", icon: Users },
       { title: "Phân loại", url: "/dashboard/taxonomy", icon: Tags },
-      { title: "Nhật ký quản trị", url: "/dashboard/audit-logs", icon: ScrollText, adminOnly: true },
+      { title: "Phân quyền", url: "/dashboard/roles", icon: KeyRound },
+      { title: "Nhật ký quản trị", url: "/dashboard/audit-logs", icon: ScrollText },
     ],
   },
 ];
@@ -137,12 +139,21 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent className="px-2 group-data-[collapsible=icon]:px-0">
-        {groups.map((group, gi) => (
+        {groups
+          .map((group) => ({
+            ...group,
+            items: group.items.filter((item) => {
+              const perm = pagePermission(item.url);
+              return !perm || can(user, perm);
+            }),
+          }))
+          .filter((group) => group.items.length > 0)
+          .map((group, gi) => (
           <SidebarGroup key={group.label ?? gi}>
             {group.label && <SidebarGroupLabel>{group.label}</SidebarGroupLabel>}
             <SidebarGroupContent>
               <SidebarMenu>
-                {group.items.filter((item) => !item.adminOnly || user?.roles.includes("admin")).map((item) => {
+                {group.items.map((item) => {
                   const count = item.badge ? pending[item.badge] : undefined;
                   return (
                     <SidebarMenuItem key={item.url}>

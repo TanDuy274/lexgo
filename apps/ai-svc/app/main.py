@@ -40,7 +40,6 @@ add_missing_columns()
 
 app.include_router(explain.router, tags=["ai-explain"])
 app.include_router(roadmap.router, prefix="/roadmaps", tags=["ai-roadmap"])
-app.include_router(roadmap.recommendation_router, prefix="/recommendations", tags=["ai-recommendation"])
 app.include_router(generate.router, prefix="/generate", tags=["ai-generate"])
 app.include_router(rag.router, prefix="/rag", tags=["ai-rag"])
 app.include_router(assist.router, prefix="/assist", tags=["ai-assist"])

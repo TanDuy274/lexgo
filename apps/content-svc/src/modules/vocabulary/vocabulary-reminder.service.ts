@@ -7,6 +7,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { UserVocabularyProgress } from './entities/user-vocabulary-progress.entity';
+import { internalSecret } from '../../common/internal-call';
 
 const CHECK_EVERY_MS = 30 * 60 * 1000;
 const FIRST_CHECK_AFTER_MS = 60 * 1000;
@@ -91,7 +92,7 @@ export class VocabularyReminderService
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-internal-secret': process.env.INTERNAL_SECRET ?? '',
+        'x-internal-secret': internalSecret(),
       },
       body: JSON.stringify({
         userId,

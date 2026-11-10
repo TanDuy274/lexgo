@@ -23,7 +23,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.core.auth import get_current_user
+from app.core.auth import require_permission
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.llm_client import llm_client
@@ -33,7 +33,6 @@ from app.schemas.generation import (
     GenerateQuestionRequest,
     GenerateJobResponse,
     GenerateJobStatusResponse,
-    GenerateTestAudioRequest,
     GenerateVocabularyRequest,
     GenerateVocabularyAudioRequest,
 )
@@ -48,16 +47,8 @@ STUCK_AFTER = timedelta(minutes=30)
 GROUP_PARTS = ("P3", "P4", "P6", "P7")
 
 
-def require_staff(user: dict = Depends(get_current_user)) -> dict:
-    if not {"admin", "content_manager"} & set(user.get("roles") or []):
-        raise HTTPException(status_code=403, detail="Chỉ quản trị viên / người soạn nội dung dùng được chức năng sinh bằng AI")
-    return user
-
-
-def require_admin(user: dict = Depends(get_current_user)) -> dict:
-    if "admin" not in (user.get("roles") or []):
-        raise HTTPException(status_code=403, detail="Chỉ quản trị viên")
-    return user
+# RBAC theo quyền (claim `permissions` của JWT, ma trận vai trò–quyền ở user-svc)
+require_staff = require_permission("ai.generate")
 
 
 async def _enqueue(db: Session, job: AiGenerationJob) -> GenerateJobResponse:
@@ -132,17 +123,6 @@ async def trigger_generate_batch(
         job.batch_id = batch_id
         job_ids.append(str((await _enqueue(db, job)).job_id))
     return {"batch_id": str(batch_id), "job_ids": job_ids}
-
-
-@router.post("/test-audio", response_model=GenerateJobResponse, status_code=202)
-async def trigger_generate_test_audio(
-    payload: GenerateTestAudioRequest,
-    db: Session = Depends(get_db),
-    _: dict = Depends(require_staff),
-):
-    """Ghép audio cả đề (tốn TTS): chỉ admin / người soạn."""
-    return await _enqueue(db, AiGenerationJob(
-        job_type="generate_test_audio", input_payload=payload.model_dump(mode="json"), status="queued"))
 
 
 @router.post("/vocabulary", response_model=GenerateJobResponse, status_code=202)
@@ -386,21 +366,3 @@ def report_photo_download(payload: PhotoDownloadRequest, _: dict = Depends(requi
     stock_photos.trigger_download(payload.download_location)
 
 
-# ---------------------------------------------------------------------------
-# Kiểm trùng: tạo embedding cho câu cũ
-# ---------------------------------------------------------------------------
-
-@router.post("/embeddings/backfill")
-async def backfill_embeddings(limit: int = Query(50, ge=1, le=200), _: dict = Depends(require_admin)):
-    """Tạo embedding cho tối đa `limit` câu chưa có, để kiểm trùng câu AI sinh với ngân hàng. Gọi lại tới khi remaining = 0."""
-    data = await content_client.questions_without_embedding(limit)
-    items = []
-    for q in data.get("items") or []:
-        try:
-            items.append({"id": q["id"], "embedding": await asyncio.to_thread(llm_client.embed, q["text"])})
-        except Exception as exc:
-            logger.warning("Không tạo được embedding cho câu %s: %s", q["id"], exc)
-            break  # thường là hết lượt: dừng, lần gọi sau làm tiếp
-    for k in range(0, len(items), 50):
-        await content_client.set_embeddings(items[k:k + 50])
-    return {"embedded": len(items), "remaining": max(int(data.get("remaining") or 0) - len(items), 0)}

@@ -1,4 +1,4 @@
-from app.models.analytics import UserSkillStat, UserFormatStat, ScorePrediction
+from app.models.analytics import UserSkillStat, ScorePrediction
 from app.models.mastery import (
     AnswerEvent,
     SkillMastery,
@@ -9,7 +9,6 @@ from app.models.mastery import (
 
 __all__ = [
     "UserSkillStat",
-    "UserFormatStat",
     "ScorePrediction",
     "AnswerEvent",
     "SkillMastery",

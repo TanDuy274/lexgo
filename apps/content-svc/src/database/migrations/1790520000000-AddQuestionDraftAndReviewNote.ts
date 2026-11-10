@@ -5,9 +5,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * admin trả lại phải ghi lý do (review_note), người soạn thấy lý do trong trình soạn.
  * Thêm group_order: thứ tự câu trong nhóm, không phụ thuộc đề.
  */
-export class AddQuestionDraftAndReviewNote1790520000000
-  implements MigrationInterface
-{
+export class AddQuestionDraftAndReviewNote1790520000000 implements MigrationInterface {
   name = 'AddQuestionDraftAndReviewNote1790520000000';
 
   public async up(q: QueryRunner): Promise<void> {

@@ -24,7 +24,12 @@ const COOKIE_BASE = {
 };
 
 /** Payload access token (JwtAuthGuard gắn vào req.user) */
-type JwtUser = { sub: string; username: string; roles?: string[] };
+type JwtUser = {
+  sub: string;
+  username: string;
+  roles?: string[];
+  permissions?: string[];
+};
 /** Cặp token user-svc trả về (login, verify-email, change-password) */
 type AuthTokens = {
   accessToken: string;
@@ -34,11 +39,7 @@ type AuthTokens = {
 
 /** Địa chỉ web người dùng mở (redirect sau xác minh email / đăng nhập Google) */
 const appUrl = () =>
-  (
-    process.env.APP_PUBLIC_URL ??
-    process.env.FE_URL ??
-    'http://localhost'
-  ).replace(/\/+$/, '');
+  (process.env.APP_PUBLIC_URL || 'http://localhost').replace(/\/+$/, '');
 
 // ─── Đăng nhập Google (OAuth 2.0 Authorization Code, docs/auth/AUTH_DESIGN.md §6) ───
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -369,7 +370,7 @@ export class AuthController {
       if (error instanceof HttpException) statusCode = error.getStatus();
       throw error;
     } finally {
-      if (user.roles?.some((r) => r === 'admin' || r === 'content_manager')) {
+      if (AuditService.isStaff(user)) {
         const { ip, userAgent } = AuditService.context(req);
         this.audit.send({
           actorId: user.sub,

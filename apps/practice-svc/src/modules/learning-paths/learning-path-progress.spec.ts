@@ -273,6 +273,7 @@ async function rejection(p: Promise<unknown>): Promise<unknown> {
 }
 
 beforeEach(() => {
+  process.env.INTERNAL_SECRET = 'test-internal-secret';
   jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
   jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
   jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
@@ -672,7 +673,7 @@ describe('F14 – Cập nhật tiến độ lộ trình', () => {
       expect(init.method).toBe('POST');
       expect(
         (init.headers as Record<string, string>)['x-internal-secret'],
-      ).toBeTruthy();
+      ).toBe('test-internal-secret');
       expect(JSON.parse(init.body as string)).toEqual({
         user_id: USER,
         goal_id: GOAL,
@@ -686,28 +687,25 @@ describe('F14 – Cập nhật tiến độ lộ trình', () => {
       });
     });
 
-    it.failing(
-      'UTCID23: lộ trình chẩn đoán không có mục tiêu điểm → không gọi ai-svc, replanRequested = false',
-      async () => {
-        const w = diagnostic({ targetScore: null });
-        const res = await w.service.recordProgress({
-          userId: USER,
-          scope: 'full',
-          mastery: [],
-        });
-        await flush();
+    it('UTCID23: lộ trình chẩn đoán không có mục tiêu điểm → không gọi ai-svc, replanRequested = false', async () => {
+      const w = diagnostic({ targetScore: null });
+      const res = await w.service.recordProgress({
+        userId: USER,
+        scope: 'full',
+        mastery: [],
+      });
+      await flush();
 
-        expect(w.path.status).toBe('completed');
-        expect(w.aiCalls).toHaveLength(0);
-        // DEF-F14-01: C4 vẫn trả replanRequested = true dù requestReplan() bỏ qua vì thiếu target_score
-        expect(res).toEqual({
-          ...EMPTY,
-          moduleCompleted: true,
-          pathCompleted: true,
-          replanRequested: false,
-        });
-      },
-    );
+      expect(w.path.status).toBe('completed');
+      expect(w.aiCalls).toHaveLength(0);
+      // DEF-F14-01 (đã sửa): trước đây vẫn trả replanRequested = true dù requestReplan() bỏ qua vì thiếu target_score
+      expect(res).toEqual({
+        ...EMPTY,
+        moduleCompleted: true,
+        pathCompleted: true,
+        replanRequested: false,
+      });
+    });
 
     it('UTCID24: ai-svc trả 503 → thử lại 1 lần sau 5 giây', async () => {
       jest.useFakeTimers();

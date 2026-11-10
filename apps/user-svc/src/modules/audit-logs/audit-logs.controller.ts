@@ -10,8 +10,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../../common/guards/roles.guard';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { PermissionsGuard } from '../../common/guards/permissions.guard';
+import { Permissions } from '../../common/decorators/permissions.decorator';
 import { AuditLogsService } from './audit-logs.service';
 import { AuditLogQueryDto, CreateAuditLogDto } from './dto/audit-log.dto';
 
@@ -20,10 +20,10 @@ import { AuditLogQueryDto, CreateAuditLogDto } from './dto/audit-log.dto';
 export class AuditLogsController {
   constructor(private readonly auditLogs: AuditLogsService) {}
 
-  /** GET /audit-logs — trang "Nhật ký quản trị" (chỉ admin) */
+  /** GET /audit-logs — trang "Nhật ký quản trị" (quyền audit.view) */
   @Get()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('audit.view')
   findAll(@Query() q: AuditLogQueryDto) {
     return this.auditLogs.findAll(q);
   }

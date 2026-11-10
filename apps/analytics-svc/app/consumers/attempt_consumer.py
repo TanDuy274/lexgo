@@ -79,7 +79,11 @@ def _parse_submitted_at(value) -> datetime:
     if value:
         try:
             dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-            return dt.replace(tzinfo=None)  # cột TIMESTAMP WITHOUT TIME ZONE, coi như UTC
+            # Cột TIMESTAMP WITHOUT TIME ZONE lưu giờ UTC: có múi giờ thì đổi sang UTC trước khi bỏ tzinfo
+            # (DEF-F12-01: trước đây bỏ thẳng +07:00 nên 10:00 giờ VN bị lưu thành 10:00 UTC, lệch 7 tiếng)
+            if dt.tzinfo is not None:
+                dt = dt.astimezone(timezone.utc)
+            return dt.replace(tzinfo=None)
         except ValueError:
             pass
     return datetime.utcnow()
@@ -91,6 +95,14 @@ def _normalize_grammar_ids(ans: dict) -> list[int]:
         single = ans.get("grammarTopicId")
         ids = [single] if single else []
     return sorted({g for g in ids if g is not None})
+
+
+def _normalize_vocab_ids(ans: dict) -> list[int]:
+    ids = ans.get("vocabTopicIds")
+    if not ids:
+        single = ans.get("vocabTopicId")
+        ids = [single] if single else []
+    return sorted({v for v in ids if v is not None})
 
 
 async def handle_message(message: aio_pika.IncomingMessage):
@@ -231,7 +243,8 @@ async def _handle(message: aio_pika.IncomingMessage):
 
             grammar_ids = _normalize_grammar_ids(ans)
             format_ids = sorted({int(f) for f in (ans.get("formatIds") or []) if isinstance(f, int) or str(f).isdigit()})
-            vocab_id = ans.get("vocabTopicId")
+            # Mọi chủ đề từ vựng của câu (event cũ chỉ có vocabTopicId = chủ đề đầu tiên)
+            vocab_ids = _normalize_vocab_ids(ans)
             difficulty = ans.get("difficulty")
             is_correct = bool(ans.get("isCorrect", False))
             time_spent = ans.get("timeSpentSeconds", 0)
@@ -241,8 +254,8 @@ async def _handle(message: aio_pika.IncomingMessage):
             keys_to_track = [(part_id, None, None, None)]
             for gid in grammar_ids:
                 keys_to_track.append((part_id, gid, None, None))
-            if vocab_id:
-                keys_to_track.append((part_id, None, vocab_id, None))
+            for vid in vocab_ids:
+                keys_to_track.append((part_id, None, vid, None))
             if difficulty:
                 keys_to_track.append((part_id, None, None, difficulty))
 

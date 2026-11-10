@@ -20,6 +20,8 @@ export class VocabularyAudioVariants1790630000000 implements MigrationInterface 
   }
 
   public async down(q: QueryRunner): Promise<void> {
-    await q.query(`ALTER TABLE "content_svc"."vocabulary" DROP COLUMN "audio_variants"`);
+    await q.query(
+      `ALTER TABLE "content_svc"."vocabulary" DROP COLUMN "audio_variants"`,
+    );
   }
 }

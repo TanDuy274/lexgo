@@ -4,6 +4,7 @@
  * lưu kèm vào attempt_answers, báo cáo / dashboard chỉ đọc bảng của practice-svc.
  */
 import { Logger } from '@nestjs/common';
+import { internalSecret } from '../internal-call';
 
 const CONTENT_SVC_URL =
   process.env.CONTENT_SVC_URL ?? 'http://content-svc:3002';
@@ -48,8 +49,7 @@ export class ContentSvcError extends Error {
 function headers() {
   return {
     'Content-Type': 'application/json',
-    'x-internal-secret':
-      process.env.INTERNAL_SECRET ?? 'lexgo-internal-secret-2026',
+    'x-internal-secret': internalSecret(),
   };
 }
 

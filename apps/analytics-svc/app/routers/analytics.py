@@ -1,145 +1,21 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.core.auth import get_current_user, require_self_or_internal
+from app.core.auth import require_self_or_internal
 from app.core.database import get_db
-from app.models.analytics import UserSkillStat, UserFormatStat, ScorePrediction
-from app.schemas.analytics import UserSkillStatOut, UserFormatStatOut, ScorePredictionOut
+from app.models.analytics import UserSkillStat, ScorePrediction
+from app.schemas.analytics import UserSkillStatOut
 from app.services.wma import compute_wma_total
 from app.services.aggregates import get_grammar_topic_names
 
 router = APIRouter()
 
 
-@router.get("/platform/summary")
-def get_platform_summary(
-    db: Session = Depends(get_db),
-    payload: dict = Depends(get_current_user),
-):
-    """
-    Chỉ admin mới xem được số liệu toàn nền tảng — trước đây endpoint này không có bất kỳ
-    kiểm tra quyền nào (lộ qua cả gateway lẫn Traefik public), ai cũng gọi được.
-    Platform-wide analytics summary for admin dashboard.
-    """
-    if "admin" not in (payload.get("roles") or []):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Chỉ admin mới được xem số liệu toàn nền tảng",
-        )
-
-    import datetime
-    from sqlalchemy import func, text
-
-    total_students = db.query(func.count(func.distinct(UserSkillStat.user_id))).scalar() or 0
-    total_attempts = db.query(func.sum(UserSkillStat.total_attempts)).scalar() or 0
-
-    scores = db.query(ScorePrediction).all()
-    avg_score = 0
-    if scores:
-        totals = [s.predicted_scores.get('total', 0) for s in scores if isinstance(s.predicted_scores, dict)]
-        if totals:
-            avg_score = round(sum(totals) / len(totals))
-
-    today = datetime.datetime.utcnow().date()
-    days_map = {0: "T2", 1: "T3", 2: "T4", 3: "T5", 4: "T6", 5: "T7", 6: "CN"}
-    daily_trend = []
-
-    for i in range(6, -1, -1):
-        target_date = today - datetime.timedelta(days=i)
-        day_str = days_map.get(target_date.weekday(), "N/A")
-        preds_count = db.query(func.count(ScorePrediction.id)).filter(
-            func.date(ScorePrediction.predicted_at) == target_date
-        ).scalar() or 0
-
-        daily_trend.append({
-            "date": target_date.strftime("%d/%m"),
-            "day": day_str,
-            "attempts": preds_count
-        })
-
-    dist = {"0-200": 0, "201-400": 0, "401-600": 0, "601-800": 0, "801-990": 0}
-    for s in scores:
-        if isinstance(s.predicted_scores, dict):
-            t = s.predicted_scores.get('total', 0)
-            if t <= 200:
-                dist["0-200"] += 1
-            elif t <= 400:
-                dist["201-400"] += 1
-            elif t <= 600:
-                dist["401-600"] += 1
-            elif t <= 800:
-                dist["601-800"] += 1
-            else:
-                dist["801-990"] += 1
-
-    score_distribution = [
-        {"range": k, "count": v} for k, v in dist.items()
-    ]
-
-    part_stats_raw = (
-        db.query(
-            UserSkillStat.part_id,
-            func.avg(UserSkillStat.accuracy).label("avg_acc"),
-            func.sum(UserSkillStat.total_attempts).label("total_att")
-        )
-        .filter(UserSkillStat.grammar_topic_id.is_(None), UserSkillStat.vocab_topic_id.is_(None))
-        .group_by(UserSkillStat.part_id)
-        .order_by(text("avg_acc ASC"))
-        .all()
-    )
-
-    part_names = {
-        1: "Part 1: Photographs",
-        2: "Part 2: Question-Response",
-        3: "Part 3: Conversations",
-        4: "Part 4: Talks",
-        5: "Part 5: Incomplete Sentences",
-        6: "Part 6: Text Completion",
-        7: "Part 7: Reading Comprehension"
-    }
-
-    weakest_parts = []
-    for r in part_stats_raw:
-        pid = r[0]
-        acc = round(float(r[1] or 0), 1)
-        att = int(r[2] or 0)
-        weakest_parts.append({
-            "partId": pid,
-            "name": part_names.get(pid, f"Part {pid}"),
-            "avgAccuracy": acc,
-            "totalAttempts": att
-        })
-
-    return {
-        "totalStudents": total_students,
-        "totalAttempts": total_attempts,
-        "averageScore": avg_score,
-        "dailyTrend": daily_trend,
-        "scoreDistribution": score_distribution,
-        "weakestParts": weakest_parts
-    }
-
-
 @router.get("/{user_id}/skill-stats", response_model=list[UserSkillStatOut], dependencies=[Depends(require_self_or_internal)])
 def get_skill_stats(user_id: uuid.UUID, db: Session = Depends(get_db)):
     return db.query(UserSkillStat).filter(UserSkillStat.user_id == user_id).all()
-
-
-@router.get("/{user_id}/format-stats", response_model=list[UserFormatStatOut], dependencies=[Depends(require_self_or_internal)])
-def get_format_stats(user_id: uuid.UUID, db: Session = Depends(get_db)):
-    return db.query(UserFormatStat).filter(UserFormatStat.user_id == user_id).all()
-
-
-@router.get("/{user_id}/score-predictions", response_model=list[ScorePredictionOut], dependencies=[Depends(require_self_or_internal)])
-def get_score_predictions(user_id: uuid.UUID, db: Session = Depends(get_db)):
-    return (
-        db.query(ScorePrediction)
-        .filter(ScorePrediction.user_id == user_id)
-        .order_by(ScorePrediction.predicted_at.desc())
-        .all()
-    )
 
 
 @router.get("/{user_id}/dashboard-analytics", dependencies=[Depends(require_self_or_internal)])

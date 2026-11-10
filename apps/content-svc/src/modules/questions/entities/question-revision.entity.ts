@@ -26,7 +26,7 @@ export class QuestionRevision {
   content!: string;
 
   @Column({ name: 'audio_url', type: 'text', nullable: true })
-  audioUrl!: string;
+  audioUrl!: string | null;
 
   @Column({ type: 'text', nullable: true })
   explanation!: string;

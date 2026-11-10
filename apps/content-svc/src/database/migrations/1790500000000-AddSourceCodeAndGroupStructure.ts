@@ -87,7 +87,9 @@ export class AddSourceCodeAndGroupStructure1790500000000 implements MigrationInt
 
   public async down(q: QueryRunner): Promise<void> {
     await q.query(`DROP TABLE IF EXISTS "content_svc"."code_counters"`);
-    await q.query(`ALTER TABLE "content_svc"."passage_types" DROP COLUMN IF EXISTS "label_en"`);
+    await q.query(
+      `ALTER TABLE "content_svc"."passage_types" DROP COLUMN IF EXISTS "label_en"`,
+    );
     await q.query(`ALTER TABLE "content_svc"."passages"
       DROP COLUMN IF EXISTS "documents",
       DROP COLUMN IF EXISTS "speaker_count"`);

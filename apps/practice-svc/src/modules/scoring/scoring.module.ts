@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { UscoringController } from './scoring.controller';
 import { UscoringService } from './scoring.service';
 import { AttemptScore } from './entities/attempt-score.entity';
 import { ScoreConversionTable } from './entities/score-conversion-table.entity';
@@ -18,7 +17,6 @@ import { AttemptAnswerGrading } from '../attempts/entities/attempt-answer-gradin
       AttemptAnswerGrading,
     ]),
   ],
-  controllers: [UscoringController],
   providers: [UscoringService],
   exports: [UscoringService],
 })

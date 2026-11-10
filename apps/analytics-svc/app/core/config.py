@@ -11,7 +11,8 @@ class Settings(BaseSettings):
     rabbitmq_url: str
     # Lộ trình thích ứng: báo tiến độ cho practice-svc sau mỗi attempt (C4)
     practice_svc_url: str = "http://practice-svc:3003"
-    internal_secret: str = "lexgo-internal-secret-2026"
+    # Không có mặc định: thiếu INTERNAL_SECRET thì route nội bộ từ chối mọi request
+    internal_secret: str = ""
     # user-svc: thông báo trong ứng dụng (POST /notifications/internal)
     user_svc_url: str = "http://user-svc:3001"
     # Dữ liệu câu hỏi (tên chủ đề, kho của câu, số câu kho luyện) lấy qua API nội bộ content-svc,

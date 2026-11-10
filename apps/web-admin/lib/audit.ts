@@ -35,6 +35,7 @@ const RULES: Rule[] = [
   [/^auth POST \/change-password$/, "Đổi mật khẩu của mình"],
   [/^user-svc PATCH \/users\/admin\/:id\/status$/, (d) => (d.status === "locked" || d.status === "banned" ? "Khóa tài khoản" : "Mở khóa tài khoản")],
   [/^user-svc PATCH \/users\/admin\/:id\/role$/, (d) => `Đổi vai trò thành ${ROLE[String(d.role)] ?? d.role}`],
+  [/^user-svc PUT \/roles\/:id\/permissions$/, "Sửa quyền của vai trò"],
 
   [/^content-svc PATCH \/questions\/:id\/review$/, review("câu hỏi")],
   [/^content-svc PATCH \/questions\/pool$/, "Chuyển kho câu hỏi"],
@@ -44,7 +45,6 @@ const RULES: Rule[] = [
   [/^content-svc POST \/questions\/?$/, "Tạo câu hỏi"],
   [/^content-svc PATCH \/questions\/:id$/, "Sửa câu hỏi"],
   [/^content-svc DELETE \/questions\/:id$/, "Xóa câu hỏi"],
-  [/^content-svc PATCH \/passages\/:id\/review$/, review("đoạn văn")],
   [/^content-svc POST \/passages\/?$/, "Tạo đoạn văn"],
   [/^content-svc PATCH \/passages\/:id$/, "Sửa đoạn văn"],
   [/^content-svc DELETE \/passages\/:id$/, "Xóa đoạn văn"],
@@ -57,7 +57,6 @@ const RULES: Rule[] = [
   [/^content-svc POST \/tests\/:id\/autofill$/, "Tự điền câu vào đề"],
   [/^content-svc POST \/tests\/:id\/duplicate$/, "Nhân bản đề"],
   [/^content-svc POST \/tests\/:id\/release$/, "Phát hành đề"],
-  [/^content-svc POST \/tests\/generate-from-questions$/, "Tạo đề từ câu hỏi đã chọn"],
   [/^content-svc POST \/tests\/generate-targeted$/, "Tạo bài luyện theo chủ đề"],
   [/^content-svc POST \/tests\/?$/, "Tạo đề"],
   [/^content-svc PATCH \/tests\/:id$/, "Sửa đề"],

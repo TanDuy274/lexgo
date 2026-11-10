@@ -4,6 +4,7 @@ import {
   Column,
   CreateDateColumn,
   UpdateDateColumn,
+  Index,
 } from 'typeorm';
 
 export const KB_KINDS = ['grammar', 'strategy', 'vocabulary', 'tip'] as const;
@@ -16,6 +17,10 @@ export type KbStatus = (typeof KB_STATUSES)[number];
  * Vector tạo từ tiêu đề + nội dung + ví dụ + từ khóa (ai-svc /rag/embed), ghi lại model đã dùng.
  */
 @Entity('knowledge_bases')
+@Index('UQ_knowledge_bases_slug', ['slug'], {
+  unique: true,
+  where: 'slug IS NOT NULL',
+})
 export class KnowledgeBase {
   @PrimaryGeneratedColumn('uuid')
   id: string;

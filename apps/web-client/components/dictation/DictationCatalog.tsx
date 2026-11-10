@@ -23,9 +23,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { EmptyState } from "@/components/lexgo/empty-state";
 import { cn } from "@/lib/utils";
-import { PART_NAMES } from "@/lib/toeic";
+import { dictationHref, PART_NAMES } from "@/lib/toeic";
 import {
-  dictationHref,
   fetchDictationCatalog,
   resetDictationProgress,
   type DictationCatalogPart,

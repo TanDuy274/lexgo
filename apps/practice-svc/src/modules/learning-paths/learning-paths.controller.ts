@@ -13,7 +13,10 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { LearningPathsService } from './learning-paths.service';
-import type { DictationProgressPayload, ProgressPayload } from './learning-paths.service';
+import type {
+  DictationProgressPayload,
+  ProgressPayload,
+} from './learning-paths.service';
 import { InternalSecretGuard } from '../../common/guards/internal-secret.guard';
 
 @Controller('learning-paths')
@@ -70,25 +73,5 @@ export class LearningPathsController {
       throw new UnauthorizedException('Thiếu thông tin người dùng');
     }
     return this.learningPathsService.completeTaskManually(userId, taskId);
-  }
-
-  @Post('generate-review')
-  async generateReviewTest(
-    @Headers('x-user-id') userId: string,
-    @Body()
-    payload: { topicId?: number; partId?: number; type: 'grammar' | 'part' },
-  ) {
-    if (!userId) {
-      throw new InternalServerErrorException('Missing user id');
-    }
-    try {
-      return await this.learningPathsService.generateReviewTest(
-        userId,
-        payload,
-      );
-    } catch (err) {
-      console.error('Failed to generate review test:', err);
-      throw new InternalServerErrorException('Error generating review test');
-    }
   }
 }

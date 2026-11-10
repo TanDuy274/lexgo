@@ -14,7 +14,7 @@ import { TestPassage } from './test-passage.entity';
  *
  * - type: full_test | mini_test | part_practice (khớp với schema DB v4)
  * - Quan hệ với Question qua pivot entity TestQuestion (giữ thêm order_no).
- * - totalQuestions: tự cập nhật trong service sau mỗi addQuestions/removeQuestion.
+ * - totalQuestions: tự cập nhật trong service sau mỗi addQuestions/removeQuestions.
  */
 @Entity('tests', { schema: 'content_svc' })
 export class Test {
@@ -44,12 +44,19 @@ export class Test {
 
   /** Khung đề (Mini / tùy chỉnh / luyện Part); null với Full test → khung chuẩn */
   @Column({ type: 'jsonb', nullable: true })
-  blueprint!: { parts: Record<string, { questions?: number; groups?: number }> } | null;
+  blueprint!: {
+    parts: Record<string, { questions?: number; groups?: number }>;
+  } | null;
 
   @Column({ name: 'is_ai_generated', default: false })
   isAiGenerated!: boolean;
 
-  @Column({ name: 'difficulty', type: 'varchar', length: 20, default: 'medium' })
+  @Column({
+    name: 'difficulty',
+    type: 'varchar',
+    length: 20,
+    default: 'medium',
+  })
   difficulty!: string;
 
   @Column({
@@ -69,9 +76,15 @@ export class Test {
   deletedAt!: Date;
 
   /** Liên kết tới pivot entity chứa cả thứ tự câu hỏi */
-  @OneToMany(() => TestQuestion, (tq) => tq.test, { cascade: true, eager: false })
+  @OneToMany(() => TestQuestion, (tq) => tq.test, {
+    cascade: true,
+    eager: false,
+  })
   testQuestions!: TestQuestion[];
 
-  @OneToMany(() => TestPassage, (tp) => tp.test, { cascade: true, eager: false })
+  @OneToMany(() => TestPassage, (tp) => tp.test, {
+    cascade: true,
+    eager: false,
+  })
   testPassages!: TestPassage[];
 }

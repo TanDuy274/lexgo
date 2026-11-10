@@ -15,6 +15,7 @@ import {
 import { LearningPath } from './entities/learning-path.entity';
 import { LearningPathModule as LPModule } from './entities/learning-path-module.entity';
 import { LearningPathTask } from './entities/learning-path-task.entity';
+import { internalSecret, AI_SVC_URL } from '../../common/internal-call';
 
 /**
  * Lộ trình thích ứng — hợp đồng docs/api-contracts/adaptive-path.md (C3, C4, C5, C7, C8).
@@ -196,8 +197,13 @@ export class LearningPathsService {
             fail(`${tw}.reference_id (uuid) bắt buộc với ${t.task_type}`);
           }
           if (t.task_type === 'dictation') {
-            if (t.dimension_type !== 'part' || ![1, 2, 3, 4].includes(t.dimension_id)) {
-              fail(`${tw}: dictation cần dimension_type = part, dimension_id 1–4`);
+            if (
+              t.dimension_type !== 'part' ||
+              ![1, 2, 3, 4].includes(t.dimension_id)
+            ) {
+              fail(
+                `${tw}: dictation cần dimension_type = part, dimension_id 1–4`,
+              );
             }
             if (!t.dimension_name) fail(`${tw}.dimension_name bắt buộc`);
             if (!Number.isInteger(t.n_questions) || t.n_questions <= 0) {
@@ -364,8 +370,9 @@ export class LearningPathsService {
     const advance = await this.advanceIfModuleDone(path, module);
     result.moduleCompleted = advance !== 'none';
     result.pathCompleted = advance === 'path_completed';
+    // Cùng điều kiện với requestReplan(): thiếu target_score thì không gửi yêu cầu lập lại (DEF-F14-01)
     result.replanRequested =
-      result.pathCompleted && this.isDiagnosticPath(path);
+      result.pathCompleted && this.isDiagnosticPath(path) && !!path.targetScore;
 
     if (result.completedTaskIds.length || result.moduleCompleted) {
       this.logger.log(
@@ -395,7 +402,9 @@ export class LearningPathsService {
    * Task `dictation` đang mở (chặng in_progress) trùng đề + Part: ghi tiến độ vào score_achieved, đủ mốc
    * n_questions thì xong, rồi xét đóng chặng như C4.
    */
-  async recordDictationProgress(payload: DictationProgressPayload): Promise<ProgressResult> {
+  async recordDictationProgress(
+    payload: DictationProgressPayload,
+  ): Promise<ProgressResult> {
     const result: ProgressResult = {
       completedTaskIds: [],
       moduleCompleted: false,
@@ -569,7 +578,7 @@ export class LearningPathsService {
         daily_minutes: path.dailyMinutes,
       },
     };
-    const url = `${process.env.AI_SVC_URL ?? 'http://ai-svc:8000'}/roadmaps/internal/replan`;
+    const url = `${AI_SVC_URL}/roadmaps/internal/replan`;
 
     // Fire-and-forget: ai-svc trả 202 rồi tự chạy nền; lỗi chỉ log, lộ trình cũ vẫn dùng được.
     const send = () =>
@@ -577,8 +586,7 @@ export class LearningPathsService {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-internal-secret':
-            process.env.INTERNAL_SECRET ?? 'lexgo-internal-secret-2026',
+          'x-internal-secret': internalSecret(),
         },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(5000),
@@ -610,49 +618,5 @@ export class LearningPathsService {
       }
     };
     void attempt(1);
-  }
-
-  // ───────────────────────── Luồng cũ ─────────────────────────
-
-  async generateReviewTest(
-    userId: string,
-    payload: { topicId?: number; partId?: number; type: 'grammar' | 'part' },
-  ) {
-    // Determine payload for ai-svc
-    const aiPayload = {
-      exam_id: 1, // Default TOEIC
-      part_id: payload.partId || 5, // Default Part 5 for grammar if not specified
-      part_code: `P${payload.partId || 5}`,
-      count: 10,
-      difficulty: 'medium',
-      grammar_topic_ids:
-        payload.type === 'grammar' && payload.topicId ? [payload.topicId] : [],
-      vocab_topic_ids: [],
-      question_format_ids: [],
-      requested_by: userId,
-    };
-
-    try {
-      const response = await fetch('http://ai-svc:8000/generate/question', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(aiPayload),
-      });
-
-      if (!response.ok) {
-        throw new Error(
-          `Failed to generate review test: ${response.statusText}`,
-        );
-      }
-
-      const data = await response.json();
-      return {
-        success: true,
-        job_id: data.job_id,
-      };
-    } catch (err) {
-      console.error('Error generating review test:', err);
-      throw err;
-    }
   }
 }

@@ -17,6 +17,7 @@ import {
 import { toast } from "sonner";
 import { fetchApi } from "@/lib/api";
 import { useCurrentUser } from "@/lib/current-user";
+import { can } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -306,6 +307,8 @@ export function UserList() {
                   key={u.id}
                   user={u}
                   self={me?.sub === u.id}
+                  canManage={can(me, "user.manage")}
+                  meIsAdmin={!!me?.roles.includes("admin")}
                   busy={busyId === u.id}
                   onLock={() => setPending({ kind: "lock", user: u })}
                   onUnlock={() => setStatus(u, "active")}
@@ -340,9 +343,15 @@ function UserRow({
   onLock,
   onUnlock,
   onRole,
+  canManage,
+  meIsAdmin,
 }: {
   user: UserItem;
   self: boolean;
+  /** Quyền user.manage (khóa, đổi vai trò) */
+  canManage: boolean;
+  /** Chỉ admin đụng được tài khoản admin / gán vai trò admin (backend cũng chặn) */
+  meIsAdmin: boolean;
   busy: boolean;
   onLock: () => void;
   onUnlock: () => void;
@@ -387,7 +396,7 @@ function UserRow({
         {user.createdAt ? new Date(user.createdAt).toLocaleDateString("vi-VN") : "—"}
       </TableCell>
       <TableCell className="text-right">
-        {self ? null : (
+        {self || !canManage || (role === "admin" && !meIsAdmin) ? null : (
           <DropdownMenu>
             <DropdownMenuTrigger
               disabled={busy}
@@ -418,7 +427,7 @@ function UserRow({
               <DropdownMenuGroup>
                 <DropdownMenuLabel>Đổi vai trò</DropdownMenuLabel>
                 {(Object.keys(ROLES) as Role[])
-                  .filter((r) => r !== role)
+                  .filter((r) => r !== role && (r !== "admin" || meIsAdmin))
                   .map((r) => {
                     const Icon = ROLES[r].icon;
                     return (

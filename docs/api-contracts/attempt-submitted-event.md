@@ -23,7 +23,8 @@ NestJS `ClientProxy.emit` bọc payload thành `{"pattern": "attempt.submitted",
         "partId": 5,
         "grammarTopicId": 12,                  // GIỮ để không vỡ consumer cũ
         "grammarTopicIds": [12, 7],            // MỚI (F5): đủ mọi topic của câu
-        "vocabTopicId": 3,
+        "vocabTopicId": 3,                     // GIỮ để không vỡ consumer cũ
+        "vocabTopicIds": [3, 9],               // MỚI 09/11: đủ mọi chủ đề từ vựng của câu
         "formatIds": [2, 3],                   // MỚI 06/10: dạng câu (content-svc /internal/grading formatIds)
         "difficulty": "medium",                // easy | medium | hard
         "pool": "exam",                        // MỚI: exam | practice — kho của câu lúc chấm (content-svc /internal/grading)
@@ -38,6 +39,7 @@ NestJS `ClientProxy.emit` bọc payload thành `{"pattern": "attempt.submitted",
 - Ghi `ScorePrediction` **chỉ khi** `mode = "exam"` và `scope = "full"` (F1).
 - Thiếu `submittedAt` thì dùng thời điểm nhận event.
 - Thiếu `grammarTopicIds` thì dùng `[grammarTopicId]` nếu có.
+- Thiếu `vocabTopicIds` thì dùng `[vocabTopicId]` nếu có.
 - Thiếu `formatIds` (event cũ) thì coi là `[]`. analytics lưu vào `answer_events.format_ids`; câu Part 1–4 cập nhật thêm chiều `listening_format` (xem analytics-v2.md §10).
 - Có `pool` thì dùng để biết câu thuộc kho đề đo (chỉ tính lần đầu gặp câu đề đo); thiếu (event cũ, script seed) thì hỏi content-svc `POST /internal/questions/pools`.
 - `attemptId` đã xử lý thì bỏ qua (ack, không tính lại).

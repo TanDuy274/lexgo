@@ -7,6 +7,7 @@ import {
   DeleteDateColumn,
   ManyToOne,
   JoinColumn,
+  Index,
 } from 'typeorm';
 import { Part } from '../../taxonomy/entities/part.entity';
 import { PassageType } from '../../taxonomy/entities/passage-type.entity';
@@ -50,7 +51,8 @@ export class Passage {
   sourceRef!: string | null;
 
   /** Mã hiển thị, cấp khi tạo và không dùng lại: P5-0031 (câu lẻ), P7-0012 (nhóm câu) */
-  @Column({ type: 'varchar', length: 20, nullable: true, unique: true })
+  @Index('UQ_passages_code', { unique: true })
+  @Column({ type: 'varchar', length: 20, nullable: true })
   code!: string | null;
 
   @Column({ type: 'text', nullable: true })

@@ -16,24 +16,3 @@ class UserSkillStatOut(BaseModel):
     last_updated: datetime
 
     model_config = ConfigDict(from_attributes=True)
-
-
-class UserFormatStatOut(BaseModel):
-    id: uuid.UUID
-    format_id: int
-    total_attempts: int
-    total_correct: int
-    accuracy: Optional[float] = None
-    last_updated: datetime
-
-    model_config = ConfigDict(from_attributes=True)
-
-
-class ScorePredictionOut(BaseModel):
-    id: uuid.UUID
-    exam_id: Optional[int] = None
-    predicted_scores: dict
-    model_version: Optional[str] = None
-    predicted_at: datetime
-
-    model_config = ConfigDict(from_attributes=True)

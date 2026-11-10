@@ -77,9 +77,10 @@ Khi bạn sửa code trong các file `*.entity.ts`, bạn cần sinh file migrat
 # Bắt buộc phải cd vào đúng service cần tạo
 cd apps/user-svc
 
-# Sinh ra file migration mới (thay 'update_xxx' bằng tên mô tả thay đổi)
-npm run migration:generate -- -n update_xxx
+# Sinh migration có tên mô tả (npm run migration:generate luôn ghi <timestamp>-init.ts)
+npx typeorm-ts-node-commonjs migration:generate -d data-source.ts src/database/migrations/AddFooColumn
 ```
+Entity khai báo đủ tên FK / index / CHECK của các migration viết tay, nên khi chưa đổi entity lệnh trên phải báo "No changes". Thử trước mà không ghi file: thêm `--dr` (dry run).
 
 **Lưu ý quan trọng về file `data-source.ts`**: 
 File `data-source.ts` ở thư mục gốc của mỗi service được dùng cho CLI của TypeORM. Hãy đảm bảo thuộc tính `schema: '...'` trong file này được cấu hình đúng với tên service (VD: `schema: 'practice_svc'`) để tránh việc bảng `migrations` bị tạo nhầm sang schema của service khác.
@@ -94,6 +95,12 @@ docker compose exec practice-svc npm run rescore:attempts              # xem đi
 docker compose exec practice-svc npm run rescore:attempts -- --apply   # ghi
 ```
 Message `attempt.submitted` mà analytics-svc xử lý lỗi được giữ ở queue `attempt.submitted.failed`; xem / chạy lại: `docker compose exec analytics-svc python -m app.consumers.replay_failed [--apply]`.
+
+### 5. Schema của service Python (analytics-svc, ai-svc)
+Không có migration: lúc khởi động service gọi `create_all` (chỉ tạo bảng còn thiếu) và thêm các cột khai báo trong `ADDED_COLUMNS` (`app/core/database.py`). Bảng / cột đã bỏ khỏi model vẫn nằm lại trên DB cũ, xóa bằng SQL tay (chạy một lần trên mỗi máy, chạy lại không sao):
+```bash
+docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < scripts/dev/drop_unused_tables.sql
+```
 
 ## Cấu trúc dữ liệu Mock Test (Data Seeding)
 

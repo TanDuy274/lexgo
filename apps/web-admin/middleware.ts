@@ -37,10 +37,12 @@ export function middleware(request: NextRequest) {
   if (accessToken) {
     const payload = parseJwt(accessToken);
     if (payload && payload.roles) {
-      if (
-        payload.roles.includes("admin") ||
-        payload.roles.includes("content_manager")
-      ) {
+      // Vào cổng quản trị theo quyền admin.portal (ma trận vai trò–quyền); token cấp trước khi có claim
+      // permissions thì xét vai trò như cũ, API đầu tiên trả 401 sẽ làm mới token.
+      const allowed = Array.isArray(payload.permissions)
+        ? payload.permissions.includes("admin.portal")
+        : payload.roles.includes("admin") || payload.roles.includes("content_manager");
+      if (allowed) {
         hasAdminRole = true;
       } else {
         isKnownClient = true;

@@ -4,7 +4,6 @@ import {
   ConflictException,
   UnauthorizedException,
   ForbiddenException,
-  InternalServerErrorException,
   Logger,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -25,8 +24,8 @@ import { ResetPasswordDto } from './dto/reset-password.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { MailService } from '../mail/mail.service';
 import { LIMITS, RateLimitService } from './rate-limit.service';
+import { PermissionsService } from './permissions.service';
 
-const ADMIN_ROLES = ['admin', 'content_manager'];
 // true: tài khoản mới chờ xác minh email (gửi qua Gmail, cấu hình MAIL_* trong .env).
 // false: kích hoạt ngay khi đăng ký — dùng khi chưa cấu hình mail, để người dùng mới không bị kẹt ở pending_verify.
 const EMAIL_VERIFICATION_REQUIRED =
@@ -54,6 +53,7 @@ export class AuthService {
     private jwtService: JwtService,
     private mailService: MailService,
     private rateLimit: RateLimitService,
+    private permissions: PermissionsService,
   ) {
     this.redis = new Redis(process.env.REDIS_URL ?? 'redis://localhost:6379');
   }
@@ -101,7 +101,10 @@ export class AuthService {
     }
 
     await this.sendVerification(user);
-    return { message: 'Đăng ký thành công. Vui lòng kiểm tra email để xác minh tài khoản' };
+    return {
+      message:
+        'Đăng ký thành công. Vui lòng kiểm tra email để xác minh tài khoản',
+    };
   }
 
   /**
@@ -149,13 +152,22 @@ export class AuthService {
     );
 
     // Link mở trang /verify-email của web-client; xác minh chỉ xảy ra khi người dùng bấm nút trên trang
-    const baseUrl = (process.env.APP_PUBLIC_URL ?? 'http://localhost').replace(/\/+$/, '');
+    const baseUrl = (process.env.APP_PUBLIC_URL ?? 'http://localhost').replace(
+      /\/+$/,
+      '',
+    );
     const link = `${baseUrl}/verify-email?token=${rawToken}`;
     try {
-      await this.mailService.sendVerificationEmail(user.email, user.fullName, link);
+      await this.mailService.sendVerificationEmail(
+        user.email,
+        user.fullName,
+        link,
+      );
     } catch (err) {
       // Không chặn đăng ký vì lỗi SMTP: người dùng bấm "Gửi lại email xác minh" ở trang đăng nhập
-      this.logger.error(`Gửi mail xác minh tới ${user.email} thất bại: ${(err as Error).message}`);
+      this.logger.error(
+        `Gửi mail xác minh tới ${user.email} thất bại: ${(err as Error).message}`,
+      );
     }
   }
 
@@ -184,7 +196,9 @@ export class AuthService {
       relations: { roles: true },
     });
     if (!user || user.status === 'banned') {
-      throw new UnauthorizedException('Tài khoản không tồn tại hoặc đã bị khóa');
+      throw new UnauthorizedException(
+        'Tài khoản không tồn tại hoặc đã bị khóa',
+      );
     }
     if (user.status !== 'pending_verify') {
       throw new ConflictException('Email đã được xác minh, vui lòng đăng nhập');
@@ -192,7 +206,10 @@ export class AuthService {
 
     user.status = 'active';
     await this.userRepo.update({ id: user.id }, { status: 'active' });
-    return this.issueTokenPair(user, (user.roles ?? []).map((r) => r.name));
+    return this.issueTokenPair(
+      user,
+      (user.roles ?? []).map((r) => r.name),
+    );
   }
 
   // ─────────────── LOGIN ───────────────
@@ -203,7 +220,11 @@ export class AuthService {
     await this.rateLimit.consume(`login:ip:${ip}`, ...LIMITS.loginPerIp);
     await this.rateLimit.check(failKey, LIMITS.loginFailPerAccount[0]);
     const fail = async (message: string): Promise<never> => {
-      await this.rateLimit.consume(failKey, Infinity, LIMITS.loginFailPerAccount[1]);
+      await this.rateLimit.consume(
+        failKey,
+        Infinity,
+        LIMITS.loginFailPerAccount[1],
+      );
       throw new UnauthorizedException(message);
     };
 
@@ -237,18 +258,16 @@ export class AuthService {
     await this.rateLimit.reset(failKey);
 
     const roleNames = user.roles.map((r) => r.name);
+    const permissions = await this.permissions.forRoles(roleNames);
 
-    // Phòng thủ backend: chặn student truy cập admin portal
-    if (
-      dto.portal === 'admin' &&
-      !roleNames.some((r) => ADMIN_ROLES.includes(r))
-    ) {
+    // FR-5, phòng thủ backend: vai trò không có quyền admin.portal (mặc định: student) không vào cổng quản trị
+    if (dto.portal === 'admin' && !permissions.includes('admin.portal')) {
       throw new ForbiddenException(
         'Tài khoản của bạn không có quyền truy cập trang quản trị',
       );
     }
 
-    return this.issueTokenPair(user, roleNames, dto.rememberMe);
+    return this.issueTokenPair(user, roleNames, dto.rememberMe, permissions);
   }
 
   // ─────────────── QUÊN MẬT KHẨU ───────────────
@@ -272,7 +291,10 @@ export class AuthService {
     if (!user || user.status === 'banned') return { message };
 
     const rawToken = crypto.randomBytes(32).toString('hex');
-    const minutes = parseInt(process.env.PASSWORD_RESET_EXPIRES_IN_MINUTES ?? '30', 10);
+    const minutes = parseInt(
+      process.env.PASSWORD_RESET_EXPIRES_IN_MINUTES ?? '30',
+      10,
+    );
     await this.resetRepo.delete({ userId: user.id });
     await this.resetRepo.save(
       this.resetRepo.create({
@@ -288,12 +310,22 @@ export class AuthService {
       parseInt(process.env.EMAIL_COOLDOWN_SECONDS ?? '60', 10),
     );
 
-    const baseUrl = (process.env.APP_PUBLIC_URL ?? 'http://localhost').replace(/\/+$/, '');
+    const baseUrl = (process.env.APP_PUBLIC_URL ?? 'http://localhost').replace(
+      /\/+$/,
+      '',
+    );
     const link = `${baseUrl}/reset-password?token=${rawToken}`;
     try {
-      await this.mailService.sendPasswordResetEmail(user.email, user.fullName, link, minutes);
+      await this.mailService.sendPasswordResetEmail(
+        user.email,
+        user.fullName,
+        link,
+        minutes,
+      );
     } catch (err) {
-      this.logger.error(`Gửi mail đặt lại mật khẩu tới ${user.email} thất bại: ${(err as Error).message}`);
+      this.logger.error(
+        `Gửi mail đặt lại mật khẩu tới ${user.email} thất bại: ${(err as Error).message}`,
+      );
     }
     return { message };
   }
@@ -318,7 +350,9 @@ export class AuthService {
     }
     const user = await this.userRepo.findOne({ where: { id: record.userId } });
     if (!user || user.status === 'banned') {
-      throw new UnauthorizedException('Tài khoản không tồn tại hoặc đã bị khóa');
+      throw new UnauthorizedException(
+        'Tài khoản không tồn tại hoặc đã bị khóa',
+      );
     }
 
     await this.resetRepo.delete({ userId: user.id });
@@ -355,23 +389,42 @@ export class AuthService {
       relations: { roles: true },
     });
     if (!user || user.status === 'banned') {
-      throw new UnauthorizedException('Tài khoản không tồn tại hoặc đã bị khóa');
+      throw new UnauthorizedException(
+        'Tài khoản không tồn tại hoặc đã bị khóa',
+      );
     }
     if (user.passwordHash) {
-      if (!dto.currentPassword || !(await verify(user.passwordHash, dto.currentPassword))) {
-        await this.rateLimit.consume(failKey, Infinity, LIMITS.loginFailPerAccount[1]);
+      if (
+        !dto.currentPassword ||
+        !(await verify(user.passwordHash, dto.currentPassword))
+      ) {
+        await this.rateLimit.consume(
+          failKey,
+          Infinity,
+          LIMITS.loginFailPerAccount[1],
+        );
         throw new BadRequestException('Mật khẩu hiện tại không đúng');
       }
       if (dto.currentPassword === dto.newPassword) {
-        throw new BadRequestException('Mật khẩu mới phải khác mật khẩu hiện tại');
+        throw new BadRequestException(
+          'Mật khẩu mới phải khác mật khẩu hiện tại',
+        );
       }
     }
 
-    await this.userRepo.update({ id: user.id }, { passwordHash: await hash(dto.newPassword) });
+    await this.userRepo.update(
+      { id: user.id },
+      { passwordHash: await hash(dto.newPassword) },
+    );
     await this.refreshRepo.delete({ userId: user.id });
     await this.rateLimit.reset(failKey);
-    this.logger.log(`User ${user.id} đã ${user.passwordHash ? 'đổi' : 'đặt'} mật khẩu`);
-    return this.issueTokenPair(user, (user.roles ?? []).map((r) => r.name));
+    this.logger.log(
+      `User ${user.id} đã ${user.passwordHash ? 'đổi' : 'đặt'} mật khẩu`,
+    );
+    return this.issueTokenPair(
+      user,
+      (user.roles ?? []).map((r) => r.name),
+    );
   }
 
   // ─────────────── GOOGLE OAUTH ───────────────
@@ -383,7 +436,7 @@ export class AuthService {
     avatarUrl?: string;
   }) {
     // Tìm liên kết OAuth đã có
-    let link = await this.oauthRepo.findOne({
+    const link = await this.oauthRepo.findOne({
       where: { provider: 'google', providerUid: profile.providerUid },
       relations: { user: { roles: true } },
     });
@@ -495,12 +548,17 @@ export class AuthService {
         });
         if (newRecord) {
           const roleNames = record.user.roles.map((r) => r.name);
-          const accessToken = this.signAccessToken(record.user, roleNames);
+          const permissions = await this.permissions.forRoles(roleNames);
+          const accessToken = this.signAccessToken(
+            record.user,
+            roleNames,
+            permissions,
+          );
           return {
             accessToken,
             rawRefreshToken: null, // gateway signal: đừng ghi đè refresh_token cookie
             expiresAt: newRecord.expiresAt,
-            user: this.toPublicUser(record.user, roleNames),
+            user: this.toPublicUser(record.user, roleNames, permissions),
           };
         }
       }
@@ -521,7 +579,7 @@ export class AuthService {
 
     // Đánh dấu token cũ đã dùng (giữ lại trong GRACE_PERIOD để handle race condition)
     record.usedAt = new Date();
-    record.replacedByTokenHash = this.sha256(result.rawRefreshToken!);
+    record.replacedByTokenHash = this.sha256(result.rawRefreshToken);
     await this.refreshRepo.save(record);
 
     return result;
@@ -544,8 +602,11 @@ export class AuthService {
     user: User,
     roleNames: string[],
     rememberMe = false,
+    knownPermissions?: string[],
   ) {
-    const accessToken = this.signAccessToken(user, roleNames);
+    const permissions =
+      knownPermissions ?? (await this.permissions.forRoles(roleNames));
+    const accessToken = this.signAccessToken(user, roleNames, permissions);
     const rawRefreshToken = crypto.randomBytes(48).toString('hex');
     const days = rememberMe
       ? 30
@@ -564,11 +625,15 @@ export class AuthService {
       accessToken,
       rawRefreshToken,
       expiresAt,
-      user: this.toPublicUser(user, roleNames),
+      user: this.toPublicUser(user, roleNames, permissions),
     };
   }
 
-  private signAccessToken(user: User, roleNames: string[]) {
+  private signAccessToken(
+    user: User,
+    roleNames: string[],
+    permissions: string[],
+  ) {
     return this.jwtService.sign({
       sub: user.id,
       username: user.username,
@@ -577,15 +642,18 @@ export class AuthService {
       // Thanh trên cùng của web-client hiện ảnh đại diện từ payload; sửa hồ sơ xong FE gọi /auth/refresh để lấy token mới
       avatarUrl: user.avatarUrl ?? null,
       roles: roleNames,
+      // RBAC: quyền theo ma trận vai trò–quyền lúc cấp token; các service kiểm claim này (PermissionsGuard)
+      permissions,
     });
   }
 
-  private toPublicUser(user: User, roleNames: string[]) {
+  private toPublicUser(user: User, roleNames: string[], permissions: string[]) {
     return {
       id: user.id,
       username: user.username,
       fullName: user.fullName,
       roles: roleNames,
+      permissions,
     };
   }
 

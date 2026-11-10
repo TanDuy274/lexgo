@@ -89,12 +89,26 @@ const DAY = 24 * 60 * 60 * 1000;
 
 type Account = Partial<User> & { roleNames: string[] };
 
+/** Ma trận vai trò–quyền mặc định (rút gọn, theo migration SeedPermissions) thay cho PermissionsService đọc DB */
+const ROLE_PERMISSIONS: Record<string, string[]> = {
+  admin: ['admin.portal', 'question.review', 'role.manage', 'user.manage'],
+  content_manager: ['admin.portal', 'question.manage'],
+  student: ['practice.submit'],
+};
+const fakePermissions = {
+  forRoles: (roles: string[]) =>
+    Promise.resolve(
+      [...new Set(roles.flatMap((r) => ROLE_PERMISSIONS[r] ?? []))].sort(),
+    ),
+};
+
 describe('F5 – Đăng nhập và phân quyền', () => {
   let passwordHash: string;
   let users: User[];
   let service: AuthService;
   let rateLimit: RateLimitService;
   let jwtSign: jest.Mock;
+  let warnSpy: jest.SpyInstance;
   let refreshSave: jest.Mock;
   /** Dựng AuthService (có thể là bản nạp lại module, xem UTCID18) với repo / Redis giả của ca hiện tại */
   let makeService: (Ctor: typeof AuthService) => AuthService;
@@ -113,7 +127,7 @@ describe('F5 – Đăng nhập và phân quyền', () => {
     usernameOrEmail: string,
     password = PASSWORD,
     extra: Partial<LoginDto> = {},
-  ) => service.login({ usernameOrEmail, password, ...extra } as LoginDto, IP);
+  ) => service.login({ usernameOrEmail, password, ...extra }, IP);
 
   /** Lỗi HTTP mà login() ném ra: [mã, thông báo]. Nhận theo hình dạng HttpException (không dùng instanceof):
    *  bản module nạp lại ở UTCID18 ném lỗi của một bản @nestjs/common khác. */
@@ -148,7 +162,9 @@ describe('F5 – Đăng nhập và phân quyền', () => {
     delete process.env.AUTH_RATE_LIMIT_ENABLED;
     FakeRedis.store.clear();
     FakeRedis.failing = false;
-    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    warnSpy = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
 
     users = [
       makeUser({
@@ -175,7 +191,7 @@ describe('F5 – Đăng nhập và phân quyền', () => {
       makeUser({
         username: 'google01',
         email: 'google01@gmail.com',
-        passwordHash: null as unknown as string,
+        passwordHash: null,
         roleNames: ['student'],
       }),
       makeUser({
@@ -211,6 +227,7 @@ describe('F5 – Đăng nhập và phân quyền', () => {
         { sign: jwtSign } as unknown as JwtService,
         {} as MailService,
         rateLimit,
+        fakePermissions as never,
       );
     service = makeService(AuthService);
   });
@@ -225,6 +242,7 @@ describe('F5 – Đăng nhập và phân quyền', () => {
       username: 'student01',
       fullName: 'student01',
       roles: ['student'],
+      permissions: ['practice.submit'],
     });
     expect(jwtSign).toHaveBeenCalledWith(
       expect.objectContaining({ sub: 'id-student01', roles: ['student'] }),
@@ -244,6 +262,13 @@ describe('F5 – Đăng nhập và phân quyền', () => {
   it('UTCID03: admin vào trang quản trị → cấp token', async () => {
     const r = await login('admin01', PASSWORD, { portal: 'admin' });
     expect(r.user.roles).toEqual(['admin']);
+    // JWT mang claim permissions để các service kiểm quyền (PermissionsGuard)
+    expect(jwtSign).toHaveBeenCalledWith(
+      expect.objectContaining({
+        roles: ['admin'],
+        permissions: ROLE_PERMISSIONS.admin.slice().sort(),
+      }),
+    );
   });
 
   it('UTCID04: content_manager vào trang quản trị → cấp token', async () => {
@@ -338,7 +363,7 @@ describe('F5 – Đăng nhập và phân quyền', () => {
   it('UTCID15: Redis lỗi → bỏ qua giới hạn, vẫn đăng nhập được', async () => {
     FakeRedis.failing = true;
     await expect(login('student01')).resolves.toHaveProperty('accessToken');
-    expect(Logger.prototype.warn).toHaveBeenCalled();
+    expect(warnSpy).toHaveBeenCalled();
     expect(FakeRedis.store.size).toBe(0); // không đếm được lượt nào
   });
 

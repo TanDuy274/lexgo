@@ -28,12 +28,18 @@ export class AuthController {
   }
 
   @Post('verify-email')
-  verifyEmail(@Body('token') token: string, @Headers('x-client-ip') ip?: string) {
+  verifyEmail(
+    @Body('token') token: string,
+    @Headers('x-client-ip') ip?: string,
+  ) {
     return this.authService.verifyEmail(String(token ?? ''), ip);
   }
 
   @Post('resend-verification')
-  resendVerification(@Body('email') email: string, @Headers('x-client-ip') ip?: string) {
+  resendVerification(
+    @Body('email') email: string,
+    @Headers('x-client-ip') ip?: string,
+  ) {
     return this.authService.resendVerification(String(email ?? '').trim(), ip);
   }
 
@@ -43,7 +49,10 @@ export class AuthController {
   }
 
   @Post('forgot-password')
-  forgotPassword(@Body() dto: ForgotPasswordDto, @Headers('x-client-ip') ip?: string) {
+  forgotPassword(
+    @Body() dto: ForgotPasswordDto,
+    @Headers('x-client-ip') ip?: string,
+  ) {
     return this.authService.forgotPassword(dto.email.trim(), ip);
   }
 
@@ -54,7 +63,10 @@ export class AuthController {
   }
 
   @Post('reset-password')
-  resetPassword(@Body() dto: ResetPasswordDto, @Headers('x-client-ip') ip?: string) {
+  resetPassword(
+    @Body() dto: ResetPasswordDto,
+    @Headers('x-client-ip') ip?: string,
+  ) {
     return this.authService.resetPassword(dto, ip);
   }
 

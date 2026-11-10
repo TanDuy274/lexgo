@@ -10,6 +10,9 @@ import { EmailVerificationToken } from './entities/email-verification-token.enti
 import { PasswordResetToken } from './entities/password-reset-token.entity';
 import { RateLimitService } from './rate-limit.service';
 import { Role } from './entities/role.entity';
+import { Permission } from './entities/permission.entity';
+import { PermissionsService } from './permissions.service';
+import { RolesController } from './roles.controller';
 import { MailModule } from '../mail/mail.module';
 
 @Module({
@@ -21,6 +24,7 @@ import { MailModule } from '../mail/mail.module';
       EmailVerificationToken,
       PasswordResetToken,
       Role,
+      Permission,
     ]),
     MailModule,
     JwtModule.register({
@@ -35,8 +39,8 @@ import { MailModule } from '../mail/mail.module';
       },
     }),
   ],
-  controllers: [AuthController],
-  providers: [AuthService, RateLimitService],
-  exports: [AuthService, JwtModule],
+  controllers: [AuthController, RolesController],
+  providers: [AuthService, RateLimitService, PermissionsService],
+  exports: [AuthService, JwtModule, PermissionsService],
 })
 export class AuthModule {}

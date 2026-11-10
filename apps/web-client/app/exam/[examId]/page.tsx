@@ -26,7 +26,11 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 
 import { QuestionData, QuestionGroup } from "@/types/exam";
-import { MEDIA_BASE_URL, PART_DIRECTIONS, sampleGroups } from "@/constants/exam";
+import {
+  MEDIA_BASE_URL,
+  PART_DIRECTIONS,
+  sampleGroups,
+} from "@/constants/exam";
 import { QuestionGrid } from "../../../components/exam/QuestionGrid";
 import { PassagePane } from "../../../components/exam/PassagePane";
 import { QuestionListPane } from "../../../components/exam/QuestionListPane";
@@ -38,6 +42,15 @@ import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
 import { skillMinutes } from "@/lib/toeic";
 import { DRAFT_TTL_MS, draftKeyOf, type ExamDraft } from "@/lib/exam-draft";
+
+/** Phiên bản câu lúc học viên làm bài (content-svc POST /questions/revisions/lookup) */
+type RevisionSnapshot = {
+  questionId: string;
+  versionNo: number;
+  content: string;
+  choices: { label: string; content: string }[];
+  correctLabel: string | null;
+};
 
 export default function ExamRoom({
   params,
@@ -266,6 +279,8 @@ export default function ExamRoom({
 
         let loadedAnswers: Record<string, string> = {};
         let attemptAnswers: any[] = [];
+        // FR-15: câu đã sửa sau khi làm → hiện đúng phiên bản lúc làm (questionId → snapshot)
+        const snapshots: Record<string, RevisionSnapshot> = {};
 
         const targetAttemptId = attemptId || sourceAttemptId;
         if (targetAttemptId) {
@@ -284,6 +299,27 @@ export default function ExamRoom({
                   loadedAnswers[ans.questionId] = ans.answerText;
                 }
               });
+              const revisionIds = attemptAnswers
+                .map((a: any) => a.questionRevisionId)
+                .filter(Boolean);
+              if (mode === "review" && revisionIds.length) {
+                const revRes = await apiFetch(
+                  `/api/content-svc/questions/revisions/lookup`,
+                  {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ ids: revisionIds }),
+                  },
+                ).catch(() => null);
+                if (revRes?.ok) {
+                  const byRevision = (await revRes.json()) as Record<
+                    string,
+                    RevisionSnapshot
+                  >;
+                  for (const snap of Object.values(byRevision))
+                    snapshots[snap.questionId] = snap;
+                }
+              }
             }
           }
         }
@@ -297,7 +333,9 @@ export default function ExamRoom({
           });
           const skillCount = { listening: 0, reading: 0 };
           for (const q of testData.questions ?? [])
-            skillCount[q.part?.skill === "listening" ? "listening" : "reading"]++;
+            skillCount[
+              q.part?.skill === "listening" ? "listening" : "reading"
+            ]++;
           const budgetMinutes =
             scope === "listening" || scope === "reading"
               ? skillMinutes(scope, testData, skillCount)
@@ -358,9 +396,14 @@ export default function ExamRoom({
               const partCode = q.part?.code || (isL ? "part_1" : "part_5");
               const section = isL ? "L" : "R";
 
+              const snap = snapshots[q.id];
+              const snapChoice = (label: string) =>
+                snap?.choices.find((c) => c.label === label);
               const correctChoice = q.choices?.find((c: any) => c.isCorrect);
               const qContent =
-                q.content?.replace(/!\[.*?\]\((.*?)\)/g, "").trim() || "";
+                (snap ? snap.content : q.content)
+                  ?.replace(/!\[.*?\]\((.*?)\)/g, "")
+                  .trim() || "";
 
               const qn = q.orderNo || i + 1;
 
@@ -368,16 +411,21 @@ export default function ExamRoom({
                 id: q.id,
                 n: qn,
                 content: qContent,
-                translation: q.translation,
-                options: (q.choices || []).map((c: any) => ({
-                  id: c.id,
-                  k: c.label || "A",
-                  t: c.content,
-                  translation: c.translation,
-                })),
+                // Bản dịch thuộc phiên bản hiện tại → bỏ khi đang hiện phiên bản cũ
+                translation: snap ? undefined : q.translation,
+                options: (q.choices || []).map((c: any) => {
+                  const old = snap ? snapChoice(c.label) : undefined;
+                  return {
+                    id: c.id,
+                    k: c.label || "A",
+                    t: old ? old.content : c.content,
+                    translation: snap ? undefined : c.translation,
+                  };
+                }),
                 // Tài khoản học viên không có isCorrect → để trống, không đoán (trước đây mặc định "A")
-                correct: correctChoice?.label,
+                correct: snap?.correctLabel ?? correctChoice?.label,
                 explanation: q.explanation,
+                revisedVersion: snap?.versionNo,
               };
 
               if (loadedAnswers[q.id]) {
@@ -420,8 +468,7 @@ export default function ExamRoom({
                         partCode,
                         typeLabel: q.passage.type?.labelEn,
                         documentLabels: (q.passage.documents ?? []).map(
-                          (d: { type: string }) =>
-                            typeLabels[d.type] ?? d.type,
+                          (d: { type: string }) => typeLabels[d.type] ?? d.type,
                         ),
                         speakerCount: q.passage.speakerCount,
                         hasGraphic: isL && !!q.passage.imageUrl,
@@ -635,7 +682,8 @@ export default function ExamRoom({
   // Đề thuộc mục Full test (Full / Mini): ẩn các công tắc dịch / transcript / giải thích khi đang thi tính giờ (lúc đó
   // chúng bị khóa, chỉ gây rối). Luyện tập và xem lại vẫn có đủ công tắc để học từ bài làm.
   const hideAssist =
-    mode === "exam" && (testMeta?.type === "full_test" || testMeta?.type === "mini_test");
+    mode === "exam" &&
+    (testMeta?.type === "full_test" || testMeta?.type === "mini_test");
 
   const formatTime = (time: number) => {
     if (isNaN(time)) return "0:00";

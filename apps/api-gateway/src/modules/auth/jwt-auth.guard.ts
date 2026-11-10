@@ -44,11 +44,11 @@ export class JwtAuthGuard implements CanActivate {
         algorithms: ['RS256'],
       });
       (req as any).user = payload; // { sub, username, roles }
-      
+
       // Dịch cookie → Bearer header để downstream services (content-svc, practice-svc...) verify
       req.headers['authorization'] = `Bearer ${token}`;
       return true;
-    } catch (err) {
+    } catch {
       // Nếu token lỗi nhưng route là public thì vẫn cho qua (downstream sẽ nhận request không có auth header)
       if (isPublic) return true;
       throw new UnauthorizedException('Token không hợp lệ hoặc đã hết hạn');

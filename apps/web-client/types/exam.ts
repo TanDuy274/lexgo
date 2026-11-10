@@ -9,6 +9,8 @@ export type QuestionData = {
   correct?: string;
   explanation?: string;
   aiExplanation?: string;
+  /** Xem lại bài: câu đã sửa sau khi làm → đang hiện phiên bản lúc làm (FR-15) */
+  revisedVersion?: number;
 };
 
 export type QuestionGroup = {

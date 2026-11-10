@@ -12,6 +12,7 @@ import { FilterMenu } from '@/components/admin/filter-menu';
 import { CheckCheck, Loader2, Plus, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useCurrentUser } from '@/lib/current-user';
+import { can } from '@/lib/permissions';
 import { SetStatus } from './vocabulary-set-form';
 import { Vocabulary, WordCell, topicName } from './vocabulary-table';
 import { languageLabel, languageOf } from './vocab-languages';
@@ -60,7 +61,7 @@ export function VocabularySetWordsManager({ setId, open, onOpenChange }: Vocabul
   const [removingWordId, setRemovingWordId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [approving, setApproving] = useState(false);
-  const isAdmin = !!useCurrentUser()?.roles?.includes('admin');
+  const isAdmin = can(useCurrentUser(), 'vocabulary.review');
 
   useEffect(() => {
     if (open && setId) {

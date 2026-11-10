@@ -9,7 +9,6 @@ import {
 } from './scaled-score';
 import { Attempt } from '../attempts/entities/attempt.entity';
 import { AttemptAnswer } from '../attempts/entities/attempt-answer.entity';
-import { AttemptAnswerGrading } from '../attempts/entities/attempt-answer-grading.entity';
 import {
   fetchGrading,
   type GradingData,
@@ -25,8 +24,6 @@ export class UscoringService {
     private attemptRepository: Repository<Attempt>,
     @InjectRepository(AttemptAnswer)
     private attemptAnswerRepository: Repository<AttemptAnswer>,
-    @InjectRepository(AttemptAnswerGrading)
-    private attemptAnswerGradingRepository: Repository<AttemptAnswerGrading>,
   ) {}
 
   /**
@@ -65,7 +62,6 @@ export class UscoringService {
     let listeningCorrect = 0;
     let readingCorrect = 0;
 
-    const gradingsToSave: AttemptAnswerGrading[] = [];
     const answersToUpdate: AttemptAnswer[] = [];
 
     for (const ans of answers) {
@@ -89,14 +85,8 @@ export class UscoringService {
       ans.pool = q.pool;
       answersToUpdate.push(ans);
 
-      const graded = this.attemptAnswerGradingRepository.create({
-        attemptAnswer: ans,
-        graderType: 'ai',
-        rawScore: isCorrect ? 1 : 0,
-        maxRawScore: 1,
-        feedback: isCorrect ? 'Correct' : 'Incorrect',
-      });
-      gradingsToSave.push(graded);
+      // Trắc nghiệm: kết quả nằm ở attempt_answers.is_correct. Bảng attempt_answer_gradings dành cho câu
+      // chấm chủ quan (Writing / Speaking, người hoặc AI chấm theo tiêu chí) khi thêm kỳ thi khác (NFR-4).
 
       if (isCorrect) {
         if (q.skill === 'listening') {
@@ -110,9 +100,6 @@ export class UscoringService {
     const scores = await this.dataSource.transaction(async (manager) => {
       if (answersToUpdate.length > 0) {
         await manager.save(AttemptAnswer, answersToUpdate);
-      }
-      if (gradingsToSave.length > 0) {
-        await manager.save(AttemptAnswerGrading, gradingsToSave);
       }
 
       // Mini / làm theo phần: quy số câu đúng về thang 100 câu theo số câu của đề trong phạm vi bài.
@@ -155,6 +142,8 @@ export class UscoringService {
         grammarTopicId: q.grammarTopicIds[0],
         grammarTopicIds: q.grammarTopicIds,
         vocabTopicId: q.vocabTopicId,
+        // Đủ mọi chủ đề từ vựng của câu (vocabTopicId chỉ giữ để tương thích consumer cũ)
+        vocabTopicIds: q.vocabTopicIds ?? [],
         // Dạng câu → analytics tính năng lực Listening theo dạng câu (Part 1–4)
         formatIds: q.formatIds ?? [],
         difficulty: q.difficulty,

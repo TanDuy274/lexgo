@@ -12,9 +12,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * thì giữ nguyên, không xóa các vector hợp lệ. Bản đầu tiên xóa vô điều kiện và đã làm mất 48 vector
  * kho tri thức trên một máy (phải reembed lại).
  */
-export class FixKnowledgeBaseEmbeddingDim1790540000000
-  implements MigrationInterface
-{
+export class FixKnowledgeBaseEmbeddingDim1790540000000 implements MigrationInterface {
   name = 'FixKnowledgeBaseEmbeddingDim1790540000000';
 
   public async up(q: QueryRunner): Promise<void> {

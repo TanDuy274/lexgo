@@ -22,6 +22,8 @@
     "noFallthroughCasesInSwitch": false,
 
     "rootDir": "./",
+    // TypeScript 6 (VS Code) không tự nạp @types/* nữa: khai báo rõ để editor thấy describe / it / expect, process…
+    "types": ["node", "jest"],
     "paths": {
       "src/*": ["./src/*"]
     }

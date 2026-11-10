@@ -1,4 +1,12 @@
-import { IsObject, IsString, IsNumber, IsOptional, IsIn, IsArray, IsUUID } from 'class-validator';
+import {
+  IsObject,
+  IsString,
+  IsNumber,
+  IsOptional,
+  IsIn,
+  IsArray,
+  IsUUID,
+} from 'class-validator';
 
 /** Các giá trị hợp lệ cho loại đề thi, khớp với schema DB v4 */
 export const TEST_TYPES = ['full_test', 'mini_test', 'part_practice'] as const;
@@ -45,5 +53,7 @@ export class CreateTestDto {
   /** Khung đề: { parts: { P3: { groups: 4 }, P5: { questions: 10 } } } (bỏ qua với full_test) */
   @IsOptional()
   @IsObject()
-  blueprint?: { parts: Record<string, { questions?: number; groups?: number }> };
+  blueprint?: {
+    parts: Record<string, { questions?: number; groups?: number }>;
+  };
 }

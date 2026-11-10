@@ -199,7 +199,7 @@ describe('F7 – Duyệt câu hỏi', () => {
 
   it('UTCID11: đưa câu đã trả lại về chờ duyệt → pending, xóa ghi chú', async () => {
     question = validQuestion({
-      reviewStatus: 'rejected' as Question['reviewStatus'],
+      reviewStatus: 'rejected',
       reviewNote: 'Đáp án B cũng đúng.',
     });
     await expect(review({ status: 'pending' })).resolves.toHaveProperty(

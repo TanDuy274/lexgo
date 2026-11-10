@@ -98,8 +98,8 @@
       "group": "Return",
       "values": [
         "q1 đúng, q2 sai, q3 đúng, q4 sai",
-        "q1 đúng, lưu phiên bản rev-2, điểm câu 1",
-        "q2 sai, điểm câu 0",
+        "q1 đúng, lưu phiên bản rev-2 (không ghi bảng chấm chủ quan)",
+        "q2 sai",
         "q4 (bỏ trống) sai",
         "q1 sai",
         "q1 đúng; q2 không chấm, không vào event",
@@ -488,7 +488,7 @@
       },
       "out": {
         "Lượt làm và câu trả lời được lưu": "Lưu lượt + 4 câu",
-        "Kết quả chấm": "q1 đúng, lưu phiên bản rev-2, điểm câu 1",
+        "Kết quả chấm": "q1 đúng, lưu phiên bản rev-2 (không ghi bảng chấm chủ quan)",
         "Điểm quy đổi (Nghe / Đọc / Tổng)": "-",
         "Event attempt.submitted": "Gửi",
         "Gọi content-svc": "-",
@@ -501,7 +501,7 @@
       "id": "UTCID14",
       "type": "A",
       "cls": "IP",
-      "desc": "Chọn lựa chọn sai nhãn -> sai, điểm câu 0",
+      "desc": "Chọn lựa chọn sai nhãn -> sai",
       "in": {
         "Hàm được gọi": "submitAttempt()",
         "Phản hồi content-svc (/internal/grading)": "200",
@@ -513,7 +513,7 @@
       },
       "out": {
         "Lượt làm và câu trả lời được lưu": "Lưu lượt + 4 câu",
-        "Kết quả chấm": "q2 sai, điểm câu 0",
+        "Kết quả chấm": "q2 sai",
         "Điểm quy đổi (Nghe / Đọc / Tổng)": "-",
         "Event attempt.submitted": "Gửi",
         "Gọi content-svc": "-",

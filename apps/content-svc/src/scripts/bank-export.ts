@@ -14,7 +14,7 @@
  * - đề không phải đề sinh riêng cho học viên mà có câu không phải mock hoặc do người tạo (admin ráp);
  *   câu mẫu trong đề ghi bằng source_ref (máy nào seed cũng khớp);
  * - bài nghe chép (dictation_tracks), khớp nguồn theo id hoặc source_ref;
- * - từ vựng kho chung (chủ đề ghi bằng MÃ, bỏ embedding) + bộ từ hệ thống (trạng thái, nhóm, đề nguồn
+ * - từ vựng kho chung (chủ đề ghi bằng MÃ) + bộ từ hệ thống (trạng thái, nhóm, đề nguồn
  *   kèm tên đề để máy khác khớp) + từ trong bộ;
  * - media trong MinIO mà các phần trên trỏ tới (audio TTS, ảnh) → <out>/media/<bucket>/<đường dẫn>.
  *
@@ -192,7 +192,6 @@ async function run() {
       const row = r as Row;
       return {
         ...row,
-        embedding: null,
         topic_id: null,
         _topic: vocabTopics.get(row.topic_id as number) ?? null,
       };

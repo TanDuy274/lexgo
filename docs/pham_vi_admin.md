@@ -41,7 +41,7 @@ Admin chỉ có một nhiệm vụ: **tạo ra dữ liệu sạch để client d
 
 **Không tạo thêm trang** "Chờ duyệt" hay "Lịch sử AI" riêng. Chờ duyệt là một bộ lọc trong Ngân hàng và Từ vựng; số lượng chờ duyệt hiện trên menu và ở Tổng quan. Job AI nằm ngay trong trang Sinh bằng AI. Như vậy vẫn đáp ứng yêu cầu "duyệt câu hỏi AI sinh" của đề tài mà ít trang hơn.
 
-**Vai trò:** chỉ giữ 2 vai trò đang có. `admin` làm được tất cả. `content_manager` soạn nội dung, tạo và publish đề, nhưng **không duyệt câu hỏi** và không quản lý Người dùng. Không thêm vai trò reviewer.
+**Vai trò:** chỉ giữ 2 vai trò đang có. `admin` làm được tất cả. `content_manager` soạn nội dung, tạo và publish đề, nhưng **không duyệt câu hỏi** và không quản lý Người dùng. Không thêm vai trò reviewer. Đây là ma trận mặc định; từ 09/11 admin chỉnh được việc vai trò nào có quyền nào ở **Hệ thống → Phân quyền** (`docs/auth/AUTH_DESIGN.md` §10.1).
 
 ## 3. Quy tắc nghiệp vụ để dữ liệu sạch
 

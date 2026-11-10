@@ -38,7 +38,10 @@ export class Notification {
   userId!: string;
 
   @ManyToOne(() => User, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'user_id' })
+  @JoinColumn({
+    name: 'user_id',
+    foreignKeyConstraintName: 'FK_notifications_user',
+  })
   user!: User;
 
   @Column({ type: 'varchar', length: 40 })

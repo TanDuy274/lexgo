@@ -21,6 +21,11 @@ import {
   grammarTopicNames,
   type GradingData,
 } from '../../common/clients/content-svc.client';
+import {
+  internalSecret,
+  AI_SVC_URL,
+  ANALYTICS_SVC_URL,
+} from '../../common/internal-call';
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -171,7 +176,7 @@ export class UattemptsService {
     userId: string,
     attemptId: string,
   ) {
-    const url = `${process.env.AI_SVC_URL ?? 'http://ai-svc:8000'}/coach/internal/recommendations/${recommendationId}/completed`;
+    const url = `${AI_SVC_URL}/coach/internal/recommendations/${recommendationId}/completed`;
     const send = async (retriesLeft: number) => {
       let failure: string;
       try {
@@ -179,8 +184,7 @@ export class UattemptsService {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'x-internal-secret':
-              process.env.INTERNAL_SECRET ?? 'lexgo-internal-secret-2026',
+            'x-internal-secret': internalSecret(),
           },
           body: JSON.stringify({ user_id: userId, attempt_id: attemptId }),
           signal: AbortSignal.timeout(5000),
@@ -269,7 +273,7 @@ export class UattemptsService {
        WHERE ans.attempt_id = $1 AND ans.part_number IS NOT NULL
        GROUP BY ans.part_number
        ORDER BY ans.part_number`,
-      [attemptId]
+      [attemptId],
     );
 
     let weakestPart: any = null;
@@ -285,7 +289,7 @@ export class UattemptsService {
             partId: row.part_id,
             accuracy,
             total,
-            correct
+            correct,
           };
         }
       }
@@ -325,7 +329,7 @@ export class UattemptsService {
     // Số câu đúng / đã làm của mọi lượt: bài không đủ Nghe + Đọc không có điểm tổng,
     // web-client hiện "x/y câu" thay vào (lib/attempt-stats.ts)
     const partsAttemptIds = attemptIds;
-    let partsStats: Record<string, { correct: number; total: number }> = {};
+    const partsStats: Record<string, { correct: number; total: number }> = {};
     if (partsAttemptIds.length > 0) {
       const statsResult = await this.attemptRepository.manager.query(
         `SELECT attempt_id, 
@@ -386,117 +390,21 @@ export class UattemptsService {
     return { completed: rows.map((r) => r.testId) };
   }
 
-  async getUserAnalytics(userId: string) {
-    const attempts = await this.attemptRepository.find({
-      where: { userId, status: 'submitted' },
-      order: { submittedAt: 'DESC' },
-    });
-
-    if (!attempts.length) {
-      return {
-        current_score: 0,
-        predicted_score: 0,
-        strengths: [],
-        weaknesses: [],
-      };
-    }
-
-    const attemptIds = attempts.map((a) => a.id);
-
-    // Fetch scores for current_score
-    const scoresResult = await this.attemptRepository.manager.query(
-      `SELECT attempt_id, skill, score FROM practice_svc.attempt_scores WHERE attempt_id = ANY($1)`,
-      [attemptIds],
-    );
-
-    let currentScore = 0;
-    for (const attempt of attempts) {
-      if (
-        attempt.mode === 'full_test' ||
-        attempt.mode === 'mini_test' ||
-        attempt.mode === 'exam'
-      ) {
-        const totalScoreRow = scoresResult.find(
-          (s: any) => s.attempt_id === attempt.id && s.skill === 'total',
-        );
-        if (totalScoreRow) {
-          currentScore = totalScoreRow.score;
-          break;
-        }
-      }
-    }
-
-    // Calculate strengths and weaknesses based on parts attempts
-    const partsAttemptIds = attempts
-      .filter((a) => a.scope?.startsWith('parts-'))
-      .map((a) => a.id);
-
-    let strengths: string[] = [];
-    let weaknesses: string[] = [];
-
-    let average_accuracy = 0.5; // default neutral
-    if (partsAttemptIds.length > 0) {
-      const statsResult = await this.attemptRepository.manager.query(
-        `SELECT a.scope, 
-                COUNT(*) as total_answered, 
-                SUM(CASE WHEN ans.is_correct = true THEN 1 ELSE 0 END) as correct_count 
-         FROM practice_svc.attempt_answers ans
-         JOIN practice_svc.attempts a ON ans.attempt_id = a.id
-         WHERE ans.attempt_id = ANY($1) 
-         GROUP BY a.scope`,
-        [partsAttemptIds],
-      );
-
-      const partAccuracy: Record<string, number> = {};
-      let totalPartsAccuracy = 0;
-      let partsCount = 0;
-
-      statsResult.forEach((r: any) => {
-        const correct = parseInt(r.correct_count || '0', 10);
-        const total = parseInt(r.total_answered || '0', 10);
-        const accuracy = total > 0 ? correct / total : 0;
-        partAccuracy[r.scope] = accuracy;
-        totalPartsAccuracy += accuracy;
-        partsCount++;
-      });
-
-      if (partsCount > 0) {
-        average_accuracy = totalPartsAccuracy / partsCount;
-      }
-
-      // Sort by accuracy
-      const sortedParts = Object.entries(partAccuracy).sort(
-        ([, a], [, b]) => b - a,
-      );
-
-      // Top 2 are strengths, bottom 2 are weaknesses
-      strengths = sortedParts
-        .slice(0, 2)
-        .map(([scope]) => scope.replace('parts-', 'Part '));
-      weaknesses = sortedParts
-        .slice(-2)
-        .map(([scope]) => scope.replace('parts-', 'Part '));
-    }
-    // Không đủ dữ liệu (chưa có bài luyện theo part) thì strengths/weaknesses
-    // giữ nguyên mảng rỗng, không dùng giá trị giả ('Part 1'/'Part 5'...).
-
-    let predictedScore = currentScore + (average_accuracy - 0.5) * 100;
-    predictedScore = Math.max(0, Math.min(990, Math.round(predictedScore)));
-
-    return {
-      current_score: currentScore,
-      predicted_score: predictedScore,
-      strengths,
-      weaknesses,
-    };
-  }
-
-  async getDashboardAnalytics(userId: string, timeframe?: string, fromDate?: string, toDate?: string) {
+  async getDashboardAnalytics(
+    userId: string,
+    timeframe?: string,
+    fromDate?: string,
+    toDate?: string,
+  ) {
     try {
       let tfCondition = '';
-      if (timeframe === 'today') tfCondition = " AND a.submitted_at >= CURRENT_DATE";
-      else if (timeframe === 'week') tfCondition = " AND a.submitted_at >= CURRENT_DATE - INTERVAL '7 days'";
-      else if (timeframe === 'month') tfCondition = " AND a.submitted_at >= CURRENT_DATE - INTERVAL '30 days'";
+      if (timeframe === 'today')
+        tfCondition = ' AND a.submitted_at >= CURRENT_DATE';
+      else if (timeframe === 'week')
+        tfCondition = " AND a.submitted_at >= CURRENT_DATE - INTERVAL '7 days'";
+      else if (timeframe === 'month')
+        tfCondition =
+          " AND a.submitted_at >= CURRENT_DATE - INTERVAL '30 days'";
       else if (timeframe === 'custom' && fromDate && toDate) {
         // Basic SQL injection prevention: only allow YYYY-MM-DD
         const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
@@ -506,17 +414,16 @@ export class UattemptsService {
       }
       // analytics-svc chỉ cho chính chủ hoặc service nội bộ đọc /users/{id}/*
       const internalHeaders = {
-        'x-internal-secret':
-          process.env.INTERNAL_SECRET ?? 'lexgo-internal-secret-2026',
+        'x-internal-secret': internalSecret(),
       };
       const dashRes = await fetch(
-        `http://analytics-svc:8000/users/${userId}/dashboard-analytics`,
+        `${ANALYTICS_SVC_URL}/users/${userId}/dashboard-analytics`,
         { headers: internalHeaders },
       );
       const dashData = await dashRes.json();
 
       const statsRes = await fetch(
-        `http://analytics-svc:8000/users/${userId}/skill-stats`,
+        `${ANALYTICS_SVC_URL}/users/${userId}/skill-stats`,
         { headers: internalHeaders },
       );
       const statsData = await statsRes.json();
@@ -559,7 +466,7 @@ export class UattemptsService {
               accuracy: Math.round(w.accuracy || 0),
               count: w.count || 0, // Số lần đã làm thật, từ analytics-svc (UserSkillStat.total_attempts)
               type: 'part',
-              insight: w.insight
+              insight: w.insight,
             };
           });
         }
@@ -576,7 +483,7 @@ export class UattemptsService {
               accuracy: Math.round(g.accuracy || 0),
               count: g.count || 0,
               type: 'grammar',
-              insight: g.insight
+              insight: g.insight,
             });
           });
         }
@@ -615,7 +522,7 @@ export class UattemptsService {
       const today = new Date();
       today.setHours(0, 0, 0, 0);
 
-      let currentDateToCompare = new Date(today);
+      const currentDateToCompare = new Date(today);
       for (const row of streakRes) {
         const submitDate = new Date(row.submit_date);
         submitDate.setHours(0, 0, 0, 0);
@@ -714,11 +621,13 @@ export class UattemptsService {
       partsRes.forEach((row: any) => {
         const pId = parseInt(row.part_id);
         const count = parseInt(row.count);
-        if (pId >= 1 && pId <= 7) partCounts[`p${pId}` as keyof typeof partCounts] = count;
+        if (pId >= 1 && pId <= 7)
+          partCounts[`p${pId}` as keyof typeof partCounts] = count;
       });
 
       const totalReading = partCounts.p5 + partCounts.p6 + partCounts.p7;
-      const totalListening = partCounts.p1 + partCounts.p2 + partCounts.p3 + partCounts.p4;
+      const totalListening =
+        partCounts.p1 + partCounts.p2 + partCounts.p3 + partCounts.p4;
 
       const detailedStats = {
         practice: {
@@ -730,7 +639,7 @@ export class UattemptsService {
           grammar: partCounts.p5,
           part5: partCounts.p5,
           part6: partCounts.p6,
-          part7: partCounts.p7
+          part7: partCounts.p7,
         },
         listening: {
           total: totalListening,
@@ -738,12 +647,12 @@ export class UattemptsService {
           part2: partCounts.p2,
           part3: partCounts.p3,
           part4: partCounts.p4,
-          dictation: 0
+          dictation: 0,
         },
         vocab: {
           total: vocabReviewCount,
-          learned: newVocabCount
-        }
+          learned: newVocabCount,
+        },
       };
 
       // 6. Daily Progress (always for today, regardless of tfCondition)
@@ -757,15 +666,29 @@ export class UattemptsService {
         [userId],
       );
 
-      const dailyPartCounts = { p1: 0, p2: 0, p3: 0, p4: 0, p5: 0, p6: 0, p7: 0 };
+      const dailyPartCounts = {
+        p1: 0,
+        p2: 0,
+        p3: 0,
+        p4: 0,
+        p5: 0,
+        p6: 0,
+        p7: 0,
+      };
       dailyPartsRes.forEach((row: any) => {
         const pId = parseInt(row.part_id);
         const count = parseInt(row.count);
-        if (pId >= 1 && pId <= 7) dailyPartCounts[`p${pId}` as keyof typeof dailyPartCounts] = count;
+        if (pId >= 1 && pId <= 7)
+          dailyPartCounts[`p${pId}` as keyof typeof dailyPartCounts] = count;
       });
 
-      const dailyReading = dailyPartCounts.p5 + dailyPartCounts.p6 + dailyPartCounts.p7;
-      const dailyListening = dailyPartCounts.p1 + dailyPartCounts.p2 + dailyPartCounts.p3 + dailyPartCounts.p4;
+      const dailyReading =
+        dailyPartCounts.p5 + dailyPartCounts.p6 + dailyPartCounts.p7;
+      const dailyListening =
+        dailyPartCounts.p1 +
+        dailyPartCounts.p2 +
+        dailyPartCounts.p3 +
+        dailyPartCounts.p4;
 
       // Từ vựng: số từ đã ôn / học hôm nay (flashcard, trắc nghiệm, gõ từ đều ghi last_reviewed_at)
 
@@ -782,9 +705,9 @@ export class UattemptsService {
          JOIN practice_svc.attempt_scores s ON a.id = s.attempt_id
          WHERE a.user_id = $1 AND s.skill = 'total' AND a.status = 'submitted'
          ORDER BY a.submitted_at ASC`,
-        [userId]
+        [userId],
       );
-      
+
       const weeklyProgress: any[] = [];
       if (prevScoresResult.length > 0) {
         // Group by week
@@ -796,9 +719,11 @@ export class UattemptsService {
           if (!weeksMap.has(weekStr)) weeksMap.set(weekStr, []);
           weeksMap.get(weekStr)!.push(Number(row.score));
         });
-        
+
         for (const [week, scores] of weeksMap.entries()) {
-          const avgScore = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
+          const avgScore = Math.round(
+            scores.reduce((a, b) => a + b, 0) / scores.length,
+          );
           weeklyProgress.push({ d: week, score: avgScore });
         }
       }
@@ -818,7 +743,10 @@ export class UattemptsService {
         overallAccuracy,
         newVocabCount,
         vocabReviewCount,
-        progressData: weeklyProgress.length > 0 ? weeklyProgress : dashData.progress_data || [],
+        progressData:
+          weeklyProgress.length > 0
+            ? weeklyProgress
+            : dashData.progress_data || [],
         timeManagementData,
       };
     } catch (e) {
@@ -846,67 +774,5 @@ export class UattemptsService {
         timeManagementData: [],
       };
     }
-  }
-
-  async getLearningJourneyTimeline(userId: string) {
-    const attempts = await this.attemptRepository.find({
-      where: { userId, status: 'submitted' },
-      order: { submittedAt: 'DESC' },
-      take: 15
-    });
-
-    if (!attempts.length) return [];
-
-    const timeline: any[] = [];
-    for (let i = 0; i < attempts.length; i++) {
-      const attempt = attempts[i];
-      try {
-        const details = await this.getAttemptDetails(attempt.id, userId);
-        
-        const mistakes: string[] = [];
-        if (details.grammarMissed && details.grammarMissed.length > 0) {
-          mistakes.push(`Sai ${details.grammarMissed[0].count} câu ngữ pháp (${details.grammarMissed[0].topic})`);
-        }
-        if (details.slowQuestions && details.slowQuestions.length > 0) {
-          mistakes.push(`Xử lý chậm ở Part ${details.slowQuestions[0].part_id}`);
-        }
-        // Đa số câu hỏi chưa được gắn chủ đề ngữ pháp, nên 2 rule trên thường không bắt
-        // được câu sai thật. weakestPart tính trên toàn bộ câu trả lời của attempt (không
-        // cần gắn topic) nên luôn có dữ liệu khi accuracy Part đó thấp — tránh hiển thị
-        // "Hoàn thành tốt" cho những bài làm sai nhiều nhưng câu sai không gắn ngữ pháp.
-        if (details.weakestPart && details.weakestPart.accuracy < 70) {
-          mistakes.push(
-            `Yếu Part ${details.weakestPart.partId} (${details.weakestPart.accuracy}% đúng trên ${details.weakestPart.total} câu)`,
-          );
-        }
-
-        let scoreDelta = 0;
-        const prevAttempt = attempts.slice(i + 1).find(a => a.mode === attempt.mode && (a.scope === attempt.scope || attempt.mode === 'full_test'));
-        
-        if (prevAttempt) {
-          const prevScoresResult = await this.attemptRepository.manager.query(
-            `SELECT score FROM practice_svc.attempt_scores WHERE attempt_id = $1 AND skill = 'total'`,
-            [prevAttempt.id]
-          );
-          const prevScore = Number(prevScoresResult[0]?.score) || 0;
-          scoreDelta = (details.scores.total || 0) - prevScore;
-        }
-
-        timeline.push({
-          id: attempt.id,
-          date: attempt.submittedAt,
-          mode: attempt.mode,
-          scope: attempt.scope,
-          score: details.scores.total || 0,
-          scoreDelta: scoreDelta,
-          hasPrev: !!prevAttempt,
-          mistakes: mistakes
-        });
-      } catch (err) {
-        this.logger.error(`Failed to get details for attempt ${attempt.id}`, err);
-      }
-    }
-
-    return timeline;
   }
 }

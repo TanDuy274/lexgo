@@ -120,8 +120,8 @@ services:
     volumes: !reset []
     environment: &ai-env
       INTERNAL_SECRET: ${INTERNAL_SECRET:?Dat INTERNAL_SECRET trong .env}
-      MINIO_PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:?Dat PUBLIC_BASE_URL trong .env}
-      # ai-svc đọc MINIO_ACCESS_KEY/SECRET_KEY (mặc định toeic/toeic_pass), không đọc MINIO_ROOT_*
+      MINIO_PUBLIC_URL: ${PUBLIC_BASE_URL:?Dat PUBLIC_BASE_URL trong .env}
+      # ai-svc đọc MINIO_ACCESS_KEY/SECRET_KEY, không đọc MINIO_ROOT_* (dev compose cũng truyền như vậy)
       # → đổi MINIO_ROOT_PASSWORD mà không truyền ở đây thì TTS / ghép audio upload lỗi 403.
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-toeic}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?Dat MINIO_ROOT_PASSWORD trong .env}

@@ -13,6 +13,8 @@ import { AudioButton, Vocabulary, WordCell, topicName } from '@/components/admin
 import { VocabularyForm } from '@/components/admin/content/vocabulary-form';
 import { PopularSavedWords } from '@/components/admin/content/popular-saved-words';
 import { cn } from '@/lib/utils';
+import { useCurrentUser } from '@/lib/current-user';
+import { can } from '@/lib/permissions';
 
 type ReviewStatus = 'approved' | 'rejected';
 
@@ -28,6 +30,8 @@ export function VocabularyReviewTab({ onChanged }: { onChanged?: () => void }) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [editingItem, setEditingItem] = useState<Vocabulary | undefined>(undefined);
+  // Duyệt / từ chối theo quyền vocabulary.review; không có quyền thì chỉ xem và sửa hàng đợi
+  const canReview = can(useCurrentUser(), 'vocabulary.review');
 
   useEffect(() => {
     loadData(page);
@@ -97,10 +101,13 @@ export function VocabularyReviewTab({ onChanged }: { onChanged?: () => void }) {
           <span>
             <b className="tabular-nums">{totalCount}</b> từ đang chờ duyệt
           </span>
-          <span className="text-muted-foreground">· Học viên chỉ thấy từ đã duyệt. Bấm bút chì để sửa trước khi duyệt.</span>
+          <span className="text-muted-foreground">
+            · Học viên chỉ thấy từ đã duyệt. Bấm bút chì để sửa trước khi duyệt.
+            {!canReview && ' Vai trò của bạn chưa có quyền duyệt từ vựng.'}
+          </span>
         </div>
 
-        {selectedIds.length > 0 && (
+        {canReview && selectedIds.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 border-b bg-primary/5 px-3 py-2">
             <span className="text-sm font-semibold">{selectedIds.length} từ đã chọn</span>
             <span className="mx-1 h-5 w-px bg-border" />
@@ -190,12 +197,16 @@ export function VocabularyReviewTab({ onChanged }: { onChanged?: () => void }) {
                         >
                           <Pencil />
                         </Button>
-                        <Button variant="outline" size="sm" disabled={busy} onClick={() => review([item.id], 'approved')}>
-                          <Check /> Duyệt
-                        </Button>
-                        <Button variant="ghost" size="sm" disabled={busy} onClick={() => review([item.id], 'rejected')}>
-                          <X /> Từ chối
-                        </Button>
+                        {canReview && (
+                          <>
+                            <Button variant="outline" size="sm" disabled={busy} onClick={() => review([item.id], 'approved')}>
+                              <Check /> Duyệt
+                            </Button>
+                            <Button variant="ghost" size="sm" disabled={busy} onClick={() => review([item.id], 'rejected')}>
+                              <X /> Từ chối
+                            </Button>
+                          </>
+                        )}
                       </div>
                     </td>
                   </tr>

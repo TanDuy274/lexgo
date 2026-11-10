@@ -4,7 +4,13 @@ import { IsIn, IsOptional, IsUUID } from 'class-validator';
  * again / hard / good / easy: người học tự chấm sau khi lật thẻ. known ('Tôi đã biết từ này'): chỉ cho thẻ mới
  * (chưa có tiến độ), hẹn ôn lại sau KNOWN_INTERVAL_DAYS ngày; từ đã có tiến độ thì tính như easy.
  */
-export const SRS_QUALITIES = ['again', 'hard', 'good', 'easy', 'known'] as const;
+export const SRS_QUALITIES = [
+  'again',
+  'hard',
+  'good',
+  'easy',
+  'known',
+] as const;
 export type SrsQuality = (typeof SRS_QUALITIES)[number];
 
 export const STUDY_MODES = ['flashcard', 'quiz', 'typing'] as const;

@@ -2,7 +2,6 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
-  ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import {
@@ -51,6 +50,10 @@ import {
   requiredPoolSql,
   type QuestionPool,
 } from '../tests/question-pool';
+import { internalSecret } from '../../common/internal-call';
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Câu "thiếu nhãn": chưa có độ khó, hoặc Part 5/6 chưa có chủ đề ngữ pháp lẫn chủ đề từ vựng.
@@ -379,12 +382,9 @@ export class QuestionsService {
       newPassage.content = (p.content ??
         (docs.length ? docs.map((d) => d.content).join('\n\n') : null)) as any;
       newPassage.documents = docs.length ? docs : null;
-      newPassage.format = (p.format ??
-        (docs.length === 2
-          ? 'double'
-          : docs.length === 3
-            ? 'triple'
-            : null)) as any;
+      newPassage.format =
+        p.format ??
+        (docs.length === 2 ? 'double' : docs.length === 3 ? 'triple' : null);
       newPassage.transcript = p.transcript ?? (undefined as any);
       newPassage.translation = p.translation ?? (undefined as any);
       newPassage.audioUrl = p.audioUrl ?? (undefined as any);
@@ -437,7 +437,7 @@ export class QuestionsService {
       question.createdBy = createdBy;
       if (item.embedding) question.embedding = `[${item.embedding.join(',')}]`;
       if (!passage) question.code = await nextItemCode(em, part.code);
-      question.reviewStatus = 'pending' as any;
+      question.reviewStatus = 'pending';
       question.part = part;
       question.questionType = questionType;
       if (passage) {
@@ -471,10 +471,9 @@ export class QuestionsService {
   // ──────────────────────────────────────────────
   // FIND ALL — với filter + pagination + role-based visibility
   // ──────────────────────────────────────────────
-  async findAll(filter: QuestionFilterDto, userRoles: string[] = []) {
+  async findAll(filter: QuestionFilterDto, perms: string[] = []) {
     const { page = 1, limit = 20 } = filter;
-    const isPrivileged =
-      userRoles.includes('admin') || userRoles.includes('content_manager');
+    const isPrivileged = perms.includes('question.manage');
 
     const qb = this.questionRepo
       .createQueryBuilder('q')
@@ -1013,10 +1012,9 @@ export class QuestionsService {
   // ──────────────────────────────────────────────
   // FIND ONE
   // ──────────────────────────────────────────────
-  async findOne(id: string, userRoles: string[] = []) {
+  async findOne(id: string, perms: string[] = []) {
     const question = await this._findOneWithRelations(id);
-    const isPrivileged =
-      userRoles.includes('admin') || userRoles.includes('content_manager');
+    const isPrivileged = perms.includes('question.manage');
 
     const choices = await this.choiceRepo.find({ where: { question: { id } } });
 
@@ -1036,7 +1034,7 @@ export class QuestionsService {
       });
       const currentChoices = await em.findBy(Choice, {
         question: { id },
-      } as any);
+      });
 
       if (dto.choices !== undefined) {
         const partCode =
@@ -1124,6 +1122,12 @@ export class QuestionsService {
 
       // Save revision for the new version
       if (contentChanged) {
+        // Giải thích AI đã cache là của nội dung cũ (cả bản trong bộ nhớ, kẻo save sau ghi lại)
+        question.aiExplanation = null as unknown as string;
+        await em.query(
+          `UPDATE content_svc.questions SET ai_explanation = NULL, ai_choice_explanations = '{}' WHERE id = $1`,
+          [question.id],
+        );
         await em.save(QuestionRevision, {
           question,
           versionNo: question.currentVersionNo,
@@ -1142,7 +1146,7 @@ export class QuestionsService {
       const updatedQuestion = await this._findOneWithRelations(id, em);
       const updatedChoices = await em.findBy(Choice, {
         question: { id },
-      } as any);
+      });
       return this._toAdminDto(updatedQuestion, updatedChoices);
     });
   }
@@ -1271,16 +1275,52 @@ export class QuestionsService {
   // AI EXPLANATION
   // ──────────────────────────────────────────────
   /** Nhãn đáp án đúng của các câu (tối đa 200 id hợp lệ) */
+  /** Snapshot các revision đã cũ (version_no khác bản hiện tại của câu), dùng cho xem lại bài (FR-15). */
+  async revisionSnapshots(ids: string[]) {
+    const valid = [...new Set(ids.filter((id) => UUID_RE.test(id)))].slice(
+      0,
+      300,
+    );
+    if (!valid.length) return {};
+    const rows: {
+      id: string;
+      question_id: string;
+      version_no: number;
+      content: string;
+      choices_snapshot:
+        { label?: string; content?: string; isCorrect?: boolean }[] | null;
+    }[] = await this.revisionRepo.manager.query(
+      `SELECT r.id, r.question_id, r.version_no, r.content, r.choices_snapshot
+       FROM content_svc.question_revisions r
+       JOIN content_svc.questions q ON q.id = r.question_id
+       WHERE r.id = ANY($1::uuid[]) AND r.version_no <> q.current_version_no`,
+      [valid],
+    );
+    return Object.fromEntries(
+      rows.map((r) => {
+        const choices = (r.choices_snapshot ?? []).filter((c) => c?.label);
+        return [
+          r.id,
+          {
+            questionId: r.question_id,
+            versionNo: r.version_no,
+            content: r.content,
+            choices: choices.map((c) => ({
+              label: c.label,
+              content: c.content ?? '',
+            })),
+            correctLabel: choices.find((c) => c.isCorrect)?.label ?? null,
+          },
+        ];
+      }),
+    );
+  }
+
   async answerKey(ids: string[]) {
-    const valid = [
-      ...new Set(
-        ids.filter((id) =>
-          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-            id,
-          ),
-        ),
-      ),
-    ].slice(0, 200);
+    const valid = [...new Set(ids.filter((id) => UUID_RE.test(id)))].slice(
+      0,
+      200,
+    );
     if (!valid.length) return {};
     const rows = await this.choiceRepo
       .createQueryBuilder('c')
@@ -1297,8 +1337,17 @@ export class QuestionsService {
    * - `ai = true` (nút "Hỏi AI giải thích thêm"): luôn trả giải thích AI có RAG, sinh lần đầu rồi cache
    *   vào `ai_explanation`, kèm dòng "Nguồn tham chiếu" (tên mục kho tri thức đã dùng).
    */
-  async explainQuestion(id: string, ai = false) {
+  async explainQuestion(id: string, ai = false, chosen?: string) {
     const question = await this._findOneWithRelations(id);
+    const choices = await this.choiceRepo.find({ where: { question: { id } } });
+    // FR-18: học viên chọn sai → giải thích riêng vì sao lựa chọn đó sai (cache theo nhãn)
+    const wrongChoice =
+      ai && chosen
+        ? choices.find((c) => c.label === chosen && !c.isCorrect)
+        : undefined;
+    if (wrongChoice)
+      return this._explainChoice(question, choices, wrongChoice.label);
+
     if (!ai && question.explanation?.trim()) {
       return { explanation: question.explanation, kind: 'author' as const };
     }
@@ -1306,31 +1355,15 @@ export class QuestionsService {
       return { explanation: question.aiExplanation, kind: 'ai' as const };
     }
 
-    const choices = await this.choiceRepo.find({ where: { question: { id } } });
     const aiSvcUrl = process.env.AI_SVC_URL || 'http://ai-svc:8000';
     try {
       const response = await fetch(`${aiSvcUrl}/explain-question`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          question_content: question.content,
-          choices: choices
-            .sort((x, y) => x.label.localeCompare(y.label))
-            .map((c) => ({
-              label: c.label,
-              content: c.content,
-              isCorrect: c.isCorrect,
-            })),
-          // Để RAG lấy đúng tài liệu theo Part và chủ đề đã gắn cho câu
-          part_code: question.part?.code,
-          grammar_topic_codes: (question.grammarTopics ?? [])
-            .map((t) => t.code)
-            .filter(Boolean),
-          passage_content:
-            question.passage?.transcript || question.passage?.content || null,
-          // Part 6: số chỗ trống {{n}} của câu trong đoạn văn
-          group_order: question.groupOrder ?? null,
-        }),
+        headers: {
+          'Content-Type': 'application/json',
+          'x-internal-secret': internalSecret(),
+        },
+        body: JSON.stringify(this._explainPayload(question, choices)),
       });
       if (!response.ok) {
         throw new Error(`AI Service returned ${response.status}`);
@@ -1345,6 +1378,79 @@ export class QuestionsService {
         : data.ai_explanation;
       await this.questionRepo.update(id, { aiExplanation: text });
       return { explanation: text, kind: 'ai' as const, sources };
+    } catch (error: any) {
+      throw new BadRequestException(
+        'AI chưa giải thích được câu này, thử lại sau. (' + error.message + ')',
+      );
+    }
+  }
+
+  /** Body gửi ai-svc /explain-question (dùng chung cho giải thích chung và theo lựa chọn). */
+  private _explainPayload(question: Question, choices: Choice[]) {
+    return {
+      question_content: question.content,
+      choices: [...choices]
+        .sort((x, y) => x.label.localeCompare(y.label))
+        .map((c) => ({
+          label: c.label,
+          content: c.content,
+          isCorrect: c.isCorrect,
+        })),
+      part_code: question.part?.code,
+      grammar_topic_codes: (question.grammarTopics ?? [])
+        .map((t) => t.code)
+        .filter(Boolean),
+      passage_content:
+        question.passage?.transcript || question.passage?.content || null,
+      group_order: question.groupOrder ?? null,
+    };
+  }
+
+  private async _explainChoice(
+    question: Question,
+    choices: Choice[],
+    label: string,
+  ) {
+    const cached: { cache: Record<string, string> | null }[] =
+      await this.questionRepo.manager.query(
+        `SELECT ai_choice_explanations AS cache FROM content_svc.questions WHERE id = $1`,
+        [question.id],
+      );
+    const hit = cached[0]?.cache?.[label];
+    if (hit) return { explanation: hit, kind: 'ai' as const, chosen: label };
+
+    const aiSvcUrl = process.env.AI_SVC_URL || 'http://ai-svc:8000';
+    try {
+      const response = await fetch(`${aiSvcUrl}/explain-question`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-internal-secret': internalSecret(),
+        },
+        body: JSON.stringify({
+          ...this._explainPayload(question, choices),
+          chosen_label: label,
+        }),
+      });
+      if (!response.ok) {
+        throw new Error(`AI Service returned ${response.status}`);
+      }
+      const data = (await response.json()) as {
+        ai_explanation: string;
+        sources?: { id: string; title: string }[];
+      };
+      const sources = (data.sources ?? []).map((s) => s.title);
+      const text = sources.length
+        ? `${data.ai_explanation}\n\n**Nguồn tham chiếu:** ${sources.join('; ')}`
+        : data.ai_explanation;
+      // Ghi một khóa, không ghi đè cache của lựa chọn khác
+      await this.questionRepo.manager.query(
+        `UPDATE content_svc.questions
+         SET ai_choice_explanations = ai_choice_explanations || jsonb_build_object($2::text, $3::text)
+         WHERE id = $1`,
+        [question.id, label, text],
+      );
+      return { explanation: text, kind: 'ai' as const, chosen: label, sources };
     } catch (error: any) {
       throw new BadRequestException(
         'AI chưa giải thích được câu này, thử lại sau. (' + error.message + ')',
@@ -1372,7 +1478,7 @@ export class QuestionsService {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'x-internal-secret': process.env.INTERNAL_SECRET ?? '',
+            'x-internal-secret': internalSecret(),
           },
           body: JSON.stringify({
             question_content: question.content || null,
@@ -1384,7 +1490,8 @@ export class QuestionsService {
             })),
           }),
         });
-        if (!response.ok) throw new Error(`AI Service returned ${response.status}`);
+        if (!response.ok)
+          throw new Error(`AI Service returned ${response.status}`);
         const data = (await response.json()) as {
           translations: Record<string, string>;
         };
@@ -1547,6 +1654,8 @@ export class QuestionsService {
       // Giải thích chỉ điền khi đang trống, không ghi đè nội dung người soạn
       if (dto.explanation?.trim() && !question.explanation?.trim())
         question.explanation = dto.explanation.trim();
+      // Bỏ explanation khỏi phần nhãn (đã xử lý riêng ở trên)
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { explanation: _skip, ...labels } = dto;
       Object.assign(question, await this._resolveTaxonomies(labels as any, em));
       await em.save(question);

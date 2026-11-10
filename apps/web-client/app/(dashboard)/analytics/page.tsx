@@ -7,10 +7,12 @@ import {
   getMastery,
   getPrediction,
   getPredictionHistory,
+  getStrengths,
   type ErrorProfile,
   type Mastery,
   type Prediction,
   type PredictionHistory,
+  type Strengths,
 } from "@/lib/analytics-api";
 import { getCurrentPath, type LearningPath } from "@/lib/learning-path-api";
 import { PageHeader } from "@/components/lexgo/page-header";
@@ -21,6 +23,7 @@ import {
   ScoreHero,
   scorePoints,
   SkillsSection,
+  StrengthsSummary,
 } from "@/components/analytics/analytics-cards";
 
 /** Khoảng lịch sử điểm dự đoán, thử lần lượt tới khi đủ điểm để biểu đồ đọc được xu hướng. */
@@ -52,6 +55,7 @@ export default function AnalyticsPage() {
     useState<Loadable<PredictionHistory>>(undefined);
   const [mastery, setMastery] = useState<Loadable<Mastery>>(undefined);
   const [errors, setErrors] = useState<Loadable<ErrorProfile>>(undefined);
+  const [strengths, setStrengths] = useState<Loadable<Strengths>>(undefined);
   const [path, setPath] = useState<Loadable<LearningPath>>(undefined);
   const [target, setTarget] = useState<number | null>(null);
   const [historyDays, setHistoryDays] = useState(HISTORY_WINDOWS[0]);
@@ -69,6 +73,9 @@ export default function AnalyticsPage() {
     getErrorProfile(30)
       .then(setErrors)
       .catch(() => setErrors(null));
+    getStrengths()
+      .then(setStrengths)
+      .catch(() => setStrengths(null));
     getCurrentPath()
       .then(setPath)
       .catch(() => setPath(null));
@@ -108,9 +115,11 @@ export default function AnalyticsPage() {
       <SkillsSection mastery={mastery} />
 
       <div className="grid gap-12 md:grid-cols-2">
+        <StrengthsSummary strengths={strengths} />
         <LossSummary errors={errors} />
-        <CurrentStage path={path} />
       </div>
+
+      <CurrentStage path={path} />
     </div>
   );
 }

@@ -83,9 +83,7 @@ export class AddOAuthAndEmailVerification1784956266160 implements MigrationInter
     await queryRunner.query(
       `DROP TABLE IF EXISTS "user_svc"."email_verification_tokens"`,
     );
-    await queryRunner.query(
-      `DROP TABLE IF EXISTS "user_svc"."oauth_accounts"`,
-    );
+    await queryRunner.query(`DROP TABLE IF EXISTS "user_svc"."oauth_accounts"`);
     await queryRunner.query(
       `ALTER TABLE "user_svc"."users" ALTER COLUMN "password_hash" SET NOT NULL`,
     );

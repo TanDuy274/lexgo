@@ -46,9 +46,17 @@ def _search_rules(text: str, part_code: str | None, topic_codes: list[str] | Non
     return []
 
 
-def _choices_text(choices: list[dict]) -> str:
+CHOSEN_PROMPT = (
+    " Học viên đã chọn phương án được đánh dấu 'học viên chọn' (sai): mở đầu bằng 1-2 câu chỉ ra vì sao "
+    "lựa chọn đó sai và học viên có thể đã nhầm ở đâu, rồi mới giải thích đáp án đúng."
+)
+
+
+def _choices_text(choices: list[dict], chosen_label: str | None = None) -> str:
     return "\n".join(
-        f"({c.get('label')}) {c.get('content')}" + ("  ← đáp án đúng" if c.get("isCorrect") else "")
+        f"({c.get('label')}) {c.get('content')}"
+        + ("  ← đáp án đúng" if c.get("isCorrect") else "")
+        + ("  ← học viên chọn" if chosen_label and c.get("label") == chosen_label and not c.get("isCorrect") else "")
         for c in choices
     )
 
@@ -61,9 +69,13 @@ def explain_with_rag(
     passage_content: str | None = None,
     group_order: int | None = None,
     use_rag: bool = True,
+    chosen_label: str | None = None,
 ) -> tuple[str, list[dict], str]:
-    """Trả (giải thích, nguồn [{id, title}], model). `choices`: [{label, content, isCorrect}]."""
-    choices_text = _choices_text(choices)
+    """Trả (giải thích, nguồn [{id, title}], model). `choices`: [{label, content, isCorrect}].
+    `chosen_label`: lựa chọn sai của học viên → giải thích theo lựa chọn đó (FR-18)."""
+    chosen_label = chosen_label if any(
+        c.get("label") == chosen_label and not c.get("isCorrect") for c in choices) else None
+    choices_text = _choices_text(choices, chosen_label)
 
     # 1. RAG: tài liệu theo Part + chủ đề đã gắn cho câu, bù bằng độ giống nội dung (câu + phương án)
     rules = _search_rules(f"{question_content or ''}\n{choices_text}", part_code, grammar_topic_codes) if use_rag else []
@@ -85,7 +97,7 @@ def explain_with_rag(
     if rules:
         user_prompt += "\n\nKiến thức tham khảo:\n" + "\n".join(f"- {r['title']}: {r['content']}" for r in rules)
 
-    explanation = llm_client.generate(EXPLAIN_PROMPT, user_prompt)
+    explanation = llm_client.generate(EXPLAIN_PROMPT + (CHOSEN_PROMPT if chosen_label else ""), user_prompt)
     sources = [{"id": r["id"], "title": r["title"]} for r in rules]
     return explanation.strip(), sources, f"{llm_client.last_model}{'-rag' if use_rag else ''}"
 

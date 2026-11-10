@@ -18,16 +18,13 @@ export class Attempt {
   @Column({ length: 100, nullable: true })
   scope!: string;
 
-  @Column({ name: 'learning_path_task_id', type: 'uuid', nullable: true })
-  learningPathTaskId!: string;
-
   @Column({ name: 'time_limit_seconds', nullable: true })
   timeLimitSeconds!: number;
 
   // Cột DB có DEFAULT now(), nhưng dùng @Column (không phải @CreateDateColumn) để service có
   // thể tự tính và gán giá trị thật (submittedAt - totalTimeSpent) — @CreateDateColumn luôn
   // ép giá trị = thời điểm insert thật, bỏ qua giá trị được gán tay, nên seed back-date sẽ sai.
-  @Column({ name: 'started_at', type: 'timestamp' })
+  @Column({ name: 'started_at', type: 'timestamp', default: () => 'now()' })
   startedAt!: Date;
 
   @Column({ name: 'submitted_at', type: 'timestamp', nullable: true })

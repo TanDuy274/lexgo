@@ -45,10 +45,6 @@ export class TaxonomyService {
     });
   }
 
-  findAllQuestionTypes() {
-    return this.questionTypeRepo.find({ order: { id: 'ASC' } });
-  }
-
   /** Kèm Part (dạng câu riêng của 1 Part, vd. Part 1/2; null: dùng chung nhiều Part) */
   findAllQuestionFormats() {
     return this.questionFormatRepo.find({

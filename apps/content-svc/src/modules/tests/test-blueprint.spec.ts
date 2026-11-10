@@ -31,7 +31,7 @@ function single(part: string, n: number, over: Partial<Q> = {}): Unit {
       passage: null,
       questionFormats: [],
       ...over,
-    } as Q,
+    },
   ];
 }
 
@@ -372,7 +372,7 @@ describe('F8 – Kiểm tra đề trước khi xuất bản', () => {
   it('UTCID18: 1 câu lẻ chưa duyệt → chặn', () => {
     expect(
       checkFull((p) => {
-        p.P5[0][0].reviewStatus = 'pending' as Q['reviewStatus'];
+        p.P5[0][0].reviewStatus = 'pending';
       }),
     ).toEqual({
       blocking: ['1 câu chưa được duyệt (P5-01).'],
@@ -383,7 +383,7 @@ describe('F8 – Kiểm tra đề trước khi xuất bản', () => {
   it('UTCID19: 1 câu trong nhóm bị trả lại → cả nhóm chưa duyệt', () => {
     expect(
       checkFull((p) => {
-        p.P3[0][1].reviewStatus = 'rejected' as Q['reviewStatus'];
+        p.P3[0][1].reviewStatus = 'rejected';
       }),
     ).toEqual({
       blocking: ['3 câu chưa được duyệt (P3-G01).'],
@@ -526,7 +526,7 @@ describe('F8 – Kiểm tra đề trước khi xuất bản', () => {
   it('UTCID30: 1 câu trong nhóm còn chờ duyệt (pending) → cả nhóm chưa duyệt', () => {
     expect(
       checkFull((p) => {
-        p.P3[0][1].reviewStatus = 'pending' as Q['reviewStatus'];
+        p.P3[0][1].reviewStatus = 'pending';
       }),
     ).toEqual({
       blocking: ['3 câu chưa được duyệt (P3-G01).'],

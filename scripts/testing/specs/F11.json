@@ -55,6 +55,7 @@
         "cm01 (content_manager)",
         "student01",
         "Chưa đăng nhập",
+        "student01 + quyền admin.portal",
         "-"
       ]
     },
@@ -72,6 +73,7 @@
         "POST /content-svc/questions/q1/approve",
         "POST /content-svc/tests/import?mode=draft",
         "PUT /content-svc/tests/t1, user-agent 500 ký tự",
+        "PUT /user-svc/roles/3/permissions",
         "-"
       ]
     },
@@ -83,6 +85,7 @@
         "note 250 ký tự, title toàn khoảng trắng, name rỗng",
         "ids 30 phần tử; body là mảng 2 phần tử",
         "query a: 101 ký tự, b: 100 ký tự",
+        "permissions: 2 mã + 1 số; 60 mã dài 80 ký tự",
         "-"
       ]
     },
@@ -144,6 +147,7 @@
         "{ note: 200 ký tự }",
         "{ idsCount: 30 }; { itemsCount: 2 }",
         "{ query: { b } }",
+        "{ permissions: [2 mã] }; 50 mã, mỗi mã 60 ký tự",
         "-"
       ]
     },
@@ -839,6 +843,56 @@
         "Nhật ký": "-",
         "Chi tiết được ghi (detail)": "-",
         "Gửi sang user-svc": "Không ném lỗi, ghi cảnh báo",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID28",
+      "type": "N",
+      "cls": "VP",
+      "desc": "Vai trò khác được cấp quyền admin.portal (ma trận phân quyền) PUT -> vẫn ghi",
+      "in": {
+        "Thành phần": "AuditInterceptor",
+        "Loại route": "-",
+        "Cookie access_token": "-",
+        "Header x-internal-secret từ client": "-",
+        "Người thực hiện (req.user)": "student01 + quyền admin.portal",
+        "Request": "PUT /user-svc/roles/3/permissions",
+        "Dữ liệu chi tiết (body / query)": "-",
+        "user-svc (nhận nhật ký)": "-"
+      },
+      "out": {
+        "Kết quả guard": "-",
+        "req.user và header Authorization": "-",
+        "Header x-internal-secret khi chuyển tiếp": "-",
+        "Nhật ký": "Ghi",
+        "Chi tiết được ghi (detail)": "-",
+        "Gửi sang user-svc": "-",
+        "Lỗi": "Không có"
+      }
+    },
+    {
+      "id": "UTCID29",
+      "type": "B",
+      "cls": "VB",
+      "desc": "Sửa ma trận phân quyền -> ghi nguyên danh sách mã quyền (tối đa 50, mỗi mã 60 ký tự)",
+      "in": {
+        "Thành phần": "AuditService",
+        "Loại route": "-",
+        "Cookie access_token": "-",
+        "Header x-internal-secret từ client": "-",
+        "Người thực hiện (req.user)": "-",
+        "Request": "-",
+        "Dữ liệu chi tiết (body / query)": "permissions: 2 mã + 1 số; 60 mã dài 80 ký tự",
+        "user-svc (nhận nhật ký)": "-"
+      },
+      "out": {
+        "Kết quả guard": "-",
+        "req.user và header Authorization": "-",
+        "Header x-internal-secret khi chuyển tiếp": "-",
+        "Nhật ký": "-",
+        "Chi tiết được ghi (detail)": "{ permissions: [2 mã] }; 50 mã, mỗi mã 60 ký tự",
+        "Gửi sang user-svc": "-",
         "Lỗi": "Không có"
       }
     }

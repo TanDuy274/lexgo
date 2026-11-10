@@ -27,6 +27,7 @@ import type {
   MasteryDim,
   Prediction,
   PredictionHistory,
+  Strengths,
 } from "@/lib/analytics-api";
 import type { LearningPath } from "@/lib/learning-path-api";
 import { partLabel, targetedPracticeHref, targetType } from "@/lib/toeic";
@@ -462,11 +463,15 @@ export function LossSummary({ errors }: { errors: Loadable<ErrorProfile> }) {
             {shares.map((s) => (
               <li key={s.k} className="flex items-center gap-1.5">
                 <span
-                  className={cn("size-2.5 shrink-0 rounded-full", LOSS_COLOR[s.k])}
+                  className={cn(
+                    "size-2.5 shrink-0 rounded-full",
+                    LOSS_COLOR[s.k],
+                  )}
                   aria-hidden="true"
                 />
                 <span>
-                  {LOSS_LABEL[s.k]} <b className="text-foreground">{pct(s.v)}</b>
+                  {LOSS_LABEL[s.k]}{" "}
+                  <b className="text-foreground">{pct(s.v)}</b>
                 </span>
               </li>
             ))}
@@ -491,6 +496,51 @@ export function LossSummary({ errors }: { errors: Loadable<ErrorProfile> }) {
   );
 }
 
+// ---------- Điểm mạnh ----------
+
+/** Điểm mạnh đã chắc chắn (analytics `/me/strengths`: đủ câu, sai số nhỏ, mastery cao). */
+export function StrengthsSummary({
+  strengths,
+}: {
+  strengths: Loadable<Strengths>;
+}) {
+  const items = strengths?.strengths.slice(0, 4) ?? [];
+  return (
+    <section className="flex flex-col gap-3" aria-labelledby="strengths-title">
+      <h2 id="strengths-title" className="text-xl font-bold">
+        Điểm mạnh
+      </h2>
+      {strengths === undefined ? (
+        <Skeleton className="h-16 w-full" />
+      ) : !items.length ? (
+        <p className="text-sm text-muted-foreground">
+          Chưa đủ dữ liệu để khẳng định điểm mạnh
+          {strengths
+            ? ` (cần ≥ ${strengths.rule.min_answers} câu ở một kỹ năng / chủ điểm, đạt ≥ ${strengths.rule.min_mastery_pct}%)`
+            : ""}
+          .
+        </p>
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {items.map((s) => (
+            <li
+              key={`${s.dimension_type}-${s.dimension_id}`}
+              className="flex items-center justify-between gap-3 text-sm"
+            >
+              <span className="min-w-0 truncate">{s.name}</span>
+              <span className="shrink-0 text-muted-foreground">
+                <b className="text-foreground">{Math.round(s.mastery_pct)}%</b>
+                {" · "}
+                {s.n_answers} câu
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 // ---------- Đang luyện ----------
 
 /** Thay cho các thẻ "Học gì tiếp": việc nên làm tiếp nằm ở lộ trình. */
@@ -509,8 +559,8 @@ export function CurrentStage({ path }: { path: Loadable<LearningPath> }) {
       ) : path?.status === "completed" ? (
         <>
           <p className="text-sm leading-6">
-            Bạn đã <b>hoàn thành lộ trình</b> ({path.modules.length} chặng).
-            Lập lộ trình tiếp theo để luyện tiếp từ năng lực mới nhất.
+            Bạn đã <b>hoàn thành lộ trình</b> ({path.modules.length} chặng). Lập
+            lộ trình tiếp theo để luyện tiếp từ năng lực mới nhất.
           </p>
           <div>
             <Button

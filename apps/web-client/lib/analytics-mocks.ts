@@ -7,7 +7,6 @@ import type {
   AttemptReport,
   ErrorProfile,
   Mastery,
-  MasteryHistory,
   NextActions,
   Prediction,
   PredictionHistory,
@@ -135,25 +134,6 @@ function series(id: number, name: string, values: number[]) {
       attempt_id: `mock-${id}-${i}`,
     })),
   };
-}
-
-export function history(dimension: "part" | "grammar_topic"): MasteryHistory {
-  return dimension === "part"
-    ? {
-        dimension,
-        series: [
-          series(5, "Part 5", [30, 33, 35, 36, 38, 41.2]),
-          series(2, "Part 2", [48, 50, 51, 53, 54, 55]),
-          series(6, "Part 6", [55, 54, 56, 55, 57, 57]),
-        ],
-      }
-    : {
-        dimension,
-        series: [
-          series(12, "Mệnh đề quan hệ", [42, 41, 40, 40, 39, 38]),
-          series(7, "Thì động từ", [36, 38, 40, 41, 43, 45]),
-        ],
-      };
 }
 
 export function prediction(target: number | null): Prediction {

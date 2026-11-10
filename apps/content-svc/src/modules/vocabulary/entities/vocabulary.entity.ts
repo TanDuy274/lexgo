@@ -10,7 +10,11 @@ import {
 } from 'typeorm';
 import { VocabTopic } from '../../taxonomy/entities/vocab-topic.entity';
 
-export type RelatedWord = { word: string; partOfSpeech?: string | null; meaningVi?: string };
+export type RelatedWord = {
+  word: string;
+  partOfSpeech?: string | null;
+  meaningVi?: string;
+};
 export type Collocation = { phrase: string; meaningVi?: string };
 
 @Entity('vocabulary', { schema: 'content_svc' })
@@ -31,7 +35,11 @@ export class Vocabulary {
   pronunciation!: string;
 
   /** Phiên âm theo giọng: { us, uk } (tiếng Anh). `pronunciation` = phiên âm chính (giọng Mỹ). */
-  @Column({ name: 'pronunciation_variants', type: 'jsonb', default: () => "'{}'" })
+  @Column({
+    name: 'pronunciation_variants',
+    type: 'jsonb',
+    default: () => "'{}'",
+  })
   pronunciationVariants!: Record<string, string>;
 
   @Column({ name: 'audio_url', type: 'text', nullable: true })
@@ -97,15 +105,6 @@ export class Vocabulary {
     default: 'approved',
   })
   reviewStatus!: string;
-
-  // Không đọc mặc định: chuỗi 1536 số, không màn nào dùng (giảm payload danh sách / bộ từ)
-  @Column({
-    type: 'vector' as any,
-    length: 1536,
-    nullable: true,
-    select: false,
-  })
-  embedding!: string; // lưu dạng chuỗi "[0.1,0.2,...]", parse/serialize thủ công khi đọc/ghi
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;

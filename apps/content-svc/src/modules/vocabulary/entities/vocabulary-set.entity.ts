@@ -4,6 +4,8 @@ import {
   Column,
   ManyToMany,
   JoinTable,
+  Check,
+  Index,
 } from 'typeorm';
 import { Vocabulary } from './vocabulary.entity';
 
@@ -11,6 +13,11 @@ export const SET_STATUSES = ['draft', 'published'] as const;
 export type VocabSetStatus = (typeof SET_STATUSES)[number];
 
 @Entity('vocabulary_sets', { schema: 'content_svc' })
+@Index('IDX_vocabulary_sets_source_test', ['sourceTestId'])
+@Check(
+  'CHK_vocabulary_sets_status',
+  `((status)::text = ANY (ARRAY[('draft'::character varying)::text, ('published'::character varying)::text]))`,
+)
 export class VocabularySet {
   @PrimaryGeneratedColumn('uuid')
   id!: string;

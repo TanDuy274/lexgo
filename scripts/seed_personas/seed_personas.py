@@ -185,7 +185,8 @@ def internal_secret() -> str:
         for line in open(env, encoding="utf-8"):
             if line.startswith("INTERNAL_SECRET="):
                 return line.split("=", 1)[1].strip().strip('"')
-    return os.getenv("INTERNAL_SECRET", "change-me-in-env")
+    # Cùng giá trị mặc định với docker-compose.yml khi .env không đặt INTERNAL_SECRET
+    return os.getenv("INTERNAL_SECRET", "lexgo-internal-secret-2026")
 
 
 def psql(sql: str):

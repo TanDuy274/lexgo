@@ -125,70 +125,13 @@ export class TestsService {
     return this._findOneRaw(savedTest.id);
   }
 
-  /**
-   * Tạo bài thi từ danh sách câu hỏi có sẵn (thường là AI sinh ra)
-   */
-  async generateFromQuestions(questionIds: string[], userId: string) {
-    if (!questionIds || questionIds.length === 0) {
-      throw new BadRequestException('Danh sách câu hỏi trống');
-    }
-
-    // Đề sinh riêng cho học viên là đề luyện → chỉ giữ câu thuộc kho luyện (question-pool.ts)
-    const allowed: { id: string }[] = await this.testRepo.manager.query(
-      `SELECT q.id FROM content_svc.questions q
-       WHERE q.id = ANY($1) AND q.pool = 'practice'`,
-      [questionIds],
-    );
-    const questions = await this.questionRepo.find({
-      where: { id: In(allowed.map((r) => r.id)) },
-      relations: { part: true },
-    });
-
-    if (questions.length === 0) {
-      throw new BadRequestException('Không tìm thấy câu hỏi nào hợp lệ');
-    }
-    const pos = new Map(questionIds.map((qid, i) => [qid, i]));
-    questions.sort((a, b) => pos.get(a.id)! - pos.get(b.id)!);
-
-    // Lấy một examId mặc định (cần để thỏa mãn schema)
-    const exam = await this.examRepo.findOne({ where: {} });
-
-    // Tạo đề thi mới
-    const test = this.testRepo.create({
-      title: `Lộ trình học AI - ${new Date().toLocaleDateString('vi-VN')}`,
-      type: 'mini_test',
-      skill: inferSkill(questions) ?? 'mixed',
-      examId: exam?.id, // undefined instead of null
-      durationMinutes: defaultDuration('mini_test', questions),
-      difficulty: 'medium',
-      totalQuestions: questions.length,
-      status: 'published', // Publish luôn để thi được
-      createdBy: userId,
-      isAiGenerated: true,
-    } as Partial<Test>);
-
-    const savedTest = await this.testRepo.save(test);
-
-    // Gắn câu hỏi vào đề
-    const pivots = questions.map((q, idx) =>
-      this.testQuestionRepo.create({
-        testId: savedTest.id,
-        questionId: q.id,
-        orderNo: idx + 1,
-      }),
-    );
-    await this.testQuestionRepo.save(pivots);
-
-    return { testId: savedTest.id };
-  }
-
   // ──────────────────────────────────────────────
   // READ — LIST
   // ──────────────────────────────────────────────
 
-  async findAll(filter: TestFilterDto, userRoles: string[] = []) {
+  async findAll(filter: TestFilterDto, perms: string[] = []) {
     const { page = 1, limit = 20 } = filter;
-    const isPrivileged = this._isPrivileged(userRoles);
+    const isPrivileged = this._isPrivileged(perms);
 
     const qb = this.testRepo.createQueryBuilder('t');
 
@@ -266,13 +209,13 @@ export class TestsService {
   // READ — ONE (kèm câu hỏi theo thứ tự)
   // ──────────────────────────────────────────────
 
-  async findOne(id: string, userRoles: string[] = []) {
+  async findOne(id: string, perms: string[] = []) {
     const test = await this.testRepo.findOne({ where: { id } });
     if (!test) throw new NotFoundException(`Test ${id} not found`);
 
     const exam = await this.examRepo.findOne({ where: { id: test.examId } });
 
-    const isPrivileged = this._isPrivileged(userRoles);
+    const isPrivileged = this._isPrivileged(perms);
     if (!isPrivileged && test.status !== 'published') {
       throw new NotFoundException(`Test ${id} not found`);
     }
@@ -401,12 +344,12 @@ export class TestsService {
   async changeStatus(
     id: string,
     status: 'draft' | 'published' | 'archived',
-    userRoles: string[] = [],
+    perms: string[] = [],
   ) {
     const test = await this.testRepo.findOne({ where: { id } });
     if (!test) throw new NotFoundException(`Test ${id} not found`);
 
-    if (status === 'published' && !this._isPrivileged(userRoles)) {
+    if (status === 'published' && !perms.includes('test.publish')) {
       throw new BadRequestException('Không có quyền publish đề thi');
     }
     if (test.status === 'published' && status === 'draft') {
@@ -932,42 +875,6 @@ export class TestsService {
   // REMOVE QUESTION
   // ──────────────────────────────────────────────
 
-  /**
-   * Xóa câu hỏi khỏi đề và compact lại order_no liên tục.
-   */
-  async removeQuestion(id: string, questionId: string) {
-    const test = await this.testRepo.findOne({ where: { id } });
-    if (!test) throw new NotFoundException(`Test ${id} not found`);
-    this._assertEditable(test);
-
-    const pivot = await this.testQuestionRepo.findOne({
-      where: { testId: id, questionId },
-    });
-    if (!pivot) {
-      throw new NotFoundException(
-        `Question ${questionId} không có trong đề thi này`,
-      );
-    }
-
-    await this.testQuestionRepo.delete({ testId: id, questionId });
-
-    // Compact lại order_no
-    const remaining = await this.testQuestionRepo.find({
-      where: { testId: id },
-      order: { orderNo: 'ASC' },
-    });
-    for (let i = 0; i < remaining.length; i++) {
-      remaining[i].orderNo = i + 1;
-    }
-    if (remaining.length > 0) {
-      await this.testQuestionRepo.save(remaining);
-    }
-
-    await this._refreshDerived(id);
-
-    return { message: 'Question removed from test', testId: id, questionId };
-  }
-
   /** Gỡ nhiều câu khỏi đề nháp rồi đánh lại số liên tục. */
   async removeQuestions(id: string, questionIds: string[]) {
     const test = await this.testRepo.findOne({ where: { id } });
@@ -1047,8 +954,9 @@ export class TestsService {
   // PRIVATE HELPERS
   // ──────────────────────────────────────────────
 
-  private _isPrivileged(roles: string[]) {
-    return roles.includes('admin') || roles.includes('content_manager');
+  /** Người soạn đề (quyền test.manage): thấy đề nháp / lưu trữ và đáp án đúng */
+  private _isPrivileged(perms: string[]) {
+    return perms.includes('test.manage');
   }
 
   /** Thông báo khi có câu trong `questionIds` sai kho so với đề `test` (question-pool.ts). */

@@ -147,8 +147,6 @@ services:
       dockerfile: Dockerfile
     container_name: toeic_web_client
     restart: unless-stopped
-    environment:
-      NEXT_PUBLIC_API_URL: /api    # gọi qua Traefik public entrypoint (cùng origin), không gọi thẳng api-gateway
     volumes:
       - ./apps/web-client:/app
       - /app/node_modules
@@ -170,10 +168,6 @@ services:
     restart: unless-stopped
     environment:
       NEXT_PUBLIC_API_URL: /api
-      # Route server của admin (vd. /admin/api/knowledge-base) gọi thẳng service trong mạng Docker.
-      # Khai báo ở đây để đè giá trị localhost trong apps/web-admin/.env.local (chỉ dùng khi chạy trên host).
-      CONTENT_SVC_URL: http://content-svc:3002
-      AI_SVC_URL: http://ai-svc:8000
     volumes:
       - ./apps/web-admin:/app
       - /app/node_modules
@@ -198,7 +192,7 @@ services:
     environment:
       PORT: 3001
       DATABASE_URL: postgresql://user_svc:${USER_SVC_DB_PASSWORD:-user_svc_pass}@postgres:5432/${POSTGRES_DB:-toeic_db}?schema=user_svc  # ⚠️ TypeORM KHÔNG tự đọc ?schema= — phải khai báo "schema: 'user_svc'" trong DataSourceOptions, xem README
-      REDIS_URL: redis://redis:6379    # cache refresh token / session
+      REDIS_URL: redis://redis:6379    # bộ đếm giới hạn tần suất đăng nhập / gửi mail (refresh token nằm trong DB)
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-toeic}:${RABBITMQ_PASS:-toeic_pass}@rabbitmq:5672
       # Route nội bộ /auth/google-login bắt buộc secret (profile do bên gọi tự khai)
       INTERNAL_SECRET: ${INTERNAL_SECRET:-lexgo-internal-secret-2026}
@@ -211,6 +205,10 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy   # exam_goal.created (ai_tasks_queue)
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.user-svc.rule=PathPrefix(`/user-svc`)"
@@ -232,7 +230,6 @@ services:
       MINIO_ENDPOINT: http://minio:9000
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-toeic}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-toeic_pass}
-      REDIS_URL: redis://redis:6379    # cache câu hỏi/đề thi hay truy vấn
       # Secret dùng để xác thực request nội bộ từ ai-svc
       INTERNAL_SECRET: ${INTERNAL_SECRET:-lexgo-internal-secret-2026}
       # Báo tiến độ nghe chép cho lộ trình (task `dictation`, practice-svc /learning-paths/internal/dictation-progress)
@@ -270,6 +267,7 @@ services:
       CONTENT_SVC_URL: http://content-svc:3002
       # Lộ trình thích ứng: gọi ai-svc lập lại lộ trình khi xong chặng (C5); route internal* bắt buộc secret
       AI_SVC_URL: http://ai-svc:8000
+      ANALYTICS_SVC_URL: http://analytics-svc:8000
       INTERNAL_SECRET: ${INTERNAL_SECRET:-lexgo-internal-secret-2026}
     # ports:
     #   - "3003:3003"   # CHỈ bật tạm khi cần debug 1 instance trực tiếp
@@ -334,12 +332,15 @@ services:
       DATABASE_URL: postgresql://ai_svc:${AI_SVC_DB_PASSWORD:-ai_svc_pass}@postgres:5432/${POSTGRES_DB:-toeic_db}?schema=ai_svc  # ⚠️ tương tự — dùng schema_translate_map hoặc set search_path khi tạo engine
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-toeic}:${RABBITMQ_PASS:-toeic_pass}@rabbitmq:5672
       LLM_API_KEY: ${LLM_API_KEY:-}
-      LLM_PROVIDER: ${LLM_PROVIDER:-openai}
+      LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
       # URL nội bộ để ai-svc gọi content-svc (không qua api-gateway)
       CONTENT_SVC_URL: http://content-svc:3002
       # Secret dùng xác thực request nội bộ ai-svc ↔ content-svc
       INTERNAL_SECRET: ${INTERNAL_SECRET:-lexgo-internal-secret-2026}
       REDIS_URL: redis://redis:6379    # lượt chạy AI Coach (dùng chung khi scale nhiều bản ai-svc)
+      # ai-svc đọc MINIO_ACCESS_KEY/SECRET_KEY (không đọc MINIO_ROOT_*): ảnh Part 1 tải lên, audio TTS
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-toeic}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-toeic_pass}
     # ports:
     #   - "8002:8000"   # CHỈ bật tạm khi cần debug 1 instance trực tiếp
     volumes:
@@ -371,15 +372,19 @@ services:
       DATABASE_URL: postgresql://ai_svc:${AI_SVC_DB_PASSWORD:-ai_svc_pass}@postgres:5432/${POSTGRES_DB:-toeic_db}?schema=ai_svc
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-toeic}:${RABBITMQ_PASS:-toeic_pass}@rabbitmq:5672
       LLM_API_KEY: ${LLM_API_KEY:-}
-      LLM_PROVIDER: ${LLM_PROVIDER:-openai}
+      LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
       CONTENT_SVC_URL: http://content-svc:3002
       INTERNAL_SECRET: ${INTERNAL_SECRET:-lexgo-internal-secret-2026}
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-toeic}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-toeic_pass}
     volumes:
       - ./apps/ai-svc:/app
     depends_on:
       postgres:
         condition: service_healthy
       rabbitmq:
+        condition: service_healthy
+      minio:
         condition: service_healthy
 
 

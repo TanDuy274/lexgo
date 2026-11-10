@@ -28,18 +28,6 @@ class UserSkillStat(Base):
     last_updated = Column(TIMESTAMP(timezone=False), server_default=func.now(), onupdate=func.now())
 
 
-class UserFormatStat(Base):
-    __tablename__ = "user_format_stats"
-
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id = Column(UUID(as_uuid=True), nullable=False, index=True)
-    format_id = Column(Integer, nullable=False)
-    total_attempts = Column(Integer, default=0)
-    total_correct = Column(Integer, default=0)
-    accuracy = Column(Numeric(5, 2))
-    last_updated = Column(TIMESTAMP(timezone=False), server_default=func.now(), onupdate=func.now())
-
-
 class ScorePrediction(Base):
     __tablename__ = "score_predictions"
 

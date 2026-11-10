@@ -10,8 +10,8 @@ import {
   Req,
   Headers,
   ParseUUIDPipe,
-  UnauthorizedException,
   UseGuards,
+  HttpCode,
 } from '@nestjs/common';
 import { VocabularyService } from './vocabulary.service';
 import { CreateVocabularyDto } from './dto/create-vocabulary.dto';
@@ -26,8 +26,9 @@ import { StudyQueryDto } from './dto/study-query.dto';
 import { UpdatePersonalVocabDto } from './dto/update-personal-vocab.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../../common/guards/optional-jwt-auth.guard';
-import { RolesGuard } from '../../common/guards/roles.guard';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { PermissionsGuard } from '../../common/guards/permissions.guard';
+import { Permissions } from '../../common/decorators/permissions.decorator';
+import { assertInternal } from '../../common/internal-call';
 
 @Controller('vocabulary')
 export class VocabularyController {
@@ -36,24 +37,28 @@ export class VocabularyController {
   // ── Kho chung (staff) ──
 
   @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('vocabulary.manage')
   create(@Body() dto: CreateVocabularyDto, @Req() req: any) {
-    return this.vocabularyService.createVocab(dto, req.user.roles ?? []);
+    return this.vocabularyService.createVocab(dto, req.user.permissions ?? []);
   }
 
   @Post('batch')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('vocabulary.manage')
   batchCreate(@Body() dtos: CreateVocabularyDto[]) {
     return this.vocabularyService.batchCreate(dtos);
   }
 
-  @Get('existing-words')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
-  getExistingWords(@Query('topicId') topicId?: number) {
-    return this.vocabularyService.getExistingWords(topicId);
+  /**
+   * POST /vocabulary/from-questions { ids } — từ trong kho chung (đã duyệt) xuất hiện trong các câu
+   * (học viên làm sai) → gợi ý ôn sau bài (FR-16). Chỉ đọc; tối đa 200 câu, trả tối đa 30 từ.
+   */
+  @Post('from-questions')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard)
+  fromQuestions(@Body() body: { ids?: string[] }) {
+    return this.vocabularyService.wordsInQuestions(body?.ids ?? []);
   }
 
   @Get('internal/existing-words')
@@ -61,7 +66,7 @@ export class VocabularyController {
     @Headers('x-internal-secret') secret: string,
     @Query('topicId') topicId?: number,
   ) {
-    this.assertInternal(secret);
+    assertInternal(secret);
     return this.vocabularyService.getExistingWords(topicId);
   }
 
@@ -74,7 +79,7 @@ export class VocabularyController {
     @Headers('x-internal-secret') secret: string,
     @Param('userId', ParseUUIDPipe) userId: string,
   ) {
-    this.assertInternal(secret);
+    assertInternal(secret);
     return this.vocabularyService.getMyStats(userId);
   }
 
@@ -84,7 +89,7 @@ export class VocabularyController {
     @Headers('x-internal-secret') secret: string,
     @Query('limit') limit?: string,
   ) {
-    this.assertInternal(secret);
+    assertInternal(secret);
     return this.vocabularyService.findMissingDetails(Number(limit) || 200);
   }
 
@@ -95,7 +100,7 @@ export class VocabularyController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateVocabularyDto,
   ) {
-    this.assertInternal(secret);
+    assertInternal(secret);
     return this.vocabularyService.fillDetails(id, dto);
   }
 
@@ -107,7 +112,7 @@ export class VocabularyController {
     @Body('audioUrl') audioUrl: string,
     @Body('accent') accent?: string,
   ) {
-    this.assertInternal(secret);
+    assertInternal(secret);
     return this.vocabularyService.setAudioVariant(id, audioUrl, accent);
   }
 
@@ -117,7 +122,7 @@ export class VocabularyController {
     @Headers('x-internal-secret') secret: string,
     @Query('limit') limit?: string,
   ) {
-    this.assertInternal(secret);
+    assertInternal(secret);
     return this.vocabularyService.pronunciationStatus(Number(limit) || 1000);
   }
 
@@ -129,7 +134,7 @@ export class VocabularyController {
     @Body('variants') variants: Record<string, string | null>,
     @Query('overwrite') overwrite?: string,
   ) {
-    this.assertInternal(secret);
+    assertInternal(secret);
     return this.vocabularyService.setPronunciationVariants(
       id,
       variants ?? {},
@@ -142,22 +147,22 @@ export class VocabularyController {
     @Headers('x-internal-secret') secret: string,
     @Query('limit') limit?: string,
   ) {
-    this.assertInternal(secret);
+    assertInternal(secret);
     return this.vocabularyService.audioStatus(Number(limit) || 1000);
   }
 
   /** Admin: dải số liệu kho từ (thiếu audio / ví dụ, chưa vào bộ, số học viên) */
   @Get('admin/stats')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('vocabulary.manage')
   adminStats() {
     return this.vocabularyService.adminStats();
   }
 
   /** Admin: từ học viên tự lưu nhiều mà kho chung chưa có */
   @Get('admin/popular-saved')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('vocabulary.manage')
   popularSaved(@Query('limit') limit?: string) {
     return this.vocabularyService.popularSavedWords(Number(limit) || 20);
   }
@@ -165,7 +170,10 @@ export class VocabularyController {
   @Get()
   @UseGuards(OptionalJwtAuthGuard)
   findAll(@Query() filter: VocabularyFilterDto, @Req() req: any) {
-    return this.vocabularyService.findAllVocab(filter, req.user?.roles ?? []);
+    return this.vocabularyService.findAllVocab(
+      filter,
+      req.user?.permissions ?? [],
+    );
   }
 
   // ── Học & ôn tập (route tĩnh khai báo trước ':id', nếu không bị ParseUUIDPipe chặn 400) ──
@@ -190,7 +198,7 @@ export class VocabularyController {
     return this.vocabularyService.getStudySession(
       query.setId,
       req.user.sub,
-      req.user.roles ?? [],
+      req.user.permissions ?? [],
       query.newLimit,
     );
   }
@@ -207,8 +215,8 @@ export class VocabularyController {
   }
 
   @Patch('review/bulk')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('vocabulary.review')
   bulkReview(@Body() dto: BulkReviewVocabularyDto) {
     return this.vocabularyService.bulkReview(dto.ids, dto.status);
   }
@@ -230,13 +238,13 @@ export class VocabularyController {
     return this.vocabularyService.findOneVocab(
       id,
       req.user?.sub,
-      req.user?.roles ?? [],
+      req.user?.permissions ?? [],
     );
   }
 
   @Patch(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('vocabulary.manage')
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateVocabularyDto,
@@ -245,8 +253,8 @@ export class VocabularyController {
   }
 
   @Patch(':id/review')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('vocabulary.review')
   review(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ReviewVocabularyDto,
@@ -255,15 +263,9 @@ export class VocabularyController {
   }
 
   @Delete(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'content_manager')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('vocabulary.manage')
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.vocabularyService.removeVocab(id);
-  }
-
-  private assertInternal(secret: string) {
-    if (secret !== (process.env.INTERNAL_SECRET ?? 'change-me-in-env')) {
-      throw new UnauthorizedException('Invalid internal secret');
-    }
   }
 }

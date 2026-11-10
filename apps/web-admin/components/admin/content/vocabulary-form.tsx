@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useRef } from "react";
 import { fetchApi } from "@/lib/api";
+import { useCurrentUser } from "@/lib/current-user";
+import { can } from "@/lib/permissions";
 import {
   Dialog,
   DialogContent,
@@ -69,6 +71,8 @@ export function VocabularyForm({
   onSuccess,
 }: VocabularyFormProps) {
   const [loading, setLoading] = useState(false);
+  // Ô "Trạng thái duyệt" chỉ hiện khi có quyền vocabulary.review
+  const canReview = can(useCurrentUser(), "vocabulary.review");
   const [isLookingUp, setIsLookingUp] = useState(false);
   const [inlineError, setInlineError] = useState<string | null>(null);
   const [suggestion, setSuggestion] = useState<string | null>(null);
@@ -335,7 +339,7 @@ export function VocabularyForm({
           silent: true,
         });
 
-        if (res && res.id && formData.reviewStatus !== (initialData.reviewStatus || 'pending')) {
+        if (canReview && res && res.id && formData.reviewStatus !== (initialData.reviewStatus || 'pending')) {
           await fetchApi(`/content-svc/vocabulary/${initialData.id}/review`, {
             method: "PATCH",
             body: JSON.stringify({ status: formData.reviewStatus }),
@@ -728,7 +732,7 @@ export function VocabularyForm({
                     </Select>
                   </div>
 
-                  {initialData?.id && (
+                  {initialData?.id && canReview && (
                     <div className="space-y-2">
                       <Label className="font-medium">
                         Trạng thái duyệt

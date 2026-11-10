@@ -36,22 +36,20 @@ export class UattemptsController {
   }
 
   @UseGuards(JwtAuthGuard)
-  @Get('timeline')
-  async getTimeline(@Req() req: any) {
-    const userId = req.user.sub;
-    return this.uattemptsService.getLearningJourneyTimeline(userId);
-  }
-
-  @UseGuards(JwtAuthGuard)
   @Get('analytics/dashboard')
   async getDashboardAnalytics(
-    @Req() req: any, 
+    @Req() req: any,
     @Query('timeframe') timeframe?: string,
     @Query('from') from?: string,
-    @Query('to') to?: string
+    @Query('to') to?: string,
   ) {
     const userId = req.user.sub;
-    return this.uattemptsService.getDashboardAnalytics(userId, timeframe, from, to);
+    return this.uattemptsService.getDashboardAnalytics(
+      userId,
+      timeframe,
+      from,
+      to,
+    );
   }
 
   @UseGuards(JwtAuthGuard)
@@ -59,13 +57,6 @@ export class UattemptsController {
   async getAttempt(@Param('id') attemptId: string, @Req() req: any) {
     const userId = req.user.sub;
     return this.uattemptsService.getAttemptDetails(attemptId, userId);
-  }
-
-  // Internal API cho service khác — route lọt qua gateway nên bắt buộc x-internal-secret
-  @UseGuards(InternalSecretGuard)
-  @Get('internal/user/:userId/analytics')
-  async getUserAnalytics(@Param('userId') userId: string) {
-    return this.uattemptsService.getUserAnalytics(userId);
   }
 
   // content-svc mở bộ từ vựng của đề đo: ?testIds=a,b,c → { completed: [đề đã nộp ít nhất 1 lượt] }.

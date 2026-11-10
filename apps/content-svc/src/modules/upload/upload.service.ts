@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, OnModuleInit, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  OnModuleInit,
+  Logger,
+} from '@nestjs/common';
 import * as Minio from 'minio';
 import { v4 as uuidv4 } from 'uuid';
 import * as path from 'path';
@@ -14,18 +19,22 @@ export class UploadService implements OnModuleInit {
 
   constructor() {
     this.client = new Minio.Client({
-      endPoint:  minioConfig.endPoint,
-      port:      minioConfig.port,
-      useSSL:    minioConfig.useSSL,
+      endPoint: minioConfig.endPoint,
+      port: minioConfig.port,
+      useSSL: minioConfig.useSSL,
       accessKey: minioConfig.accessKey,
       secretKey: minioConfig.secretKey,
     });
-    
+
     // Parse the publicBaseUrl to get the external hostname and port
     const publicUrlObj = new URL(minioConfig.publicBaseUrl);
     const publicHostname = publicUrlObj.hostname;
-    const publicPort = publicUrlObj.port ? parseInt(publicUrlObj.port) : (publicUrlObj.protocol === 'https:' ? 443 : 80);
-    
+    const publicPort = publicUrlObj.port
+      ? parseInt(publicUrlObj.port)
+      : publicUrlObj.protocol === 'https:'
+        ? 443
+        : 80;
+
     this.presignedClient = new Minio.Client({
       endPoint: publicHostname,
       port: publicPort,
@@ -104,16 +113,28 @@ export class UploadService implements OnModuleInit {
    * (không tin phần khai báo), tối đa 256 KB, lưu vào `avatars/<userId>/<uuid>.<ext>`. Thư mục theo user để user-svc
    * chỉ nhận URL nằm trong thư mục của chính người đó. Ảnh cũ không xóa (vài chục KB mỗi lần đổi).
    */
-  async uploadAvatar(userId: string, dataUrl: string): Promise<{ url: string }> {
-    const match = /^data:image\/[a-z+]+;base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl.trim());
-    if (!match) throw new BadRequestException('Ảnh phải là data URL base64 (PNG, JPEG hoặc WebP)');
+  async uploadAvatar(
+    userId: string,
+    dataUrl: string,
+  ): Promise<{ url: string }> {
+    const match = /^data:image\/[a-z+]+;base64,([A-Za-z0-9+/]+={0,2})$/.exec(
+      dataUrl.trim(),
+    );
+    if (!match)
+      throw new BadRequestException(
+        'Ảnh phải là data URL base64 (PNG, JPEG hoặc WebP)',
+      );
     const buffer = Buffer.from(match[1], 'base64');
-    if (buffer.length > AVATAR_MAX_BYTES) throw new BadRequestException('Ảnh tối đa 256 KB');
+    if (buffer.length > AVATAR_MAX_BYTES)
+      throw new BadRequestException('Ảnh tối đa 256 KB');
     const kind = sniffImage(buffer);
-    if (!kind) throw new BadRequestException('Chỉ nhận ảnh PNG, JPEG hoặc WebP');
+    if (!kind)
+      throw new BadRequestException('Chỉ nhận ảnh PNG, JPEG hoặc WebP');
 
     const key = `avatars/${userId}/${uuidv4()}.${kind.ext}`;
-    await this.client.putObject(this.bucket, key, buffer, buffer.length, { 'Content-Type': kind.mime });
+    await this.client.putObject(this.bucket, key, buffer, buffer.length, {
+      'Content-Type': kind.mime,
+    });
     return { url: `${this.publicBaseUrl}/${this.bucket}/${key}` };
   }
 }
@@ -122,11 +143,21 @@ const AVATAR_MAX_BYTES = 256 * 1024;
 
 /** Nhận diện ảnh bằng chữ ký đầu file (magic bytes) */
 function sniffImage(b: Buffer): { mime: string; ext: string } | null {
-  if (b.length > 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+  if (
+    b.length > 8 &&
+    b
+      .subarray(0, 8)
+      .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+  ) {
     return { mime: 'image/png', ext: 'png' };
   }
-  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return { mime: 'image/jpeg', ext: 'jpg' };
-  if (b.length > 12 && b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP') {
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff)
+    return { mime: 'image/jpeg', ext: 'jpg' };
+  if (
+    b.length > 12 &&
+    b.toString('ascii', 0, 4) === 'RIFF' &&
+    b.toString('ascii', 8, 12) === 'WEBP'
+  ) {
     return { mime: 'image/webp', ext: 'webp' };
   }
   return null;

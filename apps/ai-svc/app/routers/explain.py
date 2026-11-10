@@ -1,18 +1,20 @@
 import json
 import re
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
-from sqlalchemy.orm import Session
 
-from app.core.config import settings
-from app.core.database import get_db
+from app.core.auth import require_internal
 from app.core.llm_client import llm_client
-from app.models.ai import AiErrorAnalysis
-from app.schemas.ai import ExplainRequest, ExplainResponse, ExplainQuestionRequest
+from app.schemas.ai import ExplainResponse, ExplainQuestionRequest
 from app.services.explainer import explain_with_rag
 
 router = APIRouter()
+
+
+# Các route ở đây gọi LLM với nội dung do bên gọi gửi: chỉ dịch vụ nội bộ (content-svc) được gọi
+# (require_internal), nếu không học viên nào cũng dùng hạn mức LLM với prompt tùy ý được
+# (gateway proxy nguyên /ai-svc/*).
 
 SYSTEM_PROMPT = (
     "Bạn là gia sư TOEIC. Giải thích ngắn gọn, dễ hiểu bằng tiếng Việt vì sao đáp án đúng là "
@@ -20,34 +22,11 @@ SYSTEM_PROMPT = (
 )
 
 
-@router.post("/explain", response_model=ExplainResponse)
-def explain_answer(payload: ExplainRequest, db: Session = Depends(get_db)):
-    # TODO: retrieve context liên quan qua content-svc (RAG) trước khi đưa vào prompt,
-    # hiện tại demo chỉ dùng thẳng nội dung câu hỏi — chưa retrieval thật.
-    user_prompt = (
-        f"Câu hỏi: {payload.question_content}\n"
-        f"Đáp án đúng: {payload.correct_answer}\n"
-        f"Đáp án học viên chọn: {payload.user_answer}"
-    )
-    explanation = llm_client.generate(SYSTEM_PROMPT, user_prompt)
-
-    record = AiErrorAnalysis(
-        attempt_answer_id=payload.attempt_answer_id,
-        user_id=payload.user_id,
-        ai_explanation=explanation,
-        model_used=llm_client.last_model,
-    )
-    db.add(record)
-    db.commit()
-
-    return ExplainResponse(ai_explanation=explanation, model_used=llm_client.last_model)
-
-
-@router.post("/explain-question", response_model=ExplainResponse)
+@router.post("/explain-question", response_model=ExplainResponse, dependencies=[Depends(require_internal)])
 def explain_question(payload: ExplainQuestionRequest):
     explanation, sources, model = explain_with_rag(
         payload.question_content, payload.choices, payload.part_code, payload.grammar_topic_codes,
-        payload.passage_content, payload.group_order, payload.use_rag,
+        payload.passage_content, payload.group_order, payload.use_rag, payload.chosen_label,
     )
     return ExplainResponse(ai_explanation=explanation, model_used=model, sources=sources)
 
@@ -66,11 +45,9 @@ class TranslateChoicesRequest(BaseModel):
     choices: list[dict]  # [{label, content}]
 
 
-@router.post("/translate-choices")
-def translate_choices(payload: TranslateChoicesRequest, x_internal_secret: str | None = Header(default=None)):
+@router.post("/translate-choices", dependencies=[Depends(require_internal)])
+def translate_choices(payload: TranslateChoicesRequest):
     """Dịch các phương án chưa có bản dịch; content-svc lưu kết quả vào DB nên mỗi phương án chỉ dịch một lần."""
-    if x_internal_secret != settings.internal_secret:
-        raise HTTPException(status_code=403, detail="Chỉ dịch vụ nội bộ được gọi")
     wanted = {str(c.get("label")): str(c.get("content") or "").strip() for c in payload.choices if c.get("label")}
     wanted = {k: v for k, v in wanted.items() if v}
     if not wanted:

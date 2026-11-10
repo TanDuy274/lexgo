@@ -34,6 +34,10 @@ services:
       - "--providers.docker.exposedbydefault=false"
       - "--entrypoints.web.address=:80"          # nội bộ BE ↔ BE (không publish)
       - "--entrypoints.public.address=:8081"     # cloudflared trỏ vào đây
+      # Mặc định Traefik xóa X-Forwarded-For nhận được và ghi lại IP chặng trước (= container cloudflared),
+      # nên gateway mất IP thật của người dùng. Tin header từ mạng Docker nội bộ để giữ IP Cloudflare ghi.
+      # Chỉ an toàn khi :8081 chỉ mở cho cloudflared (PUBLIC_BIND mặc định 127.0.0.1).
+      - "--entrypoints.public.forwardedHeaders.trustedIPs=172.16.0.0/12,10.0.0.0/8,192.168.0.0/16"
       - "--log.level=WARN"
     ports: !override
       # Mặc định chỉ trên máy Ubuntu (curl localhost:8081); PUBLIC_BIND=0.0.0.0 để test bằng IP từ máy khác

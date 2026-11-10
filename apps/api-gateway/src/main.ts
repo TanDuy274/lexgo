@@ -14,9 +14,13 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bodyParser: false,
   });
-  // Sau Traefik (1 proxy): req.ip = IP người dùng do Traefik ghi vào X-Forwarded-For. Traefik không tin X-Forwarded-For
-  // client tự gửi, nên không giả IP được. Dùng cho giới hạn tần suất đăng nhập (NFR-9) và nhật ký quản trị (FR-25).
-  app.set('trust proxy', 1);
+  // req.ip = IP người dùng, dùng cho giới hạn tần suất đăng nhập (NFR-9) và nhật ký quản trị (FR-25).
+  // Prod có 2 proxy trong mạng Docker: Cloudflare → cloudflared → Traefik → gateway. Nếu chỉ tin 1 chặng
+  // (trust proxy = 1) thì req.ip ra IP container cloudflared, mọi người dùng chung một bộ đếm.
+  // Tin mọi chặng có IP nội bộ (loopback / 172.x / 10.x / 192.168.x): req.ip = phần tử ngoài cùng bên phải
+  // KHÔNG phải IP nội bộ trong X-Forwarded-For, tức IP Cloudflare ghi. Client tự gửi X-Forwarded-For giả thì
+  // phần giả nằm bên trái IP thật nên bị bỏ qua. Dev (không có cloudflared) vẫn ra IP Traefik thấy.
+  app.set('trust proxy', 'loopback, linklocal, uniquelocal');
 
   app.use(json({ limit: '50mb' }));
   app.use(urlencoded({ extended: true, limit: '50mb' }));

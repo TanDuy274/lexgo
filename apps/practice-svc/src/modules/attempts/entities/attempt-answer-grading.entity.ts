@@ -5,6 +5,7 @@ import {
   CreateDateColumn,
   ManyToOne,
   JoinColumn,
+  Index,
 } from 'typeorm';
 import { AttemptAnswer } from './attempt-answer.entity';
 
@@ -13,6 +14,7 @@ export class AttemptAnswerGrading {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
+  @Index('IDX_attempt_answer_gradings_answer')
   @ManyToOne(() => AttemptAnswer, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'attempt_answer_id' })
   attemptAnswer!: AttemptAnswer;

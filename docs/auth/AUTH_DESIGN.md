@@ -144,13 +144,12 @@ CREATE TABLE user_svc.email_verification_tokens (
 
 **Cách phân phối key — dùng biến môi trường tĩnh, KHÔNG dựng JWKS endpoint:** vì toàn bộ service tự deploy trong cùng 1 `docker-compose`, không có bên thứ ba nào cần verify token độc lập, nên không cần trả giá thêm độ phức tạp của JWKS (endpoint public, cache, xử lý key rotation). Sinh 1 cặp key RSA khi setup dự án, đưa private key vào `.env` của `user-svc`, public key vào `.env` của các service còn lại (xem mục 13).
 
-### 3.2. CSRF — dựa vào cookie SameSite (cách làm thực tế)
+### 3.2. CSRF — cookie SameSite + kiểm tra Origin (cách làm thực tế)
 
-Thiết kế ban đầu có double-submit cookie (`csrf_token` + header `X-CSRF-Token`) và kiểm tra `Origin`/`Referer` theo `FE_URL`. Khi làm thật **chưa làm cả hai**; chống CSRF hiện dựa vào:
+Thiết kế ban đầu có double-submit cookie (`csrf_token` + header `X-CSRF-Token`) và kiểm tra `Origin`/`Referer` theo `FE_URL`. Khi làm thật **bỏ double-submit token**, chống CSRF bằng 2 lớp:
 - `access_token` `SameSite=Lax`: trình duyệt không gửi cookie này kèm request `POST/PUT/PATCH/DELETE` hay `fetch` khởi phát từ site khác, nên trang lạ không gọi API thay học viên được. `refresh_token` `SameSite=Strict` và chỉ gửi tới `/api/auth/refresh`.
 - 2 web app và gateway cùng origin (Traefik phân theo path), CORS của gateway chỉ mở cho `localhost:3000–3002` (chạy dev ngoài Docker).
-
-Hạn chế: không bảo vệ được trường hợp kẻ tấn công điều khiển được một subdomain cùng site. Nếu cần chặt hơn thì thêm kiểm tra `Origin` (so với `APP_PUBLIC_URL`) cho request thay đổi dữ liệu ở gateway — ghi ở SRS B.6.
+- **Kiểm tra `Origin`** ở gateway (`src/common/middleware/origin-check.middleware.ts`, chạy trước mọi route): `POST/PUT/PATCH/DELETE` có `Origin` (không có thì xét `Referer`) mà host khác host của request, khác host của `APP_PUBLIC_URL` / `PUBLIC_BASE_URL` / `CSRF_ALLOWED_ORIGINS`, thì trả **403**. Next dev server `localhost:3000–3002` chỉ được phép khi `NODE_ENV` khác `production`. `Origin: null` bị chặn. Request không có cả `Origin` lẫn `Referer` được cho qua: trình duyệt luôn gửi `Origin` với các method này, nên đó là client không phải trình duyệt (script seed, curl), vốn không mang cookie của nạn nhân. Lớp này chặn cả trường hợp SameSite không chặn: trang ở một subdomain khác cùng site. Tắt khi gỡ lỗi: `CSRF_ORIGIN_CHECK=false`.
 
 ---
 
@@ -412,7 +411,7 @@ Admin không có `practice.submit` để bài làm của nhân sự không lẫn
 | Chống email bombing | `user-svc`, dùng Redis | Key `mail-cooldown:<email>` TTL 60s — từ chối gửi email xác minh (kể cả gửi lại) nếu chưa hết cooldown, trả `429` (mục 4) |
 | Chống race condition khi refresh token | `user-svc` | Grace Period 10s (mục 7) — tránh logout oan khi nhiều request refresh song song |
 | Ký JWT | `user-svc` (ký), tất cả service (verify) | RS256 — private key chỉ ở `user-svc`, public key phân phối qua `.env` (mục 3.1), không dùng JWKS động |
-| CSRF | `api-gateway` (cookie) | Cookie `SameSite=Lax` / `Strict` + cùng origin (mục 3.2). Chưa có double-submit token / kiểm tra `Origin` |
+| CSRF | `api-gateway` (cookie) | Cookie `SameSite=Lax` / `Strict` + kiểm tra `Origin` cho request thay đổi dữ liệu (mục 3.2). Không dùng double-submit token |
 | Chống user-enumeration | `user-svc` | Cùng 1 thông báo lỗi cho sai username/email/password |
 | Password hashing | `user-svc` | Argon2id (khuyến nghị OWASP hiện tại) |
 | Token bị lộ khi DB rò rỉ | `user-svc` | Chỉ lưu **hash** (SHA-256) của refresh token / verification token, không lưu bản gốc |
@@ -464,6 +463,7 @@ Danh sách đầy đủ, có chú thích, nằm ở `env.example` ở gốc repo
 | `MAIL_USER`, `MAIL_APP_PASSWORD`, `MAIL_FROM` | user-svc | Gmail SMTP (để trống: chỉ in link ra log) |
 | `APP_PUBLIC_URL` | user-svc, api-gateway | Địa chỉ web người dùng mở (link trong mail, redirect sau xác minh / đăng nhập Google) |
 | `COOKIE_SECURE`, `COOKIE_DOMAIN` | api-gateway | Cookie `Secure` khi chạy HTTPS; domain rỗng = đúng host đang mở |
+| `CSRF_ALLOWED_ORIGINS`, `CSRF_ORIGIN_CHECK` | api-gateway | Origin được phép thêm (phẩy ngăn cách) ngoài host của request / `APP_PUBLIC_URL`; `false` = tắt kiểm tra Origin (mục 3.2) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL` | api-gateway | OAuth Google (mục 6) |
 | `AUTH_RATE_LIMIT_ENABLED` | user-svc | NFR-9 (mục 11) |
 | `INTERNAL_SECRET` | mọi service | Header `x-internal-secret` cho gọi nội bộ; không có giá trị mặc định trong code: thiếu thì route nội bộ trả 401 |
@@ -483,7 +483,7 @@ Danh sách đầy đủ, có chú thích, nằm ở `env.example` ở gốc repo
 - [x] `api-gateway`: route `/auth/*` code thật (không forward mù), xử lý set/đọc cookie
 - [x] `api-gateway`: middleware đọc cookie → gắn `Authorization: Bearer` cho mọi request khác trước khi forward
 - [x] Giới hạn tần suất `/auth/login`, `/auth/register`, gửi mail: làm ở `user-svc` (`RateLimitService`, Redis) thay cho `@nestjs/throttler` ở gateway, để mọi bản sao dùng chung bộ đếm (mục 11)
-- [ ] `api-gateway`: double-submit CSRF token + kiểm tra `Origin`/`Referer` — **không làm**, dùng cookie SameSite (mục 3.2)
+- [x] `api-gateway`: kiểm tra `Origin`/`Referer` cho POST/PUT/PATCH/DELETE (mục 3.2); double-submit CSRF token **không làm**, đã có cookie SameSite
 - [x] `web-client`/`web-admin`: interceptor tự refresh token khi gặp 401 + client-side request queue (gộp nhiều request 401 thành 1 lần gọi `/refresh`)
 - [x] `web-admin`: menu, nút và trang theo claim `permissions` (`lib/permissions.ts`, `PermissionGate`); trang Phân quyền
 - [x] Mọi service: kiểm quyền theo ma trận vai trò–quyền (mục 10.1) cho các endpoint quản trị

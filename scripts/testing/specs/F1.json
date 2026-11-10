@@ -9,7 +9,7 @@
   "executed_by": "",
   "loc": 78,
   "requirement": "Quy đổi số câu đúng thành điểm 5-495 mỗi kỹ năng (tổng 10-990). Mini test / luyện theo phần được quy về thang 100 câu theo số câu của đề trong phạm vi bài. Có bảng quy đổi của kỳ thi thì tra bảng, chưa có thì dùng công thức dự phòng. Kỹ năng không có trong bài thì không có điểm; tổng điểm chỉ có khi bài có cả Nghe và Đọc.",
-  "precondition": "Bảng score_conversion_tables đã seed (npm run seed:score-conversion) cho các ca ghi \"Đã seed\"",
+  "precondition": "Các ca ghi \"Đã seed\": score_conversion_tables của kỳ thi có một bảng mẫu theo mốc (10 câu -> 55, 50 -> 275, 70 -> 380, 80 -> 430, 90 -> 470, 100 -> 495; nội suy, làm tròn bội 5), cố ý khác công thức chung raw x 4,95 để thấy có bảng thì tra bảng",
   "test_file": "apps/practice-svc/src/modules/scoring/scaled-score.spec.ts",
   "conditions": [
     {

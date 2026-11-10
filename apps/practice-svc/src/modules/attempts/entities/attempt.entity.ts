@@ -1,5 +1,7 @@
-import { Entity, PrimaryGeneratedColumn, Column } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, Index } from 'typeorm';
 
+// Lịch sử, dashboard, streak đều lọc theo học viên và sắp theo lúc nộp
+@Index('IDX_attempts_user_submitted', ['userId', 'submittedAt'])
 @Entity('attempts', { schema: 'practice_svc' })
 export class Attempt {
   @PrimaryGeneratedColumn('uuid')

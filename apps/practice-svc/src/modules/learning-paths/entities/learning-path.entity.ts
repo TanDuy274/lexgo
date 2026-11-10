@@ -5,9 +5,12 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
   OneToMany,
+  Index,
 } from 'typeorm';
 import { LearningPathModule } from './learning-path-module.entity';
 
+// Lộ trình hiện tại của học viên: lọc user_id + status
+@Index('IDX_learning_paths_user_status', ['userId', 'status'])
 @Entity('learning_paths', { schema: 'practice_svc' })
 export class LearningPath {
   @PrimaryGeneratedColumn('uuid')

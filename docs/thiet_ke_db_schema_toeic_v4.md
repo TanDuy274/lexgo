@@ -574,7 +574,8 @@ CREATE TABLE attempt_answer_gradings (
     graded_at TIMESTAMP NOT NULL DEFAULT now()
 );
 
--- Quy đổi điểm thô → điểm scaled (npm run seed:score-conversion). Không có bảng thì chấm theo công thức tuyến tính xấp xỉ.
+-- Quy đổi điểm thô → điểm scaled. Chỗ chứa bảng riêng của kỳ thi; không có bảng thì chấm theo công thức chung raw × 4,95
+-- (giống dự đoán điểm của analytics_svc). npm run seed:score-conversion ghi bảng theo đúng công thức đó.
 CREATE TABLE score_conversion_tables (
     id SERIAL PRIMARY KEY,
     exam_id INT NOT NULL,                   -- soft ref
@@ -841,18 +842,12 @@ Bảng `ai_error_analyses`, `learning_roadmaps` (ai-svc) và `user_format_stats`
 - Cả 2 cột của mọi bảng nối n-n: `user_roles`, `role_permissions`, `question_grammar_topics`, `question_vocab_topics`, `question_question_formats`, `vocabulary_set_items`.
 - user_svc: `refresh_tokens(token_hash)`, `oauth_accounts(user_id)`, `notifications(user_id, created_at)`, `audit_logs(actor_id, created_at)`, `audit_logs(created_at)`.
 - content_svc: `vocabulary(owner_id)`, `vocabulary_sets(source_test_id)`, `dictation_progress(user_id, updated_at)`.
+- practice_svc (migration `AddPracticeLookupIndexes`): `attempts(user_id, submitted_at)`, `learning_paths(user_id, status)`, và cột khóa ngoại `attempt_answers(attempt_id)`, `attempt_answer_gradings(attempt_answer_id)`, `learning_path_modules(path_id)`, `learning_path_tasks(module_id)`. `attempts.test_id` không có index riêng: "đề đã làm" lọc `test_id` trong các lượt của một học viên.
 - Phía Python: `user_id` của mọi bảng analytics / ai; `answer_events` (xem mục 7, gồm GIN trên `grammar_topic_ids`), `skill_mastery_history(user_id, dimension_type, dimension_id, snapshot_at)`, `ai_label_feedback(question_id)`, `coach_messages(conversation_id)`.
 
 **⏳ Chưa có, nên thêm bằng migration khi dữ liệu lớn** (quy mô demo vài nghìn câu / vài trăm attempt chưa cần):
 
 ```sql
--- practice_svc: truy vấn lịch sử/kết quả theo user, test
-CREATE INDEX idx_attempts_user ON practice_svc.attempts(user_id);
-CREATE INDEX idx_attempts_test ON practice_svc.attempts(test_id);
-CREATE INDEX idx_attempt_answers_attempt ON practice_svc.attempt_answers(attempt_id);
-CREATE INDEX idx_attempt_answers_question ON practice_svc.attempt_answers(question_id);
-CREATE INDEX idx_learning_paths_user ON practice_svc.learning_paths(user_id);
-
 -- content_svc: lọc câu hỏi, lịch ôn từ vựng
 CREATE INDEX idx_questions_part ON content_svc.questions(part_id);
 CREATE INDEX idx_questions_passage ON content_svc.questions(passage_id);
@@ -878,7 +873,7 @@ CREATE INDEX idx_questions_embedding ON content_svc.questions USING hnsw (embedd
 | Duyệt chủ đề do AI đề xuất (`grammar_topics.review_status`, `vocab_topics.review_status`) | Có cột, chưa có luồng (SRS B.6). |
 | Outbox cho `attempt.submitted` | Chưa có: RabbitMQ sập đúng lúc nộp bài thì mất event (bài vẫn lưu; `/admin/recompute` dựng lại analytics từ `answer_events` của các bài đã xử lý). |
 | Alembic cho `analytics_svc`, `ai_svc` | Chưa cấu hình, đang dùng `create_all` + `ADDED_COLUMNS`. |
-| Index ở mục 9 | Chưa thêm. |
+| Index content_svc + vector HNSW ở mục 9 | Chưa thêm (practice_svc đã có). |
 
 ---
 

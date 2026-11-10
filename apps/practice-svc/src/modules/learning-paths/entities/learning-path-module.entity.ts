@@ -5,6 +5,7 @@ import {
   ManyToOne,
   JoinColumn,
   OneToMany,
+  Index,
 } from 'typeorm';
 import { LearningPath } from './learning-path.entity';
 import { LearningPathTask } from './learning-path-task.entity';
@@ -14,6 +15,7 @@ export class LearningPathModule {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
+  @Index('IDX_learning_path_modules_path')
   @Column({ name: 'path_id', type: 'uuid' })
   pathId!: string;
 

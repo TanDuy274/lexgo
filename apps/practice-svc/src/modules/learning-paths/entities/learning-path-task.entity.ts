@@ -4,6 +4,7 @@ import {
   Column,
   ManyToOne,
   JoinColumn,
+  Index,
 } from 'typeorm';
 import { LearningPathModule } from './learning-path-module.entity';
 import { numericTransformer } from '../../../common/transformers/numeric.transformer';
@@ -13,6 +14,7 @@ export class LearningPathTask {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
+  @Index('IDX_learning_path_tasks_module')
   @Column({ name: 'module_id', type: 'uuid' })
   moduleId!: string;
 

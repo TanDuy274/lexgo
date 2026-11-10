@@ -574,7 +574,8 @@ CREATE TABLE attempt_answer_gradings (
     graded_at TIMESTAMP NOT NULL DEFAULT now()
 );
 
--- Quy đổi điểm thô → điểm scaled (npm run seed:score-conversion). Không có bảng thì chấm theo công thức tuyến tính xấp xỉ.
+-- Quy đổi điểm thô → điểm scaled. Chỗ chứa bảng riêng của kỳ thi; không có bảng thì chấm theo công thức chung raw × 4,95
+-- (giống dự đoán điểm của analytics_svc). npm run seed:score-conversion ghi bảng theo đúng công thức đó.
 CREATE TABLE score_conversion_tables (
     id SERIAL PRIMARY KEY,
     exam_id INT NOT NULL,                   -- soft ref

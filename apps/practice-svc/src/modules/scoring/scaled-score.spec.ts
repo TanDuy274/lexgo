@@ -3,10 +3,10 @@
  * (sheet F1_ChamDiem của docs/testing/Lexgo_TestCase.xlsx); sửa ca ở một bên thì sửa cả hai.
  *
  * Đi đúng đường chấm của ScoringService: partCounts của đề → questionsInScope() → loadConversionTable()
- * → computeScaledScores(). Bảng "Đã seed" dựng từ chính các mốc của seed (score-conversion-anchors.ts).
+ * → computeScaledScores(). Ca "Đã seed" dùng một bảng mẫu của kỳ thi (SAMPLE_ANCHORS), cố ý KHÁC công thức
+ * chung raw × 4,95 để thấy rõ có tra bảng thì dùng bảng, không có thì dùng công thức.
  */
 import type { DataSource } from 'typeorm';
-import { scaledFor } from './score-conversion-anchors';
 import {
   type ScaledScores,
   computeScaledScores,
@@ -55,7 +55,32 @@ const STRUCTURES: Record<string, PartCount[]> = {
 
 const EXAM_ID = 1;
 
-/** db giả: trả bảng score_conversion_tables như seed (mỗi raw 0–100 một hàng, cả 2 kỹ năng) */
+/** Bảng mẫu: mốc (raw / 100 câu → điểm), nội suy tuyến tính giữa các mốc rồi làm tròn bội 5 */
+const SAMPLE_ANCHORS: [number, number][] = [
+  [0, 5],
+  [10, 55],
+  [20, 110],
+  [30, 165],
+  [40, 220],
+  [50, 275],
+  [60, 330],
+  [70, 380],
+  [80, 430],
+  [90, 470],
+  [95, 485],
+  [100, 495],
+];
+
+function sampleScaled(raw: number): number {
+  const i = SAMPLE_ANCHORS.findIndex(([r]) => r >= raw);
+  if (i <= 0) return SAMPLE_ANCHORS[0][1];
+  const [rawLo, lo] = SAMPLE_ANCHORS[i - 1];
+  const [rawHi, hi] = SAMPLE_ANCHORS[i];
+  const scaled = lo + ((raw - rawLo) / (rawHi - rawLo)) * (hi - lo);
+  return Math.min(495, Math.max(5, Math.round(scaled / 5) * 5));
+}
+
+/** db giả: trả bảng score_conversion_tables của kỳ thi (mỗi raw 0–100 một hàng, cả 2 kỹ năng) */
 const seededDb = () =>
   ({
     query: jest.fn((_sql: string, params: unknown[]) => {
@@ -66,7 +91,7 @@ const seededDb = () =>
             skill,
             raw_score_min: raw,
             raw_score_max: raw,
-            scaled_score: String(scaledFor(raw)), // pg trả numeric dạng chuỗi
+            scaled_score: String(sampleScaled(raw)), // pg trả numeric dạng chuỗi
           })),
         ),
       );

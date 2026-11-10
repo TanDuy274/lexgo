@@ -7,6 +7,7 @@
  * (vd. Mini 23/31 câu nghe ≈ 74/100), nếu không thì 23 câu đúng bị đổi như 23/100 câu.
  */
 import type { DataSource, EntityManager } from 'typeorm';
+import { linearScaled } from './score-formula';
 
 export type Skill = 'listening' | 'reading';
 export const SKILLS: Skill[] = ['listening', 'reading'];
@@ -54,7 +55,10 @@ export function questionsInScope(
   return total;
 }
 
-/** Bảng quy đổi của một exam_id: skill → (raw/100 → điểm). Rỗng thì dùng công thức dự phòng. */
+/**
+ * Bảng quy đổi của một exam_id: skill → (raw/100 → điểm). Rỗng thì dùng công thức chung (score-formula.ts).
+ * Chỗ để nạp bảng riêng của kỳ thi sau này; nạp bảng khác công thức thì analytics dự đoán lệch với điểm chấm.
+ */
 export type ConversionTable = Map<Skill, Map<number, number>>;
 
 export async function loadConversionTable(
@@ -82,12 +86,6 @@ export async function loadConversionTable(
   return table;
 }
 
-/** Dự phòng khi chưa seed bảng: tuyến tính 100 câu → 495, làm tròn bội số 5 */
-function fallbackScaled(raw100: number) {
-  if (raw100 <= 0) return 5;
-  return Math.min(495, Math.round((raw100 * 4.95) / 5) * 5);
-}
-
 export function computeScaledScores(
   correct: Record<Skill, number>,
   total: Record<Skill, number>,
@@ -98,7 +96,7 @@ export function computeScaledScores(
     const n = Math.max(total[skill], correct[skill]);
     if (n === 0) return null;
     const raw100 = Math.min(100, Math.round((correct[skill] * 100) / n));
-    return table.get(skill)?.get(raw100) ?? fallbackScaled(raw100);
+    return table.get(skill)?.get(raw100) ?? linearScaled(raw100);
   };
   const listeningScaled = scaled('listening');
   const readingScaled = scaled('reading');

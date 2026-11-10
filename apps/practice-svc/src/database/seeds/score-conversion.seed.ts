@@ -2,15 +2,16 @@
  * Seed script — bảng quy đổi điểm thô → điểm quy đổi (score_conversion_tables), practice-svc.
  * Chạy bằng: npm run seed:score-conversion
  *
- * QUAN TRỌNG: đây là bảng quy đổi XẤP XỈ, tham khảo từ các mốc thường được dùng trong tài
- * liệu luyện thi TOEIC phổ biến (KHÔNG phải bảng chính thức của ETS — ETS không công bố
- * công thức quy đổi chính xác). Các mốc và cách nội suy ở src/modules/scoring/score-conversion-anchors.ts.
+ * Ghi bảng theo đúng công thức chung `raw × 4,95` (src/modules/scoring/score-formula.ts, KHÔNG phải bảng
+ * chính thức của ETS — ETS không công bố), nên seed hay không thì điểm chấm vẫn như nhau và vẫn khớp điểm
+ * dự đoán của analytics-svc. Muốn dùng bảng riêng của một kỳ thi thì nạp vào bảng này, và sửa
+ * `raw_to_scaled` của analytics-svc theo.
  */
 import * as dotenv from 'dotenv';
 import * as path from 'path';
 dotenv.config({ path: path.resolve(__dirname, '../../../.env.local') });
 import { DataSource } from 'typeorm';
-import { scaledFor } from '../../modules/scoring/score-conversion-anchors';
+import { linearScaled } from '../../modules/scoring/score-formula';
 
 const DB_SCHEMA = 'practice_svc';
 
@@ -60,7 +61,7 @@ async function seed() {
     for (const examId of examIds) {
       for (const skill of ['listening', 'reading']) {
         for (let raw = 0; raw <= 100; raw++) {
-          const scaledScore = scaledFor(raw);
+          const scaledScore = linearScaled(raw);
           await q.query(
             `INSERT INTO ${DB_SCHEMA}.score_conversion_tables
                (exam_id, skill, raw_score_min, raw_score_max, scaled_score)
@@ -69,7 +70,7 @@ async function seed() {
           );
         }
       }
-      console.log(`Đã seed bảng quy đổi (xấp xỉ) cho exam_id=${examId}`);
+      console.log(`Đã seed bảng quy đổi (raw × 4,95) cho exam_id=${examId}`);
     }
 
     await q.commitTransaction();

@@ -6,6 +6,7 @@ import {
   UpdateDateColumn,
   ManyToOne,
   JoinColumn,
+  Check,
 } from 'typeorm';
 import { Question } from '../../questions/entities/question.entity';
 import { Passage } from '../../questions/entities/passage.entity';
@@ -30,6 +31,10 @@ export type DictationSegment = {
  * audio câu hỏi đổi thì dựng lại.
  */
 @Entity('dictation_tracks', { schema: 'content_svc' })
+@Check(
+  'CHK_dictation_tracks_one_source',
+  '((question_id IS NULL) <> (passage_id IS NULL))',
+)
 export class DictationTrack {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -38,14 +43,20 @@ export class DictationTrack {
   questionId!: string | null;
 
   @ManyToOne(() => Question, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'question_id' })
+  @JoinColumn({
+    name: 'question_id',
+    foreignKeyConstraintName: 'FK_dictation_tracks_question',
+  })
   question!: Question | null;
 
   @Column({ name: 'passage_id', type: 'uuid', nullable: true, unique: true })
   passageId!: string | null;
 
   @ManyToOne(() => Passage, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'passage_id' })
+  @JoinColumn({
+    name: 'passage_id',
+    foreignKeyConstraintName: 'FK_dictation_tracks_passage',
+  })
   passage!: Passage | null;
 
   @Column({ name: 'part_id', type: 'integer' })

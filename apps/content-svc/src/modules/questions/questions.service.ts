@@ -50,6 +50,7 @@ import {
   requiredPoolSql,
   type QuestionPool,
 } from '../tests/question-pool';
+import { internalSecret } from '../../common/internal-call';
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -1360,7 +1361,7 @@ export class QuestionsService {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-internal-secret': process.env.INTERNAL_SECRET ?? '',
+          'x-internal-secret': internalSecret(),
         },
         body: JSON.stringify(this._explainPayload(question, choices)),
       });
@@ -1424,7 +1425,7 @@ export class QuestionsService {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-internal-secret': process.env.INTERNAL_SECRET ?? '',
+          'x-internal-secret': internalSecret(),
         },
         body: JSON.stringify({
           ...this._explainPayload(question, choices),
@@ -1477,7 +1478,7 @@ export class QuestionsService {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'x-internal-secret': process.env.INTERNAL_SECRET ?? '',
+            'x-internal-secret': internalSecret(),
           },
           body: JSON.stringify({
             question_content: question.content || null,

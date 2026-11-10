@@ -44,7 +44,7 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.core.auth import get_current_user, require_permission
+from app.core.auth import get_current_user, require_internal, require_permission
 from app.core.config import settings
 from app.core.database import SessionLocal, get_db
 from app.core.llm_client import llm_client
@@ -1558,13 +1558,11 @@ class RecommendationCompleted(BaseModel):
     attempt_id: uuid.UUID
 
 
-@router.post("/internal/recommendations/{rec_id}/completed", status_code=204)
-def complete_recommendation(rec_id: uuid.UUID, body: RecommendationCompleted, db: Session = Depends(get_db),
-                            x_internal_secret: str = Header(None)):
+@router.post("/internal/recommendations/{rec_id}/completed", status_code=204,
+             dependencies=[Depends(require_internal)])
+def complete_recommendation(rec_id: uuid.UUID, body: RecommendationCompleted, db: Session = Depends(get_db)):
     """FR-20 tầng 2 (practice-svc gọi sau khi lưu bài): học viên đã nộp bài mở từ gợi ý này.
     Chỉ nhận gợi ý của đúng học viên đó; lần nộp đầu tiên được ghi, nộp lại không đổi. Nộp bài thì cũng tính là đã bấm theo."""
-    if x_internal_secret != settings.internal_secret:
-        raise HTTPException(status_code=401, detail="Sai hoặc thiếu x-internal-secret")
     rec = db.query(RecommendationLog).filter(
         RecommendationLog.id == rec_id, RecommendationLog.user_id == body.user_id).first()
     if not rec:

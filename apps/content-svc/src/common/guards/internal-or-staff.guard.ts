@@ -7,6 +7,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import type { Request } from 'express';
 import { JwtAuthGuard } from './jwt-auth.guard';
+import { isInternalCall } from '../internal-call';
 
 /** Kho tri thức (RAG) theo ma trận vai trò–quyền */
 const REQUIRED_PERMISSION = 'knowledge_base.manage';
@@ -27,8 +28,7 @@ export class InternalOrStaffGuard implements CanActivate {
     const req = context
       .switchToHttp()
       .getRequest<Request & { user?: { permissions?: string[] } }>();
-    const expected = process.env.INTERNAL_SECRET ?? 'change-me-in-env';
-    if (req.headers['x-internal-secret'] === expected) return true;
+    if (isInternalCall(req.headers['x-internal-secret'])) return true;
 
     this.jwtGuard.canActivate(context); // ném 401 nếu thiếu / sai token
     if (!(req.user?.permissions ?? []).includes(REQUIRED_PERMISSION)) {

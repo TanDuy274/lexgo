@@ -130,11 +130,10 @@ CREATE TABLE user_svc.email_verification_tokens (
 |---|---|---|---|---|---|
 | `access_token` | ✅ | ✅ (prod) | Lax | `/` | 15 phút |
 | `refresh_token` | ✅ | ✅ (prod) | Strict | `/api/auth/refresh` | 7 ngày |
-| `csrf_token` | ❌ (FE phải đọc được) | ✅ (prod) | Lax | `/` | = access_token |
 
 - `access_token`/`refresh_token`: **JS không đọc được** (httpOnly) → miễn nhiễm việc bị đánh cắp qua lỗ hổng XSS.
 - `refresh_token` giới hạn `Path=/api/auth/refresh` → trình duyệt chỉ gửi cookie này khi gọi đúng endpoint refresh, không bị gửi kèm ở mọi request (giảm diện tấn công).
-- `csrf_token`: cookie thường (JS đọc được), FE đọc giá trị và gửi lại qua header `X-CSRF-Token` cho mọi request `POST/PUT/PATCH/DELETE`. `api-gateway` so khớp giá trị header với giá trị cookie — đây là pattern **double-submit cookie**, đơn giản và đủ dùng, không cần lưu trạng thái ở server.
+- Không có cookie `csrf_token` (thiết kế ban đầu dự kiến double-submit cookie, khi làm thật đã bỏ — xem mục 3.2).
 - Do `web-client`, `web-admin`, `api-gateway` cùng origin (`http://localhost`, phân biệt bằng path nhờ Traefik) → cookie set 1 lần dùng chung cho cả 2 FE app, không có vấn đề CORS.
 
 ### 3.1. Ký JWT bằng RS256 (bất đối xứng) thay vì HS256 (khóa chung)
@@ -145,9 +144,13 @@ CREATE TABLE user_svc.email_verification_tokens (
 
 **Cách phân phối key — dùng biến môi trường tĩnh, KHÔNG dựng JWKS endpoint:** vì toàn bộ service tự deploy trong cùng 1 `docker-compose`, không có bên thứ ba nào cần verify token độc lập, nên không cần trả giá thêm độ phức tạp của JWKS (endpoint public, cache, xử lý key rotation). Sinh 1 cặp key RSA khi setup dự án, đưa private key vào `.env` của `user-svc`, public key vào `.env` của các service còn lại (xem mục 13).
 
-### 3.2. CSRF — thêm lớp kiểm tra Origin/Referer (defense-in-depth)
+### 3.2. CSRF — dựa vào cookie SameSite (cách làm thực tế)
 
-Ngoài double-submit cookie, `api-gateway` kiểm tra thêm header `Origin`/`Referer` cho mọi request `POST/PUT/PATCH/DELETE`, chỉ chấp nhận nếu khớp `FE_URL` đã cấu hình. Đây không phải để thay thế double-submit cookie, mà là lớp phòng thủ bổ sung (defense-in-depth) — nếu double-submit có sơ hở nào chưa lường hết, lớp Origin check vẫn chặn được phần lớn request CSRF từ domain lạ.
+Thiết kế ban đầu có double-submit cookie (`csrf_token` + header `X-CSRF-Token`) và kiểm tra `Origin`/`Referer` theo `FE_URL`. Khi làm thật **chưa làm cả hai**; chống CSRF hiện dựa vào:
+- `access_token` `SameSite=Lax`: trình duyệt không gửi cookie này kèm request `POST/PUT/PATCH/DELETE` hay `fetch` khởi phát từ site khác, nên trang lạ không gọi API thay học viên được. `refresh_token` `SameSite=Strict` và chỉ gửi tới `/api/auth/refresh`.
+- 2 web app và gateway cùng origin (Traefik phân theo path), CORS của gateway chỉ mở cho `localhost:3000–3002` (chạy dev ngoài Docker).
+
+Hạn chế: không bảo vệ được trường hợp kẻ tấn công điều khiển được một subdomain cùng site. Nếu cần chặt hơn thì thêm kiểm tra `Origin` (so với `APP_PUBLIC_URL`) cho request thay đổi dữ liệu ở gateway — ghi ở SRS B.6.
 
 ---
 
@@ -173,7 +176,7 @@ sequenceDiagram
         US->>US: Tạo user (status = pending_verify)
         US->>US: Tạo email_verification_token (lưu hash, TTL 24h)
         US->>Redis: SET mail-cooldown:<email> EX 60
-        US->>Mail: Gửi email chứa link FE_URL/verify-email?token=...
+        US->>Mail: Gửi email chứa link APP_PUBLIC_URL/verify-email?token=...
         US-->>GW: 201 { message: "Vui lòng kiểm tra email" }
         GW-->>FE: 201 (KHÔNG set cookie — user chưa active)
     end
@@ -213,7 +216,7 @@ sequenceDiagram
     US->>US: argon2.verify(password)
     US->>US: Phát hành access_token (JWT, chứa claim roles) + refresh_token (random, lưu hash)
     US-->>GW: 200 { accessToken, refreshToken, user: {id, username, fullName, roles} }
-    GW->>GW: Set-Cookie access_token, refresh_token, csrf_token
+    GW->>GW: Set-Cookie access_token, refresh_token
     GW-->>FE: 200 { user: {id, username, fullName, roles} }  ← KHÔNG trả token trong body
 ```
 
@@ -409,7 +412,7 @@ Admin không có `practice.submit` để bài làm của nhân sự không lẫn
 | Chống email bombing | `user-svc`, dùng Redis | Key `mail-cooldown:<email>` TTL 60s — từ chối gửi email xác minh (kể cả gửi lại) nếu chưa hết cooldown, trả `429` (mục 4) |
 | Chống race condition khi refresh token | `user-svc` | Grace Period 10s (mục 7) — tránh logout oan khi nhiều request refresh song song |
 | Ký JWT | `user-svc` (ký), tất cả service (verify) | RS256 — private key chỉ ở `user-svc`, public key phân phối qua `.env` (mục 3.1), không dùng JWKS động |
-| CSRF | `api-gateway` | Double-submit cookie (mục 3) + kiểm tra `Origin`/`Referer` (mục 3.2) làm lớp bổ trợ |
+| CSRF | `api-gateway` (cookie) | Cookie `SameSite=Lax` / `Strict` + cùng origin (mục 3.2). Chưa có double-submit token / kiểm tra `Origin` |
 | Chống user-enumeration | `user-svc` | Cùng 1 thông báo lỗi cho sai username/email/password |
 | Password hashing | `user-svc` | Argon2id (khuyến nghị OWASP hiện tại) |
 | Token bị lộ khi DB rò rỉ | `user-svc` | Chỉ lưu **hash** (SHA-256) của refresh token / verification token, không lưu bản gốc |
@@ -447,64 +450,41 @@ Admin không có `practice.submit` để bài làm của nhân sự không lẫn
 
 ---
 
-## 13. Biến môi trường cần thêm
+## 13. Biến môi trường
 
-```bash
-# user-svc — GIỮ PRIVATE KEY, không share cho service khác
-JWT_PRIVATE_KEY=       # nội dung PEM private key RSA, dùng để KÝ token
-JWT_ALGORITHM=RS256
-JWT_EXPIRES_IN=15m
-REFRESH_TOKEN_EXPIRES_IN_DAYS=7
-REFRESH_TOKEN_GRACE_PERIOD_SECONDS=10
-EMAIL_VERIFICATION_EXPIRES_IN_HOURS=24
-EMAIL_COOLDOWN_SECONDS=60
-REDIS_URL=redis://redis:6379
+Danh sách đầy đủ, có chú thích, nằm ở `env.example` ở gốc repo (mục Auth, Mail xác minh, Đăng nhập Google, NFR-9); `docker-compose.yml` gán riêng các biến theo từng service (`DATABASE_URL`, `REDIS_URL`, `*_SVC_URL`, `INTERNAL_SECRET`). Các biến liên quan tới auth:
 
-GOOGLE_CLIENT_ID=
-GOOGLE_CLIENT_SECRET=
-GOOGLE_CALLBACK_URL=http://localhost/api/auth/google/callback
+| Biến | Service đọc | Ý nghĩa |
+|---|---|---|
+| `JWT_PRIVATE_KEY` | user-svc | PEM private key RSA, chỉ dùng để **ký** token |
+| `JWT_PUBLIC_KEY` | mọi service (kể cả gateway) | PEM public key, chỉ để **verify** |
+| `JWT_EXPIRES_IN` | user-svc | Hạn access token (15m, khớp cookie) |
+| `REFRESH_TOKEN_EXPIRES_IN_DAYS`, `REFRESH_TOKEN_GRACE_PERIOD_SECONDS` | user-svc | Hạn refresh token, grace period (mục 7) |
+| `EMAIL_VERIFICATION_REQUIRED`, `EMAIL_VERIFICATION_EXPIRES_IN_HOURS`, `EMAIL_COOLDOWN_SECONDS`, `PASSWORD_RESET_EXPIRES_IN_MINUTES` | user-svc | Xác minh email, chống email bombing, quên mật khẩu |
+| `MAIL_USER`, `MAIL_APP_PASSWORD`, `MAIL_FROM` | user-svc | Gmail SMTP (để trống: chỉ in link ra log) |
+| `APP_PUBLIC_URL` | user-svc, api-gateway | Địa chỉ web người dùng mở (link trong mail, redirect sau xác minh / đăng nhập Google) |
+| `COOKIE_SECURE`, `COOKIE_DOMAIN` | api-gateway | Cookie `Secure` khi chạy HTTPS; domain rỗng = đúng host đang mở |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL` | api-gateway | OAuth Google (mục 6) |
+| `AUTH_RATE_LIMIT_ENABLED` | user-svc | NFR-9 (mục 11) |
+| `INTERNAL_SECRET` | mọi service | Header `x-internal-secret` cho gọi nội bộ; không có giá trị mặc định trong code: thiếu thì route nội bộ trả 401 |
 
-SMTP_HOST=
-SMTP_PORT=
-SMTP_USER=
-SMTP_PASS=
-MAIL_FROM=no-reply@toeic-ai-platform.local
-
-FE_URL=http://localhost
-
-# content-svc / practice-svc / analytics-svc / ai-svc / api-gateway
-# — CHỈ giữ public key, dùng để VERIFY chữ ký, không thể tự ký token
-JWT_PUBLIC_KEY=        # nội dung PEM public key RSA (cặp với JWT_PRIVATE_KEY ở user-svc)
-JWT_ALGORITHM=RS256
-
-# api-gateway
-COOKIE_DOMAIN=localhost
-COOKIE_SECURE=false   # true khi deploy thật (HTTPS)
-CSRF_COOKIE_NAME=csrf_token
-ALLOWED_ORIGIN=http://localhost   # dùng để kiểm tra Origin/Referer (mục 3.2)
-
-RATE_LIMIT_TTL=900        # 15 phút, tính bằng giây
-RATE_LIMIT_MAX_AUTH=10    # cho /auth/login, /auth/register
-RATE_LIMIT_MAX_GLOBAL=100 # cho các route còn lại, mỗi phút
-```
-
-> **Sinh cặp key RSA:** `openssl genrsa -out private.pem 2048 && openssl rsa -in private.pem -pubout -out public.pem` — dán nội dung file vào biến tương ứng (giữ nguyên xuống dòng, hoặc base64-encode nếu công cụ quản lý `.env` không hỗ trợ multiline).
+> **Sinh cặp key RSA:** `openssl genrsa -out private.pem 2048 && openssl rsa -in private.pem -pubout -out public.pem` — dán nội dung file vào biến tương ứng trong ngoặc kép (giữ nguyên xuống dòng).
 
 ---
 
 ## 14. Checklist triển khai
 
-- [ ] `user-svc`: cập nhật entity `User` (password_hash nullable), thêm entity `OAuthAccount`, `EmailVerificationToken`
-- [ ] `user-svc`: thêm cột `used_at`, `replaced_by_token_hash` vào `RefreshToken` entity (Grace Period)
-- [ ] `user-svc`: `AuthService` — register, login, google, refresh (có Grace Period), logout, verify-email
-- [ ] `user-svc`: sinh cặp key RSA, ký JWT bằng RS256 (`JWT_PRIVATE_KEY`)
-- [ ] `user-svc`: tích hợp SMTP (nodemailer) gửi email xác minh + Redis cooldown chống email bombing
-- [ ] Tất cả service (`content-svc`/`practice-svc`/`analytics-svc`/`ai-svc`/`api-gateway`): `JwtStrategy` verify bằng `JWT_PUBLIC_KEY` (RS256), chấp nhận cả cookie lẫn Bearer header
-- [ ] `api-gateway`: route `/auth/*` code thật (không forward mù), xử lý set/đọc cookie
-- [ ] `api-gateway`: middleware đọc cookie → gắn `Authorization: Bearer` cho mọi request khác trước khi forward
-- [ ] `api-gateway`: `@nestjs/throttler` cho `/auth/login`, `/auth/register`
-- [ ] `api-gateway`: double-submit CSRF token + kiểm tra `Origin`/`Referer` cho request POST/PUT/PATCH/DELETE
-- [ ] `web-client`/`web-admin`: interceptor tự refresh token khi gặp 401 + client-side request queue (gộp nhiều request 401 thành 1 lần gọi `/refresh`)
+- [x] `user-svc`: cập nhật entity `User` (password_hash nullable), thêm entity `OAuthAccount`, `EmailVerificationToken`
+- [x] `user-svc`: thêm cột `used_at`, `replaced_by_token_hash` vào `RefreshToken` entity (Grace Period)
+- [x] `user-svc`: `AuthService` — register, login, google, refresh (có Grace Period), logout, verify-email
+- [x] `user-svc`: sinh cặp key RSA, ký JWT bằng RS256 (`JWT_PRIVATE_KEY`)
+- [x] `user-svc`: tích hợp SMTP (nodemailer) gửi email xác minh + Redis cooldown chống email bombing
+- [x] Tất cả service (`content-svc`/`practice-svc`/`analytics-svc`/`ai-svc`/`api-gateway`): guard verify bằng `JWT_PUBLIC_KEY` (RS256); gateway đọc cookie, service phía sau nhận Bearer header
+- [x] `api-gateway`: route `/auth/*` code thật (không forward mù), xử lý set/đọc cookie
+- [x] `api-gateway`: middleware đọc cookie → gắn `Authorization: Bearer` cho mọi request khác trước khi forward
+- [x] Giới hạn tần suất `/auth/login`, `/auth/register`, gửi mail: làm ở `user-svc` (`RateLimitService`, Redis) thay cho `@nestjs/throttler` ở gateway, để mọi bản sao dùng chung bộ đếm (mục 11)
+- [ ] `api-gateway`: double-submit CSRF token + kiểm tra `Origin`/`Referer` — **không làm**, dùng cookie SameSite (mục 3.2)
+- [x] `web-client`/`web-admin`: interceptor tự refresh token khi gặp 401 + client-side request queue (gộp nhiều request 401 thành 1 lần gọi `/refresh`)
 - [x] `web-admin`: menu, nút và trang theo claim `permissions` (`lib/permissions.ts`, `PermissionGate`); trang Phân quyền
 - [x] Mọi service: kiểm quyền theo ma trận vai trò–quyền (mục 10.1) cho các endpoint quản trị
-- [ ] (Tuỳ chọn, nếu còn thời gian) Redis account lockout
+- [x] Redis account lockout (5 lần sai → khóa 15 phút)

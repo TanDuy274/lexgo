@@ -8,16 +8,16 @@ người trả lời cùng 1 câu hỏi — chỉ giới hạn theo user_id ở 
 GHI LẠI, không giới hạn dữ liệu được xét khi tính toán (nếu không sẽ làm sai lệch độ khó
 câu hỏi cho tất cả user khác).
 """
-import os
 import time
 import uuid
 from typing import Optional
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.core.auth import require_internal
 from app.core.database import SessionLocal
 from app.models.mastery import (
     AnswerEvent,
@@ -31,24 +31,16 @@ from app.services.content_client import ContentUnavailable, exam_pool_ids
 
 router = APIRouter()
 
-INTERNAL_SECRET = os.getenv("INTERNAL_SECRET", "lexgo-internal-secret-2026")
 
 
 class RecomputeRequest(BaseModel):
     user_id: Optional[uuid.UUID] = None
 
 
-def _check_internal_secret(secret: Optional[str]):
-    if secret != INTERNAL_SECRET:
-        raise HTTPException(status_code=401, detail="Sai hoặc thiếu x-internal-secret")
-
-
-@router.post("/admin/recompute")
+@router.post("/admin/recompute", dependencies=[Depends(require_internal)])
 def recompute(
     body: RecomputeRequest = RecomputeRequest(),
-    x_internal_secret: Optional[str] = Header(None),
 ):
-    _check_internal_secret(x_internal_secret)
     start = time.monotonic()
 
     db: Session = SessionLocal()

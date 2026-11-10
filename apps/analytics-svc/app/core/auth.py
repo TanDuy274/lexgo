@@ -1,8 +1,11 @@
+import hmac
 import os
 import uuid
 from fastapi import Depends, Header, HTTPException, status
 import jwt
 from jwt.exceptions import PyJWTError
+
+from app.core.config import settings
 
 # Lấy public key từ environment variable.
 # Đảm bảo key có dạng PEM hoàn chỉnh (bắt đầu bằng -----BEGIN PUBLIC KEY-----)
@@ -71,7 +74,6 @@ def require_permission(*codes: str):
     return dep
 
 
-INTERNAL_SECRET = os.getenv("INTERNAL_SECRET", "lexgo-internal-secret-2026")
 
 
 def require_self_or_internal(
@@ -81,7 +83,7 @@ def require_self_or_internal(
 ) -> None:
     """Route /users/{user_id}/*: service khác gọi bằng x-internal-secret, hoặc chính chủ / người có quyền
     learner.view gọi bằng JWT. Trước đây không kiểm gì nên học viên đã đăng nhập đọc được số liệu của bất kỳ ai."""
-    if x_internal_secret and x_internal_secret == INTERNAL_SECRET:
+    if is_internal_call(x_internal_secret):
         return
     payload = get_current_user(authorization)
     if payload.get("sub") == str(user_id) or has_permission(payload, "learner.view"):
@@ -90,3 +92,20 @@ def require_self_or_internal(
         status_code=status.HTTP_403_FORBIDDEN,
         detail="Không được xem số liệu của người dùng khác",
     )
+
+
+def is_internal_call(secret: str | None) -> bool:
+    """Request nội bộ giữa các service (header x-internal-secret). Không có secret mặc định:
+    thiếu INTERNAL_SECRET thì mọi request nội bộ đều bị từ chối."""
+    expected = settings.internal_secret
+    return bool(expected) and bool(secret) and hmac.compare_digest(secret.encode(), expected.encode())
+
+
+def require_internal(x_internal_secret: str | None = Header(default=None)) -> None:
+    """Dependency FastAPI cho route chỉ service khác được gọi (gateway gỡ header này khỏi request
+    của client). Thống nhất với NestJS: sai / thiếu secret → 401."""
+    if not is_internal_call(x_internal_secret):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Sai hoặc thiếu x-internal-secret",
+        )

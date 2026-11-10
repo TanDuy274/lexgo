@@ -123,7 +123,7 @@ Hệ thống triển khai theo kiến trúc **microservices thật** (network bo
 
 Giao tiếp:
 - **Đồng bộ (REST) qua Traefik:** cả traffic public (client → `api-gateway`) và nội bộ (`api-gateway`/service → service khác) đều đi qua Traefik — Traefik tự phát hiện container (Docker provider) và load-balance nếu 1 service có nhiều instance, không cần dựng thêm Consul/Eureka (xem ADR-7).
-- **Bất đồng bộ (RabbitMQ):** khi không cần chặn phản hồi — vd `practice_svc` publish sự kiện `attempt.submitted`, `analytics_svc` và `ai_svc` cùng subscribe để cập nhật thống kê / sinh phân tích lỗi.
+- **Bất đồng bộ (RabbitMQ):** khi không cần chặn phản hồi — `practice_svc` publish `attempt.submitted`, `analytics_svc` subscribe để cập nhật năng lực / thống kê; `user_svc` publish `exam_goal.created`, `ai_svc` lập lộ trình; `ai_svc` đẩy job sinh nội dung vào `ai.generation_jobs` cho container `ai-consumer`. Giải thích lỗi sai (RAG) gọi đồng bộ khi học viên mở câu, có cache (xem B.5, B.6).
 - **Xác thực:** `api-gateway` set/đọc cookie `httpOnly` (access + refresh token) và dịch thành header `Authorization: Bearer` khi forward sang service khác. Mỗi service tự verify chữ ký JWT bằng **public key RS256** cục bộ (ADR-6), không gọi mạng sang `user_svc`.
 
 ## B.2. Phân rã service & trách nhiệm
@@ -133,15 +133,15 @@ Giao tiếp:
 | `api-gateway` | NestJS | Entry point, BFF cho auth (cookie), forward các route khác | — |
 | `web-client` | Next.js | Giao diện học viên | — |
 | `web-admin` | Next.js | Giao diện quản trị (basePath `/admin`) | — |
-| `user_svc` | NestJS | Auth (JWT RS256), RBAC, OAuth Google, xác minh email, mục tiêu học tập | users, roles, permissions, refresh_tokens, oauth_accounts, email_verification_tokens, user_exam_goals |
-| `content_svc` | NestJS | Ngân hàng câu hỏi, đề thi, taxonomy, từ vựng | exams, parts, questions, question_revisions, choices, tests, vocabulary, grammar_topics, vocab_topics... |
-| `practice_svc` | NestJS | Làm bài, chấm điểm, quy đổi điểm | attempts, attempt_answers, attempt_answer_gradings, attempt_scores, score_conversion_tables |
-| `analytics_svc` | FastAPI | Thống kê năng lực, dự đoán điểm | user_skill_stats, user_format_stats, score_predictions |
-| `ai_svc` | FastAPI | RAG error analysis, roadmap, sinh nội dung | ai_error_analyses, learning_roadmaps, recommendation_logs, ai_generation_jobs |
+| `user_svc` | NestJS | Auth (JWT RS256), RBAC theo quyền, OAuth Google, xác minh email, quên mật khẩu, mục tiêu học tập, thông báo, nhật ký quản trị | users, roles, permissions, role_permissions, refresh_tokens, oauth_accounts, email_verification_tokens, password_reset_tokens, user_exam_goals, notifications, audit_logs |
+| `content_svc` | NestJS | Ngân hàng câu hỏi, đề thi, taxonomy, từ vựng, kho tri thức RAG, nghe chép | exams, parts, questions, question_revisions, choices, tests, vocabulary, vocabulary_sets, knowledge_bases, dictation_tracks, grammar_topics, vocab_topics... |
+| `practice_svc` | NestJS | Làm bài, chấm điểm, quy đổi điểm, lộ trình học (lưu + bám tiến độ) | attempts, attempt_answers, attempt_answer_gradings, attempt_scores, score_conversion_tables, learning_paths, learning_path_modules, learning_path_tasks |
+| `analytics_svc` | FastAPI | Mô hình năng lực (mastery), thống kê, dự đoán điểm | answer_events, skill_mastery, skill_mastery_history, question_calibration, processed_attempts, user_skill_stats, score_predictions |
+| `ai_svc` | FastAPI | Giải thích RAG, lập lộ trình, AI Coach, sinh nội dung, gắn nhãn | recommendation_logs, ai_generation_jobs, ai_label_feedback, coach_conversations, coach_messages, coach_briefs |
 
 **Phân công:** Người A phụ trách `user_svc` + `content_svc` + `practice_svc` + `api-gateway` (cùng NestJS); Người B phụ trách `analytics_svc` + `ai_svc` (cùng Python/FastAPI).
 
-> **Cập nhật quan trọng so với thiết kế ban đầu:** repo hiện tại **không dùng Turborepo/pnpm workspace** như dự kiến lúc đầu — mỗi app trong `apps/` tự quản lý `package.json` độc lập, không có `packages/shared` dùng chung. Hệ quả: code dùng chung giữa các service NestJS (vd `RolesGuard`, `Roles` decorator) hiện đang **copy trực tiếp** vào từng service thay vì import từ package chung — đánh đổi chấp nhận được ở quy mô khóa luận (xem ADR-8).
+> **Cập nhật quan trọng so với thiết kế ban đầu:** repo hiện tại **không dùng Turborepo/pnpm workspace** như dự kiến lúc đầu — mỗi app trong `apps/` tự quản lý `package.json` độc lập, không có `packages/shared` dùng chung. Hệ quả: code dùng chung giữa các service NestJS (vd `JwtAuthGuard`, `PermissionsGuard` + decorator `@Permissions`, `InternalSecretGuard`) hiện đang **copy trực tiếp** vào từng service thay vì import từ package chung — đánh đổi chấp nhận được ở quy mô khóa luận (xem ADR-9).
 
 ## B.3. Quyết định kiến trúc quan trọng (ADR rút gọn)
 
@@ -151,8 +151,9 @@ Giao tiếp:
 **Đánh đổi:** Nếu sau này cần SSO/OAuth, có thể tách ra dễ dàng vì ranh giới module `auth` đã rõ từ đầu.
 
 ### ADR-2: `question_revisions` tách khỏi `questions`
-**Quyết định:** Sửa nội dung câu hỏi phải insert dòng mới vào `question_revisions`, không update trực tiếp `questions`.
-**Lý do:** `attempt_answers` neo vào đúng `question_revision_id` — tránh lịch sử làm bài bị sai lệch âm thầm khi admin sửa câu hỏi sau khi học viên đã làm.
+**Quyết định:** Mỗi lần tạo / sửa câu hỏi ghi thêm một snapshot bất biến vào `question_revisions` (nội dung, giải thích, đáp án). Hàng `questions` + `choices` vẫn được cập nhật thành bản hiện hành (để soạn đề, lọc, gắn nhãn không phải ghép revision).
+**Lý do:** `attempt_answers` neo vào đúng `question_revision_id`; chấm và xem lại bài cũ (FR-15) đọc theo snapshot đó, nên sửa câu sau khi học viên đã làm không làm sai lệch lịch sử.
+**Đánh đổi:** câu nạp từ đề mẫu trước khi có revision thì `question_revision_id` NULL, xem lại theo bản hiện tại (xem B.6).
 
 ### ADR-3: FK giữa các service là "soft reference"
 **Quyết định:** Cột như `user_id`, `question_id` khi tham chiếu sang service khác không khai báo `FOREIGN KEY` vật lý.
@@ -179,22 +180,22 @@ Giao tiếp:
 **Lý do:** Nhiều request 401 gần như đồng thời (vd F5 dashboard) dẫn đến nhiều lời gọi `/auth/refresh` song song cùng dùng 1 token cũ — nếu xoá ngay sau lần dùng đầu, request thứ 2 sẽ bị hiểu nhầm là tấn công replay và học viên bị đăng xuất oan. Đây là lỗi thật đã được phát hiện qua review kiến trúc trước khi code, không phải rủi ro lý thuyết.
 
 ### ADR-9: Không dựng `packages/shared`, chấp nhận copy code guard/decorator giữa các service NestJS
-**Quyết định:** `RolesGuard`, `Roles` decorator được copy trực tiếp vào từng service (`content_svc`, `practice_svc`) thay vì tách thành package dùng chung.
-**Lý do:** Repo thực tế không dùng Turborepo/pnpm workspace (khác dự kiến ban đầu) — dựng `packages/shared` lúc này phải dựng lại cả workspace tooling, không tương xứng với lợi ích (chỉ 2 file nhỏ, 3 service dùng lại). Nếu sau này cần dùng chung nhiều hơn, cân nhắc dựng lại workspace.
+**Quyết định:** `JwtAuthGuard`, `PermissionsGuard` + decorator `@Permissions` (RBAC theo quyền, không theo tên vai trò) và guard secret nội bộ được copy trực tiếp vào từng service (`user_svc`, `content_svc`, `practice_svc`) thay vì tách thành package dùng chung.
+**Lý do:** Repo thực tế không dùng Turborepo/pnpm workspace (khác dự kiến ban đầu) — dựng `packages/shared` lúc này phải dựng lại cả workspace tooling, không tương xứng với lợi ích (vài file nhỏ, 3 service dùng lại). Nếu sau này cần dùng chung nhiều hơn, cân nhắc dựng lại workspace.
 
 ## B.4. Thiết kế dữ liệu (tóm tắt)
 
 Xem chi tiết đầy đủ tại `thiet_ke_db_schema_toeic_v4.md`, `DATA_DICTIONARY.md` (giải thích từng field), và ERD trực quan (`toeic_schema_erd.eraser`). Tóm tắt các domain:
 
 1. **Exam & Taxonomy** (`content_svc`): `exams`, `parts`, `passage_types`, `question_types`, `question_formats`, `grammar_topics`, `vocab_topics` — nền tảng, mọi domain khác tham chiếu tới đây.
-2. **User & Auth** (`user_svc`): `users`, `roles`, `permissions`, `refresh_tokens`, `user_exam_goals`, `oauth_accounts`, `email_verification_tokens`.
-3. **Content — câu hỏi & đề thi** (`content_svc`): `tests`, `passages`, `questions`, `question_revisions`, `choices`, `test_questions` + các bảng gắn nhãn n-n.
-4. **Vocabulary** (`content_svc`): `vocabulary`, `question_vocabulary`, `user_vocabulary_progress`, `vocabulary_sets`, `vocabulary_set_items`.
-5. **Practice** (`practice_svc`): `attempts`, `attempt_answers`, `attempt_answer_gradings`, `score_conversion_tables`, `attempt_scores`.
-6. **Analytics** (`analytics_svc`): `user_skill_stats`, `user_format_stats`, `score_predictions`.
-7. **AI Agent** (`ai_svc`): `ai_error_analyses`, `learning_roadmaps`, `recommendation_logs`, `ai_generation_jobs`.
+2. **User & Auth** (`user_svc`): `users`, `roles`, `permissions`, `role_permissions`, `user_roles`, `refresh_tokens`, `user_exam_goals`, `oauth_accounts`, `email_verification_tokens`, `password_reset_tokens`, `notifications`, `audit_logs`.
+3. **Content — câu hỏi & đề thi** (`content_svc`): `tests`, `passages`, `questions`, `question_revisions`, `choices`, `test_questions`, `test_passages`, `code_counters` + các bảng gắn nhãn n-n; nghe chép `dictation_tracks`, `dictation_progress`; kho tri thức RAG `knowledge_bases`.
+4. **Vocabulary** (`content_svc`): `vocabulary`, `user_vocabulary_progress`, `vocabulary_sets`, `vocabulary_set_items`.
+5. **Practice** (`practice_svc`): `attempts`, `attempt_answers`, `attempt_answer_gradings`, `score_conversion_tables`, `attempt_scores`, `learning_paths`, `learning_path_modules`, `learning_path_tasks`.
+6. **Analytics** (`analytics_svc`): `answer_events`, `skill_mastery`, `skill_mastery_history`, `question_calibration`, `processed_attempts`, `user_skill_stats`, `score_predictions`.
+7. **AI Agent** (`ai_svc`): `recommendation_logs`, `ai_generation_jobs`, `ai_label_feedback`, `coach_conversations`, `coach_messages`, `coach_briefs`.
 
-**2 bảng mới so với thiết kế v2 ban đầu** (phát sinh khi code phần auth): `oauth_accounts` (liên kết tài khoản Google), `email_verification_tokens` (xác minh email khi đăng ký).
+**So với thiết kế v2 ban đầu:** thêm các bảng phát sinh khi code (auth: `oauth_accounts`, `email_verification_tokens`, `password_reset_tokens`; thông báo, nhật ký quản trị, nghe chép, mô hình năng lực, AI Coach). Bỏ các bảng không có luồng ghi / đọc (rà soát 09/11/2026): `question_vocabulary`, `user_format_stats`, `ai_error_analyses`, `learning_roadmaps` — năng lực theo dạng câu nằm ở `skill_mastery` (chiều `listening_format`), giải thích AI cache ở `questions`, lộ trình ở `learning_paths`.
 
 ## B.5. Luồng nghiệp vụ chính (mô tả tuần tự)
 
@@ -202,8 +203,8 @@ Xem chi tiết đầy đủ tại `thiet_ke_db_schema_toeic_v4.md`, `DATA_DICTIO
 1. Student gọi `practice_svc` (qua `api-gateway`) để bắt đầu attempt → `practice_svc` gọi REST sang `content_svc` (qua Traefik) lấy danh sách câu hỏi của `test_id`.
 2. Student nộp bài → `practice_svc` chấm điểm trắc nghiệm ngay (so `selected_choice_id` với đáp án đúng tại `question_revision_id` tương ứng), lưu `attempt_scores`.
 3. `practice_svc` publish message `attempt.submitted` lên RabbitMQ.
-4. `analytics_svc` subscribe → cập nhật `user_skill_stats`/`user_format_stats`.
-5. `ai_svc` subscribe → sinh `ai_error_analyses` cho các câu sai (RAG: embedding câu hỏi + retrieval context + gọi LLM giải thích).
+4. `analytics_svc` subscribe → ghi `answer_events`, cập nhật `skill_mastery` (theo Part, chủ đề ngữ pháp, dạng câu nghe), độ khó câu, dự đoán điểm, `user_skill_stats`; báo tiến độ lộ trình cho `practice_svc`.
+5. Khi học viên mở một câu sai ở màn xem lại, `content_svc` trả giải thích đã cache hoặc gọi `ai_svc` `/explain-question` (RAG: tìm mục tri thức liên quan trong `knowledge_bases` + gọi LLM, kèm đáp án học viên đã chọn — FR-18), rồi lưu vào `questions.ai_explanation` / `ai_choice_explanations`. Việc này không nằm trên luồng nộp bài nên không làm chậm bước 2 (NFR-1, NFR-2).
 
 **Luồng đăng nhập (chi tiết đầy đủ xem `auth/AUTH_DESIGN.md`):**
 1. Client gửi `POST /api/auth/login` (username-hoặc-email + password, kèm `portal: 'admin'|'client'` tùy app gọi).
@@ -217,8 +218,17 @@ Xem chi tiết đầy đủ tại `thiet_ke_db_schema_toeic_v4.md`, `DATA_DICTIO
 - Retry/circuit breaker giữa các service dừng ở mức cơ bản (try/catch + retry 1-2 lần), chưa dùng pattern phức tạp (Hystrix-style) vì vượt phạm vi thời gian khóa luận.
 - Identity Service tách riêng, đa tenant, SSO là hướng phát triển nếu mở rộng thành sản phẩm đa kỳ thi thật sự.
 - `audit_logs` (FR-25) đã làm ở mức ghi và xem (lọc theo người làm, nhóm, kết quả, khoảng ngày); chưa có xuất file, cảnh báo tự động khi có thao tác bất thường, hay chính sách lưu trữ / xóa nhật ký cũ.
-- **`test_questions`/`vocabulary_set_items` thiếu cột thứ tự (`order_no`)** so với thiết kế gốc — migration thật không có cột này. Cần bổ sung nếu UI yêu cầu hiển thị câu hỏi/từ vựng theo thứ tự cố định.
-- **`learning_roadmaps.exam_id`** trong `ai_svc` đang là `String(20)` thay vì `int` như các bảng khác tham chiếu `exams` — cần xác nhận đây là cố ý (dùng `exams.code`) hay sai sót kiểu dữ liệu, và thống nhất lại cho nhất quán toàn hệ thống.
+- **`vocabulary_set_items` thiếu cột thứ tự (`order_no`)** so với thiết kế gốc (`test_questions.order_no` đã có). Cần bổ sung nếu UI yêu cầu hiển thị từ vựng theo thứ tự cố định.
 - Quên mật khẩu đã làm theo pattern của `email_verification_tokens` (bảng `password_reset_tokens`, link dùng một lần hết hạn 30 phút, đổi xong thu hồi mọi phiên). Trang Tài khoản của web-client có đổi mật khẩu khi đang đăng nhập (thu hồi phiên ở thiết bị khác) và sửa hồ sơ (họ tên, ảnh đại diện lưu MinIO). Chưa có đổi email (cần xác minh lại email mới) và xóa tài khoản.
 - Giới hạn tần suất (NFR-9) đếm trong Redis dùng chung, theo IP và theo tài khoản (5 lần sai → khóa 15 phút). Chưa có CAPTCHA; khóa theo tài khoản có thể bị lợi dụng để khóa tạm tài khoản người khác 15 phút.
 - Tối ưu DB cho Refresh Token Rotation (connection pooling riêng, cache...) không cần thiết ở tải demo khóa luận — `autovacuum` mặc định của Postgres xử lý đủ.
+
+**Hạn chế đã biết so với yêu cầu (rà soát 09–10/11/2026):**
+- **FR-8 / ADR-2:** sửa câu ghi revision nhưng vẫn cập nhật hàng `questions` thành bản hiện hành. Lịch sử bài làm vẫn đúng vì chấm và xem lại đọc theo `question_revision_id`; riêng câu nạp từ đề mẫu trước khi có revision (`question_revision_id` NULL) thì xem lại theo bản hiện tại.
+- **FR-14:** chưa có bảng quy đổi chính thức (ETS không công bố). `score_conversion_tables` là bảng mốc xấp xỉ từ tài liệu luyện thi phổ biến; dự đoán điểm ở `analytics_svc` dùng công thức tuyến tính `raw × 4,95` (không được đọc bảng của `practice_svc`), nên điểm dự đoán và điểm chấm có thể lệch vài chục điểm ở vùng giữa thang.
+- **FR-16:** "từ trong câu làm sai" là các từ của kho từ vựng chung (đã duyệt, từ 4 ký tự) xuất hiện nguyên từ trong nội dung / phương án / đoạn văn của các câu sai, tối đa 30 từ (`POST /vocabulary/from-questions`). Từ chưa có trong kho thì không được gợi ý: chưa tách từ / tra từ điển tự động, chưa khớp biến thể (số nhiều, chia động từ).
+- **FR-18 / NFR-2:** giải thích RAG gọi đồng bộ khi học viên mở câu (có cache theo câu và theo lựa chọn sai), không qua hàng đợi như mô tả ban đầu. Vẫn đạt ý chính của NFR-2 vì không chặn bước nộp bài; lần mở đầu tiên của một câu phải chờ LLM vài giây.
+- **FR-24:** duyệt được câu hỏi và từ vựng do AI sinh. Chủ đề (`grammar_topics` / `vocab_topics.review_status`) có cột nhưng AI chưa đề xuất chủ đề mới và chưa có màn duyệt chủ đề.
+- **Sự kiện:** `attempt.submitted` chưa có outbox — RabbitMQ sập đúng lúc nộp bài thì bài vẫn lưu và có điểm nhưng analytics không nhận được bài đó (message lỗi khi xử lý thì có queue `attempt.submitted.failed` để phát lại).
+- **CSRF:** chống CSRF dựa vào cookie `SameSite` (`access_token` Lax, `refresh_token` Strict) và việc 2 web app cùng origin với gateway; chưa có token double-submit hay kiểm tra `Origin` như thiết kế ban đầu ở `auth/AUTH_DESIGN.md` §3.
+- **Index:** chưa thêm index cho các truy vấn theo `user_id` / `test_id` ở `practice_svc` và index vector HNSW (`thiet_ke_db_schema_toeic_v4.md` mục 9); đủ cho dữ liệu demo, cần thêm khi dữ liệu lớn.

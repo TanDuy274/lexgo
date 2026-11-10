@@ -13,7 +13,6 @@ import {
   Headers,
   ParseUUIDPipe,
   UseGuards,
-  UnauthorizedException,
   ForbiddenException,
 } from '@nestjs/common';
 import { QuestionsService } from './questions.service';
@@ -34,6 +33,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../../common/guards/optional-jwt-auth.guard';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import { Permissions } from '../../common/decorators/permissions.decorator';
+import { assertInternal } from '../../common/internal-call';
 
 @Controller('questions')
 export class QuestionsController {
@@ -56,10 +56,7 @@ export class QuestionsController {
     @Body() dto: BatchCreateQuestionDto,
     @Headers('x-internal-secret') secret: string,
   ) {
-    const expected = process.env.INTERNAL_SECRET ?? 'change-me-in-env';
-    if (secret !== expected) {
-      throw new UnauthorizedException('Invalid internal secret');
-    }
+    assertInternal(secret);
     return this.questionsService.batchCreate(dto);
   }
 
@@ -86,7 +83,7 @@ export class QuestionsController {
     @Query('withExplanation') withExplanation?: string,
     @Query('missingFormat') missingFormat?: string,
   ) {
-    this.assertInternal(secret);
+    assertInternal(secret);
     return this.questionsService.findForTagging({
       ids: ids ? ids.split(',').filter(Boolean) : undefined,
       limit: limit ? Number(limit) : undefined,
@@ -102,7 +99,7 @@ export class QuestionsController {
     @Body() dto: ApplyLabelsDto,
     @Headers('x-internal-secret') secret: string,
   ) {
-    this.assertInternal(secret);
+    assertInternal(secret);
     return this.questionsService.applyLabels(id, dto);
   }
 
@@ -112,7 +109,7 @@ export class QuestionsController {
     @Body() dto: SimilarQuestionsDto,
     @Headers('x-internal-secret') secret: string,
   ) {
-    this.assertInternal(secret);
+    assertInternal(secret);
     return this.questionsService.similar(dto);
   }
 
@@ -122,7 +119,7 @@ export class QuestionsController {
     @Query('limit') limit: string | undefined,
     @Headers('x-internal-secret') secret: string,
   ) {
-    this.assertInternal(secret);
+    assertInternal(secret);
     return this.questionsService.withoutEmbedding(Number(limit) || 100);
   }
 
@@ -132,14 +129,8 @@ export class QuestionsController {
     @Body() dto: SetEmbeddingsDto,
     @Headers('x-internal-secret') secret: string,
   ) {
-    this.assertInternal(secret);
+    assertInternal(secret);
     return this.questionsService.setEmbeddings(dto);
-  }
-
-  private assertInternal(secret: string) {
-    const expected = process.env.INTERNAL_SECRET ?? 'change-me-in-env';
-    if (secret !== expected)
-      throw new UnauthorizedException('Invalid internal secret');
   }
 
   /** GET /api/questions/groups — Ngân hàng Part 3/4/6/7: nhóm câu theo đoạn văn/bài nghe (admin, content_manager) */
@@ -242,7 +233,7 @@ export class QuestionsController {
   /** Ngân hàng câu hỏi: người có quyền question.manage, hoặc gọi nội bộ (x-internal-secret) */
   private assertStaffOrInternal(perms: string[], secret?: string) {
     if (perms.includes('question.manage')) return;
-    if (secret) return this.assertInternal(secret);
+    if (secret) return assertInternal(secret);
     throw new ForbiddenException(
       'Chỉ quản trị viên / người soạn nội dung xem được ngân hàng câu hỏi',
     );

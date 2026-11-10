@@ -1,10 +1,11 @@
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     database_url: str
     rabbitmq_url: str
-    llm_provider: str = "openai"   # openai | gemini | ollama
+    llm_provider: str = "gemini"   # gemini | openai | ollama (khớp env.example / docker-compose.yml)
     llm_api_key: str = ""
     # Danh sách model chat theo thứ tự ưu tiên, ngăn bằng dấu phẩy; rỗng = mặc định theo provider
     # (Gemini: xoay vòng nhiều model vì hạn mức free tính riêng từng model, xem llm_client.py)
@@ -37,13 +38,14 @@ class Settings(BaseSettings):
     # (khi scale qua Traefik) hay ai-svc vừa khởi động lại cũng trả được
     redis_url: str = "redis://redis:6379/0"
 
-    # URL nội bộ Docker để ai-svc gọi content-svc (không qua api-gateway)
+    # URL nội bộ Docker để ai-svc gọi content-svc (không qua api-gateway, nên không có tiền tố /api)
     # Port 3002 khớp với PORT=3002 trong docker-compose.yml của content-svc
-    content_svc_url: str = "http://content-svc:3002/api"
+    content_svc_url: str = "http://content-svc:3002"
     # analytics-svc (FastAPI) — gọi thẳng trong mạng Docker, không qua gateway
     analytics_svc_url: str = "http://analytics-svc:8000"
-    # Secret dùng để xác thực request nội bộ giữa các service
-    internal_secret: str = "change-me-in-env"
+    # Secret xác thực request nội bộ giữa các service. Không có mặc định: thiếu thì route nội bộ
+    # từ chối mọi request (app/core/auth.py require_internal)
+    internal_secret: str = ""
 
     # MinIO
     minio_endpoint: str = "minio"
@@ -52,7 +54,12 @@ class Settings(BaseSettings):
     minio_secret_key: str = "toeic_pass"
     minio_secure: bool = False
     minio_bucket: str = "content"
-    minio_public_base_url: str = "http://localhost:9000"
+    # Địa chỉ public của file media. Cùng tên biến MINIO_PUBLIC_URL với content-svc; vẫn nhận tên cũ
+    # MINIO_PUBLIC_BASE_URL để .env / compose cũ không phải sửa
+    minio_public_base_url: str = Field(
+        default="http://localhost:9000",
+        validation_alias=AliasChoices("MINIO_PUBLIC_URL", "MINIO_PUBLIC_BASE_URL"),
+    )
 
     # Kho ảnh Unsplash cho Part 1 (Access Key của ứng dụng; rỗng = tắt tìm ảnh). Tên app dùng trong utm_source
     # của link ghi công, theo điều khoản Unsplash API.

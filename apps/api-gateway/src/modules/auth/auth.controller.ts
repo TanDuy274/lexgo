@@ -39,11 +39,7 @@ type AuthTokens = {
 
 /** Địa chỉ web người dùng mở (redirect sau xác minh email / đăng nhập Google) */
 const appUrl = () =>
-  (
-    process.env.APP_PUBLIC_URL ??
-    process.env.FE_URL ??
-    'http://localhost'
-  ).replace(/\/+$/, '');
+  (process.env.APP_PUBLIC_URL || 'http://localhost').replace(/\/+$/, '');
 
 // ─── Đăng nhập Google (OAuth 2.0 Authorization Code, docs/auth/AUTH_DESIGN.md §6) ───
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';

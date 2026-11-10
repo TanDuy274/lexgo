@@ -7,6 +7,9 @@
 -- - analytics_svc.user_format_stats: không luồng nào ghi; năng lực theo dạng câu nằm ở skill_mastery (listening_format).
 -- - ai_svc.ai_error_analyses: route /explain cũ (không RAG) đã bỏ; giải thích AI cache ở content_svc.questions.
 -- - ai_svc.learning_roadmaps: luồng lộ trình cũ; lộ trình lưu ở practice_svc.learning_paths.
+-- - analytics_svc.user_skill_stats.insight: cột của model cũ, model hiện tại không có (nhận xét theo Part
+--   lấy từ PART_INSIGHTS trong code).
 DROP TABLE IF EXISTS analytics_svc.user_format_stats;
 DROP TABLE IF EXISTS ai_svc.ai_error_analyses;
 DROP TABLE IF EXISTS ai_svc.learning_roadmaps;
+ALTER TABLE IF EXISTS analytics_svc.user_skill_stats DROP COLUMN IF EXISTS insight;

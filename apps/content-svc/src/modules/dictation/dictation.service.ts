@@ -11,6 +11,7 @@ import type { DictationResult } from './entities/dictation-progress.entity';
 import { UpsertDictationTrackDto } from './dto/upsert-dictation-track.dto';
 import { RecordDictationProgressDto } from './dto/record-dictation-progress.dto';
 import { measurementTestSql } from '../tests/question-pool';
+import { internalSecret } from '../../common/internal-call';
 
 // Đề hiện cho học viên: đã xuất bản, không phải đề sinh riêng cho một người, và KHÔNG phải đề đo
 // (Full test / Mini mixed, question-pool.ts): nghe chép hiện nguyên transcript nên chỉ dùng đề luyện,
@@ -250,7 +251,7 @@ export class DictationService {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'x-internal-secret': process.env.INTERNAL_SECRET ?? '',
+            'x-internal-secret': internalSecret(),
           },
           body: JSON.stringify({ userId, tests }),
           signal: AbortSignal.timeout(5000),

@@ -205,6 +205,10 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy   # exam_goal.created (ai_tasks_queue)
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.user-svc.rule=PathPrefix(`/user-svc`)"
@@ -328,12 +332,15 @@ services:
       DATABASE_URL: postgresql://ai_svc:${AI_SVC_DB_PASSWORD:-ai_svc_pass}@postgres:5432/${POSTGRES_DB:-toeic_db}?schema=ai_svc  # ⚠️ tương tự — dùng schema_translate_map hoặc set search_path khi tạo engine
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-toeic}:${RABBITMQ_PASS:-toeic_pass}@rabbitmq:5672
       LLM_API_KEY: ${LLM_API_KEY:-}
-      LLM_PROVIDER: ${LLM_PROVIDER:-openai}
+      LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
       # URL nội bộ để ai-svc gọi content-svc (không qua api-gateway)
       CONTENT_SVC_URL: http://content-svc:3002
       # Secret dùng xác thực request nội bộ ai-svc ↔ content-svc
       INTERNAL_SECRET: ${INTERNAL_SECRET:-lexgo-internal-secret-2026}
       REDIS_URL: redis://redis:6379    # lượt chạy AI Coach (dùng chung khi scale nhiều bản ai-svc)
+      # ai-svc đọc MINIO_ACCESS_KEY/SECRET_KEY (không đọc MINIO_ROOT_*): ảnh Part 1 tải lên, audio TTS
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-toeic}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-toeic_pass}
     # ports:
     #   - "8002:8000"   # CHỈ bật tạm khi cần debug 1 instance trực tiếp
     volumes:
@@ -365,15 +372,19 @@ services:
       DATABASE_URL: postgresql://ai_svc:${AI_SVC_DB_PASSWORD:-ai_svc_pass}@postgres:5432/${POSTGRES_DB:-toeic_db}?schema=ai_svc
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-toeic}:${RABBITMQ_PASS:-toeic_pass}@rabbitmq:5672
       LLM_API_KEY: ${LLM_API_KEY:-}
-      LLM_PROVIDER: ${LLM_PROVIDER:-openai}
+      LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
       CONTENT_SVC_URL: http://content-svc:3002
       INTERNAL_SECRET: ${INTERNAL_SECRET:-lexgo-internal-secret-2026}
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-toeic}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-toeic_pass}
     volumes:
       - ./apps/ai-svc:/app
     depends_on:
       postgres:
         condition: service_healthy
       rabbitmq:
+        condition: service_healthy
+      minio:
         condition: service_healthy
 
 

@@ -1,10 +1,10 @@
 import json
 import re
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from app.core.config import settings
+from app.core.auth import require_internal
 from app.core.llm_client import llm_client
 from app.schemas.ai import ExplainResponse, ExplainQuestionRequest
 from app.services.explainer import explain_with_rag
@@ -12,11 +12,9 @@ from app.services.explainer import explain_with_rag
 router = APIRouter()
 
 
-def require_internal(x_internal_secret: str | None = Header(default=None)) -> None:
-    """Các route ở đây gọi LLM với nội dung do bên gọi gửi: chỉ dịch vụ nội bộ (content-svc) được gọi,
-    nếu không học viên nào cũng dùng hạn mức LLM với prompt tùy ý được (gateway proxy nguyên /ai-svc/*)."""
-    if x_internal_secret != settings.internal_secret:
-        raise HTTPException(status_code=403, detail="Chỉ dịch vụ nội bộ được gọi")
+# Các route ở đây gọi LLM với nội dung do bên gọi gửi: chỉ dịch vụ nội bộ (content-svc) được gọi
+# (require_internal), nếu không học viên nào cũng dùng hạn mức LLM với prompt tùy ý được
+# (gateway proxy nguyên /ai-svc/*).
 
 SYSTEM_PROMPT = (
     "Bạn là gia sư TOEIC. Giải thích ngắn gọn, dễ hiểu bằng tiếng Việt vì sao đáp án đúng là "

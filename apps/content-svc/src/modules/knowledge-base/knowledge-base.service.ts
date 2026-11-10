@@ -13,6 +13,7 @@ import {
   KbSearchFilters,
   UpdateKnowledgeBaseDto,
 } from './dto/update-knowledge-base.dto';
+import { internalSecret } from '../../common/internal-call';
 
 const AI_SVC_URL = process.env.AI_SVC_URL || 'http://ai-svc:8000';
 /**
@@ -73,8 +74,7 @@ export class KnowledgeBaseService {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-internal-secret':
-            process.env.INTERNAL_SECRET ?? 'change-me-in-env',
+          'x-internal-secret': internalSecret(),
         },
         body: JSON.stringify({ text }),
       });

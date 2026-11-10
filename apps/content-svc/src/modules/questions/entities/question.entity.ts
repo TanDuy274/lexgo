@@ -8,6 +8,7 @@ import {
   JoinColumn,
   ManyToMany,
   JoinTable,
+  Index,
 } from 'typeorm';
 import { Part } from '../../taxonomy/entities/part.entity';
 import { QuestionType } from '../../taxonomy/entities/question-type.entity';
@@ -102,7 +103,8 @@ export class Question {
   sourceRef!: string | null;
 
   /** Mã hiển thị, cấp khi tạo và không dùng lại: P5-0031 (câu lẻ), P7-0012 (nhóm câu) */
-  @Column({ type: 'varchar', length: 20, nullable: true, unique: true })
+  @Index('UQ_questions_code', { unique: true })
+  @Column({ type: 'varchar', length: 20, nullable: true })
   code!: string | null;
 
   @Column({
@@ -143,10 +145,18 @@ export class Question {
   @Column({ name: 'image_credit', type: 'jsonb', nullable: true })
   imageCredit!: ImageCredit | null;
 
-  // @Column({ type: 'varchar', nullable: true }) // Using varchar temporarily for vector without full setup
-  // embedding: any; // TypeORM pgvector integration needs specific setup, so treating as any/string here
-  @Column({ type: 'vector' as any, length: 1536, nullable: true })
-  embedding!: string; // lưu dạng chuỗi "[0.1,0.2,...]", parse/serialize thủ công khi đọc/ghi
+  /**
+   * Vector 1536 chiều (kiểm trùng câu AI). Lưu dạng chuỗi "[0.1,0.2,...]"; chỉ đọc bằng SQL thô
+   * (questions.service similar / withoutEmbedding, tests.service kiểm trùng trong đề), nên
+   * `select: false` để mọi find() không tải kèm vector.
+   */
+  @Column({
+    type: 'vector' as any,
+    length: 1536,
+    nullable: true,
+    select: false,
+  })
+  embedding!: string;
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;

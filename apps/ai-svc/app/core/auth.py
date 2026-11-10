@@ -1,7 +1,10 @@
+import hmac
 import os
 from fastapi import Depends, Header, HTTPException, status
 import jwt
 from jwt.exceptions import PyJWTError
+
+from app.core.config import settings
 
 # Lấy public key từ environment variable.
 # Đảm bảo key có dạng PEM hoàn chỉnh (bắt đầu bằng -----BEGIN PUBLIC KEY-----)
@@ -68,3 +71,20 @@ def require_permission(*codes: str):
         return payload
 
     return dep
+
+
+def is_internal_call(secret: str | None) -> bool:
+    """Request nội bộ giữa các service (header x-internal-secret). Không có secret mặc định:
+    thiếu INTERNAL_SECRET thì mọi request nội bộ đều bị từ chối."""
+    expected = settings.internal_secret
+    return bool(expected) and bool(secret) and hmac.compare_digest(secret.encode(), expected.encode())
+
+
+def require_internal(x_internal_secret: str | None = Header(default=None)) -> None:
+    """Dependency FastAPI cho route chỉ service khác được gọi (gateway gỡ header này khỏi request
+    của client). Thống nhất với NestJS: sai / thiếu secret → 401."""
+    if not is_internal_call(x_internal_secret):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Sai hoặc thiếu x-internal-secret",
+        )

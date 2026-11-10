@@ -113,7 +113,7 @@ Sử dụng Postman, Bruno hoặc Curl để gửi request thông qua cổng `80
 * Lấy giá trị `<rawToken>` thu được ở Bước 1.
 * **Endpoint**: `GET http://localhost/api/auth/verify-email?token=<rawToken>`
 * **Kỳ vọng**: 
-  * Trạng thái phản hồi thành công và tự động redirect về trang login: `http://localhost/login?verified=true` (hoặc cấu hình `FE_URL`).
+  * Trạng thái phản hồi thành công và tự động redirect về trang login: `http://localhost/login?verified=true` (theo `APP_PUBLIC_URL`).
 
 ### 5. Đăng nhập thành công (BFF Cookie Management)
 * Gửi lại request đăng nhập ở mục 3.

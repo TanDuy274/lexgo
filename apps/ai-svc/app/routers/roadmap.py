@@ -1,11 +1,10 @@
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from app.core.auth import get_current_user
-from app.core.config import settings
+from app.core.auth import get_current_user, require_internal
 from app.services.path_planner import build_and_save_plan, claim_manual_replan
 
 router = APIRouter()
@@ -33,13 +32,10 @@ class ReplanRequest(ReplanGoal):
 
 
 
-@router.post("/internal/replan", status_code=202)
-def replan_internal(payload: InternalReplanRequest, background: BackgroundTasks,
-                    x_internal_secret: str = Header(None)):
+@router.post("/internal/replan", status_code=202, dependencies=[Depends(require_internal)])
+def replan_internal(payload: InternalReplanRequest, background: BackgroundTasks):
     """C5: practice-svc gọi khi xong lộ trình chẩn đoán (người mới), để dựng lộ trình thật từ kết quả
     bài chẩn đoán. Chạy nền để practice-svc không phải chờ LLM."""
-    if x_internal_secret != settings.internal_secret:
-        raise HTTPException(status_code=401, detail="Sai hoặc thiếu x-internal-secret")
     background.add_task(build_and_save_plan, str(payload.user_id), str(payload.goal_id),
                         payload.goal.model_dump(), payload.reason, payload.reason_detail)
     return {"status": "accepted"}

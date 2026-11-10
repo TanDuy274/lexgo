@@ -10,7 +10,6 @@ import {
   Req,
   Headers,
   ParseUUIDPipe,
-  UnauthorizedException,
   UseGuards,
   HttpCode,
 } from '@nestjs/common';
@@ -29,6 +28,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../../common/guards/optional-jwt-auth.guard';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import { Permissions } from '../../common/decorators/permissions.decorator';
+import { assertInternal } from '../../common/internal-call';
 
 @Controller('vocabulary')
 export class VocabularyController {
@@ -66,7 +66,7 @@ export class VocabularyController {
     @Headers('x-internal-secret') secret: string,
     @Query('topicId') topicId?: number,
   ) {
-    this.assertInternal(secret);
+    assertInternal(secret);
     return this.vocabularyService.getExistingWords(topicId);
   }
 
@@ -79,7 +79,7 @@ export class VocabularyController {
     @Headers('x-internal-secret') secret: string,
     @Param('userId', ParseUUIDPipe) userId: string,
   ) {
-    this.assertInternal(secret);
+    assertInternal(secret);
     return this.vocabularyService.getMyStats(userId);
   }
 
@@ -89,7 +89,7 @@ export class VocabularyController {
     @Headers('x-internal-secret') secret: string,
     @Query('limit') limit?: string,
   ) {
-    this.assertInternal(secret);
+    assertInternal(secret);
     return this.vocabularyService.findMissingDetails(Number(limit) || 200);
   }
 
@@ -100,7 +100,7 @@ export class VocabularyController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateVocabularyDto,
   ) {
-    this.assertInternal(secret);
+    assertInternal(secret);
     return this.vocabularyService.fillDetails(id, dto);
   }
 
@@ -112,7 +112,7 @@ export class VocabularyController {
     @Body('audioUrl') audioUrl: string,
     @Body('accent') accent?: string,
   ) {
-    this.assertInternal(secret);
+    assertInternal(secret);
     return this.vocabularyService.setAudioVariant(id, audioUrl, accent);
   }
 
@@ -122,7 +122,7 @@ export class VocabularyController {
     @Headers('x-internal-secret') secret: string,
     @Query('limit') limit?: string,
   ) {
-    this.assertInternal(secret);
+    assertInternal(secret);
     return this.vocabularyService.pronunciationStatus(Number(limit) || 1000);
   }
 
@@ -134,7 +134,7 @@ export class VocabularyController {
     @Body('variants') variants: Record<string, string | null>,
     @Query('overwrite') overwrite?: string,
   ) {
-    this.assertInternal(secret);
+    assertInternal(secret);
     return this.vocabularyService.setPronunciationVariants(
       id,
       variants ?? {},
@@ -147,7 +147,7 @@ export class VocabularyController {
     @Headers('x-internal-secret') secret: string,
     @Query('limit') limit?: string,
   ) {
-    this.assertInternal(secret);
+    assertInternal(secret);
     return this.vocabularyService.audioStatus(Number(limit) || 1000);
   }
 
@@ -267,11 +267,5 @@ export class VocabularyController {
   @Permissions('vocabulary.manage')
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.vocabularyService.removeVocab(id);
-  }
-
-  private assertInternal(secret: string) {
-    if (secret !== (process.env.INTERNAL_SECRET ?? 'change-me-in-env')) {
-      throw new UnauthorizedException('Invalid internal secret');
-    }
   }
 }

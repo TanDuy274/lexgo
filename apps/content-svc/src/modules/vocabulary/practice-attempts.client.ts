@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { internalSecret } from '../../common/internal-call';
 
 const PRACTICE_SVC_URL =
   process.env.PRACTICE_SVC_URL ?? 'http://practice-svc:3003';
@@ -19,7 +20,7 @@ export async function completedTests(
     const url = `${PRACTICE_SVC_URL}/attempts/internal/user/${userId}/completed-tests?testIds=${ids.join(',')}`;
     const res = await fetch(url, {
       headers: {
-        'x-internal-secret': process.env.INTERNAL_SECRET ?? 'change-me-in-env',
+        'x-internal-secret': internalSecret(),
       },
       signal: AbortSignal.timeout(3000),
     });

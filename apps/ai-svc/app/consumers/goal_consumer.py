@@ -33,7 +33,12 @@ def goal_from_event(data: dict) -> dict | None:
 async def process_message(message: aio_pika.IncomingMessage):
     async with message.process():
         body = json.loads(message.body.decode())
-        # NestJS ClientProxy.emit bọc payload trong {pattern, data}
+        # NestJS ClientProxy.emit bọc payload trong {pattern, data}. Queue dùng chung tên ai_tasks_queue,
+        # nên bỏ qua event khác (nếu sau này có) thay vì hiểu nhầm thành mục tiêu học.
+        pattern = body.get("pattern")
+        if pattern and pattern != "exam_goal.created":
+            logger.warning("Bỏ qua event %s trên ai_tasks_queue (chỉ xử lý exam_goal.created)", pattern)
+            return
         data = body.get("data", body)
         logger.info("Nhận exam_goal.created: %s", data)
         user_id, goal_id = data.get("userId"), data.get("goalId")

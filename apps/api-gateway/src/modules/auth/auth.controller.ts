@@ -68,7 +68,7 @@ const safeNext = (next: unknown) =>
     ? next
     : '/';
 
-/** IP người dùng gửi kèm sang user-svc để giới hạn tần suất (NFR-9); req.ip đúng nhờ `trust proxy` ở main.ts */
+/** IP người dùng gửi kèm sang user-svc để giới hạn tần suất (NFR-9); req.ip là IP thật nhờ `trust proxy` ở main.ts */
 const clientIp = (req: Request) => ({
   headers: { 'x-client-ip': req.ip ?? 'unknown' },
 });

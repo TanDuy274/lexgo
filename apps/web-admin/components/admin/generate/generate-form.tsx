@@ -197,12 +197,12 @@ export function GenerateForm({
         </select>
       </Field>
 
-      {isGroup && (
+      {/* {isGroup && (
         <p className="flex gap-2 rounded-lg bg-muted px-3 py-2 text-xs leading-5 text-muted-foreground">
           <Info className="mt-0.5 size-3.5 shrink-0" />
           Nhóm câu đang dùng khuôn cũ; khuôn theo chuẩn đề cho Part 3, 4, 6, 7 làm ở giai đoạn 2.
         </p>
-      )}
+      )} */}
 
       {part === "P2" && (
         <Field label="Dạng câu" hint="Cả lô cùng một dạng; câu AI viết lệch dạng sẽ bị loại">

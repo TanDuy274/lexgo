@@ -6,8 +6,11 @@ import { Menu as MenuPrimitive } from "@base-ui/react/menu"
 import { cn } from "@/lib/utils"
 import { ChevronRightIcon, CheckIcon } from "lucide-react"
 
-function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
-  return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />
+// modal=false: Base UI mặc định khóa cuộn trang khi menu mở (ghim body = 100dvh, overflow hidden).
+// Layout admin cuộn theo html (min-h-svh) nên trang bị nhảy vị trí, menu ở các dòng dưới lệch khỏi nút
+// và biến mất. Menu thao tác không cần khóa cuộn.
+function DropdownMenu({ modal = false, ...props }: MenuPrimitive.Root.Props) {
+  return <MenuPrimitive.Root data-slot="dropdown-menu" modal={modal} {...props} />
 }
 
 function DropdownMenuPortal({ ...props }: MenuPrimitive.Portal.Props) {

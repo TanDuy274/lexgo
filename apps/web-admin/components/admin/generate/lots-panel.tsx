@@ -193,11 +193,37 @@ function LotRow({
   const [open, setOpen] = useState(false);
   const [detail, setDetail] = useState<LotDetail | null>(null);
   const [busy, setBusy] = useState(false);
+  // Số câu của lô còn chờ duyệt (null = chưa biết); nút "Duyệt lô này" dựa vào đây để không hiện mãi
+  const [pending, setPending] = useState<number | null>(null);
   const r = l.result;
   const missing = r ? Math.max(0, r.requested_units - r.created_units) : l.status === "failed" ? l.request?.count ?? 0 : 0;
   const refilled = !!l.refilled_by;
   const ended = !isRunning(l.status);
   const unit = l.request && GROUP_PARTS.includes(l.request.part_code) ? "nhóm" : "câu";
+
+  const hasCreated = !!r && r.created > 0;
+  const lotEnded = !isRunning(l.status);
+  useEffect(() => {
+    if (!hasCreated || !lotEnded) return;
+    let cancelled = false;
+    const loadPending = () => {
+      const params = new URLSearchParams({ sourceRef: l.job_id, reviewStatus: "pending", limit: "1" });
+      fetchApi(`/content-svc/questions?${params}`, { silent: true })
+        .then((res) => !cancelled && setPending(res?.meta?.total ?? null))
+        .catch(() => {});
+    };
+    loadPending();
+    // Duyệt ở tab khác rồi quay lại: tự cập nhật số câu chờ duyệt, không cần tải lại trang
+    const onVisible = () => document.visibilityState === "visible" && loadPending();
+    window.addEventListener("focus", loadPending);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("focus", loadPending);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+    // `l` đổi mỗi lần danh sách lô được tải lại (nút Tải lại / bộ lọc), nên số cũng được làm mới theo
+  }, [hasCreated, lotEnded, l]);
 
   const toggle = async () => {
     const next = !open;
@@ -246,9 +272,18 @@ function LotRow({
       )}
       <div className="flex flex-wrap items-center gap-1.5">
         {r && r.created > 0 && (
-          <Button size="xs" render={<Link href={reviewHref(l)} />} nativeButton={false}>
-            Duyệt lô này
-          </Button>
+          pending === 0 ? (
+            <>
+              <Badge variant="success">Đã duyệt hết</Badge>
+              <Button size="xs" variant="ghost" render={<Link href={reviewHref(l)} />} nativeButton={false}>
+                Xem lại <ArrowRight />
+              </Button>
+            </>
+          ) : (
+            <Button size="xs" render={<Link href={reviewHref(l)} />} nativeButton={false}>
+              Duyệt lô này{pending ? ` (${pending} chờ duyệt)` : ""}
+            </Button>
+          )
         )}
         {ended && missing > 0 && refilled && <span className="text-xs text-muted-foreground">Đã sinh bù</span>}
         {ended && missing > 0 && !refilled && (
